@@ -1,0 +1,96 @@
+{
+  "dataClassification": "synthetic_fixture",
+  "timezone": "Asia/Tokyo",
+  "crs": "EPSG:4326",
+  "cameraId": "SYN_01",
+  "pedestrianCoverage": [
+    "2001-02-01",
+    "2001-02-18"
+  ],
+  "weatherCoverage": [
+    "2001-02-03",
+    "2001-02-17"
+  ],
+  "hoursJst": [
+    10,
+    11,
+    12,
+    13
+  ],
+  "passingCounts": {
+    "2001-02-03": [
+      0,
+      4,
+      20,
+      0
+    ],
+    "2001-02-10": [
+      5,
+      null,
+      30,
+      0
+    ],
+    "2001-02-17": [
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "weather": [
+    {
+      "dateJst": "2001-02-03",
+      "hourJst": 10,
+      "precipitationMm": 0.0,
+      "sunshineHours": 0.0
+    },
+    {
+      "dateJst": "2001-02-03",
+      "hourJst": 11,
+      "precipitationMm": null,
+      "sunshineHours": null
+    },
+    {
+      "dateJst": "2001-02-03",
+      "hourJst": 12,
+      "precipitationMm": 0.0,
+      "sunshineHours": 0.4
+    },
+    {
+      "dateJst": "2001-02-03",
+      "hourJst": 13,
+      "precipitationMm": 0.0,
+      "sunshineHours": 0.0
+    },
+    {
+      "dateJst": "2001-02-10",
+      "hourJst": 10,
+      "precipitationMm": 0.0,
+      "sunshineHours": 0.0
+    },
+    {
+      "dateJst": "2001-02-10",
+      "hourJst": 11,
+      "precipitationMm": 1.5,
+      "sunshineHours": 0.0
+    },
+    {
+      "dateJst": "2001-02-10",
+      "hourJst": 12,
+      "precipitationMm": 0.0,
+      "sunshineHours": 0.0
+    },
+    {
+      "dateJst": "2001-02-10",
+      "hourJst": 13,
+      "precipitationMm": 1.0,
+      "sunshineHours": 0.0
+    },
+    {
+      "dateJst": "2001-02-17",
+      "hourJst": 10,
+      "precipitationMm": 0.0,
+      "sunshineHours": 0.1
+    }
+  ]
+}

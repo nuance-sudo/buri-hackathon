@@ -1,0 +1,93 @@
+{
+  "dataClassification": "synthetic_fixture",
+  "timezone": "Asia/Tokyo",
+  "crs": "EPSG:4326",
+  "events": [
+    {
+      "event_id": "SYN_EVT_01",
+      "name": "合成催事 1",
+      "timePrecision": "exact_datetime",
+      "sessions": [
+        {
+          "dateJst": "2001-02-10",
+          "startTimeJst": "10:00",
+          "endTimeJst": "14:00"
+        }
+      ],
+      "venue": {
+        "name": "合成会場 1",
+        "longitude": -139.0,
+        "latitude": -35.0,
+        "coordinatePrecision": "synthetic_reference",
+        "sourceUrl": "https://example.invalid/venues/1"
+      },
+      "nearbyCameraIds": [
+        "SYN_01"
+      ],
+      "sourceUrl": "https://example.invalid/events/1",
+      "sourceFetchedAt": "2001-03-01T09:00:00+09:00",
+      "baselineCandidates": [
+        {
+          "eventDateJst": "2001-02-10",
+          "dateJst": "2001-02-03",
+          "note": "同曜日の合成基準日"
+        }
+      ]
+    },
+    {
+      "event_id": "SYN_EVT_02",
+      "name": "合成催事 2",
+      "timePrecision": "date_only",
+      "sessions": [
+        {
+          "dateJst": "2001-02-24",
+          "startTimeJst": null,
+          "endTimeJst": null
+        }
+      ],
+      "venue": {
+        "name": "合成会場 2",
+        "longitude": -138.0,
+        "latitude": -35.0,
+        "coordinatePrecision": "synthetic_reference",
+        "sourceUrl": "https://example.invalid/venues/2"
+      },
+      "nearbyCameraIds": [
+        "SYN_01"
+      ],
+      "sourceUrl": "https://example.invalid/events/2",
+      "sourceFetchedAt": "2001-03-01T09:00:00+09:00",
+      "baselineCandidates": []
+    },
+    {
+      "event_id": "SYN_EVT_03",
+      "name": "合成催事 3",
+      "timePrecision": "multi_day_per_day_hours",
+      "sessions": [
+        {
+          "dateJst": "2001-02-17",
+          "startTimeJst": "10:00",
+          "endTimeJst": "14:00"
+        },
+        {
+          "dateJst": "2001-02-18",
+          "startTimeJst": "11:00",
+          "endTimeJst": "13:30"
+        }
+      ],
+      "venue": {
+        "name": "合成会場 3",
+        "longitude": -137.0,
+        "latitude": -35.0,
+        "coordinatePrecision": "synthetic_reference",
+        "sourceUrl": "https://example.invalid/venues/3"
+      },
+      "nearbyCameraIds": [
+        "SYN_01"
+      ],
+      "sourceUrl": "https://example.invalid/events/3",
+      "sourceFetchedAt": "2001-03-01T09:00:00+09:00",
+      "baselineCandidates": []
+    }
+  ]
+}

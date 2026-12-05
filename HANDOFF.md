@@ -1,8 +1,8 @@
 # TOYAMA PULSE — 開発セッション引き継ぎ
 
-最終更新: 2026-12-05  
+最終更新: 2026-12-06\
 対象リポジトリ: https://github.com/nuance-sudo/buri-hackathon  
-状態: 企画・開発契約、検証ハーネス（Stage 1・Stage 2）、人流調査（#4）、GTFS・地図・建物調査（#5）と地図の採用方針を文書化済み。次はイベント・気象データ調査（#6）、データ契約（#7）、#5・#10 への決定事項の反映。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md)
+状態: 企画・開発契約、検証ハーネス（Stage 1・Stage 2）、人流調査（#4）、GTFS・地図・建物調査（#5）と地図の採用方針を文書化済み。#6 で実イベント 3 件と比較対象 8 日を照合した。次はデータ契約（#7）、#5・#10 への決定事項の反映。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md)
 
 | Issue | 現状と証跡 |
 | --- | --- |
@@ -62,7 +62,7 @@ Local First × AWS Native × Loop Engineering。
 | #3 | Loop EngineeringハーネスとCIを構築 |
 | #4 | 富山市AIカメラ人流データの実現性検証 |
 | #5 | GTFS・地図・建物データの実現性検証 |
-| #6 | イベント・気象データの実現性検証 |
+| #6 | 公式情報で開催を確認した 3 件を選定し、8 日で人流・気象・GTFS を照合した。気象庁を主ソースに採用。 [調査記録](docs/events-weather-data.md) · [HTML サマリー](docs/events-weather-data.html) |
 | #7 | Fabric Lakehouseのデータ契約とローカルAdapter |
 | #8 | Fabric収集・変換・集計パイプラインを実装 |
 | #9 | AWS上の分析APIとS3配信の垂直スライス |
@@ -75,7 +75,7 @@ Local First × AWS Native × Loop Engineering。
 
 各 Issue 本文に目的・優先度・依存関係・受入条件・証跡を定義済み。新規 Issue の重複登録は不要。
 
-イベント・気象調査 #6 と Fabric データ契約 #7 に着手できる。#7 は #4・#5 の調査結果を使い、AI カメラ 27 地点の WGS84 参照座標マスタと精度区分を整備する。 [イベント・気象調査 #6](https://github.com/nuance-sudo/buri-hackathon/issues/6) · [Fabric データ契約 #7](https://github.com/nuance-sudo/buri-hackathon/issues/7)
+#7 は #4・#5・#6 の調査結果を使い、AI カメラ 27 地点の WGS84 参照座標マスタと精度区分、イベントの日別時間帯と気象の品質・欠測を含むデータ契約を整備する。 [イベント・気象調査 #6](https://github.com/nuance-sudo/buri-hackathon/issues/6) · [Fabric データ契約 #7](https://github.com/nuance-sudo/buri-hackathon/issues/7)
 
 ## 5. 参考リンク・未確認事項
 
@@ -96,8 +96,8 @@ Local First × AWS Native × Loop Engineering。
 - PLATEAU: https://www.mlit.go.jp/plateau/open-data/
 - 建物代替: https://cesium.com/platform/cesium-ion/content/cesium-osm-buildings/ / https://docs.overturemaps.org/guides/buildings/
 
-残る確認事項は、AI カメラの参照座標と精度区分、イベント日時・気象観測と人流期間の重なり、Fabric の容量と認証、イベント規約・締切・コード再利用可否。推計・行政計画・実績・仮想シナリオを混同しない。 [ADR 0001](docs/adr/0001-project-foundation.md#未確認事項)
+残る確認事項は、AI カメラの参照座標と精度区分、AI カメラサイト気象 CSV の出所・再配布条件、RIPPLE の気象・周辺催事を揃えた基準日、Fabric の容量と認証、イベント規約・締切・コード再利用可否。推計・行政計画・実績・仮想シナリオを混同しない。 [ADR 0001](docs/adr/0001-project-foundation.md#未確認事項)
 
 ## 6. 再開用の指示
 
-地図の採用方針は ADR 0002 で確定済み。最新の Issue 状態を確認し、#6 のイベント・気象データ調査と #7 のデータ契約・参照座標マスタ整備を進める。#5 には調査と採用方針の証跡を反映し、#10 のタイトル・本文・受入条件を MapLibre GL JS 基盤とオフライン E2E の方針に合わせて更新する。#11 の実装には共用軌道とダイヤ密度グローの方針を引き継ぐ。データ調査では、取得・加工・公開・再配布の条件をソースごとに記録する。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md) · [#6](https://github.com/nuance-sudo/buri-hackathon/issues/6) · [#7](https://github.com/nuance-sudo/buri-hackathon/issues/7) · [#5](https://github.com/nuance-sudo/buri-hackathon/issues/5) · [#10](https://github.com/nuance-sudo/buri-hackathon/issues/10) · [#11](https://github.com/nuance-sudo/buri-hackathon/issues/11)
+地図の採用方針は ADR 0002 で確定済み。最新の Issue 状態を確認し、#6 のイベント・気象スキーマ案を #7 のデータ契約・参照座標マスタに反映する。#8 では気象庁の取得オプションと原本の版を保持し、#13 では気象条件とサンプル数を表示する。#5 には調査と採用方針の証跡を反映し、#10 のタイトル・本文・受入条件を MapLibre GL JS 基盤とオフライン E2E の方針に合わせて更新する。#11 の実装には共用軌道とダイヤ密度グローの方針を引き継ぐ。データ調査では、取得・加工・公開・再配布の条件をソースごとに記録する。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md) · [#6](https://github.com/nuance-sudo/buri-hackathon/issues/6) · [#7](https://github.com/nuance-sudo/buri-hackathon/issues/7) · [#5](https://github.com/nuance-sudo/buri-hackathon/issues/5) · [#10](https://github.com/nuance-sudo/buri-hackathon/issues/10) · [#11](https://github.com/nuance-sudo/buri-hackathon/issues/11)

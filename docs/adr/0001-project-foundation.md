@@ -47,7 +47,7 @@ Loop Engineering の初期成果は、固定 fixture の人流 1 件を API 経�
 | --- | --- |
 | [人流 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) | CSV 実ファイル、期間（2023-02-25〜最新）、1 時間粒度、3 スキーマ系統、欠損・重複・通行方向、利用条件を確認済み。27 地点の WGS84 座標確定は #7 へ引き継ぐ。市公式ページ「28か所52台」と公開システムの 1 地点差は参考記録とする。 [調査記録](../ai-camera-pedestrian-data.md) |
 | [GTFS・地図・建物 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) | GTFS の配布元・履歴、PLATEAU 富山市未公開、OSM 建物高さ・階数属性率 6.5%、建物・地理院タイルの利用条件を確認済み。地図表現は ADR 0002 で MapLibre GL JS ベースへ確定。AI カメラ 27 地点の WGS84 参照座標マスタを #7、地図基盤とオフライン E2E の実装を #10 へ引き継ぐ。自前の軽量建物 GeoJSON は将来の切替候補。 [調査記録](../gtfs-map-buildings.md) · [ADR 0002](0002-map-rendering-and-visualization.md) · [プロトタイプ](../map-prototype.html) |
-| [イベント・気象 #6](https://github.com/nuance-sudo/buri-hackathon/issues/6) | 開催時刻・場所、気象の観測期間、人流データとの期間の重なり、取得・公開条件 |
+| [イベント・気象 #6](https://github.com/nuance-sudo/buri-hackathon/issues/6) | 3 件の公式開催情報を確認し、開催日・基準日候補の計 8 日で人流・気象庁・市内電車 GTFS の重なりを確認済み。気象庁の富山地方気象台を主ソースとし、イベントの公表日程は手動管理する。AI カメラサイトの気象 CSV の出所・再配布条件と気象条件を揃えた基準日は継続確認。 [調査記録](../events-weather-data.md) |
 | [データ契約 #7](https://github.com/nuance-sudo/buri-hackathon/issues/7)・[実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) | Fabric の容量・認証、スキーマと座標参照系、Fabric から AWS への更新方式、AWS のリージョン・認証・CDK 構成 |
 | [都市分析 Agent #12](https://github.com/nuance-sudo/buri-hackathon/issues/12) | Strands / AgentCore の必要性と互換性、モデル、実環境での動作 |
 | [まちナビ](https://github.com/nuance-sudo/machinavi)・[PULSE #10](https://github.com/nuance-sudo/buri-hackathon/issues/10)・[展示と記事 #15](https://github.com/nuance-sudo/buri-hackathon/issues/15) | 主催者による既存コードの流用可否、リポジトリの利用条件、イベント規約、提出期限、公開範囲 |
