@@ -12,7 +12,7 @@
 
 アプリのドメインロジックとデータアクセスを分離し、ローカル fixture・Fabric・配信スナップショットの接続差はアダプターで扱います。実環境との互換性は、同じ契約を用いて別途検証します。 [データ契約と Adapter #7](https://github.com/nuance-sudo/buri-hackathon/issues/7) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
 
-Loop Engineering の初期成果は、固定 fixture の人流 1 件を API 経由で 3D 地図に表示する E2E です。この検証を外部タイルや実クラウドの認証に依存させず、失敗の証跡から再現できるようにします。 [開発手順](../../AGENTS.md) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9)
+Loop Engineering の初期成果は、固定 fixture の人流 1 件を API 経由で地図（MapLibre GL JS の 2.5D 表現）に表示する E2E です。この検証を外部タイルや実クラウドの認証に依存させず、失敗の証跡から再現できるようにします。 [開発手順](../../AGENTS.md) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9)
 
 合成 fixture の Stage 1 を CI で実行し、AWS サービスの組み合わせは Stage 2 でローカル配備して確認します。これにより、アプリの検証は AWS Emulator の導入状況に依存せず、AWS 連携の問題は実環境を用意する前に調査できます。Stage 3 では接続先と認証を明示的に切り替えて実 AWS・Fabric を検証します。 [検証の流れ](../loop-harness.md) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
 
@@ -23,7 +23,7 @@ Loop Engineering の初期成果は、固定 fixture の人流 1 件を API 経�
 | AWS の実行・配信 | S3 / CloudFront、API Gateway / Lambda、AWS CDK |
 | AWS のローカル連携 | 公式 Emulator と公式 Skill。S3、Lambda、API Gateway、CDK 連携は操作ごとに確かめ、対応が不足する箇所は SAM CLI 等を評価する。 [公式ドキュメント](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-agent.html) · [スパイク #2](https://github.com/nuance-sudo/buri-hackathon/issues/2) |
 | Fabric からの配信 | Data Factory または Notebook による収集・変換、Parquet / GeoJSON のスナップショット。ライブ GraphQL は任意の連携方式 |
-| アプリと開発時のデータアクセス | React / Vite / TypeScript / CesiumJS / Resium、Python / FastAPI / uv、DuckDB / Parquet / GeoJSON |
+| アプリと開発時のデータアクセス | React / Vite / TypeScript、MapLibre GL JS（採用済み）、Python / FastAPI / uv、DuckDB / Parquet / GeoJSON。 [ADR 0002](0002-map-rendering-and-visualization.md) |
 | AI エージェント | Strands Agents、Bedrock、AgentCore Runtime / Dev、Mock LLM、JSON Schema ベースの Generative UI |
 
 ## データ契約
@@ -46,7 +46,7 @@ Loop Engineering の初期成果は、固定 fixture の人流 1 件を API 経�
 | 確認先 | 確認事項 |
 | --- | --- |
 | [人流 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) | AI カメラ CSV の実ファイル、提供期間、粒度、列、座標、欠損・重複、取得・公開・再配布条件 |
-| [GTFS・地図・建物 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) | GTFS（`api.gtfs-data.jp` `chitetsushinaidensha`・CC0 1.0・2022-06〜2027-03 履歴あり）、PLATEAU 富山市未公開、OSM 建物高さ率 6.5%・Overture ODbL、地理院タイル（CC BY 4.0 互換）とオフライン地図方針を確認済み（[調査記録](../gtfs-map-buildings.md)）。PLATEAU 未公開を受け、3D（CesiumJS）維持か 2D/2.5D 地図へ切り替えるかは次回再検討（変更時は ADR・#10 へ反映）。AI カメラ 27 地点の WGS84 参照座標と軽量建物 GeoJSON 生成は #7・#10 へ引き継ぎ |
+| [GTFS・地図・建物 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) | GTFS の配布元・履歴、PLATEAU 富山市未公開、OSM 建物高さ・階数属性率 6.5%、建物・地理院タイルの利用条件を確認済み。地図表現は ADR 0002 で MapLibre GL JS ベースへ確定。AI カメラ 27 地点の WGS84 参照座標マスタを #7、地図基盤とオフライン E2E の実装を #10 へ引き継ぐ。自前の軽量建物 GeoJSON は将来の切替候補。 [調査記録](../gtfs-map-buildings.md) · [ADR 0002](0002-map-rendering-and-visualization.md) · [プロトタイプ](../map-prototype.html) |
 | [イベント・気象 #6](https://github.com/nuance-sudo/buri-hackathon/issues/6) | 開催時刻・場所、気象の観測期間、人流データとの期間の重なり、取得・公開条件 |
 | [データ契約 #7](https://github.com/nuance-sudo/buri-hackathon/issues/7)・[実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) | Fabric の容量・認証、スキーマと座標参照系、Fabric から AWS への更新方式、AWS のリージョン・認証・CDK 構成 |
 | [都市分析 Agent #12](https://github.com/nuance-sudo/buri-hackathon/issues/12) | Strands / AgentCore の必要性と互換性、モデル、実環境での動作 |

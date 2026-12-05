@@ -1,15 +1,15 @@
 # GTFS・地図・建物データの実現性検証
 
-対象は [Issue #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) です。富山地方鉄道の市内電車（路面電車）GTFS、過去のダイヤ履歴、背景地図、3D 建物データの収録状況と利用条件を 2026-12-05 に実測確認し、PLATEAU に依存しない簡易 3D 表示とオフラインテスト用地図の方針をまとめました。路線図・電停別予定本数・履歴タイムラインはオフライン閲覧用の [HTML サマリー](gtfs-map-buildings.html) にもまとめています。
+富山地方鉄道の市内電車（路面電車）GTFS、過去のダイヤ履歴、背景地図、3D 建物データの収録状況と利用条件を 2026-12-05 に実測確認しました。第 1〜3 節に調査結果、第 4 節に採用した地図構成をまとめています。路線図・電停別予定本数・履歴タイムラインはオフライン閲覧用の HTML サマリーでも確認できます。 [Issue #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) · [HTML サマリー](gtfs-map-buildings.html)
 
 ## 結論と採用方針
 
 - **GTFS 配布元（重要変更）**: Issue 記載の旧 URL（`https://opendata.pref.toyama.jp/dataset/chitetsu_tram_gtfs`）は名前解決不能（NXDOMAIN）になっていました。現行の正規取得先は **GTFSデータリポジトリ（AIGID）** の `chitetsu/chitetsushinaidensha`（API: `https://api.gtfs-data.jp/v2/`、ライセンス **CC0 1.0**）です。
 - **過去 GTFS の利用可否**: **利用可能**。`target_date` 指定で **2022-06-01 〜 2027-03-13** まで全 9 バージョンが隙間なくアーカイブされており、AI カメラ人流データの全期間（2023-02-25〜2026-12-04）を当時のダイヤでカバーできます。実際に 2025 年 GW には `R7.4.26 環状線増回`（751 便 vs 通常 723 便）の増便ダイヤが存在するため、**対象日の有効期間に一致する過去 GTFS を選択し、現在のダイヤを過去実績と混同しないルール**を採用します。
 - **PLATEAU の収録状況**: 国土交通省 PLATEAU 公式公開一覧（`https://www.mlit.go.jp/plateau/open-data/`）で富山県内の公開自治体は **高岡市・射水市のみ** であり、**富山市は未公開**であることを実測確認しました。PLATEAU 非依存の構成を正式方針とします。
-- **簡易 3D と背景地図（オンライン）**: 背景地図は **国土地理院 地理院タイル（淡色地図 `pale` / 標準地図 `std`、CC BY 4.0 互換）** を第一候補とし、建物は **OSM / Overture 由来ポリゴンの 2.5D 押し出し（または Cesium OSM Buildings のオプション切替）** を採用します。ただし富山市中心部の OSM 建物 7,954 棟のうち高さ・階数属性を持つのは **6.5%（519 棟）** にとどまるため、高さ未設定建物はデフォルト階高（9m）による簡易表現として注記し、建物高さを分析指標には使いません。
-- **オフラインテスト用地図（Stage 1 / CI）**: CesiumJS 組み込みの **`GridImageryProvider`**（またはローカル 1 枚画像の `SingleTileImageryProvider`）＋ **`EllipsoidTerrainProvider`** ＋ **匿名合成 GeoJSON** を使い、外部タイル通信を完全にゼロにします。
-- **地図表現の再検討メモ（次回判断）**: 富山市は PLATEAU 未公開かつ OSM 高さ保有率が 6.5% にとどまるため、人流と路面電車の分析・比較という主題に対して **必ずしも 3D（CesiumJS）に固定する必要はない**。2D / 2.5D 地図（MapLibre GL JS 等）を含めて地図情報の扱いと表現方式を次回セッションで再検討し、変更する場合は [ADR 0001](adr/0001-project-foundation.md) と [#10](https://github.com/nuance-sudo/buri-hackathon/issues/10) に根拠を記録します。
+- **地図描画と背景地図（オンライン）**は **MapLibre GL JS の 2D / 斜め 2.5D 表示**を採用します。初期表示は暗めに調光した国土地理院のシームレス空中写真 `seamlessphoto` です。PMTiles のダークテーマと `BldA` の一律 10 m 押し出し、地理院淡色地図 `pale` を切替候補とします。簡易押し出しの高さは参考表示とします。
+- **オフラインテスト用地図（Stage 1 / CI）**は外部タイル URL を持たないローカル空スタイルに、経緯度グリッド GeoJSON と匿名合成 fixture を重ねます。描画ライブラリもローカル配信し、外部通信をゼロにします。
+- **可視化方針**は PLATEAU の収録状況、OSM の高さ・階数属性率 6.5%、プロトタイプでの比較を踏まえて確定しました。人流は数値付きのパルス波紋、路面電車は共用軌道上のダイヤ密度グローを既定とし、時間スライダーに 1 日推移のミニグラフとライブ計器 HUD を組み込みます。 [ADR 0002](adr/0002-map-rendering-and-visualization.md) · [地図プロトタイプ](map-prototype.html)
 
 ## 1. 富山地方鉄道 市内電車 GTFS の実測仕様
 
@@ -71,19 +71,23 @@ ZIP 内テキストファイルはすべて **UTF-8（BOM 付き）・CRLF** で
 | --- | --- | --- | --- | --- |
 | **PLATEAU（国交省 3D 都市モデル）** | **未公開**（富山県内は高岡市・射水市のみ公開） | — | CC BY 4.0 等 | 前提にしない（将来公開時の拡張候補） |
 | **OpenStreetMap（OSM）建物** | **7,954 棟**（Overpass API 実測） | `height`: **143 棟（1.8%）** / `building:levels`: **518 棟（6.5%）** / いずれかあり: **519 棟（6.5%）** | **ODbL**（`© OpenStreetMap contributors` 表示、派生 DB 公開時は ODbL 継承） | 街区形状は十分。93.5% は高さ未設定のため簡易押し出し前提 |
-| **Cesium OSM Buildings** | OSM 建物データ由来のグローバル 3D Tiles | OSM と同等（高さ未設定建物はデフォルト高さで自動押し出し） | 基盤データは **ODbL**（`© OpenStreetMap contributors`）＋ Cesium ion 利用規約（商用/大規模利用時は有料プラン要確認、API トークン必要） | オンライン展示の簡易 3D オプション。トークン・外部通信依存のためテスト不可 |
+| **Cesium OSM Buildings** | OSM 建物データ由来のグローバル 3D Tiles | OSM と同等（高さ未設定建物はデフォルト高さで自動押し出し） | 基盤データは **ODbL**（`© OpenStreetMap contributors`）＋ Cesium ion 利用規約（商用/大規模利用時は有料プラン要確認、API トークン必要） | CesiumJS 不採用に伴い参考記録として保持 |
 | **Overture Maps Buildings** | OSM＋衛星由来フットプリント統合（Parquet 公開） | `height` / `num_floors` 列あり（日本域の高さ属性は主に OSM 由来） | Buildings テーマは **ODbL**（`© Overture Maps Foundation`, `© OpenStreetMap contributors`） | Fabric / DuckDB で富山市中心部のみ GeoJSON 抽出する経路として有力 |
 | **国土地理院 基盤地図情報（建築物の外周線 `BldL`/`BldA`）** | 富山市全域を高精度に収録 | 従来版は **2D のみ**（高さ・階数なし）。3 次元電子国土基本図の整備は順次拡大中 | 国土地理院コンテンツ利用規約（**CC BY 4.0 互換**、出典「国土地理院」＋加工時は加工明記） | 2D フットプリント精度は高いが高さがないため 3D 建物主ソースには不向き |
 | **国土地理院 地理院タイル（`pale` / `std` / `seamlessphoto` / `experimental_bvmap`）** | 富山駅周辺 `z=15`/`16` で全 4 種 **HTTP 200** を実測確認 | —（背景地図） | 国土地理院コンテンツ利用規約（**CC BY 4.0 互換**、API キー不要、出典「国土地理院」常時表示） | **オンライン背景地図の第一候補**（淡色地図 `pale` は人流・路面電車の視認性が高い） |
 
-## 4. PLATEAU 非依存の簡易 3D とオフラインテスト用地図の決定
+## 4. PLATEAU 非依存の地図構成とオフラインテスト方針
 
-ADR 0001 および Loop Engineering の要件（Stage 1 で外部タイル通信ゼロ・カメラ/時刻/画面サイズ固定）を満たすため、オンライン表示とオフラインテストの地図構成をアダプターで分離します。
+第 3 節の比較表には調査時の候補評価を残しています。採用した構成は MapLibre GL JS を共通の描画エンジンとし、アダプターで背景地図を切り替えます。 [ADR 0002](adr/0002-map-rendering-and-visualization.md) · [地図プロトタイプ](map-prototype.html)
 
-| 実行モード | 背景地図（Imagery） | 地形（Terrain） | 簡易 3D 建物・空間データ | 外部通信 |
-| --- | --- | --- | --- | --- |
-| **オンライン表示（開発・展示）** | 地理院タイル 淡色地図 `pale`（`UrlTemplateImageryProvider`、切替候補に標準地図 `std`） | `EllipsoidTerrainProvider`（平坦表示で十分。必要に応じて標高タイル拡張） | **方式 A（推奨・トークン不要）**: 富山市中心部のみの建物 GeoJSON（OSM / Overture 抽出）を S3 配信し 2.5D 押し出し。高さ解決順は `height` → `levels × 3.5m` → デフォルト `9.0m`（`heightSource` 区分を保持）<br>**方式 B（オプション）**: 環境変数で Cesium ion トークン指定時のみ Cesium OSM Buildings を読込 | 地理院タイル（および方式 B 時のみ Cesium ion） |
-| **オフライン自動検証（Stage 1 / CI）** | CesiumJS 組み込み **`GridImageryProvider`**（またはローカル配信の `SingleTileImageryProvider` 1 枚画像） | `EllipsoidTerrainProvider` | ローカルの匿名合成 GeoJSON（[offline_buildings.geojson](../data/fixtures/synthetic/transit/offline_buildings.geojson) の簡易 3 棟＋合成電停・路線・人流） | **ゼロ**（Playwright で外部リクエスト発生時に即失敗させる） |
+| 構成 | 背景地図と空間データ | 外部通信 |
+| --- | --- | --- |
+| **初期表示（開発・展示）** | 国土地理院シームレス空中写真 `seamlessphoto`（CC BY 4.0 互換、API キー不要）。`raster-brightness-max`・`raster-saturation`・`raster-contrast` による暗めの調光で人流と路面電車を強調する | 地理院タイル |
+| **オンライン切替候補** | 国土地理院最適化ベクトルタイル `optimal_bvmap-v1.pmtiles` のダークテーマ（`BldA` を一律 10 m で簡易押し出し）、または地理院淡色地図 `pale` | PMTiles は約 16.9 GB の単一ファイルから HTTP Range Request で必要な範囲を取得。淡色地図は地理院タイルを取得 |
+| **オフライン自動検証（Stage 1 / CI）** | 外部タイル URL のないローカル空スタイルに経緯度グリッド GeoJSON と匿名合成 fixture を重ねる。描画ライブラリもローカルで配信する。 [公共交通 fixture](../data/fixtures/synthetic/transit/README.md) · [簡易建物 3 棟](../data/fixtures/synthetic/transit/offline_buildings.geojson) | **ゼロ**（Playwright で外部リクエスト発生時に失敗させる） |
+| **将来拡張** | MapLibre のスタイル URL 切替で Amazon Location Service Maps V2、または S3 / CloudFront 上の自前 PMTiles・建物 GeoJSON を利用できる構成とする | 選択した配信元 |
+
+地理院データの出典と加工の有無を表示します。Stage 1 の地図 E2E は #10 でカメラ・時刻・画面サイズを固定して実装します。プロトタイプのグリッド表示は地図タイルを取得せず、描画ライブラリは起動時に CDN から読み込みます。 [PULSE #10](https://github.com/nuance-sudo/buri-hackathon/issues/10)
 
 ## 5. 実データサンプルと匿名合成テスト fixture の分離
 
@@ -94,8 +98,8 @@ ADR 0001 および Loop Engineering の要件（Stage 1 で外部タイル通信
 
 ## 未確認事項と後続 Issue への引き継ぎ
 
-- **地図表現・ライブラリの再検討（次回判断・[#10](https://github.com/nuance-sudo/buri-hackathon/issues/10)）**: PLATEAU 未公開・OSM 高さ率 6.5% の実測結果を受け、3D（CesiumJS）を維持するか 2D / 2.5D 地図へ切り替えるかを次回セッションで判断する。切り替える場合はオフライン自動検証の構成とあわせて ADR 0001・`#10` を更新する。
+- **地図基盤と TRAM の実装**は ADR 0002 の採用方針を引き継ぐ。#10 で MapLibre GL JS 基盤と外部通信ゼロの E2E を整備し、#11 で共用軌道の重複排除、対象日の実 GTFS に基づく予定運行本数（本/時）の表示、主要電停の本数・ミニバーを実装する。 [ADR 0002](adr/0002-map-rendering-and-visualization.md) · [PULSE #10](https://github.com/nuance-sudo/buri-hackathon/issues/10) · [TRAM #11](https://github.com/nuance-sudo/buri-hackathon/issues/11)
 
 - **AI カメラ 27 地点の WGS84 参照座標マスタ（[#7](https://github.com/nuance-sudo/buri-hackathon/issues/7)）**: 路面電車の 39 電停は GTFS `stops.txt` に正確な `EPSG:4326` 座標がある一方、AI カメラ 27 地点には公式緯度経度がない。電停との距離・位置関係分析（[#11](https://github.com/nuance-sudo/buri-hackathon/issues/11)）に向け、設置場所名・公式配置図・OSM/地理院地図から 27 地点の参照座標テーブルを作成し精度区分を付与する。
-- **富山市中心部の建物 GeoJSON スナップショット生成（[#7](https://github.com/nuance-sudo/buri-hackathon/issues/7)・[#10](https://github.com/nuance-sudo/buri-hackathon/issues/10)）**: 方式 A（トークン不要の軽量 GeoJSON 2.5D 押し出し）向けに、OSM / Overture からの切り出しサイズと描画性能（CesiumJS 上のフレームレート）を検証する。ODbL 継承範囲（建物データ単体の配信と他データとの独立性）を確認して出典表示を設計する。
+- **自前の建物 GeoJSON は将来拡張候補**とする。採用を検討する際は、OSM / Overture からの切り出しサイズ、MapLibre GL JS での描画性能、ODbL の継承範囲と出典表示を確認する。
 - **GTFS-RT（リアルタイム位置・遅延）の扱い（将来拡張）**: `buscatch.jp` の `.pb` 配信 URL を確認済み。初期スコープの TRAM は静的 GTFS 予定便数に集中し、リアルタイム表示は将来拡張候補とする。
