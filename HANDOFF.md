@@ -10,7 +10,7 @@
 | [#2](https://github.com/nuance-sudo/buri-hackathon/issues/2) | 完了。Emulator 1.0.1046 で S3、Lambda、HTTP API、CDK 生成テンプレートのローカル配備を確認した。公式 Skill v2 の配置と、手順に沿った AWS CLI の疎通も確認した。 [PR #17](https://github.com/nuance-sudo/buri-hackathon/pull/17) · [検証記録](docs/aws-emulator-spike.md#確認結果) |
 | [#3](https://github.com/nuance-sudo/buri-hackathon/issues/3) | 完了。合成 fixture のハーネスを導入した。マージ後の CI で通常検証、意図的な失敗の検知、成果物の保存が成功した。 [PR #18](https://github.com/nuance-sudo/buri-hackathon/pull/18) · [CI](https://github.com/nuance-sudo/buri-hackathon/actions/runs/47489579313) |
 | [#5](https://github.com/nuance-sudo/buri-hackathon/issues/5) | GTFS 配布元 `api.gtfs-data.jp`（CC0 1.0、2022-06〜2027-03 の履歴）、PLATEAU 富山市未公開、OSM の高さ・階数属性率 6.5% を確認済み。試作での比較を経て MapLibre GL JS の 2D / 2.5D 表示とオフライン構成を採用した。Issue 本文・コメントへの反映は次回作業。 [調査記録](docs/gtfs-map-buildings.md) · [HTML サマリー](docs/gtfs-map-buildings.html) · [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md) · [地図プロトタイプ](docs/map-prototype.html) |
-| [#4](https://github.com/nuance-sudo/buri-hackathon/issues/4) | 完了（ブランチ `issue-4-ai-camera-data`）。実 CSV 2 系統（日次静的 CP932 3 スキーマ・`/db/` UTF-8 BOM）、期間 2023-02-25〜2026-12-04、欠損/方向/利用条件を記録し、実サンプルと匿名合成 fixture を分離した。 [調査記録](docs/ai-camera-pedestrian-data.md) · [HTML サマリー](docs/ai-camera-pedestrian-data.html) |
+| [#4](https://github.com/nuance-sudo/buri-hackathon/issues/4) | 完了。実 CSV 2 系統（日次静的 CP932 3 スキーマ・`/db/` UTF-8 BOM）、期間 2023-02-25〜2026-12-04、欠損/方向/利用条件を記録し、実サンプルと匿名合成 fixture を分離した。 [調査記録](docs/ai-camera-pedestrian-data.md) · [HTML サマリー](docs/ai-camera-pedestrian-data.html) |
 
 ## 1. 企画の決定事項
 
