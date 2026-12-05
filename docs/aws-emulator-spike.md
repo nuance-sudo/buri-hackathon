@@ -54,21 +54,23 @@ curl --noproxy 127.0.0.1 --fail --silent --show-error \
 
 ## 確認結果
 
-| 操作 | 初回 Codex Cloud での結果 | AWS 公開レポート 1.0.1046 の対応するテスト |
-| --- | --- | --- |
-| S3 PutObject / GetObject | 実行待ち | `s3.cli-s3-put-get-roundtrip` が成功 |
-| Python 3.12 Lambda の Invoke | ローカルの Python でハンドラーの戻り値を確認。Emulator での実行待ち | `lambda.invoke-echo` が成功 |
-| HTTP API の GET → Lambda プロキシ | 実行待ち | `apigatewayv2.invoke-http-api-lambda-proxy` が成功。HTTP 200 とリクエストを反映した応答を検査 |
-| CDK synth | 成功。S3、Lambda、HTTP API、ルート、統合、Lambda 呼び出し許可の定義を確認 | 参考として `cloudformation__dynamodb__ecr__iam__s3__ssm.cdk-bootstrap-provisions-toolkit-and-serves-default-synth-deploy` が成功 |
-| 生成テンプレートのローカル配備 | 実行待ち | 上記 CDK テストはデフォルトの bootstrap を利用した別構成。このスタックの配備は実機で確認する |
+2026-12-05 に AWS 公式 Debian パッケージ 1.0.1046 の署名と公開鍵の指紋を確認し、一時領域に展開して Linux で起動しました。専用 CA を指定したループバックの HTTPS ヘルスチェックは `ok` を返しました。終了時には実行用の CA と認証ファイルが削除されました。 [実行結果の記録](https://github.com/nuance-sudo/buri-hackathon/pull/17)
 
-接続ガードは模擬のローカル TLS エンドポイントで検証しました。親プロセスの AWS 設定の無視、認証ファイルの不足・形式不正、アカウントの不一致、SDK と API Gateway のループバック外の宛先拒否を確認しました。
+| 操作 | Codex 環境での実測 | AWS 公開レポート 1.0.1046 の対応するテスト |
+| --- | --- | --- |
+| S3 PutObject / GetObject | `smoke.py s3` が終了コード 0 | `s3.cli-s3-put-get-roundtrip` が成功 |
+| Python 3.12 Lambda の Invoke | `smoke.py lambda` が終了コード 0 | `lambda.invoke-echo` が成功 |
+| HTTP API の GET → Lambda プロキシ | `smoke.py gateway` が終了コード 0 | `apigatewayv2.invoke-http-api-lambda-proxy` が成功。HTTP 200 とリクエストを反映した応答を検査 |
+| CDK synth | `npm run synth` が終了コード 0 | 参考として `cloudformation__dynamodb__ecr__iam__s3__ssm.cdk-bootstrap-provisions-toolkit-and-serves-default-synth-deploy` が成功 |
+| 生成テンプレートのローカル配備 | `smoke.py deploy` が終了コード 0 | 上記 CDK テストはデフォルトの bootstrap を利用した別構成 |
+
+専用認証ファイルがない場合は終了コード 1 で停止しました。模擬のローカル TLS エンドポイントでは、親プロセスの AWS 設定の無視、認証ファイルの形式不正、アカウントの不一致、SDK と API Gateway のループバック外の宛先拒否を確認しました。
 
 公開スコアの SHA-256 を GitHub Release の値と照合し、Evaluation Suite の対応するテストを確認しました。公開レポートには `lambda.invoke-with-response-stream-managed-streaming`、`cloudformation.cdk-rebootstrap-with-a-custom-template-updates-the-toolkit-stack-in-place` の失敗もあります。これらは今回の最小スコープの対象外です。このプロジェクトの操作で `NotImplemented` が出た場合は、操作名、HTTP ステータス、Emulator バージョンを記録します。 [公開レポート](https://github.com/aws/aws-emulator/releases/tag/v1.0.1046) · [Evaluation Suite](https://github.com/aws/aws-emulator-evaluation-suite/tree/5861b9208a1a9c5665cd634c68f00fb562bc7088)
 
-初回の Codex Cloud 環境は公式配布先 `downloads.aws.com` へのアクセスが HTTP 403 で拒否され、公開済み環境設定でも追加できませんでした。再確認した Dot クラウドも同ドメインが許可先に含まれず、Emulator とコンテナ実行環境は未導入でした。GitHub Release に公式パッケージはなく、公式ソースビルドに必要な空き容量（100 GB 以上）もありません。別経路での取得や実 AWS への接続は行っていません。 [Release の配布ファイル](https://github.com/aws/aws-emulator/releases/expanded_assets/v1.0.1046) · [公式ソースビルド要件](https://github.com/aws/aws-emulator/tree/v1.0.1046#building-from-source)
+初回の検証は公式配布先へのアクセス制限で止まり、構文チェック、Lambda ハンドラーの直接実行、SDK・HTTP のスタブまで確認しました。固定版の公式パッケージを取得できた環境で通し検証を行った結果が上の表です。SAM CLI への切り替えは互換性不足が生じた場合に検証します。
 
-再確認では、取得できた PR ソースに対する JavaScript / Python の構文チェック、Python 3.12 で Lambda ハンドラーの直接入力と HTTP API v2 入力、`smoke.py` は SDK と HTTP をスタブに置き換えて 4 コマンドの入力・判定を確認し、認証ファイルがない場合や Gateway の接続先がループバック外の場合は送信前に停止することも確認しました。いずれも実 Emulator の検証には数えません。公式パッケージを取得できる Linux ホストで `curl` のヘルスチェックと `smoke.py deploy` / `s3` / `lambda` / `gateway` を実行し、バージョン、各コマンドの終了コード、`PASS` またはエラーを PR に記録します。
+Codex の公式 `aws-emulator` Skill は `aws agent-toolkit list-installed-skills --agent codex` で配置を確認しました。公式カタログの v2 から取得した `SKILL.md` と参照文書8件はすべて配置済みファイルとバイト単位で一致しました。Skill に沿った検証では、ループバックの HTTPS ヘルスチェック、STS アカウント `000000000000`、SQS の `hello` 送受信、正常停止を確認しました。 [追加検証](https://github.com/nuance-sudo/buri-hackathon/issues/2) · [AWS CLI の公式手順](https://docs.aws.amazon.com/agent-toolkit/latest/userguide/aws-cli.html)
 
 ## 互換性が不足した場合の開発経路
 

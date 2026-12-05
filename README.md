@@ -20,9 +20,9 @@
 - **AWS** はアプリと分析 API の実行・配信を担います。S3 は必要に応じて配信スナップショットを保持します。
 - **ローカル** では AWS 公式 AWS Emulator を第一候補に、合成 fixture とアダプターを使って、実 AWS・Fabric の認証なしで検証ループを回せる構成にします。
 
-開発は仕様と受入条件から始め、実装、ローカル実行、自動テスト、修正、PR の順に進めます。最初に合成 fixture の人流 1 件を API 経由で 3D 地図に表示し、E2E テストで確かめます。Emulator の互換性検証を #2、共通コマンドと CI の構築を #3 で進めます。データソース調査の #4 と #5 は先行できます。 [Emulator #2](https://github.com/nuance-sudo/buri-hackathon/issues/2) · [開発ハーネス #3](https://github.com/nuance-sudo/buri-hackathon/issues/3) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9)
+開発は仕様と受入条件から始め、実装、ローカル実行、自動テスト、修正、PR の順に進めます。アプリの最初の目標は、合成 fixture の人流 1 件を API 経由で 3D 地図に表示し、E2E テストで確かめることです。先に人流データと GTFS・地図・建物データの調査を並行して進められます。 [人流データ調査 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) · [GTFS・地図データ調査 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9)
 
-アプリ、Makefile、CI は実装予定です。現時点で実行できる検証と、各コマンドが提供される予定の Issue は開発手順と Emulator スパイクを参照してください。 [AGENTS.md](AGENTS.md) · [Emulator スパイク](docs/aws-emulator-spike.md)
+合成 fixture の開発ハーネス、Makefile、GitHub Actions は運用中です。実 AWS・Fabric の認証なしで、ローカルの検証画面とテストの失敗検知を確認できます。AWS Emulator では S3、Lambda、HTTP API、CDK 生成テンプレートのローカル配備を確認済みです。 [開発手順](AGENTS.md) · [ハーネスの使い方](docs/loop-harness.md) · [Emulator スパイク](docs/aws-emulator-spike.md)
 
 ## 設計とデータ利用
 

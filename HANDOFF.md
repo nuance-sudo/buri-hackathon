@@ -2,7 +2,13 @@
 
 最終更新: 2026-12-05  
 対象リポジトリ: https://github.com/nuance-sudo/buri-hackathon  
-状態: 企画・アーキテクチャの検討完了、開発 Issue #1–#15 登録済み。実装・データ取得・デプロイは未着手。
+状態: 企画・開発契約と開発ハーネスを整備済み。AWS Emulator の対象操作は実機確認済み。次は人流データと GTFS・地図・建物データの調査。
+
+| Issue | 現状と証跡 |
+| --- | --- |
+| [#1](https://github.com/nuance-sudo/buri-hackathon/issues/1) | 完了。README、ADR、開発手順を整備した。 [PR #16](https://github.com/nuance-sudo/buri-hackathon/pull/16) |
+| [#2](https://github.com/nuance-sudo/buri-hackathon/issues/2) | 完了。Emulator 1.0.1046 で S3、Lambda、HTTP API、CDK 生成テンプレートのローカル配備を確認した。公式 Skill v2 の配置と、手順に沿った AWS CLI の疎通も確認した。 [PR #17](https://github.com/nuance-sudo/buri-hackathon/pull/17) · [検証記録](docs/aws-emulator-spike.md#確認結果) |
+| [#3](https://github.com/nuance-sudo/buri-hackathon/issues/3) | 完了。合成 fixture のハーネスを導入した。マージ後の CI で通常検証、意図的な失敗の検知、成果物の保存が成功した。 [PR #18](https://github.com/nuance-sudo/buri-hackathon/pull/18) · [CI](https://github.com/nuance-sudo/buri-hackathon/actions/runs/47489579313) |
 
 ## 1. 企画の決定事項
 
@@ -26,7 +32,7 @@ Local First × AWS Native × Loop Engineering。
 - Fabric: データ分析基盤。Data Factory / Notebook、OneLake Lakehouse、Bronze（原本）→ Silver（正規化）→ Gold（時系列・空間結合・集計）。AWS 側の S3 には必要に応じて配信用スナップショットを置く。ライブ GraphQL 連携は選択肢であり、必須ではない。
 - UI: React / Vite / TypeScript / CesiumJS / Resium を候補。地図・時間スライダー・比較グラフ、JSON Schema ベースの Generative UI。
 - Backend: Python / FastAPI / uv を候補。ドメインロジックと AWS/Fabric アクセスを分離し、Adapter で環境差を吸収する。
-- Local: AWS **公式 AWS Emulator** を第一候補（LocalStack ではない）。公式 aws-emulator Skill も検証する。S3、Lambda、API Gateway、CDK 連携は実際にスパイクで検証し、対応していない操作は SAM CLI 等で代替を判断する。AgentCore Dev、Mock LLM、DuckDB / Parquet / GeoJSON fixture を候補とする。
+- Local: AWS **公式 AWS Emulator** を第一候補とする。確認済みの操作と互換性不足時の代替手順はスパイクに記録した。AgentCore Dev、Mock LLM、DuckDB / Parquet / GeoJSON fixture を候補とする。 [Emulator スパイク](docs/aws-emulator-spike.md)
 - 本番サービスや API の対応状況、リージョン、認証方式、モデル、CDK の詳細は未決定。AWS/Fabric への接続なしで回せるテストを優先し、実環境の統合検証を別にする。
 - データの扱い: 定点カメラの通行量から個人の移動経路やユニーク人数は推定しない。GTFS の予定便数は実乗客数ではない。イベント時の差分は因果効果と断定しない。欠損とゼロを区別する。日付・観測時刻は JST、出典・取得日・データ版を保持する。
 
@@ -34,9 +40,9 @@ Local First × AWS Native × Loop Engineering。
 
 最初に AI コーディングエージェントが自律的に検証できる開発環境を作る。仕様・受入条件 → 実装 → ローカル実行 → 自動テスト → 失敗分析・修正 → PR。
 
-- Makefile 等の共通インターフェース: setup / up / down / seed / reset / lint / test / integration / e2e / eval / verify / logs / screenshot（設計案。未実装）。
+- Makefile で `setup`、`up`、`down`、`seed`、`reset`、`verify`、`verify-check-failure`、`logs` を実行できる。 [ハーネスの使い方](docs/loop-harness.md)
 - AGENTS.md に実行手順、制約、完了条件、テストの証跡を定義。
-- pytest / Vitest / Playwright、GitHub Actions。固定 fixture、カメラ位置、時刻、画面サイズで再現可能な Geo UI テスト。外部タイルに依存しない簡易地図を用意。
+- pytest・Vitest・Playwright で固定 fixture と最小画面を検証する。GitHub Actions も同じ Make コマンドを使う。Geo UI ではカメラ位置・時刻・画面サイズを固定し、外部タイルに依存しない簡易地図を用意する。
 - エージェント評価は文章一致ではなく、ツール選択・数値と出典・構造化 UI・異常時の処理を検証。
 - ローカル AWS 認証は専用のダミー資格情報・エンドポイントを使い、本番への誤接続を防止。秘密情報を Git に登録しない。
 - 初期の最小垂直スライス: fixture の人流データ → API → 3D 地図 → E2E テスト。完成後に機能を追加する。
@@ -65,7 +71,7 @@ Local First × AWS Native × Loop Engineering。
 
 各 Issue 本文に目的・優先度・依存関係・受入条件・証跡を定義済み。新規 Issue の重複登録は不要。
 
-次のセッションでは、最新のリポジトリと Issue 状態を読み直し、まず #1 の README.md / AGENTS.md / ADR の整備を進める。その後 #2 → #3 の開発基盤と #4 / #5 のデータ調査を並行できる。今回の引き継ぎファイルだけでは #1 は完了扱いにしない。設計変更が必要なら ADR と Issue に反映する。
+次に [人流データ調査 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) と [GTFS・地図・建物データ調査 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) を並行して進める。[イベント・気象調査 #6](https://github.com/nuance-sudo/buri-hackathon/issues/6) は #4 の結果を、[Fabric データ契約 #7](https://github.com/nuance-sudo/buri-hackathon/issues/7) は #4 と #5 の結果を待つ。
 
 ## 5. 参考リンク・未確認事項
 
@@ -86,8 +92,8 @@ Local First × AWS Native × Loop Engineering。
 - PLATEAU: https://www.mlit.go.jp/plateau/open-data/
 - 建物代替: https://cesium.com/platform/cesium-ion/content/cesium-osm-buildings/ / https://docs.overturemaps.org/guides/buildings/
 
-優先して確認すること: 人流 CSV の実ファイル・期間・粒度・座標・欠損・取得条件、GTFS の履歴と有効期間、イベント日時と人流期間の重なり、富山市の建物データ収録・高さ・利用条件、AWS Emulator の必要 API 対応、Fabric の容量と認証、イベント規約・締切・コード再利用可否。PLATEAU の富山市モデルは以前の公開一覧で見つからなかったため前提にしない。推計・行政計画・実績・仮想シナリオを混同しない。
+優先して確認するのは、人流 CSV の実ファイル・期間・粒度・座標・欠損・利用条件と、GTFS の履歴・有効期間、富山市の建物データ収録・高さ・利用条件。イベント日時と人流期間の重なり、Fabric の容量と認証、イベント規約・締切・コード再利用可否も未確認。PLATEAU の富山市モデルは以前の公開一覧で見つからなかったため前提にしない。推計・行政計画・実績・仮想シナリオを混同しない。
 
 ## 6. 再開用の指示
 
-このファイルと Issue #1–#15 を読み、現状との差分を確認したうえで Issue #1 から着手する。まず企画・アーキテクチャ・開発ループの契約を整備し、受入条件を確認する。実装・インフラ操作は検証を伴って段階的に進め、未確認の仕様を確定扱いしない。
+最新の Issue 状態を確認し、上記の依存関係に沿って着手する。データ調査では、取得・加工・公開・再配布の条件をソースごとに記録する。設計を変更する場合は ADR と該当 Issue に根拠を残す。

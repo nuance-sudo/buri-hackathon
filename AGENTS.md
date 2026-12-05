@@ -17,18 +17,18 @@ git diff --check origin/main...HEAD
 git diff --check HEAD
 ```
 
-アプリ用コマンドは #3 で実装する予定。各段階で利用できるターゲットは、チェックアウトしたブランチの Makefile と対象 Issue で確認する。 [ハーネスと CI #3](https://github.com/nuance-sudo/buri-hackathon/issues/3)
+合成 fixture のハーネスで使えるコマンドは以下のとおり。アプリの開発が進んだら、利用できるターゲットをチェックアウトしたブランチの Makefile と対象 Issue で確認する。 [ハーネスの使い方](docs/loop-harness.md) · [ハーネスと CI #3](https://github.com/nuance-sudo/buri-hackathon/issues/3)
 
-| 予定のコマンド | 役割 |
+| コマンド | 役割 |
 | --- | --- |
 | `make setup` | ローカルの依存関係を準備する |
 | `make up` / `make down` | ローカルサービスを起動・停止する |
 | `make seed` / `make reset` | 固定 fixture を投入し、ローカル検証の状態を戻す |
-| `make lint` / `make test` | 静的検査と pytest・Vitest のテストを実行する |
-| `make integration` / `make e2e` | ローカルサービス間の連携と Playwright の受入シナリオを検証する |
-| `make eval` | エージェントのツール選択、数値・出典、構造化 UI、異常時の処理を検証する |
-| `make verify` | 実 AWS・Fabric の認証を要しない検証をまとめて実行する |
-| `make logs` / `make screenshot` | ログを確認し、UI を検証する画面の証跡を採取する |
+| `make verify` | 実 AWS・Fabric の認証なしで pytest・Vitest・Playwright を実行する |
+| `make verify-check-failure` | 意図的な失敗を検知し、終了コード・ログ・画像・トレースの保存を確かめる |
+| `make logs` | 直近の検証と手動起動のログを表示する |
+
+個別の `lint`、`test`、`integration`、`e2e`、`eval`、`screenshot` ターゲットは今後の候補。現時点のスクリーンショットは `make verify` と `make verify-check-failure` が成果物に保存する。
 
 ## ローカル開発の制約
 
