@@ -75,15 +75,17 @@ def emulator_session(port, directory):
         sdk_client.meta.events.register("before-send.*.*", check_destination)
         return sdk_client
 
-    require(client("sts").get_caller_identity()["Account"] == ACCOUNT, "Unexpected AWS account.")
+    account = client("sts").get_caller_identity()["Account"]
+    require(account == ACCOUNT, "Unexpected AWS account.")
+    print(f"STS account: {account}")
     return client, ssl.create_default_context(cafile=str(ca_file))
 
 
-def deploy(cloudformation):
-    require(TEMPLATE.is_file(), "Run npm run synth before deploy.")
+def deploy(cloudformation, template):
+    require(template.is_file(), "Run npm run synth before deploy.")
     cloudformation.create_stack(
         StackName=STACK,
-        TemplateBody=TEMPLATE.read_text(encoding="utf-8"),
+        TemplateBody=template.read_text(encoding="utf-8"),
         Capabilities=["CAPABILITY_IAM"],
     )
     cloudformation.get_waiter("stack_create_complete").wait(
@@ -147,13 +149,14 @@ def main():
     parser.add_argument("check", choices=("deploy", "s3", "lambda", "gateway"))
     parser.add_argument("--port", type=int, default=9297)
     parser.add_argument("--run-dir", type=Path)
+    parser.add_argument("--template", type=Path, default=TEMPLATE)
     args = parser.parse_args()
     run_dir = args.run_dir or Path.home() / ".aws" / "emulator" / str(args.port)
     client, tls = emulator_session(args.port, run_dir)
 
     cloudformation = client("cloudformation")
     if args.check == "deploy":
-        deploy(cloudformation)
+        deploy(cloudformation, args.template)
     else:
         stack = cloudformation.describe_stacks(StackName=STACK)["Stacks"][0]
         outputs = {item["OutputKey"]: item["OutputValue"] for item in stack["Outputs"]}

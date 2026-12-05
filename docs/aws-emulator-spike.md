@@ -2,57 +2,51 @@
 
 対象は [Issue #2](https://github.com/nuance-sudo/buri-hackathon/issues/2) の S3、Lambda、API Gateway、CDK です。検証用の最小スタックは [tools/aws-emulator](../tools/aws-emulator) にあります。
 
-## バージョンと起動
+## バージョンと導入
 
-互換性比較の基準は AWS Emulator **1.0.1046** です。再現には `LTS/latest` ではなく、バージョンを含む公式パッケージを使います。別バージョンで検証する場合は、その公開レポートと照合して結果を別に記録します。CDK と Boto3 の依存関係はリポジトリ内のロックファイルで固定しています。 [公式のバージョン固定手順](https://docs.aws.amazon.com/emulator/latest/userguide/versioning.html#finding-and-installing-a-specific-version) · [AWS Emulator 1.0.1046](https://github.com/aws/aws-emulator/releases/tag/v1.0.1046)
+Stage 2 には公式 Skill の手順に従い、`LTS/latest` の AWS Emulator を使います。下のスパイク記録は **1.0.1046** で取得した結果です。`make verify-emulator` は実行したバージョンを `version.log` に記録します。CDK と Boto3 の依存関係はリポジトリ内のロックファイルで固定しています。 [AWS Emulator のリリース](https://github.com/aws/aws-emulator/releases)
 
-このスパイクの通し検証は Linux のネイティブ実行を前提としています。公式配布先へのアクセスが許可されたホストで、OS と CPU に対応するパッケージを選びます。Debian / Ubuntu の例です。Amazon Linux 等の RPM のファイル名は、x86_64 の場合 `aws-emulator-1.0.1046-1-x86_64.rpm`、Arm の場合は末尾が `-aarch64.rpm` です。署名の確認とインストールは [Linux での導入](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-linux.html) に従ってください。
-
-```sh
-version=1.0.1046
-arch=$(dpkg --print-architecture) # amd64 または arm64
-package="aws-emulator_${version}-1_${arch}.deb"
-curl --fail --silent --show-error --location --output "$package" \
-  "https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/$package"
-```
-
-[公式 Docker 手順](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-docker.html) も同じ Linux パッケージからイメージを作ります。公式のビルド済みイメージはありません。Docker で検証する場合は Dockerfile の配布 URL も固定し、API Gateway 用の別ポートをループバックだけに公開します。
-
-インストール後にバージョンを照合して起動します。
+Stage 2 は Linux のネイティブ実行を前提とします。公式配布先にアクセスできるホストで、OS と CPU に対応するパッケージを選びます。Debian / Ubuntu で `sudo` を使わず準備する場合は、一時領域に公式パッケージと署名を取得します。 [Linux での導入](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-linux.html)
 
 ```sh
-aws-emulator --version | grep -E '(^|[[:space:]])1[.]0[.]1046($|[[:space:]])' &&
-  aws-emulator --bind 127.0.0.1 --port 9297 --auth on --telemetry off
+emulator_dir=$(mktemp -d)
+package="aws-emulator_$(dpkg --print-architecture).deb"
+release=https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/latest
+curl -fsSLo "$emulator_dir/$package" "$release/$package"
+curl -fsSLo "$emulator_dir/$package.sig" "$release/$package.sig"
 ```
 
-Emulator はフォアグラウンドで実行します。検証後は起動した端末で Ctrl+C を押して終了します。リソースはメモリに保持されるため、再起動すると検証用スタックとデータが消えます。再検証は新しいプロセスで行います。 [AWS Emulator コマンドリファレンス](https://docs.aws.amazon.com/emulator/latest/userguide/cli-reference.html)
+公式手順に従い、公開鍵の指紋とパッケージの署名を確認してから展開します。 [パッケージの署名検証](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-linux.html#getting-started-linux-verify)
+
+```sh
+dpkg-deb -x "$emulator_dir/$package" "$emulator_dir/extracted"
+export AWS_EMULATOR_BIN="$emulator_dir/extracted/opt/aws-emulator/bin/aws-emulator"
+"$AWS_EMULATOR_BIN" --version
+```
+
+パッケージをインストール済みの場合は PATH 上の `aws-emulator` を使えます。 [AWS Emulator コマンドリファレンス](https://docs.aws.amazon.com/emulator/latest/userguide/cli-reference.html)
 
 公式の `aws-emulator` Skill は AWS の公開リポジトリから参照できます。このスパイクでは取得時のコミット `8bc635d` の Skill と手順を確認しました。対応するエージェントへのインストールには、AWS CLI 2.35.0 以上で `aws agent-toolkit add-skill --skill-name aws-emulator --region us-east-1` を使えます。 [確認した公式 Skill](https://github.com/aws/agent-toolkit-for-aws/tree/8bc635d491131d2c7cb046c6da49b56dfd38ff1a/plugins/aws-core/skills/aws-emulator) · [AWS のインストール手順](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-agent.html)
 
 ## 認証・TLS と検証コマンド
 
-Emulator が起動ごとに生成する専用の署名キーと `ca.pem` を使います。検証スクリプトは親プロセスの AWS 設定を破棄し、SDK の宛先を `https://127.0.0.1:<port>` に固定します。設定が不足している場合、STS が検証用アカウント `000000000000` を返さない場合、リクエスト先が許可したループバックから外れる場合は処理を中断します。API Gateway の呼び出しも、返されたループバックアドレスに直接接続し、HTTPS には検証用 CA を使います。署名キー、設定ファイル、証明書は各実行に閉じ、リポジトリには含めません。 [公式 SDK 接続手順](https://docs.aws.amazon.com/emulator/latest/userguide/point-sdk-to-emulator.html)
-
-リポジトリのルートから以下を実行します。依存関係には Node.js、npm、Python 3.12、uv が必要です。
+リポジトリのルートで実行します。初回の依存取得にはネットワークと Python 3.12（venv と pip を含む）、Node.js 24、npm、GNU Make が必要です。
 
 ```sh
-cd tools/aws-emulator
-npm ci
-uv venv --python 3.12 .venv
-uv pip sync --python .venv/bin/python --require-hashes requirements.txt
-npm run synth
-
-curl --noproxy 127.0.0.1 --fail --silent --show-error \
-  --cacert ~/.aws/emulator/9297/ca.pem https://127.0.0.1:9297/__admin/health
-.venv/bin/python smoke.py deploy
-.venv/bin/python smoke.py s3
-.venv/bin/python smoke.py lambda
-.venv/bin/python smoke.py gateway
+make setup-emulator
+make verify-emulator
+make logs-emulator
 ```
 
-ポートを変更した場合は `smoke.py` に `--port` を渡します。生成ファイルの場所を明示する場合は `--run-dir` を使います。起動前でも synth は実行できます。CloudFormation への送信は `deploy` が担当し、インラインの Lambda と `BootstraplessSynthesizer` を使うこのスタックは CDK bootstrap を省略します。各チェックはデプロイ済みスタックの出力を使い、成功時に `PASS <check>` を表示します。失敗時は終了コードとエラーが出ます。 [CDK と AWS Emulator の公式手順](https://docs.aws.amazon.com/cdk/v2/guide/testing-locally-aws-emulator.html)
+各実行は新しい一時領域と空きループバックポートで Emulator を起動します。起動時に認証を有効にし、テレメトリを無効にします。その回の `ca.pem` で HTTPS の `/__admin/health` を確認した後、CDK synth と `smoke.py deploy`、`s3`、`lambda`、`gateway` を順に実行します。`deploy` はインラインの Lambda と `BootstraplessSynthesizer` を使うスタックを CloudFormation に送信するため、CDK bootstrap は省略できます。 [CDK と AWS Emulator の公式手順](https://docs.aws.amazon.com/cdk/v2/guide/testing-locally-aws-emulator.html)
+
+子プロセスには親の `AWS_*` を引き継がず、npm の更新確認と CDK の外部参照・テレメトリを無効にします。各 AWS チェックで専用の署名キーを使い、STS が `000000000000` を返すことを確認します。SDK は検証用 CA を使い、`https://127.0.0.1:<port>` 以外へのリクエストを拒否します。API Gateway の呼び出しも `127.0.0.1` に直接接続し、HTTPS には同じ CA を使います。 [公式 SDK 接続手順](https://docs.aws.amazon.com/emulator/latest/userguide/point-sdk-to-emulator.html)
+
+成功・失敗・割り込み時にその回の Emulator を停止し、設定、署名キー、証明書、CDK 出力を含む一時領域を削除します。実行ごとの終了コードとログは `.artifacts/emulator/<実行ID>/` に残ります。Stage 1 と実環境の Stage 3 を含む開発手順はハーネスの文書を参照してください。 [検証フロー](loop-harness.md)
 
 ## 確認結果
+
+Stage 2 の Make ターゲットでも、公式 Debian パッケージ 1.0.1046 で HTTPS ヘルスチェックから HTTP API まで通し、全ステップが終了コード 0 で完了しました。通信追跡ではループバックの IP アドレスだけを観測し、synth の失敗時と `SIGTERM` での中断時にはプロセスと一時領域が残らないことを確認しました。
 
 2026-12-05 に AWS 公式 Debian パッケージ 1.0.1046 の署名と公開鍵の指紋を確認し、一時領域に展開して Linux で起動しました。専用 CA を指定したループバックの HTTPS ヘルスチェックは `ok` を返しました。終了時には実行用の CA と認証ファイルが削除されました。 [実行結果の記録](https://github.com/nuance-sudo/buri-hackathon/pull/17)
 

@@ -2,3 +2,7 @@
 /cdk.out/
 /node_modules/
 /__pycache__/
+ca.pem
+emulator_credentials
+config
+truststore.p12
