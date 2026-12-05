@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>富山市 AI カメラ人流データ 調査サマリー | TOYAMA PULSE</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-alt: #f0f4fa;
+      --text: #142033;
+      --muted: #5a6a82;
+      --border: #dde5f0;
+      --accent: #1d5fd6;
+      --accent-soft: #e7f0ff;
+      --teal: #0e9384;
+      --teal-soft: #e6f7f5;
+      --amber: #c26d0a;
+      --amber-soft: #fff4e5;
+      --rose: #c93356;
+      --rose-soft: #fdecef;
+      --radius: 14px;
+      --shadow: 0 2px 10px rgba(20, 32, 51, 0.05);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    header {
+      background: linear-gradient(135deg, #0f274c 0%, #1d4f9c 60%, #157a8c 100%);
+      color: #fff;
+      padding: 36px 24px 32px;
+    }
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+      letter-spacing: 0.02em;
+    }
+    header h1 {
+      margin: 0 0 8px;
+      font-size: clamp(22px, 3vw, 30px);
+      line-height: 1.3;
+    }
+    header p {
+      margin: 0;
+      color: rgba(255, 255, 255, 0.88);
+      font-size: 14px;
+      max-width: 780px;
+    }
+    main {
+      padding: 24px 20px 56px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+    }
+    .kpi-label {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .kpi-value {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.25;
+    }
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+    }
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .section h2 {
+      margin: 0;
+      font-size: 18px;
+    }
+    .section-note {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover {
+      border-color: var(--accent);
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .chart-box {
+      width: 100%;
+      overflow-x: auto;
+    }
+    .chart-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 13px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .pill-blue { background: var(--accent-soft); color: var(--accent); }
+    .pill-teal { background: var(--teal-soft); color: var(--teal); }
+    .pill-amber { background: var(--amber-soft); color: var(--amber); }
+    .pill-rose { background: var(--rose-soft); color: var(--rose); }
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 18px;
+    }
+    .card-soft {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 15px 16px;
+    }
+    .card-soft h3 {
+      margin: 0 0 8px;
+      font-size: 15px;
+    }
+    .card-soft ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+    }
+    .card-soft li {
+      margin-bottom: 5px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-alt);
+      font-weight: 700;
+      color: #2c3d55;
+      white-space: nowrap;
+    }
+    td.num, th.num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    tr:hover td {
+      background: #f9fbff;
+    }
+    .bar-track {
+      background: #e9eff7;
+      border-radius: 999px;
+      height: 10px;
+      width: 100%;
+      min-width: 90px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #1d5fd6, #1496a5);
+    }
+    .bar-fill.we {
+      background: linear-gradient(90deg, #e07a16, #e6496a);
+    }
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+      align-items: center;
+    }
+    .filter-bar input, .filter-bar select {
+      padding: 7px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+      background: #fff;
+      color: var(--text);
+    }
+    .map-grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .map-grid { grid-template-columns: 1fr; }
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+    .breakdown-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .bd-item {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .bd-label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .bd-val {
+      font-size: 18px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .callout {
+      border-left: 4px solid var(--amber);
+      background: var(--amber-soft);
+      padding: 12px 15px;
+      border-radius: 0 10px 10px 0;
+      font-size: 13.5px;
+      margin-top: 14px;
+    }
+    footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      padding: 16px 20px 36px;
+    }
+    footer a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="badge-row">
+        <span class="badge">TOYAMA PULSE</span>
+        <span class="badge">Issue #4 実現性検証</span>
+        <span class="badge">確認日: 2026-12-05</span>
+      </div>
+      <h1>富山市 AI カメラ人流データ 調査サマリー</h1>
+      <p>
+        富山市中心市街地（富山駅周辺〜総曲輪・中央通り）の AI カメラ公開データを実測確認した結果のまとめです。
+        期間・スキーマ・時間帯特性・欠損や重複の注意点・27 地点の全体像をひと目で確認できます。
+      </p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- KPI -->
+    <section class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">取得可能期間（1 時間粒度・JST）</div>
+        <div class="kpi-value">2023-02-25 〜 最新</div>
+        <div class="kpi-sub">確認時点 2026-12-04 まで約 3.8 年分（翌日 01:00 更新）</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">公開観測地点・カメラ台数</div>
+        <div class="kpi-value">27 地点 / 52 台</div>
+        <div class="kpi-sub">富山駅周辺 13 地点(24台) ＋ 中心商店街 14 地点(28台)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">推奨主ソース（Bronze 原本）</div>
+        <div class="kpi-value">日次静的 CSV</div>
+        <div class="kpi-sub">CP932 / 24時間・属性・滞留・方向を欠落なく収録（3 スキーマ）</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">利用条件・自動取得</div>
+        <div class="kpi-value">自由利用・改変可</div>
+        <div class="kpi-sub">富山市出典表示必須 / 認証なし HTTPS GET 可（低頻度取得推奨）</div>
+      </div>
+    </section>
+
+    <!-- 1. 時間帯別実測プロフィール -->
+    <section class="section">
+      <div class="section-head">
+        <h2>1. 時間帯別の実測イメージ（2025-05-01 実データ）</h2>
+        <span class="section-note">地点を切り替えて、スキーマ系統ごとの通行量・方向・属性の違いを確認できます</span>
+      </div>
+      <div class="tabs" id="hourly-tabs"></div>
+      <div class="chart-meta" id="hourly-meta"></div>
+      <div class="chart-box" id="hourly-chart"></div>
+      <div id="hourly-breakdown"></div>
+      <div class="callout">
+        <strong>観測時間の注意点：</strong>
+        公式案内では「2024-04-01 から 5 時〜24 時観測」ですが、実データでは <code>01:00〜03:00</code> が 0 になる一方、<code>00:00</code> と <code>04:00</code> にも少数カウントが残ります。<code>/db/</code> 出力は <code>5:00〜23:00</code> しか列に出さないのに <code>Total</code> は 24 時間合計のため、列合計と <code>Total</code> が一致しない日が多数あります。
+      </div>
+    </section>
+
+    <!-- 2. 代表 8 地点の全期間ボリューム比較 -->
+    <section class="section">
+      <div class="section-head">
+        <h2>2. 代表 8 地点の規模感と平日・休日差（2023-02-25 〜 2026-12-04）</h2>
+        <span class="section-note">1,343 観測日（/db/ 出力ベース）の延べ通過カウント ※ユニーク人数ではありません</span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>地点</th>
+              <th>エリア</th>
+              <th class="num">日平均（延べ）</th>
+              <th style="min-width:140px;">規模比較</th>
+              <th class="num">平日平均</th>
+              <th class="num">土日平均</th>
+              <th class="num">休日/平日比</th>
+              <th class="num">性別分類率</th>
+              <th class="num">全ゼロ日数</th>
+            </tr>
+          </thead>
+          <tbody id="rep-table-body"></tbody>
+        </table>
+      </div>
+      <p class="section-note" style="margin-top:10px;">
+        ※ 富山駅構内（06・07）は平日通勤需要が大きく属性非対応。総曲輪（17・19）は土日平均が平日を上回る傾向。屋外の親水広場（01）は顔検出の制約により性別分類率が 52.8% にとどまります。
+      </p>
+    </section>
+
+    <!-- 3. CSV 2系統比較 & データ品質の落とし穴 -->
+    <section class="section">
+      <div class="section-head">
+        <h2>3. CSV の 2 系統と実装時に注意すべきクセ</h2>
+        <span class="section-note">日次静的 CSV を主ソースとし、/db/ は検算・補助に限定する理由</span>
+      </div>
+      <div style="overflow-x:auto; margin-bottom:18px;">
+        <table>
+          <thead>
+            <tr>
+              <th>比較項目</th>
+              <th>日次静的 CSV（主ソース）</th>
+              <th>/db/ CSV 出力（補助・検算）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>URL 形式</td>
+              <td><code>csv/&lt;id&gt;/&lt;YYYY&gt;/&lt;MM&gt;/&lt;id&gt;_&lt;YYYYMMDD&gt;.csv</code></td>
+              <td><code>db/?search=1&amp;mode=day&amp;date_from=...&amp;date_to=...&amp;camera_id=...</code></td>
+            </tr>
+            <tr>
+              <td>文字コード / 改行</td>
+              <td><code>CP932</code>（BOM なし） / <code>CRLF</code></td>
+              <td><code>UTF-8</code>（BOM 付き） / <code>LF</code></td>
+            </tr>
+            <tr>
+              <td>時間列と合計</td>
+              <td><code>00:00〜23:00</code> の全 24 時間</td>
+              <td><code>5:00〜23:00</code> の 19 列のみ（ただし <code>Total</code> は 24 時間合計）</td>
+            </tr>
+            <tr>
+              <td>収録指標</td>
+              <td>通行人数・年代 8 区分・性別・滞留 5 区分・方向（06/07/08）・EV/階段（08）</td>
+              <td>時間別通行人数＋日次男女合計・日次合計のみ（年代・滞留・方向なし）</td>
+            </tr>
+            <tr>
+              <td>欠損状況（全期間）</td>
+              <td>システム全体 404 欠測の <strong>5 日間</strong> のみ欠損</td>
+              <td>上記 5 日に加え同期漏れ <strong>31 日間</strong>（計 36 日間）が行欠損</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="two-col">
+        <div class="card-soft">
+          <h3>スキーマとパーサーの落とし穴</h3>
+          <ul>
+            <li><strong>3 スキーマ分岐</strong>：標準 16 指標（24 地点）、駅構内 10 指標（06・07）、地下道 22 指標（08）。2024-04-01 以前は一部地点で指標数が少ないため、行番号ではなく <code>(項目, データ名)</code> で解決する。</li>
+            <li><strong>全角数字の混在</strong>：<code>30秒以上１分未満滞留人数</code> の <code>１</code> のみ全角。</li>
+            <li><strong>時刻ヘッダーの揺れ</strong>：時期により <code>00:00</code> と <code>0:00</code> が混在。</li>
+            <li><strong>末尾の注記行</strong>：障害日（例：<code>19_20231125.csv</code>）の末尾に <code>【お知らせ】...</code> が入り数値列が空。</li>
+          </ul>
+        </div>
+        <div class="card-soft">
+          <h3>欠損・ゼロ・重複計測の扱いルール</h3>
+          <ul>
+            <li><strong>未計測は <code>null</code></strong>：404 欠測日、06・07 の性別/年代、既知障害期間の属性は <code>0</code> で埋めず <code>null</code> とする。</li>
+            <li><strong>方向の整合性</strong>：06・07 は東西南北 4 方向計＝通行人数、08 は南北＋EV 乗降＋階段上下の 6 区分計＝通行人数（24/24h 一致）。</li>
+            <li><strong>重複計測の前提</strong>：1 地点 1〜2 台かつ近接配置のため、合算値はすべて「延べ通過カウント」と明記し、ユニーク人数・個人経路は推定しない。</li>
+            <li><strong>日付重複</strong>：代表 8 地点の 1,343 日で重複 0 件（再取込時は自然キーで冪等 Upsert）。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 全27地点マップ & 一覧 -->
+    <section class="section">
+      <div class="section-head">
+        <h2>4. 全 27 地点の配置イメージと一覧</h2>
+        <span class="section-note">配置図は <code>cam.js</code> の描画座標（Inkscape 相対位置）※公式 WGS84 緯度経度は未配布</span>
+      </div>
+      <div class="filter-bar">
+        <input type="text" id="cam-search" placeholder="地点名・IDで検索（例: 富山駅, 総曲輪, 08）" style="min-width:250px;">
+        <select id="cam-area-filter">
+          <option value="all">すべてのエリア（27地点）</option>
+          <option value="area1">エリア1：富山駅周辺（13地点）</option>
+          <option value="area2">エリア2：中心商店街周辺（14地点）</option>
+        </select>
+        <select id="cam-schema-filter">
+          <option value="all">すべてのスキーマ</option>
+          <option value="standard">標準16指標（24地点）</option>
+          <option value="station">駅構内10指標・4方向（2地点）</option>
+          <option value="underpass">地下道22指標・6区分（1地点）</option>
+        </select>
+      </div>
+      <div class="map-grid">
+        <div>
+          <div id="cam-map" style="background:#f8fbff; border:1px solid var(--border); border-radius:10px; padding:10px;"></div>
+          <div class="legend">
+            <span><i class="dot" style="background:#1d5fd6;"></i>標準16指標</span>
+            <span><i class="dot" style="background:#0e9384;"></i>駅構内10指標（4方向）</span>
+            <span><i class="dot" style="background:#c93356;"></i>地下道22指標（6区分）</span>
+          </div>
+          <p class="section-note" style="margin-top:8px;">
+            ※ 上が北（親水広場・富山駅側）、下が南（総曲輪・中央通り側）。公式ページ記載の「28か所52台」との 1 地点差および WGS84 座標整備は #5・#7 へ引き継ぎます。
+          </p>
+        </div>
+        <div style="overflow-x:auto; max-height:460px;">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>観測地点名（/db/ 表記）</th>
+                <th>エリア</th>
+                <th class="num">台数</th>
+                <th>スキーマ</th>
+              </tr>
+            </thead>
+            <tbody id="cam-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. サンプルと合成 fixture の分離 -->
+    <section class="section">
+      <div class="section-head">
+        <h2>5. リポジトリ内のデータ分離と次のステップ</h2>
+        <span class="section-note">自動テストは実データや外部通信に依存しない構成</span>
+      </div>
+      <div class="two-col">
+        <div class="card-soft">
+          <h3>データ配置の分離</h3>
+          <ul>
+            <li><code>data/samples/toyama-ai-camera/</code>：実データ原本サンプル 5 件（出典 README 付き・自動テスト参照禁止）</li>
+            <li><code>data/fixtures/synthetic/pedestrian/</code>：匿名合成テスト fixture 5 件＋<code>cameras.json</code>（Stage 1 pytest で 8/8 合格）</li>
+            <li><code>docs/ai-camera-pedestrian-data.md</code>：詳細仕様・根拠・取得ルール</li>
+          </ul>
+        </div>
+        <div class="card-soft">
+          <h3>後続 Issue への引き継ぎ</h3>
+          <ul>
+            <li><strong>#5 GTFS・地図・建物</strong>：27 地点の WGS84 参照座標マスタ作成と背景地図の選定</li>
+            <li><strong>#6 イベント・気象</strong>：スキーマが安定する <code>2024-04-01</code> 以降を第一候補に期間突合</li>
+            <li><strong>#7 Fabric データ契約</strong>：3 スキーマ・欠損 <code>null</code>・出典メタデータを Silver 契約に反映</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    出典：富山市「AIカメラを活用した人流データの計測について」（<a href="https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html" target="_blank" rel="noopener">富山市公式ウェブサイト</a> / <a href="https://toyama-ai.com/toyama_aicamera/" target="_blank" rel="noopener">富山市AIカメラシステム</a>）のデータを利用して作成（2026-12-05 取得）。
+  </footer>
+
+  <script>
+    const DATA = {"hourly_profiles": [{"id": "01", "name": "親水広場", "desc": "標準16指標（屋外・属性分類率低め）", "passing": [0, 0, 0, 0, 0, 0, 0, 2, 52, 26, 54, 29, 0, 23, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0], "total": 187, "male": [0, 0, 0, 0, 0, 0, 0, 0, 26, 0, 0, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "female": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}, {"id": "06", "name": "富山駅構内(南側)", "desc": "駅構内10指標（4方向・属性なし）", "passing": [6, 0, 0, 0, 14, 125, 270, 862, 875, 751, 1200, 751, 982, 931, 972, 972, 1042, 1295, 1294, 946, 666, 490, 358, 221], "total": 15023, "breakdown_type": "4way", "breakdown": {"東": [2, 0, 0, 0, 5, 42, 92, 331, 382, 257, 246, 262, 324, 328, 334, 341, 390, 399, 487, 331, 232, 168, 123, 67], "西": [4, 0, 0, 0, 8, 62, 120, 366, 284, 278, 284, 267, 362, 331, 337, 323, 357, 520, 431, 363, 270, 208, 155, 101], "南": [0, 0, 0, 0, 1, 12, 35, 87, 125, 119, 368, 108, 162, 140, 173, 187, 180, 231, 209, 140, 95, 56, 44, 23], "北": [0, 0, 0, 0, 0, 9, 23, 78, 84, 97, 302, 114, 134, 132, 128, 121, 115, 145, 167, 112, 69, 58, 36, 30]}}, {"id": "07", "name": "富山駅構内(南北自由通路)", "desc": "駅構内10指標（4方向・属性なし）", "passing": [23, 0, 0, 0, 24, 166, 496, 1929, 1539, 937, 1456, 1520, 1660, 1604, 1624, 1676, 1819, 2255, 1929, 1661, 1063, 724, 574, 350], "total": 25029, "breakdown_type": "4way", "breakdown": {"東": [4, 0, 0, 0, 2, 61, 176, 423, 450, 201, 311, 304, 337, 340, 345, 359, 397, 521, 454, 402, 263, 191, 152, 72], "西": [13, 0, 0, 0, 11, 58, 155, 487, 387, 238, 394, 333, 481, 349, 467, 453, 431, 579, 559, 425, 305, 256, 195, 161], "南": [1, 0, 0, 0, 4, 19, 66, 439, 266, 217, 366, 440, 456, 461, 441, 507, 579, 664, 500, 400, 223, 114, 77, 40], "北": [5, 0, 0, 0, 7, 28, 99, 580, 436, 281, 385, 443, 386, 454, 371, 357, 412, 491, 416, 434, 272, 163, 150, 77]}}, {"id": "08", "name": "富山駅地下道南口", "desc": "地下道22指標（南北＋EV・階段）", "passing": [1, 0, 0, 0, 2, 3, 34, 212, 208, 68, 50, 58, 105, 89, 55, 118, 118, 220, 122, 93, 61, 40, 18, 1], "total": 1676, "male": [0, 0, 0, 0, 0, 1, 29, 112, 99, 52, 15, 14, 36, 37, 32, 69, 65, 89, 70, 45, 29, 24, 9, 0], "female": [0, 0, 0, 0, 0, 0, 4, 99, 108, 15, 34, 43, 68, 51, 22, 48, 52, 130, 51, 47, 31, 15, 9, 0], "breakdown_type": "6part", "breakdown": {"南方向": [1, 0, 0, 0, 1, 0, 7, 49, 65, 10, 5, 10, 26, 11, 11, 23, 12, 24, 10, 11, 8, 9, 4, 0], "北方向": [0, 0, 0, 0, 0, 1, 3, 22, 18, 13, 10, 7, 25, 26, 9, 29, 24, 54, 18, 14, 10, 3, 2, 1], "EV 乗": [0, 0, 0, 0, 1, 1, 4, 5, 3, 6, 4, 7, 6, 14, 4, 8, 9, 12, 5, 6, 7, 7, 1, 0], "EV 降": [0, 0, 0, 0, 0, 0, 3, 3, 3, 2, 1, 2, 4, 3, 3, 6, 4, 4, 1, 2, 4, 1, 1, 0], "階段 上": [0, 0, 0, 0, 0, 0, 11, 76, 102, 18, 16, 15, 16, 14, 9, 17, 24, 34, 26, 24, 8, 8, 3, 0], "階段 下": [0, 0, 0, 0, 0, 1, 6, 57, 17, 19, 14, 17, 28, 21, 19, 35, 45, 92, 62, 36, 24, 12, 7, 0]}}, {"id": "17", "name": "総曲輪フェリオ北西側", "desc": "標準16指標（中心商店街・属性高分類率）", "passing": [6, 0, 0, 0, 4, 13, 69, 200, 286, 221, 447, 578, 642, 565, 559, 462, 412, 449, 384, 295, 161, 100, 52, 19], "total": 5924, "male": [0, 0, 0, 0, 2, 2, 33, 142, 195, 103, 240, 227, 320, 236, 236, 236, 189, 121, 214, 181, 82, 78, 37, 19], "female": [3, 0, 0, 0, 0, 4, 35, 57, 90, 117, 206, 350, 321, 328, 322, 225, 222, 327, 169, 113, 78, 22, 14, 0]}], "rep_stats": [{"id": "07", "name": "富山駅構内(南北自由通路)", "area": "エリア1", "days": 1343, "total": 30022224, "avg_daily": 22355, "avg_weekday": 19967, "avg_weekend": 28295, "gender_cov": 0.0, "zero_days": 0, "supports_attr": false}, {"id": "06", "name": "富山駅構内(南側)", "area": "エリア1", "days": 1343, "total": 19287270, "avg_daily": 14361, "avg_weekday": 13271, "avg_weekend": 17075, "gender_cov": 0.0, "zero_days": 0, "supports_attr": false}, {"id": "19", "name": "SOGAWA BASE南側", "area": "エリア2", "days": 1343, "total": 6665069, "avg_daily": 4963, "avg_weekday": 4467, "avg_weekend": 6197, "gender_cov": 98.9, "zero_days": 0, "supports_attr": true}, {"id": "17", "name": "総曲輪フェリオ北西側", "area": "エリア2", "days": 1343, "total": 6411462, "avg_daily": 4774, "avg_weekday": 4164, "avg_weekend": 6292, "gender_cov": 99.0, "zero_days": 2, "supports_attr": true}, {"id": "27", "name": "まちなかミニ工房前", "area": "エリア2", "days": 1343, "total": 2427953, "avg_daily": 1808, "avg_weekday": 1830, "avg_weekend": 1752, "gender_cov": 97.9, "zero_days": 6, "supports_attr": true}, {"id": "08", "name": "富山駅地下道南口", "area": "エリア1", "days": 1343, "total": 2277258, "avg_daily": 1696, "avg_weekday": 1858, "avg_weekend": 1291, "gender_cov": 97.5, "zero_days": 0, "supports_attr": true}, {"id": "14", "name": "市民プラザ前", "area": "エリア2", "days": 1343, "total": 1270074, "avg_daily": 946, "avg_weekday": 789, "avg_weekend": 1336, "gender_cov": 96.7, "zero_days": 0, "supports_attr": true}, {"id": "01", "name": "親水広場", "area": "エリア1", "days": 1343, "total": 518835, "avg_daily": 386, "avg_weekday": 332, "avg_weekend": 521, "gender_cov": 52.8, "zero_days": 27, "supports_attr": true}], "cameras": [{"id": "01", "name": "親水広場", "area": "エリア1（富山駅周辺）", "area_key": "area1", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 465, "y": 367}, {"id": "02", "name": "アーバンプレイス前", "area": "エリア1（富山駅周辺）", "area_key": "area1", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 413, "y": 554}, {"id": "03", "name": "富山駅北口(西側)", "area": "エリア1（富山駅周辺）", "area_key": "area1", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 377, "y": 588}, {"id": "04", "name": "富山駅北口(中央)", "area": "エリア1（富山駅周辺）", "area_key": "area1", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 381, "y": 616}, {"id": "05", "name": "富山駅北口(東側)", "area": "エリア1（富山駅周辺）", "area_key": "area1", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 415, "y": 642}, {"id": "06", "name": "富山駅構内(南側)", "area": "エリア1（富山駅周辺）", "area_key": "area1", "capture": 1, "schema": "駅構内10指標（4方向・属性なし）", "schema_key": "station", "x": 350, "y": 667}, {"id": "07", "name": "富山駅構内(南北自由通路)", "area": "エリア1（富山駅周辺）", "area_key": "area1", "capture": 1, "schema": "駅構内10指標（4方向・属性なし）", "schema_key": "station", "x": 357, "y": 641}, {"id": "08", "name": "富山駅地下道南口", "area": "エリア1（富山駅周辺）", "area_key": "area1", "capture": 2, "schema": "地下道22指標（南北＋EV・階段）", "schema_key": "underpass", "x": 388, "y": 699}, {"id": "09", "name": "富山駅南口ロータリー西側(マルート前)", "area": "エリア1（富山駅周辺）", "area_key": "area1", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 322, "y": 675}, {"id": "10", "name": "富山駅南口ロータリー西側(ロータリー横)", "area": "エリア1（富山駅周辺）", "area_key": "area1", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 332, "y": 697}, {"id": "11", "name": "マリエ富山西側", "area": "エリア1（富山駅周辺）", "area_key": "area1", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 385, "y": 728}, {"id": "12", "name": "CICビル東側", "area": "エリア1（富山駅周辺）", "area_key": "area1", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 329, "y": 749}, {"id": "13", "name": "パティオさくら前", "area": "エリア1（富山駅周辺）", "area_key": "area1", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 372, "y": 767}, {"id": "14", "name": "市民プラザ前（東西歩道前）", "area": "エリア2（中心商店街周辺）", "area_key": "area2", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 257, "y": 1344}, {"id": "15", "name": "NPC駐車場前", "area": "エリア2（中心商店街周辺）", "area_key": "area2", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 283, "y": 1360}, {"id": "16", "name": "ユウタウン総曲輪駐車場入口前", "area": "エリア2（中心商店街周辺）", "area_key": "area2", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 284, "y": 1384}, {"id": "17", "name": "総曲輪フェリオ北西側", "area": "エリア2（中心商店街周辺）", "area_key": "area2", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 345, "y": 1390}, {"id": "18", "name": "エルサカエ前", "area": "エリア2（中心商店街周辺）", "area_key": "area2", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 385, "y": 1393}, {"id": "19", "name": "SOGAWA BASE（旧富山西武）南側", "area": "エリア2（中心商店街周辺）", "area_key": "area2", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 454, "y": 1400}, {"id": "20", "name": "中央通り西口", "area": "エリア2（中心商店街周辺）", "area_key": "area2", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 499, "y": 1404}, {"id": "21", "name": "北陸銀行本店北側", "area": "エリア2（中心商店街周辺）", "area_key": "area2", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 559, "y": 1402}, {"id": "22", "name": "旧P.O.BOX前", "area": "エリア2（中心商店街周辺）", "area_key": "area2", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 649, "y": 1401}, {"id": "23", "name": "マツイ電器店前", "area": "エリア2（中心商店街周辺）", "area_key": "area2", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 462, "y": 1431}, {"id": "24", "name": "旧メンズトゥモローパートⅡ前", "area": "エリア2（中心商店街周辺）", "area_key": "area2", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 495, "y": 1431}, {"id": "25", "name": "インフェイズ前", "area": "エリア2（中心商店街周辺）", "area_key": "area2", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 382, "y": 1427}, {"id": "26", "name": "千石町通り商店街北側入口", "area": "エリア2（中心商店街周辺）", "area_key": "area2", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 272, "y": 1439}, {"id": "27", "name": "まちなかミニ工房前", "area": "エリア2（中心商店街周辺）", "area_key": "area2", "capture": 2, "schema": "標準16指標（属性＋滞留）", "schema_key": "standard", "x": 488, "y": 1470}]};
+
+    // --- 1. Hourly Profile Tabs & SVG Chart ---
+    let selectedIdx = 2; // default cam_07 (high volume + 4way)
+    const tabsEl = document.getElementById('hourly-tabs');
+    const metaEl = document.getElementById('hourly-meta');
+    const chartEl = document.getElementById('hourly-chart');
+    const bdEl = document.getElementById('hourly-breakdown');
+
+    function renderHourly() {
+      tabsEl.innerHTML = '';
+      DATA.hourly_profiles.forEach((p, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'tab-btn' + (idx === selectedIdx ? ' active' : '');
+        btn.textContent = `${p.id} ${p.name}`;
+        btn.onclick = () => { selectedIdx = idx; renderHourly(); };
+        tabsEl.appendChild(btn);
+      });
+
+      const p = DATA.hourly_profiles[selectedIdx];
+      const sum0_4 = p.passing.slice(0, 5).reduce((a, b) => a + b, 0);
+      const sum5_23 = p.passing.slice(5).reduce((a, b) => a + b, 0);
+      const peakVal = Math.max(...p.passing);
+      const peakHr = p.passing.indexOf(peakVal);
+
+      metaEl.innerHTML = `
+        <span class="pill pill-blue">${p.desc}</span>
+        <span>日合計: <strong>${p.total.toLocaleString()}</strong> 人（延べ）</span>
+        <span>ピーク: <strong>${String(peakHr).padStart(2, '0')}:00</strong>（${peakVal.toLocaleString()}）</span>
+        <span>00〜04時計: <strong>${sum0_4.toLocaleString()}</strong> / 05〜23時計: <strong>${sum5_23.toLocaleString()}</strong></span>
+      `;
+
+      const W = 820, H = 240, padL = 52, padR = 16, padT = 18, padB = 34;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const maxY = Math.max(10, Math.ceil(peakVal * 1.12 / 10) * 10);
+      const barW = plotW / 24;
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%; max-width:900px; height:auto; display:block;">`;
+      // Highlight 00-04 non-core hours
+      svg += `<rect x="${padL}" y="${padT}" width="${barW * 5}" height="${plotH}" fill="#fff4e5" opacity="0.7" />`;
+      svg += `<text x="${padL + barW * 2.5}" y="${padT + 13}" text-anchor="middle" font-size="10" fill="#c26d0a">00〜04時(非コア)</text>`;
+
+      // Y gridlines
+      for (let i = 0; i <= 4; i++) {
+        const v = Math.round((maxY / 4) * i);
+        const y = padT + plotH - (v / maxY) * plotH;
+        svg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e4ebf5" stroke-width="1" />`;
+        svg += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="#5a6a82">${v.toLocaleString()}</text>`;
+      }
+
+      // Bars
+      p.passing.forEach((v, h) => {
+        const bh = (v / maxY) * plotH;
+        const x = padL + h * barW + 4;
+        const y = padT + plotH - bh;
+        const fill = h < 5 ? '#e07a16' : (h === peakHr ? '#0e9384' : '#1d5fd6');
+        svg += `<rect x="${x}" y="${y}" width="${Math.max(4, barW - 8)}" height="${bh}" rx="3" fill="${fill}">
+          <title>${String(h).padStart(2,'0')}:00 — ${v.toLocaleString()} 人</title>
+        </rect>`;
+        if (v > 0 && (h === peakHr || p.passing.length <= 24 && bh > 22 && h % 2 === 0)) {
+          svg += `<text x="${x + (barW - 8)/2}" y="${y - 4}" text-anchor="middle" font-size="10" fill="#2b3d54">${v}</text>`;
+        }
+        svg += `<text x="${padL + h * barW + barW/2}" y="${H - 12}" text-anchor="middle" font-size="11" fill="#5a6a82">${String(h).padStart(2,'0')}</text>`;
+      });
+
+      svg += `</svg>`;
+      chartEl.innerHTML = svg;
+
+      // Breakdown cards
+      if (p.breakdown) {
+        const items = Object.entries(p.breakdown).map(([k, arr]) => {
+          const s = arr.reduce((a, b) => a + b, 0);
+          const pct = p.total ? ((s / p.total) * 100).toFixed(1) : '0.0';
+          return `<div class="bd-item"><div class="bd-label">${k}</div><div class="bd-val">${s.toLocaleString()} <span style="font-size:12px;color:#5a6a82;font-weight:500;">(${pct}%)</span></div></div>`;
+        }).join('');
+        const label = p.breakdown_type === '4way' ? '東西南北 4 方向の内訳（4 方向計 ＝ 通行人数 24/24h 一致）' : '南北＋EV・階段 6 区分の内訳（6 区分計 ＝ 通行人数 24/24h 一致）';
+        bdEl.innerHTML = `<div style="margin-top:12px;font-size:13px;font-weight:600;color:#2b3d54;">${label}</div><div class="breakdown-grid">${items}</div>`;
+      } else if (p.male) {
+        const mSum = p.male.reduce((a, b) => a + b, 0);
+        const fSum = p.female.reduce((a, b) => a + b, 0);
+        const unSum = p.total - mSum - fSum;
+        bdEl.innerHTML = `
+          <div style="margin-top:12px;font-size:13px;font-weight:600;color:#2b3d54;">性別分類の内訳（顔検出できない通行人は未分類となる）</div>
+          <div class="breakdown-grid">
+            <div class="bd-item"><div class="bd-label">男性</div><div class="bd-val">${mSum.toLocaleString()} <span style="font-size:12px;color:#5a6a82;font-weight:500;">(${(mSum/p.total*100).toFixed(1)}%)</span></div></div>
+            <div class="bd-item"><div class="bd-label">女性</div><div class="bd-val">${fSum.toLocaleString()} <span style="font-size:12px;color:#5a6a82;font-weight:500;">(${(fSum/p.total*100).toFixed(1)}%)</span></div></div>
+            <div class="bd-item"><div class="bd-label">未分類（顔未検出）</div><div class="bd-val">${unSum.toLocaleString()} <span style="font-size:12px;color:#5a6a82;font-weight:500;">(${(unSum/p.total*100).toFixed(1)}%)</span></div></div>
+          </div>`;
+      } else {
+        bdEl.innerHTML = '';
+      }
+    }
+    renderHourly();
+
+    // --- 2. Representative 8 Cameras Table ---
+    const maxAvg = Math.max(...DATA.rep_stats.map(r => r.avg_daily));
+    document.getElementById('rep-table-body').innerHTML = DATA.rep_stats.map(r => {
+      const pct = Math.max(2, (r.avg_daily / maxAvg) * 100);
+      const ratio = (r.avg_weekend / r.avg_weekday).toFixed(2);
+      const ratioPill = r.avg_weekend >= r.avg_weekday
+        ? `<span class="pill pill-rose">${ratio}x</span>`
+        : `<span class="pill pill-blue">${ratio}x</span>`;
+      const covHtml = r.supports_attr
+        ? (r.gender_cov < 70 ? `<span class="pill pill-amber">${r.gender_cov}%</span>` : `${r.gender_cov}%`)
+        : `<span class="pill pill-teal">非対応</span>`;
+      return `<tr>
+        <td><strong>${r.id}</strong> ${r.name}</td>
+        <td>${r.area}</td>
+        <td class="num"><strong>${r.avg_daily.toLocaleString()}</strong></td>
+        <td><div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div></td>
+        <td class="num">${r.avg_weekday.toLocaleString()}</td>
+        <td class="num">${r.avg_weekend.toLocaleString()}</td>
+        <td class="num">${ratioPill}</td>
+        <td class="num">${covHtml}</td>
+        <td class="num">${r.zero_days}</td>
+      </tr>`;
+    }).join('');
+
+    // --- 4. All 27 Cameras Scatter Map & Filterable Table ---
+    const searchEl = document.getElementById('cam-search');
+    const areaEl = document.getElementById('cam-area-filter');
+    const schemaEl = document.getElementById('cam-schema-filter');
+    const camTableBody = document.getElementById('cam-table-body');
+    const camMapEl = document.getElementById('cam-map');
+
+    function colorForSchema(key) {
+      if (key === 'station') return '#0e9384';
+      if (key === 'underpass') return '#c93356';
+      return '#1d5fd6';
+    }
+
+    function renderCameras() {
+      const q = searchEl.value.trim().toLowerCase();
+      const areaF = areaEl.value;
+      const schemaF = schemaEl.value;
+
+      const filtered = DATA.cameras.filter(c => {
+        if (areaF !== 'all' && c.area_key !== areaF) return false;
+        if (schemaF !== 'all' && c.schema_key !== schemaF) return false;
+        if (q && !(c.id.includes(q) || c.name.toLowerCase().includes(q))) return false;
+        return true;
+      });
+      const activeIds = new Set(filtered.map(c => c.id));
+
+      camTableBody.innerHTML = filtered.map(c => {
+        const pillClass = c.schema_key === 'station' ? 'pill-teal' : (c.schema_key === 'underpass' ? 'pill-rose' : 'pill-blue');
+        return `<tr>
+          <td><strong>${c.id}</strong></td>
+          <td>${c.name}</td>
+          <td>${c.area_key === 'area1' ? 'エリア1' : 'エリア2'}</td>
+          <td class="num">${c.capture}</td>
+          <td><span class="pill ${pillClass}">${c.schema}</span></td>
+        </tr>`;
+      }).join('') || `<tr><td colspan="5" style="text-align:center;color:#5a6a82;">該当する地点がありません</td></tr>`;
+
+      // SVG scatter plot of cam.js dp_x, dp_y (x: 220..680, y: 320..1510)
+      const W = 340, H = 430;
+      const mapX = x => 26 + ((x - 220) / (680 - 220)) * (W - 52);
+      const mapY = y => 24 + ((y - 320) / (1520 - 320)) * (H - 48);
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block;">`;
+      // Area boxes
+      svg += `<rect x="48" y="12" width="195" height="170" rx="10" fill="#e7f0ff" opacity="0.45" stroke="#b9d1fa" stroke-dasharray="4 3" />`;
+      svg += `<text x="58" y="29" font-size="11" font-weight="700" fill="#1d5fd6">エリア1：親水広場・富山駅周辺 (01〜13)</text>`;
+      svg += `<rect x="16" y="325" width="310" height="96" rx="10" fill="#e6f7f5" opacity="0.5" stroke="#a6dfd8" stroke-dasharray="4 3" />`;
+      svg += `<text x="26" y="342" font-size="11" font-weight="700" fill="#0e9384">エリア2：総曲輪・中央通り周辺 (14〜27)</text>`;
+
+      // Corridor hint line
+      svg += `<line x1="${mapX(360)}" y1="${mapY(780)}" x2="${mapX(360)}" y2="${mapY(1320)}" stroke="#cbd7e6" stroke-width="2" stroke-dasharray="5 5" />`;
+      svg += `<text x="${mapX(370)}" y="${mapY(1050)}" font-size="10" fill="#6b7b93">↑ 駅〜中心市街地（約 1.5km）↓</text>`;
+
+      DATA.cameras.forEach(c => {
+        const cx = mapX(c.x), cy = mapY(c.y);
+        const active = activeIds.has(c.id);
+        const col = colorForSchema(c.schema_key);
+        svg += `<g opacity="${active ? 1 : 0.18}">
+          <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${active ? 7.5 : 5}" fill="${col}" stroke="#fff" stroke-width="1.5">
+            <title>${c.id} ${c.name}（${c.capture}台 / ${c.schema}）</title>
+          </circle>
+          <text x="${cx.toFixed(1)}" y="${(cy + 3.2).toFixed(1)}" text-anchor="middle" font-size="7.5" font-weight="700" fill="#fff" style="pointer-events:none;">${c.id}</text>
+        </g>`;
+      });
+      svg += `</svg>`;
+      camMapEl.innerHTML = svg;
+    }
+
+    searchEl.addEventListener('input', renderCameras);
+    areaEl.addEventListener('change', renderCameras);
+    schemaEl.addEventListener('change', renderCameras);
+    renderCameras();
+  </script>
+</body>
+</html>
