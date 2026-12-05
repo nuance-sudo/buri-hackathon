@@ -1,8 +1,16 @@
-# Loop Engineering: 合成 fixture で検証
+# Loop Engineering の検証フロー
 
-対象は [Issue #3](https://github.com/nuance-sudo/buri-hackathon/issues/3) の開発ループです。ここで使う画面と `/__loop/fixture` はハーネス専用です。本番 API の仕様、3D 地図、AWS Emulator・Fabric との接続は検証しません。Emulator が起動できない環境でもこのループを利用できます。 [Emulator スパイク](aws-emulator-spike.md) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9)
+| 段階 | 実行内容 | コマンド・条件 |
+| --- | --- | --- |
+| Stage 1 | 合成 fixture と検証画面の高速ループ。セットアップ後は外部通信・クラウド認証なしで実行できる | `make verify`、`make verify-check-failure`。CI でも実行する |
+| Stage 2 | AWS Emulator 上で CDK synth → 配備 → S3 → Lambda → HTTP API を検証する | Linux で Emulator 本体と `make setup-emulator` を準備し、`make verify-emulator` を実行する |
+| Stage 3 | 実 AWS・Fabric との統合を検証する | #14 で接続先と認証を明示的に切り替える |
 
-## 手元で再現する
+AWS 連携の変更は Stage 1、Stage 2 の順に確認し、実環境で確かめる項目は Stage 3 で扱います。 [ハーネス #3](https://github.com/nuance-sudo/buri-hackathon/issues/3) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
+
+## Stage 1 を手元で再現する
+
+ここで使う画面と `/__loop/fixture` はハーネス専用です。Emulator の導入状況にかかわらず実行できます。
 
 Python 3.12（venv と pip を含む）、Node.js 24、npm、GNU Make を使います。Linux または macOS の POSIX シェルを想定しています。初回の依存取得にはネットワークが必要ですが、テスト実行には AWS/Fabric の認証、外部のデータ・タイルは不要です。Linux で Chromium の OS 依存が不足する場合は、セットアップ後に `tools/loop/node_modules/.bin/playwright install-deps chromium` を実行します。
 
@@ -35,3 +43,17 @@ make down
 `make verify-check-failure` は合成値 **42** に対して **999** を期待させ、ブラウザーテストが失敗したことと終了コード・ログ・画像・トレースを確認します。期待通りに検知できた場合だけこの自己検査は成功します。終了コードの伝播を直接見るには `LOOP_PROBE=1 make verify` を実行してください。このコマンド自体は非ゼロで終了し、fixture やコードは変更されません。
 
 GitHub Actions では同じ Make コマンドを使用します。通常の PR と `main` への push が対象で、Draft PR のジョブはスキップします。失敗時も取得済みの成果物を 7 日間保存します。AWS/Fabric への接続・クラウド認証やシークレットは使用しません。
+
+## Stage 2 を手元で再現する
+
+公式 AWS Emulator を Linux に用意し、PATH に追加するか、`AWS_EMULATOR_BIN` に実行ファイルのパスを設定します。依存取得が済めば、検証時の接続先はループバックです。 [導入手順](aws-emulator-spike.md#バージョンと導入)
+
+```sh
+make setup-emulator
+make verify-emulator
+make logs-emulator
+```
+
+Emulator は認証を有効にして空きポートで起動し、テレメトリを無効にします。その回の CA で HTTPS のヘルスチェックを行い、各 AWS チェックの前に STS アカウントを確認します。終了時にプロセスと一時領域を片付けます。
+
+結果は `.artifacts/emulator/<実行ID>/` の `exit-codes.json` と各 `.log` に残ります。`null` は未実行のステップです。失敗した場合は `make logs-emulator` で直近の実行を確認します。アプリの AWS 連携は #9 で追加します。 [Emulator の検証範囲](aws-emulator-spike.md#認証tls-と検証コマンド) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9)

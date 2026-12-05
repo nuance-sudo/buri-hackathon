@@ -17,7 +17,7 @@ git diff --check origin/main...HEAD
 git diff --check HEAD
 ```
 
-合成 fixture のハーネスで使えるコマンドは以下のとおり。アプリの開発が進んだら、利用できるターゲットをチェックアウトしたブランチの Makefile と対象 Issue で確認する。 [ハーネスの使い方](docs/loop-harness.md) · [ハーネスと CI #3](https://github.com/nuance-sudo/buri-hackathon/issues/3)
+検証は 3 段階で進める。Stage 1 は合成 fixture の高速ループで、CI でも実行する。AWS 連携の変更は Stage 2 の AWS Emulator で確認し、実 AWS・Fabric の Stage 3 は #14 で接続先と認証を明示的に切り替えて実行する。 [ハーネスの使い方](docs/loop-harness.md) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
 
 | コマンド | 役割 |
 | --- | --- |
@@ -27,14 +27,17 @@ git diff --check HEAD
 | `make verify` | 実 AWS・Fabric の認証なしで pytest・Vitest・Playwright を実行する |
 | `make verify-check-failure` | 意図的な失敗を検知し、終了コード・ログ・画像・トレースの保存を確かめる |
 | `make logs` | 直近の検証と手動起動のログを表示する |
+| `make setup-emulator` | Stage 2 の Python・CDK 依存関係を準備する。Emulator 本体は公式パッケージから別途用意する |
+| `make verify-emulator` | Emulator を一時起動し、CDK synth・配備・S3・Lambda・HTTP API を検証する |
+| `make logs-emulator` | 直近の Stage 2 の終了コードと各ステップのログを表示する |
 
 個別の `lint`、`test`、`integration`、`e2e`、`eval`、`screenshot` ターゲットは今後の候補。現時点のスクリーンショットは `make verify` と `make verify-check-failure` が成果物に保存する。
 
 ## ローカル開発の制約
 
-AWS Emulator の検証手順、検証対象のバージョン、公式 Skill はスパイクの記録を参照する。 [AWS Emulator の導入と互換性スパイク](docs/aws-emulator-spike.md)
+Stage 2 は Linux のネイティブ実行を前提とする。`AWS_EMULATOR_BIN` または PATH で実行ファイルを指定できる。導入手順、確認済みのバージョン、公式 Skill はスパイクの記録を参照する。 [AWS Emulator の導入と互換性スパイク](docs/aws-emulator-spike.md)
 
-- AWS にアクセスするローカル処理では、専用のダミー資格情報とローカルのエンドポイントを明示する。ローカルのエンドポイントが未設定の場合は処理を中断し、実 AWS へのフォールバックを防ぐ。実 AWS・Fabric の統合検証は明示的に切り替えた環境で実行する。認証情報は Git に登録しない。 [Emulator #2](https://github.com/nuance-sudo/buri-hackathon/issues/2) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
+- AWS にアクセスするローカル処理では、親プロセスの `AWS_*` を破棄し、その回の専用資格情報と CA を使う。STS が `000000000000` を返すことを確認し、ループバック以外の宛先を拒否する。認証情報は Git に登録しない。 [Emulator #2](https://github.com/nuance-sudo/buri-hackathon/issues/2)
 - 自動検証には決定的な合成 fixture を用い、実データのサンプルと分けて保存する。地図の E2E は時刻・カメラ・画面サイズを固定し、外部タイルに依存しない地図を使う。 [人流調査 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) · [PULSE #10](https://github.com/nuance-sudo/buri-hackathon/issues/10)
 - まちナビのコードは主催者の回答を確認してから流用を判断する。実データを追加するときは先に利用条件を確認し、加工・公開・再配布に必要な条件を記録する。 [データ利用の確認事項](docs/adr/0001-project-foundation.md#未確認事項)
 

@@ -2,7 +2,7 @@
 
 最終更新: 2026-12-05  
 対象リポジトリ: https://github.com/nuance-sudo/buri-hackathon  
-状態: 企画・開発契約と開発ハーネスを整備済み。AWS Emulator の対象操作は実機確認済み。次は人流データと GTFS・地図・建物データの調査。
+状態: 企画・開発契約と検証ハーネスを整備済み。AWS Emulator の通し検証は `make verify-emulator` で再現できる。次は人流データと GTFS・地図・建物データの調査。
 
 | Issue | 現状と証跡 |
 | --- | --- |
@@ -40,9 +40,11 @@ Local First × AWS Native × Loop Engineering。
 
 最初に AI コーディングエージェントが自律的に検証できる開発環境を作る。仕様・受入条件 → 実装 → ローカル実行 → 自動テスト → 失敗分析・修正 → PR。
 
-- Makefile で `setup`、`up`、`down`、`seed`、`reset`、`verify`、`verify-check-failure`、`logs` を実行できる。 [ハーネスの使い方](docs/loop-harness.md)
+- Stage 1 は合成 fixture の高速ループ。`make setup` 後に `make verify` と `make verify-check-failure` を実行する。GitHub Actions も同じコマンドを使う。 [ハーネスの使い方](docs/loop-harness.md)
+- Stage 2 は Linux 上の AWS Emulator。公式パッケージと `make setup-emulator` で準備し、`make verify-emulator` で CDK synth・配備・S3・Lambda・HTTP API を順に検証する。証跡は `.artifacts/emulator/` に残り、`make logs-emulator` で確認できる。 [Emulator の導入と検証](docs/aws-emulator-spike.md)
+- Stage 3 は接続先と認証を明示的に切り替えて実 AWS・Fabric を検証する。分析 API の AWS 連携は #9、実環境での受入は #14 で扱う。 [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
 - AGENTS.md に実行手順、制約、完了条件、テストの証跡を定義。
-- pytest・Vitest・Playwright で固定 fixture と最小画面を検証する。GitHub Actions も同じ Make コマンドを使う。Geo UI ではカメラ位置・時刻・画面サイズを固定し、外部タイルに依存しない簡易地図を用意する。
+- pytest・Vitest・Playwright で固定 fixture と最小画面を検証する。Geo UI ではカメラ位置・時刻・画面サイズを固定し、外部タイルに依存しない簡易地図を用意する。
 - エージェント評価は文章一致ではなく、ツール選択・数値と出典・構造化 UI・異常時の処理を検証。
 - ローカル AWS 認証は専用のダミー資格情報・エンドポイントを使い、本番への誤接続を防止。秘密情報を Git に登録しない。
 - 初期の最小垂直スライス: fixture の人流データ → API → 3D 地図 → E2E テスト。完成後に機能を追加する。
