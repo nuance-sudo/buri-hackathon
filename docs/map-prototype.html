@@ -18,6 +18,9 @@
       --route-main: #79a5ff;
       --route-loop: #ffc17a;
       --route-port: #58d6af;
+      --wave-station: #6ee4ef;
+      --wave-sogawa: #ffa487;
+      --wave-tram: #aebde1;
       --zero: #4c81f2;
       --missing: #9da6ad;
       font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans CJK JP", Meiryo, sans-serif;
@@ -92,9 +95,13 @@
     .camera-values dt { color: var(--muted); font-size: 10px; }
     .camera-values dd { font: 11px/1.45 ui-monospace, monospace; }
     .sources p + p { margin-top: 5px; }
-    .map-stage { position: relative; min-width: 0; min-height: 0; isolation: isolate; background: #102128; }
+    .map-stage {
+      display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0;
+      background: #102128;
+    }
+    .map-viewport { position: relative; min-height: 0; isolation: isolate; }
     #map { position: absolute; inset: 0; }
-    .map-stage:not([data-ready="true"]) {
+    .map-stage:not([data-ready="true"]) .map-viewport {
       background-color: #102128;
       background-image: linear-gradient(90deg, #1d333b 1px, transparent 1px), linear-gradient(#1d333b 1px, transparent 1px);
       background-size: 38px 38px;
@@ -103,7 +110,7 @@
       position: absolute; inset: 16px 16px auto; display: flex; justify-content: space-between;
       gap: 10px; align-items: flex-start; pointer-events: none; z-index: 2;
     }
-    .map-mode, .viewpoints, .legend, .timeline, .map-message {
+    .map-mode, .viewpoints, .legend, .map-message {
       background: #101e25f5; border: 1px solid #3b515b; border-radius: 11px;
       box-shadow: 0 7px 28px #08101446;
     }
@@ -119,11 +126,10 @@
     .map-message h2 { font-size: 15px; margin-bottom: 5px; }
     .map-message button { margin-top: 9px; padding: 5px 9px; font-size: 12px; }
     .map-message.tile-message { top: 68px; transform: translateX(-50%); }
-    .map-bottom {
-      position: absolute; inset: auto 59px 27px 16px; display: flex; flex-direction: column;
-      gap: 10px; align-items: flex-start; pointer-events: none; z-index: 2;
+    .legend {
+      position: absolute; bottom: 38px; left: 16px; z-index: 2; pointer-events: none;
+      padding: 9px 11px; width: 204px;
     }
-    .legend { align-self: flex-end; padding: 9px 11px; width: min(228px, 100%); }
     .legend h2 { font-size: 12px; }
     .gradient { height: 5px; border-radius: 5px; margin-top: 7px; background: linear-gradient(90deg, #4c81f2, #27dce5, #f4e56b, #ff9b52, #ff5459); }
     .gradient.diff { background: linear-gradient(90deg, #4c81f2, #e6e9ed, #ff9b52, #ff5459); }
@@ -131,20 +137,75 @@
     .scale { display: flex; justify-content: space-between; }
     .legend .swatches { margin-top: 3px; }
     .timeline {
-      align-self: center; min-width: 0; width: min(720px, 100%); display: grid;
-      grid-template-columns: auto minmax(0,1fr) minmax(160px,220px); gap: 13px; align-items: center;
-      padding: 10px 12px; pointer-events: auto;
+      min-width: 0; background: var(--panel); border-top: 1px solid #3b515b; padding: 8px 16px 10px;
     }
-    .play { min-height: 38px; min-width: 74px; padding: 4px 8px; color: var(--accent); font-size: 12px; font-weight: 700; }
-    .time-controls, .scenario { min-width: 0; }
-    .time-label { display: flex; align-items: baseline; gap: 7px; color: var(--muted); font-size: 11px; }
-    #clock { color: var(--text); font: 700 19px/1.2 ui-monospace, monospace; }
-    .time-range { display: block; width: 100%; margin: 3px 0 0; }
+    .live-readings {
+      display: grid; grid-template-columns: 1fr 1.15fr 1.3fr; gap: 6px;
+    }
+    .reading {
+      min-width: 0; border: 1px solid var(--border); border-radius: 7px; padding: 5px 10px;
+      background: #15252d; color: var(--reading-color);
+    }
+    .reading dt { font-size: 11px; font-weight: 700; }
+    .reading dt small { margin-left: 5px; }
+    .reading small { color: var(--muted); font-size: 10px; font-weight: 400; }
+    .reading-metric {
+      display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px;
+      color: var(--text); font-size: 11px; font-variant-numeric: tabular-nums;
+    }
+    .reading-metric strong { font: 700 18px/1.22 ui-monospace, monospace; }
+    .reading-note { color: var(--muted); font-size: 10px; }
+    .reading-note[data-highlight="true"] { color: var(--wave-sogawa); }
+    .tram-metric { gap: 0 9px; }
+    .tram-metric span { white-space: nowrap; }
+    .tram-metric [data-inactive="true"] { color: var(--route-loop); }
+    .time-controls {
+      display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(160px, 220px);
+      grid-template-areas: "play wave scenario"; gap: 12px; align-items: end; margin-top: 7px;
+    }
+    .clock-controls { grid-area: play; display: flex; gap: 8px; align-items: center; padding-bottom: 8px; }
+    .play { min-height: 34px; min-width: 76px; padding: 4px 6px; color: var(--accent); font-size: 12px; font-weight: 700; }
+    .time-label { display: grid; justify-items: center; color: var(--muted); font-size: 10px; }
+    #clock { color: var(--text); font: 700 18px/1.15 ui-monospace, monospace; }
+    .wave-controls { grid-area: wave; --thumb: 14px; }
+    .wave-legend { display: flex; gap: 12px; color: var(--muted); font-size: 10px; margin-bottom: 3px; }
+    .wave-legend span { white-space: nowrap; }
+    .wave-legend i { display: inline-block; width: 9px; height: 2px; margin: 0 4px 2px 0; background: var(--wave); }
+    .wave-chart {
+      display: block; width: calc(100% - var(--thumb)); height: 40px; margin-inline: auto;
+      overflow: visible; cursor: pointer; touch-action: manipulation;
+    }
+    .wave-guide { stroke: #30454f; stroke-width: 1; vector-effect: non-scaling-stroke; }
+    .wave-area { fill: var(--wave); opacity: .11; }
+    .wave-line { fill: none; stroke: var(--wave); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+    .wave-bars { fill: none; stroke: var(--wave-tram); opacity: .46; stroke-width: 2; vector-effect: non-scaling-stroke; }
+    #wave-cursor { stroke: #eaf7f4; stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+    .time-range {
+      appearance: none; display: block; width: 100%; height: 18px; margin: 0; background: transparent;
+      --track: linear-gradient(#526771, #526771) center / calc(100% - var(--thumb)) 2px no-repeat;
+    }
+    .time-range::-webkit-slider-runnable-track { height: 14px; background: var(--track); }
+    .time-range::-moz-range-track { height: 14px; background: var(--track); }
+    .time-range::-webkit-slider-thumb {
+      appearance: none; width: var(--thumb); height: 14px; border: 2px solid var(--panel);
+      border-radius: 50%; background: var(--accent);
+    }
+    .time-range::-moz-range-thumb {
+      width: var(--thumb); height: 14px; box-sizing: border-box; border: 2px solid var(--panel);
+      border-radius: 50%; background: var(--accent);
+    }
+    .wave-controls .scale { padding-inline: calc(var(--thumb) / 2); font: 10px/1.2 ui-monospace, monospace; }
+    .scenario { grid-area: scenario; min-width: 0; padding-bottom: 7px; }
     .scenario label { display: block; color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+    #map .tram-label-anchor { pointer-events: none; }
     .place-label {
-      pointer-events: none; margin: 0; white-space: nowrap; color: #edf8f9; background: #14262eed;
-      border: 1px solid #55717c; border-radius: 4px; padding: 1px 4px; font-weight: 650; font-size: 11px;
+      position: absolute; inset: 0 auto auto 0; display: block; pointer-events: none; margin: 0; white-space: nowrap;
+      color: #edf8f9; background: #14262eed;
+      border: 1px solid #55717c; border-radius: 4px; padding: 1px 4px; font: 650 11px/1.4 system-ui, sans-serif;
     }
+    .place-label .departures { color: #b8e1eb; font-size: 10px; font-variant-numeric: tabular-nums; }
+    .place-label[data-inactive="true"] { color: #b4c0c5; border-color: #465961; }
+    .place-label[data-inactive="true"] .departures { color: #9baab0; }
     .pulse-label {
       padding: 1px 5px; white-space: nowrap; border-radius: 999px;
       border: 1px solid var(--label-color, #617982); background: #0c1922f5;
@@ -166,24 +227,31 @@
       .sidebar section, .sources { padding-inline: 15px; }
       .map-mode { display: none; }
       .map-top { justify-content: flex-end; }
-      .timeline { grid-template-columns: auto minmax(0,1fr) minmax(145px,175px); gap: 8px; }
+      .time-controls { grid-template-columns: auto minmax(0,1fr) minmax(145px,175px); gap: 8px; }
     }
     @media (max-width: 760px) {
       .shell { height: auto; min-height: 100dvh; }
       .masthead { padding: 10px 13px; min-height: 57px; }
       .masthead-note { display: none; }
       .workspace { display: flex; flex-direction: column; }
-      .map-stage { order: -1; height: max(465px, 70svh); }
+      .map-stage { order: -1; grid-template-rows: max(430px, 57svh) auto; }
       .sidebar { border-right: 0; overflow: visible; }
       .map-top { inset: 8px 8px auto; }
       .viewpoints { justify-content: center; }
       .viewpoints button { padding: 5px 7px; font-size: 11px; }
-      .map-bottom { inset: 0 50px 21px 8px; justify-content: flex-end; }
-      .timeline { grid-template-columns: auto minmax(0,1fr); padding: 6px 8px; }
-      .scenario { grid-column: 1 / -1; display: flex; align-items: center; gap: 7px; }
-      .scenario label { white-space: nowrap; }
+      .timeline { padding: 7px 8px; }
+      .reading { padding: 4px 6px; }
+      .reading dt small { display: block; margin-left: 0; }
+      .reading-metric strong { font-size: 16px; }
+      .tram-metric strong { font-size: 13px; }
+      .time-controls { grid-template-columns: auto minmax(0,1fr); grid-template-areas: "play scenario" "wave wave"; gap: 4px 8px; }
+      .clock-controls, .scenario { padding-bottom: 0; }
+      .scenario label { white-space: nowrap; margin-bottom: 0; }
       .scenario select { min-height: 29px; padding: 3px 5px; font-size: 12px; }
-      .legend { position: absolute; top: 54px; left: 0; width: 186px; padding: 5px 8px; }
+      .wave-chart { height: 34px; }
+      .legend { inset: 62px auto auto 8px; width: 164px; padding: 5px 8px; }
+      .map-viewport:has(.map-message:not([hidden])) .legend { visibility: hidden; }
+      .map-message.tile-message { top: 52px; }
       .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group { margin-right: 8px; }
     }
   </style>
@@ -227,7 +295,7 @@
           </li>
           <li>
             <label class="toggle">路面電車 <input id="show-tram" type="checkbox" checked disabled></label>
-            <p class="hint">実 GTFS の予定運行本数で、実乗客数ではありません。白い点を押すと電停の予定発車本数が見られます。</p>
+            <p class="hint">光の粒は GTFS 予定運行本数の密度イメージです。実車両の位置や実乗客数は示しません。電停の点を押すと予定発車の詳細を確認できます。</p>
             <div class="swatches">
               <span style="--swatch:var(--route-main)"><i></i>市内軌道線</span>
               <span style="--swatch:var(--route-loop)"><i></i>環状線</span>
@@ -245,7 +313,7 @@
                 <option value="columns-3d">3D 柱</option>
               </select>
             </div>
-            <p class="hint">27 地点の合成モック値・参考配置（公式座標ではありません）。大手モール付近の 05:00 は計測値 0、14:00 は未計測です。</p>
+            <p class="hint">27 地点の延べ通過を想定した合成モックです。地点は参考配置（公式座標ではありません）。大手モール付近の 05:00 は計測値 0、14:00 は未計測です。</p>
           </li>
         </ul>
       </section>
@@ -266,6 +334,10 @@
           <h3 id="pulse-heading">パルス波紋 · circle</h3>
           <p id="pulse-description" class="hint"></p>
         </div>
+        <div class="explain">
+          <h3>路面電車 · line / circle</h3>
+          <p class="hint">南富山駅前・国際会議場前・インテック本社前の予定発車本数を各系統の代表値に使い、線の太さと明るさ（<code>line-width</code> / <code>line-opacity</code>）を変えます。光の粒は路線形状に沿って動き、動きを減らす設定では静止します。イベント日は土日祝ダイヤを使います。</p>
+        </div>
       </section>
       <footer class="sources">
         <h2>出典</h2>
@@ -275,23 +347,23 @@
       </footer>
     </aside>
     <section class="map-stage" id="map-stage" aria-label="富山市のインタラクティブ地図">
-      <div id="map"></div>
-      <div class="map-top">
-        <span class="map-mode" id="map-mode">地理院 · 航空写真</span>
-        <div class="viewpoints" aria-label="カメラ視点" role="group">
-          <button type="button" data-view="oblique" aria-pressed="true" disabled>2.5D 俯瞰</button>
-          <button type="button" data-view="top" aria-pressed="false" disabled>2D 真上</button>
-          <button type="button" data-view="close" aria-pressed="false" disabled>総曲輪クローズアップ</button>
-          <button type="button" data-view="all" aria-pressed="false" aria-label="全路線（岩瀬浜〜南富山）" title="岩瀬浜〜南富山" disabled>全路線</button>
+      <div class="map-viewport" id="map-viewport">
+        <div id="map"></div>
+        <div class="map-top">
+          <span class="map-mode" id="map-mode">地理院 · 航空写真</span>
+          <div class="viewpoints" aria-label="カメラ視点" role="group">
+            <button type="button" data-view="oblique" aria-pressed="true" disabled>2.5D 俯瞰</button>
+            <button type="button" data-view="top" aria-pressed="false" disabled>2D 真上</button>
+            <button type="button" data-view="close" aria-pressed="false" disabled>総曲輪クローズアップ</button>
+            <button type="button" data-view="all" aria-pressed="false" aria-label="全路線（岩瀬浜〜南富山）" title="岩瀬浜〜南富山" disabled>全路線</button>
+          </div>
         </div>
-      </div>
-      <div class="map-message" id="map-message" role="status">
-        <h2 id="message-heading">地図を準備中</h2>
-        <p class="hint" id="message-text">地図ライブラリと描画環境を確認しています。</p>
-        <button id="use-grid" type="button" hidden>オフライン地図に切替</button>
-        <noscript><p class="hint">地図を操作するには JavaScript を有効にしてください。</p></noscript>
-      </div>
-      <div class="map-bottom">
+        <div class="map-message" id="map-message" role="status">
+          <h2 id="message-heading">地図を準備中</h2>
+          <p class="hint" id="message-text">地図ライブラリと描画環境を確認しています。</p>
+          <button id="use-grid" type="button" hidden>オフライン地図に切替</button>
+          <noscript><p class="hint">地図を操作するには JavaScript を有効にしてください。</p></noscript>
+        </div>
         <div class="legend" id="pulse-legend">
           <h2><span id="legend-heading">通行量</span> <span class="hint">· 合成モック</span></h2>
           <p class="hint" id="legend-note" hidden></p>
@@ -302,10 +374,48 @@
             <span class="missing-key"><i></i>未計測 (null)</span>
           </div>
         </div>
-        <div class="timeline" aria-label="時間とシナリオ" role="group">
-          <button type="button" class="play" id="play" aria-label="時間を再生" disabled>▶ 再生</button>
-          <div class="time-controls">
+      </div>
+      <div class="timeline" aria-label="時間とシナリオ" role="group">
+        <dl class="live-readings" aria-label="現在時刻の指標">
+          <div class="reading" style="--reading-color:var(--wave-station)">
+            <dt>富山駅エリア <small>合成 · 延べ通過</small></dt>
+            <dd class="reading-metric"><span><strong id="live-station">—</strong> 人/時</span></dd>
+          </div>
+          <div class="reading" style="--reading-color:var(--wave-sogawa)">
+            <dt>総曲輪エリア <small>合成 · 延べ通過</small></dt>
+            <dd class="reading-metric">
+              <span><strong id="live-sogawa">—</strong> 人/時</span>
+              <span class="reading-note" id="live-sogawa-change" title="同じ時刻の通常の土日祝比" hidden></span>
+              <span class="reading-note" id="live-sogawa-missing" hidden></span>
+            </dd>
+          </div>
+          <div class="reading" style="--reading-color:var(--wave-tram)">
+            <dt>市内電車 <small>実 GTFS · 予定</small></dt>
+            <dd class="reading-metric tram-metric">
+              <span>富山駅 <strong id="live-tram-station">—</strong> 本</span>
+              <span id="live-tram-loop-reading" title="環状線の代表電停は国際会議場前">環状線 <strong id="live-tram-loop">—</strong> 本/時</span>
+            </dd>
+          </div>
+        </dl>
+        <div class="time-controls">
+          <div class="clock-controls">
+            <button type="button" class="play" id="play" aria-label="時間を再生" disabled>▶ 再生</button>
             <label class="time-label" for="hour"><output id="clock">08:00</output><span>JST · 時刻</span></label>
+          </div>
+          <div class="wave-controls">
+            <div class="wave-legend" aria-hidden="true">
+              <span style="--wave:var(--wave-station)"><i></i>駅エリア</span>
+              <span style="--wave:var(--wave-sogawa)"><i></i>総曲輪</span>
+              <span style="--wave:var(--wave-tram)"><i></i>電車予定</span>
+            </div>
+            <svg class="wave-chart" id="wave-chart" viewBox="0 0 180 44" preserveAspectRatio="none" aria-labelledby="wave-title" role="img">
+              <title id="wave-title">05〜23 時の推移。駅・総曲輪の延べ通過（合成）と富山駅の予定発車（実 GTFS、別尺度）。クリックで時刻を選択。</title>
+              <path class="wave-guide" d="M 0 20 H 180 M 0 42 H 180"/>
+              <path class="wave-bars" id="wave-tram"/>
+              <g style="--wave:var(--wave-station)"><path class="wave-area" id="wave-station-area"/><path class="wave-line" id="wave-station"/></g>
+              <g style="--wave:var(--wave-sogawa)"><path class="wave-area" id="wave-sogawa-area"/><path class="wave-line" id="wave-sogawa"/></g>
+              <line id="wave-cursor" x1="30" x2="30" y1="0" y2="44" />
+            </svg>
             <input class="time-range" id="hour" type="range" min="5" max="23" step="1" value="8" aria-label="時刻（JST）" aria-valuetext="08:00 JST" disabled>
             <div class="scale hint" aria-hidden="true"><span>05:00</span><span>23:00</span></div>
           </div>
@@ -314,7 +424,7 @@
             <select id="scenario" disabled>
               <option value="weekday">平日（通常）</option>
               <option value="weekend">土日祝（通常）</option>
-              <option value="event">イベント日（総曲輪 RIPPLE 模擬）</option>
+              <option value="event">イベント日（総曲輪・模擬）</option>
             </select>
           </div>
         </div>
@@ -381,11 +491,16 @@
 
   const byId = (id) => document.getElementById(id);
   const stage = byId('map-stage');
+  const viewport = byId('map-viewport');
   const basemap = byId('basemap');
   const dimPhoto = byId('dim-photo');
   const pulseMode = byId('pulse-mode');
   const hour = byId('hour');
+  const firstHour = Number(hour.min);
+  const lastHour = Number(hour.max);
+  const dayHours = Array.from({length: lastHour - firstHour + 1}, (_, index) => firstHour + index);
   const scenario = byId('scenario');
+  const waveChart = byId('wave-chart');
   const play = byId('play');
   const viewButtons = [...document.querySelectorAll('[data-view]')];
   const toggles = {
@@ -450,6 +565,17 @@
   const center = [137.21325, 36.69325];
   const gtfs = JSON.parse(byId('gtfs-data').textContent);
   const stopsById = new Map(gtfs.stops.map((stop) => [stop.id, stop]));
+  const stopsByName = new Map(gtfs.stops.map((stop) => [stop.name, stop]));
+  const routeRepresentatives = {
+    main: stopsByName.get('南富山駅前'),
+    loop: stopsByName.get('国際会議場前'),
+    port: stopsByName.get('インテック本社前')
+  };
+  const stationStop = stopsByName.get('富山駅');
+  const departuresAt = (stop, time = Number(hour.value), day = scenario.value) =>
+    (day === 'weekday' ? stop.wk_hourly : stop.we_hourly)[time - firstHour];
+  const routeGroups = Object.keys(routeRepresentatives);
+  const routeDepartures = (group) => departuresAt(routeRepresentatives[group]);
   const stopBounds = [
     [Math.min(...gtfs.stops.map((stop) => stop.lon)), Math.min(...gtfs.stops.map((stop) => stop.lat))],
     [Math.max(...gtfs.stops.map((stop) => stop.lon)), Math.max(...gtfs.stops.map((stop) => stop.lat))]
@@ -460,12 +586,68 @@
   const feature = (type, coordinates, properties = {}) => ({
     type: 'Feature', geometry: {type, coordinates}, properties
   });
-  const tramStops = featureCollection(gtfs.stops.map(({lon, lat, ...properties}) =>
-    feature('Point', [lon, lat], properties)
+  const tramPaths = gtfs.shapes.map(({group, id, pts}) => ({
+    group, id, viaLoop: id === '3006-1', coordinates: pts.map(([lat, lon]) => [lon, lat])
+  }));
+  // The Port Line's loop branch uses the same corridor as the loop representative.
+  const canRunOnShape = ({viaLoop}) => !viaLoop || routeDepartures('loop') > 0;
+  const tramStops = () => featureCollection(gtfs.stops.map((stop) =>
+    feature('Point', [stop.lon, stop.lat], {id: stop.id, departures: departuresAt(stop)})
   ));
-  const tramRoutes = featureCollection(gtfs.shapes.map(({pts, ...properties}) =>
-    feature('LineString', pts.map(([lat, lon]) => [lon, lat]), properties)
+  const tramRoutes = () => featureCollection(tramPaths.map((path) =>
+    feature('LineString', path.coordinates, {
+      id: path.id, group: path.group, departures: canRunOnShape(path) ? routeDepartures(path.group) : 0
+    })
   ));
+
+  // Approximate local distances so particles keep their speed between unevenly spaced shape points.
+  const metresBetween = ([lng, lat], [otherLng, otherLat]) =>
+    111320 * Math.hypot((otherLng - lng) * Math.cos(lat * Math.PI / 180), otherLat - lat);
+  const pathsByGroup = Object.fromEntries(routeGroups.map((group) => [group, []]));
+  for (const {group, viaLoop, coordinates} of tramPaths) {
+    const distances = [0];
+    let nearestStationIndex = 0;
+    let nearestStationDistance = Infinity;
+    coordinates.forEach((position, index) => {
+      if (index) distances.push(distances[index - 1] + metresBetween(coordinates[index - 1], position));
+      const distance = metresBetween(position, [stationStop.lon, stationStop.lat]);
+      if (distance < nearestStationDistance) {
+        nearestStationDistance = distance;
+        nearestStationIndex = index;
+      }
+    });
+    pathsByGroup[group].push({
+      coordinates, distances, viaLoop, length: distances.at(-1), stationDistance: distances[nearestStationIndex],
+      closed: metresBetween(coordinates[0], coordinates.at(-1)) < 1
+    });
+  }
+
+  function pointAlong({coordinates, distances}, distance) {
+    const end = distances.findIndex((value) => value > distance);
+    if (end < 0) return coordinates.at(-1);
+    const start = end - 1;
+    const fraction = (distance - distances[start]) / (distances[end] - distances[start]);
+    return coordinates[start].map((value, axis) => value + fraction * (coordinates[end][axis] - value));
+  }
+
+  function particleData() {
+    if (!toggles.tram.checked) return featureCollection([]);
+    const travelled = tramElapsed * .075;
+    return featureCollection(routeGroups.flatMap((group) => {
+      const paths = pathsByGroup[group].filter(canRunOnShape);
+      const count = routeDepartures(group);
+      return Array.from({length: count}, (_, index) => {
+        const pathIndex = index % paths.length;
+        const path = paths[pathIndex];
+        const slot = Math.floor(index / paths.length);
+        const slots = Math.ceil((count - pathIndex) / paths.length);
+        const period = path.closed ? path.length : 2 * path.length;
+        const progress = (path.stationDistance + 130 + 140 * pathIndex + path.length * slot / slots + travelled) % period;
+        const distance = path.closed ? progress : Math.min(progress, period - progress);
+        return feature('Point', pointAlong(path, distance), {group});
+      });
+    }));
+  }
 
   // offline_buildings.geojson と同じ輪郭と入力値。明示値 → 階数 × 3.5 m → 9 m。
   const demoBuildings = featureCollection([
@@ -519,6 +701,13 @@
     {id: 'workshop', name: 'まちなかミニ工房方面', position: [137.21344, 36.68804], weights: [108, 195, 160, 115]}
   ];
   const sitesById = new Map(sites.map((site) => [site.id, site]));
+  // Fixed neighborhoods for the demo; neither sum represents unique people.
+  const areaSites = {
+    station: ['station', 'marier', 'shintomi', 'kansui', 'urban', 'north-west', 'north-east',
+      'maroot', 'cic', 'patio', 'station-east', 'station-west'],
+    sogawa: ['castle', 'sogawa', 'ote', 'grand', 'nishicho', 'plaza', 'youtown', 'ferio',
+      'sogawa-base', 'chuo', 'bank', 'sengoku', 'workshop']
+  };
   const grid = makeGrid();
   let map;
   const tramLabels = [];
@@ -529,6 +718,10 @@
   let columnFrame;
   let ringFrame;
   let ringReady = false;
+  let tramFrame;
+  let tramElapsed = 0;
+  let labelFrame;
+  let plottedDay;
   let samples = [];
   let displayedVolumes = [];
   let loadTimer;
@@ -555,6 +748,34 @@
     const regular = morning * .28 * peak(9, 1.3) + noon * 1.24 * peak(13, 2.4) + evening * .82 * peak(18, 1.55);
     return Math.round(regular + (day === 'event' ? event * peak(16, 2.2) : 0));
   }
+
+  function areaAt(area, time, day) {
+    let total = 0;
+    let baseline = 0;
+    let missing = 0;
+    for (const id of areaSites[area]) {
+      const site = sitesById.get(id);
+      const value = volumeAt(site, time, day);
+      if (value === null) {
+        missing += 1;
+      } else {
+        total += value;
+        if (day === 'event') baseline += volumeAt(site, time, 'weekend');
+      }
+    }
+    return {total: missing === areaSites[area].length ? null : total, baseline, missing};
+  }
+
+  const timelineDays = Object.fromEntries([...scenario.options].map(({value: day}) => [
+    day, dayHours.map((time) => ({
+      station: areaAt('station', time, day),
+      sogawa: areaAt('sogawa', time, day),
+      tram: departuresAt(stationStop, time, day)
+    }))
+  ]));
+  const timelineSamples = Object.values(timelineDays).flat();
+  const maxAreaVolume = Math.max(...timelineSamples.flatMap(({station, sogawa}) => [station.total, sogawa.total]));
+  const maxTramDepartures = Math.max(...timelineSamples.map(({tram}) => tram));
 
   function sampleAt(site) {
     const time = Number(hour.value);
@@ -658,8 +879,9 @@
       });
     }
 
-    sources.routes = geojson(tramRoutes);
-    sources.stops = geojson(tramStops);
+    sources.routes = geojson(tramRoutes());
+    sources.stops = geojson(tramStops());
+    sources['tram-particles'] = geojson(particleData());
     sources['pulse-sites'] = geojson(pointData());
     sources.pulse = geojson(columnData());
     addPulse('heatmap', 'pulse-heatmap', 'heatmap', 'pulse-sites', {
@@ -670,15 +892,38 @@
       'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'],
         0, 'rgba(40, 79, 240, 0)', .13, '#4c81f2', .29, '#27dce5', .49, '#f4e56b', .72, '#ff9b52', 1, '#ff5459']
     }, positive);
-    add('tram', 'tram-routes', 'line', 'routes', {
-      'line-color': ['match', ['get', 'group'], 'main', routeColors.main, 'loop', routeColors.loop, routeColors.port],
+    const departures = ['get', 'departures'];
+    const groupColor = ['match', ['get', 'group'], 'main', routeColors.main, 'loop', routeColors.loop, routeColors.port];
+    const routePaint = {
+      'line-color': groupColor,
       'line-offset': ['interpolate', ['linear'], ['zoom'], 11, 0, 14,
-        ['match', ['get', 'group'], 'main', routeOffsets.main, 'loop', routeOffsets.loop, routeOffsets.port]],
-      'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.8, 15, 2.65], 'line-opacity': .94
-    }, {layout: {'line-cap': 'round', 'line-join': 'round'}});
+        ['match', ['get', 'group'], 'main', routeOffsets.main, 'loop', routeOffsets.loop, routeOffsets.port]]
+    };
+    const routeLayout = {layout: {'line-cap': 'round', 'line-join': 'round'}};
+    add('tram', 'tram-route-glow', 'line', 'routes', {
+      ...routePaint, 'line-blur': 3,
+      'line-width': ['interpolate', ['linear'], departures, 0, 1, 1, 4, 12, 10],
+      'line-opacity': ['interpolate', ['linear'], departures, 0, 0, 1, .10, 12, .38]
+    }, routeLayout);
+    add('tram', 'tram-routes', 'line', 'routes', {
+      ...routePaint,
+      'line-color': ['case', ['==', departures, 0], '#6b7175', groupColor],
+      'line-width': ['interpolate', ['linear'], departures, 0, .9, 1, 1.45, 12, 3.25],
+      'line-opacity': ['interpolate', ['linear'], departures, 0, .28, 1, .54, 12, .96]
+    }, routeLayout);
     add('tram', 'tram-stops', 'circle', 'stops', {
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3, 15, 4.7],
-      'circle-color': '#f6ffff', 'circle-stroke-width': 1.75, 'circle-stroke-color': '#263e4b'
+      'circle-radius': ['interpolate', ['linear'], ['zoom'],
+        11, ['interpolate', ['linear'], departures, 0, 1.4, 31, 3.4],
+        15, ['interpolate', ['linear'], departures, 0, 2, 31, 5.2]],
+      'circle-color': ['interpolate', ['linear'], departures, 0, '#596871', 1, '#8fa6b0', 31, '#f6ffff'],
+      'circle-opacity': ['interpolate', ['linear'], departures, 0, .66, 1, .86, 31, 1],
+      'circle-stroke-width': 1, 'circle-stroke-color': '#263e4b'
+    });
+    add('tram', 'tram-particle-glow', 'circle', 'tram-particles', {
+      'circle-radius': 5, 'circle-color': groupColor, 'circle-blur': .85, 'circle-opacity': .66
+    });
+    add('tram', 'tram-particles', 'circle', 'tram-particles', {
+      'circle-radius': 1.75, 'circle-color': '#f6ffff', 'circle-opacity': .88
     });
     const ringRadius = ['interpolate', ['linear'], count, 0, 6, 650, 17];
     addPulse('pulse-ripple', 'pulse-glow', 'circle', 'pulse-sites', {
@@ -770,6 +1015,7 @@
     awaitTiles();
     ringReady = false;
     syncRingAnimation();
+    syncTramAnimation();
     map.setStyle(makeStyle(basemap.value), {diff: false});
   }
 
@@ -786,16 +1032,48 @@
     if (selected && !toggles[selected.group].checked) popup.remove();
     updateLabels();
     syncRingAnimation();
+    updateTramParticles();
+    syncTramAnimation();
   }
 
   function updateLabels() {
     const zoom = map.getZoom();
-    for (const label of tramLabels) label.hidden = !toggles.tram.checked || zoom < 14.5;
+    for (const {label} of tramLabels) label.hidden = !toggles.tram.checked || zoom < 14.1;
     pulseLabels.forEach((marker, index) => {
       const label = marker.getElement();
       label.hidden = !toggles.pulse.checked || (samples[index].status === 'positive' &&
         (zoom < 13.5 || !['pulse-ripple', 'diff-pin'].includes(pulseMode.value)));
     });
+    if (labelFrame === undefined) labelFrame = requestAnimationFrame(positionTramLabels);
+  }
+
+  function positionTramLabels() {
+    labelFrame = undefined;
+    const visibleLabels = tramLabels.filter(({label}) => !label.hidden);
+    if (!visibleLabels.length) return;
+    const bounds = viewport.getBoundingClientRect();
+    const obstacles = [...viewport.querySelectorAll(
+      '.map-mode, .viewpoints, .legend, .map-message, .maplibregl-ctrl, .pulse-label'
+    )].filter((element) => element.getClientRects().length).map((element) => element.getBoundingClientRect());
+    for (const {stop, label} of visibleLabels) {
+      const point = map.project([stop.lon, stop.lat]);
+      const x = bounds.left + point.x;
+      const y = bounds.top + point.y;
+      const {width, height} = label.getBoundingClientRect();
+      const offsets = [9, 18, 30, 44, 58].flatMap((gap) => [
+        [-width / 2, -height - gap], [-width - gap, -height / 2], [gap, -height / 2], [-width / 2, gap],
+        [-width * .9, gap], [-width * .1, gap], [-width * .9, -height - gap], [-width * .1, -height - gap],
+        [-width - gap, -height - gap], [gap, -height - gap], [-width - gap, gap], [gap, gap]
+      ]);
+      const boxes = offsets.map(([dx, dy]) => new DOMRect(x + dx, y + dy, width, height));
+      const chosen = boxes.find((box) =>
+        box.left >= bounds.left && box.right <= bounds.right && box.top >= bounds.top && box.bottom <= bounds.bottom &&
+        obstacles.every((obstacle) => box.left >= obstacle.right + 2 || box.right <= obstacle.left - 2 ||
+          box.top >= obstacle.bottom + 2 || box.bottom <= obstacle.top - 2)
+      ) ?? boxes[0];
+      obstacles.push(chosen);
+      label.style.transform = `translate(${chosen.left - x}px, ${chosen.top - y}px)`;
+    }
   }
 
   function syncRingAnimation() {
@@ -828,6 +1106,31 @@
     ringFrame = requestAnimationFrame(animateRing);
   }
 
+  function updateTramParticles() {
+    map.getSource('tram-particles')?.setData(particleData());
+  }
+
+  function syncTramAnimation() {
+    const animate = ringReady && toggles.tram.checked && !reducedMotion.matches &&
+      map.getSource('tram-particles') && routeGroups.some((group) => routeDepartures(group) > 0);
+    if (!animate) {
+      cancelAnimationFrame(tramFrame);
+      tramFrame = undefined;
+      return;
+    }
+    if (tramFrame !== undefined) return;
+    let last = performance.now();
+    function advance(now) {
+      if (now - last >= 32) {
+        tramElapsed += Math.min(100, now - last);
+        updateTramParticles();
+        last = now;
+      }
+      tramFrame = requestAnimationFrame(advance);
+    }
+    tramFrame = requestAnimationFrame(advance);
+  }
+
   function updateCamera() {
     const {lng, lat} = map.getCenter();
     const camera = {
@@ -839,7 +1142,7 @@
   }
 
   function centerZoom() {
-    const scale = Math.min(1, stage.clientHeight / 780);
+    const scale = Math.min(1, viewport.clientHeight / 720);
     return 15.1 + Math.log2(scale);
   }
 
@@ -870,6 +1173,85 @@
     return `${signed(rounded)}%`;
   }
 
+  const formatCount = new Intl.NumberFormat('ja-JP');
+  const waveWidth = waveChart.viewBox.baseVal.width;
+  const waveX = (index) => waveWidth * index / (dayHours.length - 1);
+  const waveFloor = 42;
+
+  function drawWave(day) {
+    for (const area of Object.keys(areaSites)) {
+      const line = [];
+      const fill = [];
+      let firstX;
+      let lastX;
+      day.forEach((sample, index) => {
+        const total = sample[area].total;
+        if (total === null) {
+          if (lastX !== undefined) fill.push(`L ${lastX} ${waveFloor} H ${firstX} Z`);
+          lastX = undefined;
+          return;
+        }
+        const x = waveX(index);
+        const y = waveFloor - 39 * total / maxAreaVolume;
+        if (lastX === undefined) {
+          firstX = x;
+          line.push(`M ${x} ${y}`);
+          fill.push(`M ${x} ${waveFloor} V ${y}`);
+        } else {
+          line.push(`L ${x} ${y}`);
+          fill.push(`L ${x} ${y}`);
+        }
+        lastX = x;
+      });
+      if (lastX !== undefined) fill.push(`L ${lastX} ${waveFloor} H ${firstX} Z`);
+      byId(`wave-${area}`).setAttribute('d', line.join(' '));
+      byId(`wave-${area}-area`).setAttribute('d', fill.join(' '));
+    }
+    byId('wave-tram').setAttribute('d', day.map(({tram}, index) =>
+      `M ${waveX(index)} ${waveFloor} v ${-24 * tram / maxTramDepartures}`).join(' '));
+  }
+
+  function updateReadings() {
+    const day = timelineDays[scenario.value];
+    const index = Number(hour.value) - firstHour;
+    const {station, sogawa, tram} = day[index];
+    const loop = routeDepartures('loop');
+    byId('live-station').textContent = station.total === null ? '—' : formatCount.format(station.total);
+    byId('live-sogawa').textContent = sogawa.total === null ? '—' : formatCount.format(sogawa.total);
+    byId('live-tram-station').textContent = tram;
+    byId('live-tram-loop').textContent = loop;
+    byId('live-tram-loop-reading').dataset.inactive = loop === 0;
+    const change = byId('live-sogawa-change');
+    change.hidden = scenario.value !== 'event' || !sogawa.baseline;
+    if (!change.hidden) {
+      const rate = 100 * (sogawa.total - sogawa.baseline) / sogawa.baseline;
+      change.textContent = `土日祝比 ${rateLabel(rate)}`;
+      change.dataset.highlight = rate > 0;
+    }
+    const missing = byId('live-sogawa-missing');
+    missing.hidden = sogawa.missing === 0;
+    missing.textContent = `欠測 ${sogawa.missing} 地点除く`;
+    if (plottedDay !== day) {
+      drawWave(day);
+      plottedDay = day;
+    }
+    const cursor = byId('wave-cursor');
+    cursor.setAttribute('x1', waveX(index));
+    cursor.setAttribute('x2', waveX(index));
+  }
+
+  function updateTram() {
+    map.getSource('routes')?.setData(tramRoutes());
+    map.getSource('stops')?.setData(tramStops());
+    for (const {stop, label, departures} of tramLabels) {
+      const count = departuresAt(stop);
+      departures.textContent = `${count}本/時`;
+      label.dataset.inactive = count === 0;
+    }
+    updateTramParticles();
+    syncTramAnimation();
+  }
+
   function updatePulseLabels() {
     pulseLabels.forEach((marker, index) => {
       const {value, status, delta, rate} = samples[index];
@@ -894,6 +1276,8 @@
   function updateTimeline() {
     byId('clock').value = timeLabel();
     hour.setAttribute('aria-valuetext', `${timeLabel()} JST`);
+    updateReadings();
+    updateTram();
     samples = sites.map(sampleAt);
     map.getSource('pulse-sites')?.setData(pointData());
     updatePulseLabels();
@@ -959,8 +1343,7 @@
       const stop = stopsById.get(selected.id);
       const weekday = scenario.value === 'weekday';
       const service = weekday ? '平日' : '土日祝';
-      const schedule = weekday ? stop.wk_hourly : stop.we_hourly;
-      const count = schedule[Number(hour.value) - 5];
+      const count = departuresAt(stop);
       const dayNote = scenario.value === 'event' ? 'イベント日モックでは土日祝ダイヤを表示しています。' : '';
       popup.setDOMContent(popupContent(stop.name, `${timeLabel()} 台 · 予定発車 ${count} 本（${service}）`, [
         `系統 ${stop.routes.join(' / ')}`, `1日合計　平日 ${stop.wk_total} 本 / 土日祝 ${stop.we_total} 本`,
@@ -1039,6 +1422,7 @@
     if (Object.hasOwn(modes, requestedMode)) basemap.value = requestedMode;
     updateMode();
     updatePulseLegend();
+    updateReadings();
     samples = sites.map(sampleAt);
     displayedVolumes = samples.map(({value}) => value);
     const cdn = 'https://cdn.jsdelivr.net/npm/';
@@ -1076,13 +1460,17 @@
     popup = new maplibregl.Popup({offset: 12, closeOnClick: false});
     popup.on('close', () => { selected = undefined; });
     for (const name of ['富山駅', '桜橋', 'グランドプラザ前', '西町']) {
-      const stop = gtfs.stops.find((item) => item.name === name);
+      const stop = stopsByName.get(name);
+      const anchor = document.createElement('span');
+      anchor.className = 'tram-label-anchor';
       const label = document.createElement('span');
       label.className = 'place-label';
-      label.textContent = name;
-      new maplibregl.Marker({element: label, anchor: 'bottom', offset: [0, -9]})
-        .setLngLat([stop.lon, stop.lat]).addTo(map);
-      tramLabels.push(label);
+      const departures = document.createElement('span');
+      departures.className = 'departures';
+      label.append(`${name} `, departures);
+      anchor.append(label);
+      new maplibregl.Marker({element: anchor}).setLngLat([stop.lon, stop.lat]).addTo(map);
+      tramLabels.push({stop, label, departures});
     }
     for (const {id, position} of sites) {
       const label = document.createElement('button');
@@ -1109,13 +1497,16 @@
       clearTimeout(loadTimer);
       stage.dataset.ready = 'true';
       if (!tilesFailed) byId('map-message').hidden = true;
+      updateLabels();
       ringReady = true;
       syncRingAnimation();
+      syncTramAnimation();
     });
     map.on('move', updateCamera);
     map.on('style.load', () => {
       syncVisibility();
       syncPhotoPaint();
+      updateTimeline();
     });
     map.on('load', () => {
       for (const control of controls) control.disabled = false;
@@ -1144,11 +1535,22 @@
       updatePulseLegend();
       refreshPopup();
     });
-    reducedMotion.addEventListener('change', syncRingAnimation);
+    reducedMotion.addEventListener('change', () => {
+      syncRingAnimation();
+      syncTramAnimation();
+    });
     for (const button of viewButtons) button.addEventListener('click', () => setView(button.dataset.view));
     hour.addEventListener('input', updateTimeline);
+    waveChart.addEventListener('click', (event) => {
+      if (hour.disabled) return;
+      const {left, width} = waveChart.getBoundingClientRect();
+      const position = Math.min(1, Math.max(0, (event.clientX - left) / width));
+      hour.value = dayHours[Math.round(position * (dayHours.length - 1))];
+      updateTimeline();
+    });
     scenario.addEventListener('change', updateTimeline);
     play.addEventListener('click', togglePlayback);
+    updateTram();
     updatePulseLabels();
     updateCamera();
     awaitTiles();
