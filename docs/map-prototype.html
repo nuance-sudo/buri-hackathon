@@ -1,0 +1,880 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:,">
+  <title>富山市中心部の人流マップ | TOYAMA PULSE</title>
+  <style>
+    :root {
+      --page: #0d181e;
+      --panel: #111e25;
+      --surface: #182932;
+      --border: #2a3e47;
+      --text: #ecf4f3;
+      --muted: #a0b6be;
+      --accent: #76e3cd;
+      --route-main: #79a5ff;
+      --route-loop: #ffc17a;
+      --route-port: #58d6af;
+      --zero: #4c81f2;
+      --missing: #9da6ad;
+      font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans CJK JP", Meiryo, sans-serif;
+      color: var(--text);
+      background: var(--page);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; }
+    button, select, input { font: inherit; }
+    button, select {
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+    }
+    button { cursor: pointer; }
+    button:hover:not(:disabled), select:hover:not(:disabled) { border-color: var(--accent); }
+    button:disabled, select:disabled { opacity: .66; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    [hidden] { display: none !important; }
+    a { color: var(--accent); text-underline-offset: .2em; }
+    .shell { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+    .masthead {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 13px 24px; min-height: 66px; border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      display: flex; align-items: flex-end; justify-content: center; gap: 3px;
+      padding-bottom: 9px; width: 38px; height: 38px; flex: none;
+      border: 1px solid #37665e; border-radius: 10px; background: #16312f;
+    }
+    .brand-mark i { width: 4px; border-radius: 2px; background: var(--accent); }
+    .brand-mark i:nth-child(1) { height: 8px; }
+    .brand-mark i:nth-child(2) { height: 17px; }
+    .brand-mark i:nth-child(3) { height: 12px; }
+    h1, h2, h3, p, dl, dd { margin: 0; }
+    h1 { font-size: 17px; letter-spacing: .11em; line-height: 1.3; }
+    .subtitle { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .masthead-note { color: var(--muted); font-size: 12px; }
+    .workspace { display: grid; grid-template-columns: 324px minmax(0, 1fr); min-height: 0; }
+    .sidebar {
+      min-height: 0; overflow: auto; background: var(--panel); border-right: 1px solid var(--border);
+      scrollbar-color: #425962 var(--panel);
+    }
+    .sidebar section, .sources { padding: 17px 20px; border-bottom: 1px solid var(--border); }
+    .sidebar h2 { font-size: 14px; letter-spacing: .055em; margin-bottom: 11px; }
+    .sidebar h3 { font-size: 12px; }
+    .hint { color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .base-select { display: grid; gap: 6px; margin-top: 9px; }
+    .base-select select, .scenario select { padding: 7px 9px; width: 100%; font-size: 13px; min-height: 34px; }
+    .toggle {
+      display: flex; justify-content: space-between; gap: 10px; align-items: center;
+      font-size: 13px; font-weight: 650; cursor: pointer;
+    }
+    .toggle input, .time-range { accent-color: var(--accent); cursor: pointer; }
+    .toggle input { width: 17px; height: 17px; margin: 0; }
+    .layer-list { list-style: none; margin: 0; padding: 0; }
+    .layer-list li { padding: 10px 0; border-top: 1px solid var(--border); }
+    .layer-list li:last-child { padding-bottom: 0; }
+    .layer-list .hint { margin-top: 4px; }
+    .swatches { display: flex; flex-wrap: wrap; gap: 5px 10px; color: var(--muted); font-size: 11px; margin-top: 7px; }
+    .swatches span { white-space: nowrap; }
+    .swatches i { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 2px; background: var(--swatch); }
+    .explain { background: #162830; border: 1px solid #2b444c; border-radius: 9px; padding: 10px 11px; }
+    .explain h3 { color: var(--accent); margin-bottom: 4px; }
+    .camera-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 9px; }
+    .camera-values div { background: #0d1a20; border: 1px solid var(--border); border-radius: 6px; padding: 5px 6px; }
+    .camera-values dt { color: var(--muted); font-size: 10px; }
+    .camera-values dd { font: 11px/1.45 ui-monospace, monospace; }
+    .sources p + p { margin-top: 5px; }
+    .map-stage { position: relative; min-width: 0; min-height: 0; isolation: isolate; background: #102128; }
+    #map { position: absolute; inset: 0; }
+    .map-stage:not([data-ready="true"]) {
+      background-color: #102128;
+      background-image: linear-gradient(90deg, #1d333b 1px, transparent 1px), linear-gradient(#1d333b 1px, transparent 1px);
+      background-size: 38px 38px;
+    }
+    .map-top {
+      position: absolute; inset: 16px 16px auto; display: flex; justify-content: space-between;
+      gap: 10px; align-items: flex-start; pointer-events: none; z-index: 2;
+    }
+    .map-mode, .viewpoints, .legend, .timeline, .map-message {
+      background: #101e25f5; border: 1px solid #3b515b; border-radius: 11px;
+      box-shadow: 0 7px 28px #08101446;
+    }
+    .map-mode { display: flex; align-items: center; gap: 8px; padding: 9px 12px; font-size: 12px; }
+    .map-mode::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+    .viewpoints { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 4px; pointer-events: auto; }
+    .viewpoints button { padding: 6px 9px; background: transparent; border-color: transparent; font-size: 12px; white-space: nowrap; }
+    .viewpoints button[aria-pressed="true"] { color: var(--accent); background: #23443f; border-color: #366153; }
+    .map-message {
+      position: absolute; top: 45%; left: 50%; transform: translate(-50%, -50%); z-index: 3;
+      width: min(420px, calc(100% - 28px)); padding: 15px 18px; line-height: 1.6;
+    }
+    .map-message h2 { font-size: 15px; margin-bottom: 5px; }
+    .map-message button { margin-top: 9px; padding: 5px 9px; font-size: 12px; }
+    .map-message.tile-message { top: 68px; transform: translateX(-50%); }
+    .map-bottom {
+      position: absolute; inset: auto 59px 27px 16px; display: flex; flex-direction: column;
+      gap: 10px; align-items: flex-start; pointer-events: none; z-index: 2;
+    }
+    .legend { align-self: flex-end; padding: 9px 11px; width: min(228px, 100%); }
+    .legend h2 { font-size: 12px; }
+    .gradient { height: 5px; border-radius: 5px; margin-top: 7px; background: linear-gradient(90deg, #4c81f2, #27dce5, #f4e56b, #ff9b52, #ff5459); }
+    .scale { display: flex; justify-content: space-between; }
+    .legend .swatches { margin-top: 3px; }
+    .timeline {
+      align-self: center; min-width: 0; width: min(720px, 100%); display: grid;
+      grid-template-columns: auto minmax(0,1fr) minmax(160px,220px); gap: 13px; align-items: center;
+      padding: 10px 12px; pointer-events: auto;
+    }
+    .play { min-height: 38px; min-width: 74px; padding: 4px 8px; color: var(--accent); font-size: 12px; font-weight: 700; }
+    .time-controls, .scenario { min-width: 0; }
+    .time-label { display: flex; align-items: baseline; gap: 7px; color: var(--muted); font-size: 11px; }
+    #clock { color: var(--text); font: 700 19px/1.2 ui-monospace, monospace; }
+    .time-range { display: block; width: 100%; margin: 3px 0 0; }
+    .scenario label { display: block; color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+    .place-label {
+      pointer-events: none; margin: 0; white-space: nowrap; color: #edf8f9; background: #14262eed;
+      border: 1px solid #55717c; border-radius: 4px; padding: 1px 4px; font-weight: 650; font-size: 11px;
+    }
+    .maplibregl-popup { max-width: min(300px, calc(100% - 24px)) !important; z-index: 1; }
+    .maplibregl-popup .maplibregl-popup-content { color: var(--text); background: #14262e; border: 1px solid #526c76; border-radius: 9px; padding: 12px 24px 12px 12px; }
+    .maplibregl-popup .maplibregl-popup-tip { visibility: hidden; }
+    .maplibregl-popup .maplibregl-popup-close-button { padding: 2px 7px; color: var(--text); font-size: 16px; background: transparent; border: 0; }
+    .popup h3 { font-size: 14px; margin-bottom: 5px; }
+    .popup p + p { margin-top: 4px; }
+    .popup .value { color: var(--accent); font-size: 14px; font-weight: 700; }
+    .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group { margin: 0 12px 6px 0; }
+    @media (max-width: 1000px) {
+      .workspace { grid-template-columns: 285px minmax(0, 1fr); }
+      .sidebar section, .sources { padding-inline: 15px; }
+      .map-mode { display: none; }
+      .map-top { justify-content: flex-end; }
+      .timeline { grid-template-columns: auto minmax(0,1fr) minmax(145px,175px); gap: 8px; }
+    }
+    @media (max-width: 760px) {
+      .shell { height: auto; min-height: 100dvh; }
+      .masthead { padding: 10px 13px; min-height: 57px; }
+      .masthead-note { display: none; }
+      .workspace { display: flex; flex-direction: column; }
+      .map-stage { order: -1; height: max(465px, 70svh); }
+      .sidebar { border-right: 0; overflow: visible; }
+      .map-top { inset: 8px 8px auto; }
+      .viewpoints { justify-content: center; }
+      .viewpoints button { padding: 5px 7px; font-size: 11px; }
+      .map-bottom { inset: 0 50px 21px 8px; justify-content: flex-end; }
+      .timeline { grid-template-columns: auto minmax(0,1fr); padding: 6px 8px; }
+      .scenario { grid-column: 1 / -1; display: flex; align-items: center; gap: 7px; }
+      .scenario label { white-space: nowrap; }
+      .scenario select { min-height: 29px; padding: 3px 5px; font-size: 12px; }
+      .legend { position: absolute; top: 54px; left: 0; width: 186px; padding: 5px 8px; }
+      .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group { margin-right: 8px; }
+    }
+  </style>
+</head>
+<body>
+<div class="shell">
+  <header class="masthead">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <div><h1>TOYAMA PULSE</h1><p class="subtitle">富山市中心部の人流マップ</p></div>
+    </div>
+    <p class="masthead-note">富山駅 – 総曲輪・西町</p>
+  </header>
+  <main class="workspace">
+    <aside class="sidebar" aria-label="地図の設定と出典">
+      <section aria-labelledby="base-heading">
+        <h2 id="base-heading">背景地図</h2>
+        <label class="toggle">背景を表示 <input id="show-base" type="checkbox" checked disabled></label>
+        <div class="base-select">
+          <label class="hint" for="basemap">地図の種類</label>
+          <select id="basemap" disabled>
+            <option value="gsi-pmtiles-dark">PMTiles · ダーク</option>
+            <option value="gsi-pale">地理院 · 淡色地図</option>
+            <option value="gsi-photo">地理院 · 航空写真</option>
+            <option value="offline-grid">オフライン · 経緯度グリッド</option>
+          </select>
+        </div>
+      </section>
+      <section aria-labelledby="layers-heading">
+        <h2 id="layers-heading">地図に重ねるレイヤー</h2>
+        <ul class="layer-list">
+          <li>
+            <label class="toggle">簡易 2.5D 建物 <input id="show-buildings" type="checkbox" checked disabled></label>
+            <p class="hint" id="building-note">地理院の建物輪郭には高さ属性がないため、一律 10 m で押し出します。</p>
+            <div class="swatches" id="buildings-key" hidden>
+              <span style="--swatch:#7d9ffa"><i></i>明示 42 m</span>
+              <span style="--swatch:#64cab4"><i></i>階数推定 14 m</span>
+              <span style="--swatch:#e6ab71"><i></i>既定 9 m</span>
+            </div>
+          </li>
+          <li>
+            <label class="toggle">路面電車 <input id="show-tram" type="checkbox" checked disabled></label>
+            <p class="hint">実 GTFS の予定運行本数で、実乗客数ではありません。白い点を押すと電停の予定発車本数が見られます。</p>
+            <div class="swatches">
+              <span style="--swatch:var(--route-main)"><i></i>市内軌道線</span>
+              <span style="--swatch:var(--route-loop)"><i></i>環状線</span>
+              <span style="--swatch:var(--route-port)"><i></i>富山港線直通</span>
+            </div>
+          </li>
+          <li>
+            <label class="toggle">人流 3D 柱 <input id="show-pulse" type="checkbox" checked disabled></label>
+            <p class="hint">合成モック値・参考配置（公式座標ではありません）。大手モール付近の 05:00 は計測値 0、14:00 は未計測です。</p>
+          </li>
+        </ul>
+      </section>
+      <section aria-labelledby="inspector-heading">
+        <h2 id="inspector-heading">Geo 学習インスペクター</h2>
+        <dl class="camera-values" aria-label="カメラの現在値">
+          <div><dt>lng · 経度</dt><dd id="camera-lng">—</dd></div>
+          <div><dt>lat · 緯度</dt><dd id="camera-lat">—</dd></div>
+          <div><dt>zoom · ズーム</dt><dd id="camera-zoom">—</dd></div>
+          <div><dt>pitch · 傾き</dt><dd id="camera-pitch">—</dd></div>
+          <div><dt>bearing · 方角</dt><dd id="camera-bearing">—</dd></div>
+        </dl>
+        <div class="explain" aria-live="polite">
+          <h3 id="mode-heading">PMTiles と HTTP Range Request</h3>
+          <p id="mode-description" class="hint"></p>
+        </div>
+        <p class="hint" style="margin-top:8px">GeoJSON は位置と属性を記述する形式です。このページでは路線を線、電停を点、柱の底面を多角形で表します。俯瞰に切り替えると、同じ面を高さ方向に伸ばした 2.5D 表現を見比べられます。</p>
+      </section>
+      <footer class="sources">
+        <h2>出典</h2>
+        <p class="hint"><a href="https://github.com/gsi-cyberjapan/optimal_bvmap">国土地理院最適化ベクトルタイル</a>を加工して作成。<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>（淡色地図・シームレス空中写真）。</p>
+        <p class="hint">富山地方鉄道 市内電車 <a href="https://gtfs-data.jp/">GTFS</a>（<a href="https://creativecommons.org/publicdomain/zero/1.0/deed.ja">CC0 1.0</a>）。<a href="gtfs-map-buildings.html">調査サマリー</a>収録版（ダイヤ有効期間 2026-03-14〜2027-03-13）。</p>
+        <p class="hint">PULSE / RIPPLE の通行量・地点と、淡色地図・航空写真・グリッド上の建物 3 棟は合成デモです。</p>
+      </footer>
+    </aside>
+    <section class="map-stage" id="map-stage" aria-label="富山市のインタラクティブ地図">
+      <div id="map"></div>
+      <div class="map-top">
+        <span class="map-mode" id="map-mode">PMTiles · ダーク</span>
+        <div class="viewpoints" aria-label="カメラ視点" role="group">
+          <button type="button" data-view="oblique" aria-pressed="true" disabled>2.5D 俯瞰</button>
+          <button type="button" data-view="top" aria-pressed="false" disabled>2D 真上</button>
+          <button type="button" data-view="close" aria-pressed="false" disabled>総曲輪クローズアップ</button>
+          <button type="button" data-view="all" aria-pressed="false" aria-label="全路線（岩瀬浜〜南富山）" title="岩瀬浜〜南富山" disabled>全路線</button>
+        </div>
+      </div>
+      <div class="map-message" id="map-message" role="status">
+        <h2 id="message-heading">地図を準備中</h2>
+        <p class="hint" id="message-text">地図ライブラリと描画環境を確認しています。</p>
+        <button id="use-grid" type="button" hidden>オフライン地図に切替</button>
+        <noscript><p class="hint">地図を操作するには JavaScript を有効にしてください。</p></noscript>
+      </div>
+      <div class="map-bottom">
+        <div class="legend" id="pulse-legend">
+          <h2>通行量 <span class="hint">· 合成モック</span></h2>
+          <div class="gradient" aria-hidden="true"></div>
+          <div class="scale hint"><span>0</span><span>650+ 人 / 時</span></div>
+          <div class="swatches">
+            <span style="--swatch:var(--zero)"><i></i>計測値 0</span>
+            <span style="--swatch:var(--missing)"><i></i>未計測 (null)</span>
+          </div>
+        </div>
+        <div class="timeline" aria-label="時間とシナリオ" role="group">
+          <button type="button" class="play" id="play" aria-label="時間を再生" disabled>▶ 再生</button>
+          <div class="time-controls">
+            <label class="time-label" for="hour"><output id="clock">08:00</output><span>JST · 時刻</span></label>
+            <input class="time-range" id="hour" type="range" min="5" max="23" step="1" value="8" aria-label="時刻（JST）" aria-valuetext="08:00 JST" disabled>
+            <div class="scale hint" aria-hidden="true"><span>05:00</span><span>23:00</span></div>
+          </div>
+          <div class="scenario">
+            <label for="scenario">シナリオ</label>
+            <select id="scenario" disabled>
+              <option value="weekday">平日（通常）</option>
+              <option value="weekend">土日祝（通常）</option>
+              <option value="event">イベント日（総曲輪 RIPPLE 模擬）</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<!-- GTFS: docs/gtfs-map-buildings.html の DATA.stops / DATA.shapes をそのまま収録。 -->
+<script type="application/json" id="gtfs-data">
+{
+  "stops": [
+    {"id":"3001-C01_01","name":"南富山駅前","lat":36.67052,"lon":137.220567,"wk_total":137,"we_total":126,"wk_hourly":[4,10,10,10,8,8,8,8,8,8,8,8,11,9,7,4,4,3,1],"we_hourly":[3,8,8,9,8,8,8,8,8,8,8,8,8,8,6,5,3,3,1],"routes":["富山港線（南富山）","市内軌道線"]},
+    {"id":"3001-C02_01","name":"大町","lat":36.672764,"lon":137.220813,"wk_total":274,"we_total":252,"wk_hourly":[4,13,17,21,19,16,16,16,16,16,16,16,19,18,18,10,10,8,5],"we_hourly":[3,10,15,17,16,16,16,16,16,16,16,16,16,16,14,12,8,8,5],"routes":["富山港線（南富山）","市内軌道線"]},
+    {"id":"3001-C03_01","name":"堀川小泉","lat":36.675638,"lon":137.219379,"wk_total":274,"we_total":252,"wk_hourly":[4,12,18,20,19,16,16,16,16,16,16,17,18,18,18,11,10,8,5],"we_hourly":[3,9,15,17,16,16,16,16,16,16,16,16,16,16,15,12,8,8,5],"routes":["富山港線（南富山）","市内軌道線"]},
+    {"id":"3001-C04_01","name":"小泉町","lat":36.678258,"lon":137.217986,"wk_total":274,"we_total":252,"wk_hourly":[4,12,18,20,19,16,16,16,16,16,16,16,19,18,18,11,10,8,5],"we_hourly":[3,10,14,17,16,16,16,16,16,16,16,16,16,16,15,12,8,8,5],"routes":["富山港線（南富山）","市内軌道線"]},
+    {"id":"3001-C05_01","name":"西中野","lat":36.680453,"lon":137.216897,"wk_total":274,"we_total":252,"wk_hourly":[4,12,18,21,18,16,16,16,16,16,16,16,20,18,17,11,10,9,4],"we_hourly":[3,10,15,16,16,16,16,16,16,16,16,16,16,16,15,12,8,9,4],"routes":["富山港線（南富山）","市内軌道線"]},
+    {"id":"3001-C06_01","name":"広貫堂前","lat":36.683636,"lon":137.215882,"wk_total":274,"we_total":252,"wk_hourly":[3,13,19,20,19,16,16,16,16,16,15,17,19,18,17,11,11,8,4],"we_hourly":[3,10,15,17,16,16,16,16,16,16,16,16,16,16,15,12,8,8,4],"routes":["富山港線（南富山）","市内軌道線"]},
+    {"id":"3001-C07_01","name":"上本町","lat":36.686333,"lon":137.215786,"wk_total":274,"we_total":252,"wk_hourly":[3,13,19,20,19,16,16,16,16,16,16,16,19,18,17,12,10,8,4],"we_hourly":[3,10,15,17,16,16,16,16,16,16,16,16,16,16,15,12,8,8,4],"routes":["富山港線（南富山）","市内軌道線"]},
+    {"id":"3001-C08_01","name":"西町","lat":36.688347,"lon":137.215661,"wk_total":274,"we_total":252,"wk_hourly":[3,12,19,20,19,16,16,16,16,16,16,17,19,18,17,12,10,8,4],"we_hourly":[2,10,15,17,16,16,16,16,16,16,16,16,16,16,15,12,9,8,4],"routes":["富山港線（南富山）","市内軌道線"]},
+    {"id":"3001-C09_01","name":"中町（西町北）","lat":36.689769,"lon":137.215669,"wk_total":192,"we_total":181,"wk_hourly":[3,10,12,12,12,12,12,12,12,12,12,12,15,14,10,9,6,4,1],"we_hourly":[2,7,10,12,12,12,12,12,12,12,12,12,12,12,11,8,6,4,1],"routes":["富山港線（南富山）","富山港線（環状線）","市内軌道線","環状線"]},
+    {"id":"3001-C10_01","name":"荒町","lat":36.691438,"lon":137.21582,"wk_total":329,"we_total":307,"wk_hourly":[2,15,20,23,22,20,20,20,20,20,20,20,23,22,22,15,12,9,4],"we_hourly":[2,10,17,20,20,20,20,20,20,20,20,20,20,20,19,15,11,9,4],"routes":["富山港線（南富山）","富山港線（環状線）","市内軌道線","環状線"]},
+    {"id":"3001-C11_01","name":"桜橋","lat":36.694976,"lon":137.215955,"wk_total":329,"we_total":307,"wk_hourly":[2,14,21,23,22,20,20,20,20,20,20,20,22,23,22,15,12,9,4],"we_hourly":[2,11,16,20,20,20,20,20,20,20,20,20,20,20,19,15,11,9,4],"routes":["富山港線（南富山）","富山港線（環状線）","市内軌道線","環状線"]},
+    {"id":"3001-C12_01","name":"電気ビル前","lat":36.696698,"lon":137.216063,"wk_total":329,"we_total":307,"wk_hourly":[2,14,21,24,21,20,20,20,20,20,20,20,23,23,21,15,12,9,4],"we_hourly":[2,11,16,20,20,20,20,20,20,20,20,20,20,20,19,15,11,9,4],"routes":["富山港線（南富山）","富山港線（環状線）","市内軌道線","環状線"]},
+    {"id":"3001-C13_01","name":"地鉄ビル前","lat":36.698582,"lon":137.216127,"wk_total":329,"we_total":307,"wk_hourly":[2,13,23,23,22,20,20,20,20,20,19,20,23,23,21,15,12,9,4],"we_hourly":[2,11,17,20,20,20,20,20,20,20,20,20,20,20,19,14,11,9,4],"routes":["富山港線（南富山）","富山港線（環状線）","市内軌道線","環状線"]},
+    {"id":"3001-C14_01","name":"電鉄富山駅・エスタ前","lat":36.700007,"lon":137.213756,"wk_total":329,"we_total":307,"wk_hourly":[2,13,22,24,22,20,20,20,20,20,20,20,22,23,20,16,11,10,4],"we_hourly":[1,12,17,20,20,20,20,20,20,20,20,20,20,20,19,14,10,10,4],"routes":["富山港線（南富山）","富山港線（環状線）","市内軌道線","環状線"]},
+    {"id":"3001-C15_01","name":"富山駅","lat":36.70161,"lon":137.2129,"wk_total":392,"we_total":364,"wk_hourly":[2,13,27,31,26,24,24,24,24,24,24,24,24,29,24,19,14,10,5],"we_hourly":[2,11,20,22,24,24,24,24,24,24,24,24,24,24,23,19,12,10,5],"routes":["富山港線（南富山）","富山港線（富山大学前）","富山港線（環状線）","市内軌道線","環状線"]},
+    {"id":"3001-C16_01","name":"新富町","lat":36.69892,"lon":137.211389,"wk_total":313,"we_total":295,"wk_hourly":[1,11,20,24,21,20,20,20,20,20,20,20,20,21,19,15,12,6,3],"we_hourly":[1,8,13,19,20,20,20,20,20,20,20,20,20,20,20,14,11,6,3],"routes":["富山港線（富山大学前）","富山港線（環状線）","市内軌道線","環状線"]},
+    {"id":"3001-C17_01","name":"県庁前","lat":36.695627,"lon":137.209761,"wk_total":313,"we_total":295,"wk_hourly":[1,10,21,25,20,20,20,20,20,20,20,20,20,21,20,14,12,6,3],"we_hourly":[1,8,13,19,20,20,20,20,20,20,20,20,20,20,20,14,11,6,3],"routes":["富山港線（富山大学前）","富山港線（環状線）","市内軌道線","環状線"]},
+    {"id":"3001-C18_01","name":"丸の内","lat":36.692559,"lon":137.208934,"wk_total":313,"we_total":295,"wk_hourly":[1,10,21,25,21,20,20,20,20,20,20,20,19,22,19,14,11,8,2],"we_hourly":[0,9,14,19,20,20,20,20,20,20,20,20,20,20,20,13,11,7,2],"routes":["富山港線（富山大学前）","富山港線（環状線）","市内軌道線","環状線"]},
+    {"id":"3001-C19_01","name":"諏訪川原","lat":36.692302,"lon":137.206122,"wk_total":258,"we_total":240,"wk_hourly":[0,10,18,23,17,16,16,16,16,16,16,16,16,17,14,12,9,8,2],"we_hourly":[0,8,12,16,16,16,16,16,16,16,16,16,16,16,15,12,7,8,2],"routes":["富山港線（富山大学前）","市内軌道線"]},
+    {"id":"3001-C20_01","name":"安野屋","lat":36.69247,"lon":137.20443,"wk_total":258,"we_total":240,"wk_hourly":[0,10,18,23,17,16,16,16,16,16,16,16,15,18,14,12,9,8,2],"we_hourly":[0,8,11,17,16,16,16,16,16,16,16,16,16,16,15,12,7,8,2],"routes":["富山港線（富山大学前）","市内軌道線"]},
+    {"id":"3001-C21_01","name":"トヨタモビリティ富山Gスクエア五福前","lat":36.695693,"lon":137.194417,"wk_total":258,"we_total":240,"wk_hourly":[0,9,20,22,16,16,16,16,16,16,16,16,16,17,15,12,9,8,2],"we_hourly":[0,9,10,16,16,16,16,16,16,16,16,16,16,16,16,11,8,8,2],"routes":["富山港線（富山大学前）","市内軌道線"]},
+    {"id":"3001-C22_01","name":"富山大学前","lat":36.698581,"lon":137.191197,"wk_total":129,"we_total":120,"wk_hourly":[0,4,9,12,8,8,8,8,8,8,8,8,8,9,7,6,5,4,1],"we_hourly":[0,4,5,8,8,8,8,8,8,8,8,8,8,8,8,6,4,4,1],"routes":["富山港線（富山大学前）","市内軌道線"]},
+    {"id":"3002-C23_01","name":"国際会議場前","lat":36.691414,"lon":137.211441,"wk_total":55,"we_total":55,"wk_hourly":[0,1,2,3,4,4,4,4,4,4,4,4,4,4,4,3,2,0,0],"we_hourly":[0,1,2,3,4,4,4,4,4,4,4,4,4,4,4,3,2,0,0],"routes":["富山港線（環状線）","環状線"]},
+    {"id":"3002-C24_01","name":"大手モール","lat":36.689597,"lon":137.211365,"wk_total":55,"we_total":55,"wk_hourly":[0,1,2,3,4,4,4,4,4,4,4,4,4,4,4,3,2,0,0],"we_hourly":[0,1,2,3,4,4,4,4,4,4,4,4,4,4,4,3,2,0,0],"routes":["富山港線（環状線）","環状線"]},
+    {"id":"3002-C25_01","name":"グランドプラザ前","lat":36.688922,"lon":137.213441,"wk_total":55,"we_total":55,"wk_hourly":[0,1,2,2,4,4,4,4,4,4,4,4,4,4,4,3,2,1,0],"we_hourly":[0,0,2,3,4,4,4,4,4,4,4,4,4,4,4,3,2,1,0],"routes":["富山港線（環状線）","環状線"]},
+    {"id":"3003-C39_01","name":"岩瀬浜","lat":36.761363,"lon":137.234059,"wk_total":68,"we_total":62,"wk_hourly":[2,4,5,5,4,4,4,4,4,4,4,4,4,6,4,2,2,2,0],"we_hourly":[1,3,4,4,4,4,4,4,4,4,4,4,4,4,4,2,2,2,0],"routes":["富山港線（南富山）","富山港線（富山大学前）","富山港線（環状線）"]},
+    {"id":"3003-C38_01","name":"競輪場前","lat":36.757572,"lon":137.233882,"wk_total":136,"we_total":124,"wk_hourly":[2,6,9,11,8,8,8,8,8,8,8,8,8,11,9,6,4,4,2],"we_hourly":[1,5,7,8,8,8,8,8,8,8,8,8,8,8,8,5,4,4,2],"routes":["富山港線（南富山）","富山港線（富山大学前）","富山港線（環状線）"]},
+    {"id":"3003-C37_01","name":"東岩瀬","lat":36.752021,"lon":137.230489,"wk_total":136,"we_total":124,"wk_hourly":[2,6,8,12,8,8,8,8,8,8,8,8,8,11,9,6,4,4,2],"we_hourly":[1,5,7,8,8,8,8,8,8,8,8,8,8,8,8,5,4,4,2],"routes":["富山港線（南富山）","富山港線（富山大学前）","富山港線（環状線）"]},
+    {"id":"3003-C36_01","name":"萩浦小学校前","lat":36.747979,"lon":137.228318,"wk_total":136,"we_total":124,"wk_hourly":[1,8,7,12,8,8,8,8,8,8,8,8,8,10,11,5,4,4,2],"we_hourly":[1,5,7,8,8,8,8,8,8,8,8,8,8,8,8,5,4,4,2],"routes":["富山港線（南富山）","富山港線（富山大学前）","富山港線（環状線）"]},
+    {"id":"3003-C35_01","name":"蓮町（馬場記念公園前）","lat":36.742329,"lon":137.227547,"wk_total":136,"we_total":124,"wk_hourly":[1,8,8,11,8,8,8,8,8,8,8,8,8,11,9,6,4,4,2],"we_hourly":[1,5,7,8,8,8,8,8,8,8,8,8,8,8,8,5,4,4,2],"routes":["富山港線（南富山）","富山港線（富山大学前）","富山港線（環状線）"]},
+    {"id":"3003-C34_01","name":"犬島新町","lat":36.73516,"lon":137.226586,"wk_total":136,"we_total":124,"wk_hourly":[1,7,9,11,8,8,8,8,8,8,8,8,8,11,9,6,4,4,2],"we_hourly":[1,5,7,8,8,8,8,8,8,8,8,8,8,8,8,5,4,4,2],"routes":["富山港線（南富山）","富山港線（富山大学前）","富山港線（環状線）"]},
+    {"id":"3003-C33_01","name":"城川原","lat":36.731083,"lon":137.226023,"wk_total":139,"we_total":125,"wk_hourly":[1,7,12,10,9,8,8,8,8,8,8,8,7,11,10,6,3,4,3],"we_hourly":[1,5,8,8,8,8,8,8,8,8,8,8,8,8,8,4,4,5,2],"routes":["富山港線（南富山）","富山港線（富山大学前）","富山港線（環状線）"]},
+    {"id":"3003-C32_01","name":"越中中島","lat":36.722258,"lon":137.224875,"wk_total":139,"we_total":125,"wk_hourly":[1,7,12,11,8,8,8,8,8,8,8,8,8,10,10,6,3,4,3],"we_hourly":[1,5,8,8,8,8,8,8,8,8,8,8,8,8,8,5,3,4,3],"routes":["富山港線（南富山）","富山港線（富山大学前）","富山港線（環状線）"]},
+    {"id":"3003-C31_01","name":"粟島（大阪屋ショップ前）","lat":36.719127,"lon":137.224795,"wk_total":142,"we_total":126,"wk_hourly":[1,7,11,13,9,8,8,8,8,8,8,8,8,10,10,6,4,4,3],"we_hourly":[1,4,10,7,8,8,8,8,8,8,8,8,8,8,8,6,3,4,3],"routes":["富山港線（南富山）","富山港線（富山大学前）","富山港線（環状線）"]},
+    {"id":"3003-C30_01","name":"下奥井","lat":36.711982,"lon":137.224571,"wk_total":142,"we_total":126,"wk_hourly":[2,5,13,12,9,8,8,8,8,8,8,8,9,9,10,6,4,4,3],"we_hourly":[1,4,9,8,8,8,8,8,8,8,8,8,8,8,8,6,3,4,3],"routes":["富山港線（南富山）","富山港線（富山大学前）","富山港線（環状線）"]},
+    {"id":"3003-C29_01","name":"奥田中学校前","lat":36.703553,"lon":137.223568,"wk_total":142,"we_total":126,"wk_hourly":[2,5,14,10,10,8,8,8,8,8,8,8,9,9,9,7,5,4,2],"we_hourly":[1,4,9,8,8,8,8,8,8,8,8,8,8,8,8,6,4,4,2],"routes":["富山港線（南富山）","富山港線（富山大学前）","富山港線（環状線）"]},
+    {"id":"3003-C28_01","name":"龍谷富山高校前（永楽町）","lat":36.702986,"lon":137.219795,"wk_total":142,"we_total":126,"wk_hourly":[2,5,14,10,10,8,8,8,8,8,8,8,9,10,9,6,5,4,2],"we_hourly":[2,3,9,8,8,8,8,8,8,8,8,8,8,8,8,6,4,4,2],"routes":["富山港線（南富山）","富山港線（富山大学前）","富山港線（環状線）"]},
+    {"id":"3003-C27_01","name":"インテック本社前","lat":36.703639,"lon":137.216517,"wk_total":142,"we_total":126,"wk_hourly":[2,5,14,10,10,8,8,8,8,8,8,8,9,9,10,6,5,4,2],"we_hourly":[2,3,9,8,8,8,8,8,8,8,8,8,8,8,8,6,4,4,2],"routes":["富山港線（南富山）","富山港線（富山大学前）","富山港線（環状線）"]},
+    {"id":"3003-C26_01","name":"オークスカナルパークホテル富山前","lat":36.703641,"lon":137.214589,"wk_total":71,"we_total":63,"wk_hourly":[1,2,6,6,4,4,4,4,4,4,4,4,5,5,5,3,3,2,1],"we_hourly":[1,2,3,4,4,4,4,4,4,4,4,4,4,4,4,4,2,2,1],"routes":["富山港線（南富山）","富山港線（富山大学前）","富山港線（環状線）"]}
+  ],
+  "shapes": [
+    {"id":"3001-1","group":"main","label":"市内軌道線","color":"#1d5fd6","pts":[[36.67052,137.220567],[36.671529,137.221344],[36.672764,137.220813],[36.675638,137.219379],[36.67686,137.218652],[36.678258,137.217986],[36.679288,137.217411],[36.680453,137.216897],[36.681664,137.216342],[36.683636,137.215882],[36.686333,137.215786],[36.688347,137.215661],[36.689769,137.215669],[36.691438,137.21582],[36.694976,137.215955],[36.696698,137.216063],[36.698582,137.216127],[36.699039,137.216065],[36.700007,137.213756],[36.700553,137.212409],[36.700965,137.212504],[36.70161,137.2129]]},
+    {"id":"3002-1","group":"main","label":"市内軌道線","color":"#1d5fd6","pts":[[36.67052,137.220567],[36.671529,137.221344],[36.672764,137.220813],[36.675638,137.219379],[36.67686,137.218652],[36.678258,137.217986],[36.679288,137.217411],[36.680453,137.216897],[36.681664,137.216342],[36.683636,137.215882],[36.686333,137.215786],[36.688347,137.215661],[36.689769,137.215669],[36.691438,137.21582],[36.694976,137.215955],[36.696698,137.216063],[36.698582,137.216127],[36.699039,137.216065],[36.700007,137.213756],[36.700553,137.212409],[36.700965,137.212504],[36.70161,137.2129],[36.700884,137.212469],[36.700271,137.212218],[36.69892,137.211389],[36.69733,137.210422],[36.695627,137.209761],[36.694605,137.209361],[36.6936,137.209013],[36.692559,137.208934],[36.692177,137.208927],[36.692302,137.206122],[36.69247,137.20443],[36.692655,137.203317],[36.692951,137.202187],[36.693765,137.199522],[36.694583,137.196525],[36.695004,137.195563],[36.695693,137.194417],[36.697087,137.192652],[36.698581,137.191197]]},
+    {"id":"3003-1","group":"loop","label":"環状線","color":"#e07a16","pts":[[36.70161,137.2129],[36.700884,137.212469],[36.700271,137.212218],[36.69892,137.211389],[36.69733,137.210422],[36.695627,137.209761],[36.694605,137.209361],[36.6936,137.209013],[36.692559,137.208934],[36.692175,137.208891],[36.691949,137.211334],[36.691414,137.211441],[36.690448,137.211474],[36.689597,137.211365],[36.68909,137.21131],[36.688922,137.213441],[36.688809,137.215625],[36.689769,137.215669],[36.691438,137.21582],[36.694976,137.215955],[36.696698,137.216063],[36.698582,137.216127],[36.699039,137.216065],[36.700007,137.213756],[36.700553,137.212409],[36.700965,137.212504],[36.70161,137.2129]]},
+    {"id":"3004-1","group":"port","label":"富山港線直通","color":"#0e9384","pts":[[36.67052,137.220567],[36.671529,137.221344],[36.672764,137.220813],[36.675638,137.219379],[36.67686,137.218652],[36.678258,137.217986],[36.679288,137.217411],[36.680453,137.216897],[36.681664,137.216342],[36.683636,137.215882],[36.686333,137.215786],[36.688347,137.215661],[36.689769,137.215669],[36.691438,137.21582],[36.694976,137.215955],[36.696698,137.216063],[36.698582,137.216127],[36.699039,137.216065],[36.700007,137.213756],[36.700553,137.212409],[36.700965,137.212504],[36.70161,137.2129],[36.702337,137.213379],[36.702812,137.214129],[36.703641,137.214589],[36.70413,137.214986],[36.703639,137.216517],[36.703073,137.217938],[36.702917,137.218488],[36.702986,137.219795],[36.70305,137.221163],[36.703031,137.223527],[36.703553,137.223568],[36.704915,137.223555],[36.705851,137.223702],[36.711982,137.224571],[36.7156,137.225115],[36.719127,137.224795],[36.72092,137.224646],[36.722258,137.224875],[36.731083,137.226023],[36.73516,137.226586],[36.742329,137.227547],[36.747979,137.228318],[36.749173,137.228692],[36.752021,137.230489],[36.757572,137.233882],[36.759155,137.234506],[36.761363,137.234059]]},
+    {"id":"3005-1","group":"port","label":"富山港線直通","color":"#0e9384","pts":[[36.761363,137.234059],[36.759314,137.234494],[36.758445,137.234304],[36.757572,137.233882],[36.752021,137.230489],[36.749299,137.228811],[36.747979,137.228318],[36.742329,137.227547],[36.73516,137.226586],[36.731083,137.226023],[36.722258,137.224875],[36.720762,137.22467],[36.719127,137.224795],[36.716907,137.224981],[36.715019,137.225101],[36.711982,137.224571],[36.706347,137.22373],[36.704719,137.223492],[36.703553,137.223568],[36.703023,137.223547],[36.702986,137.219795],[36.702933,137.218388],[36.703639,137.216517],[36.704148,137.215137],[36.703925,137.214818],[36.702911,137.214196],[36.702512,137.213724],[36.702292,137.213363],[36.70161,137.2129],[36.700884,137.212469],[36.700271,137.212218],[36.69892,137.211389],[36.69733,137.210422],[36.695627,137.209761],[36.694605,137.209361],[36.6936,137.209013],[36.692559,137.208934],[36.692177,137.208927],[36.692302,137.206122],[36.69247,137.20443],[36.692655,137.203317],[36.692951,137.202187],[36.693765,137.199522],[36.694583,137.196525],[36.695004,137.195563],[36.695693,137.194417],[36.697087,137.192652],[36.698581,137.191197]]},
+    {"id":"3006-1","group":"port","label":"富山港線直通","color":"#0e9384","pts":[[36.761363,137.234059],[36.759314,137.234494],[36.758445,137.234304],[36.757572,137.233882],[36.752021,137.230489],[36.749299,137.228811],[36.747979,137.228318],[36.742329,137.227547],[36.73516,137.226586],[36.731083,137.226023],[36.722258,137.224875],[36.720762,137.22467],[36.719127,137.224795],[36.716907,137.224981],[36.715019,137.225101],[36.711982,137.224571],[36.706347,137.22373],[36.704719,137.223492],[36.703553,137.223568],[36.703023,137.223547],[36.702986,137.219795],[36.702933,137.218388],[36.703639,137.216517],[36.704148,137.215137],[36.703925,137.214818],[36.702911,137.214196],[36.702512,137.213724],[36.702292,137.213363],[36.70161,137.2129],[36.700884,137.212469],[36.700271,137.212218],[36.69892,137.211389],[36.69733,137.210422],[36.695627,137.209761],[36.694605,137.209361],[36.6936,137.209013],[36.692559,137.208934],[36.692175,137.208891],[36.691949,137.211334],[36.691414,137.211441],[36.690448,137.211474],[36.689597,137.211365],[36.68909,137.21131],[36.688922,137.213441],[36.688809,137.215625],[36.689769,137.215669],[36.691438,137.21582],[36.694976,137.215955],[36.696698,137.216063],[36.698582,137.216127],[36.699039,137.216065],[36.700007,137.213756],[36.700553,137.212409],[36.700965,137.212504],[36.70161,137.2129],[36.702337,137.213379],[36.702812,137.214129],[36.703641,137.214589],[36.70413,137.214986],[36.703639,137.216517],[36.703073,137.217938],[36.702917,137.218488],[36.702986,137.219795],[36.70305,137.221163],[36.703031,137.223527],[36.703553,137.223568],[36.704915,137.223555],[36.705851,137.223702],[36.711982,137.224571],[36.7156,137.225115],[36.719127,137.224795],[36.72092,137.224646],[36.722258,137.224875],[36.731083,137.226023],[36.73516,137.226586],[36.742329,137.227547],[36.747979,137.228318],[36.749173,137.228692],[36.752021,137.230489],[36.757572,137.233882],[36.759155,137.234506],[36.761363,137.234059]]}
+  ]
+}
+</script>
+<script>
+  "use strict";
+
+  const byId = (id) => document.getElementById(id);
+  const stage = byId('map-stage');
+  const basemap = byId('basemap');
+  const hour = byId('hour');
+  const scenario = byId('scenario');
+  const play = byId('play');
+  const viewButtons = [...document.querySelectorAll('[data-view]')];
+  const toggles = {
+    base: byId('show-base'), buildings: byId('show-buildings'),
+    tram: byId('show-tram'), pulse: byId('show-pulse')
+  };
+  const controls = [basemap, hour, scenario, play, ...viewButtons, ...Object.values(toggles)];
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const gsi = 'https://cyberjapandata.gsi.go.jp/xyz/';
+  const pmtilesUrl = `pmtiles://${gsi}optimal_bvmap-v1/optimal_bvmap-v1.pmtiles`;
+  const modes = {
+    'gsi-pmtiles-dark': {
+      title: 'PMTiles と HTTP Range Request',
+      description: '全国分をまとめた約 16.9 GB の 1 ファイルから、HTTP Range Request で画面に必要なバイト範囲を取得します。水域や道路の形・属性をブラウザで配色できます。S3 / CloudFront などの静的配信で使え、専用のタイルサーバーは不要です。'
+    },
+    'gsi-pale': {
+      title: 'ラスタータイル · 淡色地図',
+      description: 'ズームと位置（z / x / y）に応じて、色や文字が描かれた PNG 画像を 1 枚ずつ取得します。路線や柱の GeoJSON を画像の上に重ねます。',
+      endpoint: 'pale/{z}/{x}/{y}.png', attribution: '地理院タイル（淡色地図）'
+    },
+    'gsi-photo': {
+      title: 'ラスタータイル · 航空写真',
+      description: '画面に入る JPEG の写真タイルを取得し、地図の座標に合わせて並べます。タイルに焼き込まれた色や文字は画像の一部です。',
+      endpoint: 'seamlessphoto/{z}/{x}/{y}.jpg', attribution: '地理院タイル（シームレス空中写真）'
+    },
+    'offline-grid': {
+      title: 'GeoJSON グリッド · Stage 1 の考え方',
+      description: 'ページ内で作った経緯度グリッドを表示します。外部タイル通信なしで、カメラ・時刻・データを固定した画面検証を再現できます。このモックの描画ライブラリは起動時に CDN から読み込みます。'
+    }
+  };
+  const center = [137.21325, 36.69325];
+  const gtfs = JSON.parse(byId('gtfs-data').textContent);
+  const stopsById = new Map(gtfs.stops.map((stop) => [stop.id, stop]));
+  const stopBounds = [
+    [Math.min(...gtfs.stops.map((stop) => stop.lon)), Math.min(...gtfs.stops.map((stop) => stop.lat))],
+    [Math.max(...gtfs.stops.map((stop) => stop.lon)), Math.max(...gtfs.stops.map((stop) => stop.lat))]
+  ];
+  const routeColors = {main: '#79a5ff', loop: '#ffc17a', port: '#58d6af'};
+  const routeOffsets = {main: -2, loop: 4, port: 1};
+  const featureCollection = (features) => ({type: 'FeatureCollection', features});
+  const feature = (type, coordinates, properties = {}) => ({
+    type: 'Feature', geometry: {type, coordinates}, properties
+  });
+  const tramStops = featureCollection(gtfs.stops.map(({lon, lat, ...properties}) =>
+    feature('Point', [lon, lat], properties)
+  ));
+  const tramRoutes = featureCollection(gtfs.shapes.map(({pts, ...properties}) =>
+    feature('LineString', pts.map(([lat, lon]) => [lon, lat]), properties)
+  ));
+
+  // offline_buildings.geojson と同じ輪郭と入力値。明示値 → 階数 × 3.5 m → 9 m。
+  const demoBuildings = featureCollection([
+    {west: 137.2115, south: 36.7008, east: 137.2122, north: 36.7013, heightMeters: 42, levels: 10, color: '#7d9ffa'},
+    {west: 137.2126, south: 36.6948, east: 137.2133, north: 36.6953, heightMeters: null, levels: 4, color: '#64cab4'},
+    {west: 137.2136, south: 36.6888, east: 137.2143, north: 36.6893, heightMeters: null, levels: null, color: '#e6ab71'}
+  ].map(({west, south, east, north, heightMeters, levels, color}) => feature('Polygon', [[
+    [west, south], [east, south], [east, north], [west, north], [west, south]
+  ]], {height: heightMeters ?? (levels === null ? 9 : levels * 3.5), color})));
+
+  function makeGrid() {
+    const lines = [];
+    for (let index = 0; index <= 90; index += 1) {
+      const lng = 137.12 + index * .002;
+      const lat = 36.62 + index * .002;
+      const properties = {major: index % 5 === 0};
+      lines.push(feature('LineString', [[lng, 36.62], [lng, 36.80]], properties));
+      lines.push(feature('LineString', [[137.12, lat], [137.30, lat]], properties));
+    }
+    return featureCollection(lines);
+  }
+
+  // 座標・時間帯別の通行量はモック専用。係数は朝、昼、夕方、イベント加算の順。
+  const sites = [
+    {id: 'station', name: '富山駅南口付近', position: [137.21342, 36.70115], weights: [620, 325, 480, 38]},
+    {id: 'marier', name: 'マリエとやま付近', position: [137.21403, 36.70056], weights: [355, 375, 365, 30]},
+    {id: 'shintomi', name: '新富町付近', position: [137.21096, 36.69905], weights: [260, 155, 280, 25]},
+    {id: 'denki', name: '電気ビル前付近', position: [137.21561, 36.69689], weights: [210, 145, 175, 20]},
+    {id: 'sakura', name: '桜橋付近', position: [137.21643, 36.69481], weights: [245, 165, 205, 35]},
+    {id: 'castle', name: '城址公園付近', position: [137.21256, 36.69248], weights: [100, 235, 170, 80]},
+    {id: 'sogawa', name: '総曲輪通り付近', position: [137.21476, 36.69036], weights: [155, 370, 320, 355]},
+    {id: 'ote', name: '大手モール付近', position: [137.21189, 36.68958], weights: [85, 225, 175, 160]},
+    {id: 'grand', name: 'グランドプラザ付近', position: [137.21339, 36.68942], weights: [125, 350, 300, 475]},
+    {id: 'nishicho', name: '西町交差点付近', position: [137.21530, 36.68849], weights: [150, 275, 225, 180]}
+  ];
+  const sitesById = new Map(sites.map((site) => [site.id, site]));
+  const grid = makeGrid();
+  let map;
+  const labels = [];
+  let popup;
+  let selected;
+  let playTimer;
+  let animationFrame;
+  let displayedVolumes = [];
+  let loadTimer;
+
+  function octagon([lng, lat]) {
+    const radius = 24;
+    const ring = Array.from({length: 8}, (_, index) => {
+      const angle = index * Math.PI / 4;
+      return [lng + radius * Math.cos(angle) / (111320 * Math.cos(lat * Math.PI / 180)),
+        lat + radius * Math.sin(angle) / 111320];
+    });
+    return [...ring, ring[0]];
+  }
+  const footprints = sites.map(({position}) => octagon(position));
+
+  function volumeAt({id, weights}, time, day) {
+    if (id === 'ote' && time === 14) return null; // 機器障害の例
+    if (id === 'ote' && time === 5) return 0;
+    const peak = (at, spread) => Math.exp(-((time - at) ** 2) / (2 * spread ** 2));
+    const [morning, noon, evening, event] = weights;
+    if (day === 'weekday') {
+      return Math.round(morning * peak(8, 1.1) + noon * peak(13, 2.2) + evening * peak(18, 1.4));
+    }
+    const regular = morning * .28 * peak(9, 1.3) + noon * 1.24 * peak(13, 2.4) + evening * .82 * peak(18, 1.55);
+    return Math.round(regular + (day === 'event' ? event * peak(16, 2.2) : 0));
+  }
+
+  const currentVolumes = () => sites.map((site) => volumeAt(site, Number(hour.value), scenario.value));
+  function pulseData(volumes) {
+    return featureCollection(sites.flatMap(({id, position}, index) => {
+      const value = volumes[index];
+      const height = value === null ? 3 : .7 + value * .30;
+      const properties = {id, value, height, missing: value === null};
+      const column = feature('Polygon', [footprints[index]], properties);
+      return value === null || value === 0 ? [column, feature('Point', position, properties)] : [column];
+    }));
+  }
+
+  function visibility(group) {
+    return toggles[group].checked ? 'visible' : 'none';
+  }
+
+  function makeStyle(mode) {
+    const style = {version: 8, sources: {}, layers: [], light: {anchor: 'viewport', color: '#ffffff', intensity: .36}};
+    const {sources, layers} = style;
+    const geojson = (data) => ({type: 'geojson', data});
+    const add = (group, id, type, source, paint, options = {}) => layers.push({
+      id, type, ...(source && {source}), paint, ...options,
+      layout: {...options.layout, visibility: visibility(group)}, metadata: {group}
+    });
+    add('base', 'background', 'background', null, {'background-color': '#101f26'});
+
+    if (mode === 'gsi-pmtiles-dark') {
+      // Range 0–126 / 2504–6669 (HTTP 206). PMTiles v3, MVT, z4–16.
+      // vector_layers: WA z4–16 (vt_code), RdCL/RailCL z4–16 (vt_code 等),
+      // BldA z14–16 (vt_code, vt_lvorder). Anno の文字属性は vt_text。
+      sources.gsi = {
+        type: 'vector', url: pmtilesUrl, minzoom: 4, maxzoom: 16,
+        attribution: '<a href="https://github.com/gsi-cyberjapan/optimal_bvmap">国土地理院最適化ベクトルタイル</a>を加工'
+      };
+      add('base', 'water', 'fill', 'gsi', {'fill-color': '#193d4d'}, {'source-layer': 'WA'});
+      add('base', 'river-lines', 'line', 'gsi', {
+        'line-color': '#346378', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, .6, 16, 1.4]
+      }, {'source-layer': 'RvrCL', minzoom: 10});
+      add('base', 'roads', 'line', 'gsi', {
+        'line-color': ['case', ['==', ['get', 'vt_motorway'], 1], '#53616a', '#364950'],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, .4, 14, 1.1, 18, 4]
+      }, {'source-layer': 'RdCL', layout: {'line-join': 'round', 'line-cap': 'round'}});
+      add('base', 'rail', 'line', 'gsi', {
+        'line-color': '#77848a', 'line-width': 1.25, 'line-dasharray': [3, 2], 'line-opacity': .75
+      }, {'source-layer': 'RailCL'});
+      add('buildings', 'buildings', 'fill-extrusion', 'gsi', {
+        'fill-extrusion-color': '#4b626a', 'fill-extrusion-height': 10, 'fill-extrusion-opacity': .66
+      }, {'source-layer': 'BldA', minzoom: 14});
+    } else {
+      if (mode === 'offline-grid') {
+        sources.grid = geojson(grid);
+        add('base', 'grid', 'line', 'grid', {
+          'line-color': ['case', ['get', 'major'], '#50717d', '#35515d'], 'line-width': 1, 'line-opacity': .62
+        });
+      } else {
+        const {endpoint, attribution} = modes[mode];
+        sources.gsi = {
+          type: 'raster', tiles: [gsi + endpoint], tileSize: 256, maxzoom: 18,
+          attribution: `<a href="https://maps.gsi.go.jp/development/ichiran.html">${attribution}</a>`
+        };
+        add('base', 'raster', 'raster', 'gsi', {'raster-fade-duration': 0});
+      }
+      sources.demoBuildings = geojson(demoBuildings);
+      add('buildings', 'buildings', 'fill-extrusion', 'demoBuildings', {
+        'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': .84
+      });
+    }
+
+    sources.routes = geojson(tramRoutes);
+    sources.stops = geojson(tramStops);
+    sources.pulse = geojson(pulseData(displayedVolumes));
+    add('tram', 'tram-routes', 'line', 'routes', {
+      'line-color': ['match', ['get', 'group'], 'main', routeColors.main, 'loop', routeColors.loop, routeColors.port],
+      'line-offset': ['interpolate', ['linear'], ['zoom'], 11, 0, 14,
+        ['match', ['get', 'group'], 'main', routeOffsets.main, 'loop', routeOffsets.loop, routeOffsets.port]],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.8, 15, 2.65], 'line-opacity': .94
+    }, {layout: {'line-cap': 'round', 'line-join': 'round'}});
+    add('tram', 'tram-stops', 'circle', 'stops', {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3, 15, 4.7],
+      'circle-color': '#f6ffff', 'circle-stroke-width': 1.75, 'circle-stroke-color': '#263e4b'
+    });
+    add('pulse', 'pulse-columns', 'fill-extrusion', 'pulse', {
+      'fill-extrusion-color': ['case', ['get', 'missing'], '#9da6ad',
+        ['interpolate', ['linear'], ['number', ['get', 'value'], 0],
+          0, '#4c81f2', 140, '#27dce5', 300, '#f4e56b', 450, '#ff9b52', 650, '#ff5459']],
+      'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': .93
+    }, {filter: ['==', ['geometry-type'], 'Polygon']});
+    add('pulse', 'pulse-ground', 'circle', 'pulse', {
+      'circle-radius': 5,
+      'circle-color': ['case', ['get', 'missing'], '#9da6ad', '#4c81f2'],
+      'circle-stroke-color': '#d4e4eb', 'circle-stroke-width': 1
+    }, {filter: ['==', ['geometry-type'], 'Point']});
+    return style;
+  }
+
+  function updateMode() {
+    const mode = basemap.value;
+    const vectorBuildings = mode === 'gsi-pmtiles-dark';
+    byId('map-mode').textContent = basemap.selectedOptions[0].textContent;
+    byId('mode-heading').textContent = modes[mode].title;
+    byId('mode-description').textContent = modes[mode].description;
+    byId('building-note').textContent = vectorBuildings
+      ? '地理院の建物輪郭には高さ属性がないため、一律 10 m で押し出します。'
+      : '合成 GeoJSON の 3 棟です。明示高さ、階数 × 3.5 m、既定 9 m の順で高さを決めます。';
+    byId('buildings-key').hidden = vectorBuildings;
+  }
+
+  function showMessage(heading, message, offerGrid = false) {
+    const box = byId('map-message');
+    byId('message-heading').textContent = heading;
+    byId('message-text').textContent = message;
+    byId('use-grid').hidden = !offerGrid;
+    box.classList.toggle('tile-message', offerGrid);
+    box.hidden = false;
+  }
+
+  function awaitTiles() {
+    clearTimeout(loadTimer);
+    if (basemap.value === 'offline-grid') return;
+    loadTimer = setTimeout(() => {
+      showMessage('背景地図を読み込み中', '通信状況によって時間がかかります。経緯度グリッドに切り替えて操作を続けられます。', true);
+    }, 12000);
+  }
+
+  function changeBasemap() {
+    updateMode();
+    byId('map-message').hidden = true;
+    awaitTiles();
+    map.setStyle(makeStyle(basemap.value), {diff: false});
+  }
+
+  function syncVisibility() {
+    for (const layer of map.getStyle()?.layers ?? []) {
+      if (!map.getLayer(layer.id)) continue;
+      const desired = visibility(layer.metadata.group);
+      if (map.getLayoutProperty(layer.id, 'visibility') !== desired) {
+        map.setLayoutProperty(layer.id, 'visibility', desired);
+      }
+    }
+    byId('pulse-legend').hidden = !toggles.pulse.checked;
+    if (selected && !toggles[selected.group].checked) popup.remove();
+    updateLabels();
+  }
+
+  function updateLabels() {
+    const visible = toggles.tram.checked && map.getZoom() >= 14.5;
+    for (const label of labels) label.hidden = !visible;
+  }
+
+  function updateCamera() {
+    const {lng, lat} = map.getCenter();
+    const camera = {
+      lng: lng.toFixed(5), lat: lat.toFixed(5), zoom: map.getZoom().toFixed(2),
+      pitch: `${map.getPitch().toFixed(1)}°`, bearing: `${map.getBearing().toFixed(1)}°`
+    };
+    for (const [key, value] of Object.entries(camera)) byId(`camera-${key}`).textContent = value;
+    updateLabels();
+  }
+
+  function centerZoom() {
+    const scale = Math.min(1, stage.clientHeight / 780);
+    return 15.1 + Math.log2(scale);
+  }
+
+  function setView(view) {
+    for (const button of viewButtons) button.setAttribute('aria-pressed', button.dataset.view === view);
+    const duration = reducedMotion.matches ? 0 : 750;
+    if (view === 'all') {
+      const mobile = matchMedia('(max-width: 760px)').matches;
+      map.fitBounds(stopBounds, {
+        padding: {top: 54, right: 38, bottom: mobile ? 140 : 126, left: 36},
+        bearing: 0, pitch: 0, duration
+      });
+    } else {
+      const cameras = {
+        oblique: {center, zoom: centerZoom(), pitch: 54, bearing: -18},
+        top: {center: [137.21325, 36.6946], zoom: centerZoom() - .5, pitch: 0, bearing: 0},
+        close: {center: [137.21334, 36.6895], zoom: centerZoom() + 1.4, pitch: 60, bearing: -18}
+      };
+      map.easeTo({...cameras[view], duration});
+    }
+  }
+
+  const timeLabel = () => `${hour.value.padStart(2, '0')}:00`;
+
+  function updateTimeline() {
+    byId('clock').value = timeLabel();
+    hour.setAttribute('aria-valuetext', `${timeLabel()} JST`);
+    refreshPopup();
+    cancelAnimationFrame(animationFrame);
+    const previous = displayedVolumes;
+    const next = currentVolumes();
+    if (reducedMotion.matches) {
+      drawVolumes(next);
+      return;
+    }
+    const started = performance.now();
+    function interpolate(now) {
+      const progress = Math.min(1, (now - started) / 380);
+      const easing = progress * progress * (3 - 2 * progress);
+      drawVolumes(next.map((to, index) => {
+        const from = previous[index];
+        return from === null || to === null ? to : from + (to - from) * easing;
+      }));
+      if (progress < 1) animationFrame = requestAnimationFrame(interpolate);
+    }
+    animationFrame = requestAnimationFrame(interpolate);
+  }
+
+  function drawVolumes(volumes) {
+    displayedVolumes = volumes;
+    map.getSource('pulse')?.setData(pulseData(volumes));
+  }
+
+  function togglePlayback() {
+    if (playTimer) {
+      clearInterval(playTimer);
+      playTimer = undefined;
+    } else {
+      playTimer = setInterval(() => {
+        hour.value = Number(hour.value) === Number(hour.max) ? hour.min : Number(hour.value) + 1;
+        updateTimeline();
+      }, 850);
+    }
+    play.textContent = playTimer ? 'Ⅱ 一時停止' : '▶ 再生';
+    play.setAttribute('aria-label', playTimer ? '時間を一時停止' : '時間を再生');
+  }
+
+  function popupContent(title, value, details, note) {
+    const node = document.createElement('div');
+    node.className = 'popup';
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    node.append(heading);
+    [value, ...details, note].forEach((text, index) => {
+      const paragraph = document.createElement('p');
+      paragraph.className = index === 0 ? 'value' : 'hint';
+      paragraph.textContent = text;
+      node.append(paragraph);
+    });
+    return node;
+  }
+
+  function refreshPopup() {
+    if (!selected) return;
+    if (selected.group === 'tram') {
+      const stop = stopsById.get(selected.id);
+      const weekday = scenario.value === 'weekday';
+      const service = weekday ? '平日' : '土日祝';
+      const schedule = weekday ? stop.wk_hourly : stop.we_hourly;
+      const count = schedule[Number(hour.value) - 5];
+      const dayNote = scenario.value === 'event' ? 'イベント日モックでは土日祝ダイヤを表示しています。' : '';
+      popup.setDOMContent(popupContent(stop.name, `${timeLabel()} 台 · 予定発車 ${count} 本（${service}）`, [
+        `系統 ${stop.routes.join(' / ')}`, `1日合計　平日 ${stop.wk_total} 本 / 土日祝 ${stop.we_total} 本`,
+        ...(dayNote ? [dayNote] : [])
+      ], '※GTFS 予定運行本数（実乗客数ではありません）'));
+    } else {
+      const site = sitesById.get(selected.id);
+      const volume = volumeAt(site, Number(hour.value), scenario.value);
+      const value = volume === null ? '未計測 (null)' : volume === 0 ? '計測値 0 人 / 時' : `${volume} 人 / 時`;
+      popup.setDOMContent(popupContent(site.name, value, [
+        `${timeLabel()} 台 · ${scenario.selectedOptions[0].textContent}`,
+        ...(volume === null ? ['機器障害を想定した欠損です。'] : [])
+      ], '合成モック値・参考配置（公式座標ではありません）'));
+    }
+  }
+
+  function handleMapClick(event) {
+    const firstFeature = (ids) => {
+      const layers = ids.filter((id) => map.getLayer(id));
+      if (layers.length) return map.queryRenderedFeatures(event.point, {layers})[0];
+    };
+    const hit = firstFeature(['tram-stops']);
+    const column = hit ? undefined : firstFeature(['pulse-columns', 'pulse-ground']);
+    popup.remove();
+    if (!hit && !column) return;
+    if (hit) {
+      selected = {group: 'tram', id: hit.properties.id};
+      popup.setLngLat(hit.geometry.coordinates);
+    } else {
+      selected = {group: 'pulse', id: column.properties.id};
+      popup.setLngLat(sitesById.get(selected.id).position);
+    }
+    refreshPopup();
+    popup.addTo(map);
+  }
+
+  function loadAsset(url, type) {
+    return new Promise((resolve, reject) => {
+      const element = document.createElement(type === 'style' ? 'link' : 'script');
+      const fail = () => {
+        clearTimeout(timer);
+        element.remove();
+        reject(new Error(`読み込みに失敗しました ${url}`));
+      };
+      const timer = setTimeout(fail, 12000);
+      element.onerror = fail;
+      element.onload = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      if (type === 'style') {
+        element.rel = 'stylesheet';
+        element.href = url;
+      } else {
+        element.src = url;
+      }
+      document.head.append(element);
+    });
+  }
+
+  async function run() {
+    const requestedMode = new URLSearchParams(location.search).get('basemap');
+    if (Object.hasOwn(modes, requestedMode)) basemap.value = requestedMode;
+    updateMode();
+    displayedVolumes = currentVolumes();
+    const cdn = 'https://cdn.jsdelivr.net/npm/';
+    const maplibreDist = `${cdn}maplibre-gl@4.7.1/dist/maplibre-gl`;
+    const [library, css, protocol] = await Promise.allSettled([
+      loadAsset(`${maplibreDist}.js`, 'script'), loadAsset(`${maplibreDist}.css`, 'style'),
+      loadAsset(`${cdn}pmtiles@3.2.1/dist/pmtiles.js`, 'script')
+    ]);
+    if (library.status !== 'fulfilled' || css.status !== 'fulfilled' || !window.maplibregl) {
+      showMessage('地図ライブラリを読み込めません', 'ネットワーク接続や CDN へのアクセスを確認して、ページを再読み込みしてください。');
+      return;
+    }
+    const vectorAvailable = protocol.status === 'fulfilled' && window.pmtiles;
+    if (vectorAvailable) {
+      maplibregl.addProtocol('pmtiles', new pmtiles.Protocol().tile);
+    } else {
+      const option = basemap.querySelector('[value="gsi-pmtiles-dark"]');
+      option.disabled = true;
+      option.textContent += '（読み込み失敗）';
+      if (basemap.value === 'gsi-pmtiles-dark') basemap.value = 'offline-grid';
+      updateMode();
+      byId('mode-description').textContent += ' PMTiles ライブラリを読み込めなかったため、PMTiles モードは利用できません。';
+    }
+
+    try {
+      map = new maplibregl.Map({
+        container: 'map', style: makeStyle(basemap.value), center, zoom: centerZoom(),
+        pitch: 54, bearing: -18, minZoom: 10, maxZoom: 19, maxPitch: 65, renderWorldCopies: false
+      });
+    } catch (error) {
+      showMessage('この環境では地図を描画できません', 'WebGL を使用できるブラウザや環境でページを開いてください。');
+      return;
+    }
+    map.addControl(new maplibregl.NavigationControl({visualizePitch: true}), 'bottom-right');
+    popup = new maplibregl.Popup({offset: 12, closeOnClick: false});
+    popup.on('close', () => { selected = undefined; });
+    for (const name of ['富山駅', '桜橋', 'グランドプラザ前', '西町']) {
+      const stop = gtfs.stops.find((item) => item.name === name);
+      const label = document.createElement('span');
+      label.className = 'place-label';
+      label.textContent = name;
+      new maplibregl.Marker({element: label, anchor: 'bottom', offset: [0, -9]})
+        .setLngLat([stop.lon, stop.lat]).addTo(map);
+      labels.push(label);
+    }
+    let tilesFailed = false;
+    map.on('error', (event) => {
+      console.error(event.error);
+      tilesFailed = true;
+      clearTimeout(loadTimer);
+      const online = basemap.value !== 'offline-grid';
+      showMessage(online ? '地図データの一部を取得できません' : '地図データを表示できません',
+        online ? '経緯度グリッドに切り替えて、路面電車や人流モックを表示できます。' : 'ページを再読み込みしてください。', online);
+    });
+    map.on('idle', () => {
+      clearTimeout(loadTimer);
+      stage.dataset.ready = 'true';
+      if (!tilesFailed) byId('map-message').hidden = true;
+    });
+    map.on('move', updateCamera);
+    map.on('style.load', syncVisibility);
+    map.on('load', () => {
+      for (const control of controls) control.disabled = false;
+      map.on('click', handleMapClick);
+      for (const layer of ['tram-stops', 'pulse-columns', 'pulse-ground']) {
+        map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
+        map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
+      }
+    });
+    basemap.addEventListener('change', () => {
+      tilesFailed = false;
+      changeBasemap();
+    });
+    byId('use-grid').addEventListener('click', () => {
+      basemap.value = 'offline-grid';
+      basemap.dispatchEvent(new Event('change'));
+    });
+    for (const input of Object.values(toggles)) input.addEventListener('change', syncVisibility);
+    for (const button of viewButtons) button.addEventListener('click', () => setView(button.dataset.view));
+    hour.addEventListener('input', updateTimeline);
+    scenario.addEventListener('change', updateTimeline);
+    play.addEventListener('click', togglePlayback);
+    updateCamera();
+    awaitTiles();
+  }
+
+  run();
+</script>
+</body>
+</html>
