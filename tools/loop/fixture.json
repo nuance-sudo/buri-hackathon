@@ -1,0 +1,9 @@
+{
+  "label": "合成 fixture",
+  "observedAt": "2026-12-01T09:00:00+09:00",
+  "samples": [
+    { "name": "検証地点 A", "count": 42 },
+    { "name": "検証地点 B", "count": 0 },
+    { "name": "検証地点 C", "count": null }
+  ]
+}
