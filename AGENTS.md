@@ -32,6 +32,8 @@ git diff --check HEAD
 
 ## ローカル開発の制約
 
+AWS Emulator の検証手順、検証対象のバージョン、公式 Skill はスパイクの記録を参照する。 [AWS Emulator の導入と互換性スパイク](docs/aws-emulator-spike.md)
+
 - AWS にアクセスするローカル処理では、専用のダミー資格情報とローカルのエンドポイントを明示する。ローカルのエンドポイントが未設定の場合は処理を中断し、実 AWS へのフォールバックを防ぐ。実 AWS・Fabric の統合検証は明示的に切り替えた環境で実行する。認証情報は Git に登録しない。 [Emulator #2](https://github.com/nuance-sudo/buri-hackathon/issues/2) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
 - 自動検証には決定的な合成 fixture を用い、実データのサンプルと分けて保存する。地図の E2E は時刻・カメラ・画面サイズを固定し、外部タイルに依存しない地図を使う。 [人流調査 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) · [PULSE #10](https://github.com/nuance-sudo/buri-hackathon/issues/10)
 - まちナビのコードは主催者の回答を確認してから流用を判断する。実データを追加するときは先に利用条件を確認し、加工・公開・再配布に必要な条件を記録する。 [データ利用の確認事項](docs/adr/0001-project-foundation.md#未確認事項)
