@@ -1,6 +1,6 @@
 # 富山市 AI カメラ人流データの実現性検証
 
-対象は [Issue #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) です。富山市が公開する「富山市AIカメラシステム」の実データおよび公式案内ページを 2026-12-05 に取得・検証し、データ仕様、品質上の注意点、利用条件、取得方式、サンプルと合成 fixture の分離方針をまとめました。
+対象は [Issue #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) です。富山市が公開する「富山市AIカメラシステム」の実データおよび公式案内ページを 2026-12-05 に取得・検証し、データ仕様、品質上の注意点、利用条件、取得方式、サンプルと合成 fixture の分離方針をまとめました。実測グラフと全 27 地点の一覧はオフライン閲覧用の [HTML サマリー](ai-camera-pedestrian-data.html) にもまとめています。
 
 ## 結論と採用方針
 
