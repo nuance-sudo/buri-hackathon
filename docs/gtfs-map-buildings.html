@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GTFS・地図・建物データ 調査サマリー | TOYAMA PULSE</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-alt: #f0f4fa;
+      --text: #142033;
+      --muted: #5a6a82;
+      --border: #dde5f0;
+      --accent: #1d5fd6;
+      --accent-soft: #e7f0ff;
+      --teal: #0e9384;
+      --teal-soft: #e6f7f5;
+      --amber: #c26d0a;
+      --amber-soft: #fff4e5;
+      --rose: #c93356;
+      --rose-soft: #fdecef;
+      --radius: 14px;
+      --shadow: 0 2px 10px rgba(20, 32, 51, 0.05);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    header {
+      background: linear-gradient(135deg, #0d3b4c 0%, #0e7c7b 55%, #1d5fd6 100%);
+      color: #fff;
+      padding: 36px 24px 32px;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .badge {
+      display: inline-block; font-size: 12px; font-weight: 600;
+      padding: 3px 10px; border-radius: 999px;
+      background: rgba(255,255,255,0.18); color: #fff;
+    }
+    header h1 { margin: 0 0 8px; font-size: clamp(22px, 3vw, 30px); line-height: 1.3; }
+    header p { margin: 0; color: rgba(255,255,255,0.9); font-size: 14px; max-width: 820px; }
+    main { padding: 24px 20px 56px; }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px; margin-bottom: 24px;
+    }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow);
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+    .kpi-value { font-size: 22px; font-weight: 700; line-height: 1.25; }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .section {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 22px 24px; margin-bottom: 22px; box-shadow: var(--shadow);
+    }
+    .section-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
+      gap: 8px; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px;
+    }
+    .section h2 { margin: 0; font-size: 18px; }
+    .section-note { font-size: 12px; color: var(--muted); }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .tab-btn {
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text);
+      padding: 6px 13px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .tab-btn:hover { border-color: var(--accent); }
+    .tab-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .pill {
+      display: inline-block; padding: 2px 9px; border-radius: 999px;
+      font-size: 12px; font-weight: 600;
+    }
+    .pill-blue { background: var(--accent-soft); color: var(--accent); }
+    .pill-teal { background: var(--teal-soft); color: var(--teal); }
+    .pill-amber { background: var(--amber-soft); color: var(--amber); }
+    .pill-rose { background: var(--rose-soft); color: var(--rose); }
+    .map-layout {
+      display: grid; grid-template-columns: 390px 1fr; gap: 18px; align-items: start;
+    }
+    @media (max-width: 880px) { .map-layout { grid-template-columns: 1fr; } }
+    .two-col {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px;
+    }
+    .card-soft {
+      background: var(--surface-alt); border: 1px solid var(--border);
+      border-radius: 10px; padding: 15px 16px;
+    }
+    .card-soft h3 { margin: 0 0 8px; font-size: 15px; }
+    .card-soft ul { margin: 0; padding-left: 18px; font-size: 13.5px; }
+    .card-soft li { margin-bottom: 5px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    th { background: var(--surface-alt); font-weight: 700; color: #2c3d55; white-space: nowrap; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    tr:hover td { background: #f9fbff; }
+    .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+    .callout {
+      border-left: 4px solid var(--amber); background: var(--amber-soft);
+      padding: 12px 15px; border-radius: 0 10px 10px 0; font-size: 13.5px; margin-top: 14px;
+    }
+    .stacked-bar {
+      display: flex; width: 100%; height: 28px; border-radius: 8px; overflow: hidden;
+      border: 1px solid var(--border); margin: 10px 0 8px;
+    }
+    footer { text-align: center; font-size: 12px; color: var(--muted); padding: 16px 20px 36px; }
+    footer a { color: var(--accent); }
+    code { background: #eef2f8; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="badge-row">
+        <span class="badge">TOYAMA PULSE</span>
+        <span class="badge">Issue #5 実現性検証</span>
+        <span class="badge">確認日: 2026-12-05</span>
+      </div>
+      <h1>GTFS・地図・建物データ 調査サマリー</h1>
+      <p>
+        富山地方鉄道 市内電車（路面電車）の GTFS・過去ダイヤ履歴、富山市中心部の建物データ（PLATEAU / OSM / Overture / 基盤地図情報）、および地理院タイル・オフラインテスト用地図の方針をまとめました。
+      </p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- KPI -->
+    <section class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">GTFS 配布元 &amp; ライセンス</div>
+        <div class="kpi-value">gtfs-data.jp (CC0 1.0)</div>
+        <div class="kpi-sub">旧 opendata.pref.toyama.jp は NXDOMAIN。API で自動取得可</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">市内電車 規模（現行 2026-03 改正）</div>
+        <div class="kpi-value">39 電停 / 723 便</div>
+        <div class="kpi-sub">17 系統（平日 379 / 土日祝 344）・全便 shapes.txt 完備</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">過去 GTFS 履歴カバー</div>
+        <div class="kpi-value">2022-06 〜 2027-03</div>
+        <div class="kpi-sub">全 9 版で AI カメラ全期間（2023-02〜）を隙間なく網羅</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">PLATEAU / OSM 建物状況</div>
+        <div class="kpi-value">富山市 PLATEAU 未公開</div>
+        <div class="kpi-sub">OSM 中心部 7,954 棟（うち高さ/階数保有 6.5%）→ 簡易 2.5D</div>
+      </div>
+    </section>
+
+    <!-- 1. インタラクティブ路線図 & 電停別予定本数 -->
+    <section class="section">
+      <div class="section-head">
+        <h2>1. 市内電車 39 電停マップ &amp; 時間帯別の予定発車本数（実 GTFS）</h2>
+        <span class="section-note">電停をクリック（または下のボタンで選択）すると平日・土日祝の予定本数を表示 ※実乗客数ではありません</span>
+      </div>
+      <div class="tabs" id="map-mode-tabs">
+        <button class="tab-btn active" data-mode="center">中心部ズーム（富山駅〜総曲輪・環状線）</button>
+        <button class="tab-btn" data-mode="all">全路線（南富山駅前〜岩瀬浜・大学前）</button>
+      </div>
+      <div class="map-layout">
+        <div>
+          <div id="tram-map" style="background:#f8fbff; border:1px solid var(--border); border-radius:10px; padding:8px;"></div>
+          <div class="legend">
+            <span><i class="dot" style="background:#1d5fd6;"></i>市内軌道線</span>
+            <span><i class="dot" style="background:#e07a16;"></i>環状線</span>
+            <span><i class="dot" style="background:#0e9384;"></i>富山港線直通</span>
+            <span><i class="dot" style="background:#c93356;"></i>選択中の電停</span>
+          </div>
+        </div>
+        <div>
+          <div class="tabs" id="stop-tabs"></div>
+          <div id="stop-detail" class="card-soft" style="margin-bottom:14px;"></div>
+          <div id="stop-hourly-chart" style="overflow-x:auto;"></div>
+          <div class="callout">
+            <strong>GTFS 実装時の落とし穴：</strong>
+            <code>routes.txt</code> の全 17 系統は GTFS-JP 変換仕様により <strong><code>route_type = 3</code>（バス）</strong> になっています（路面電車の <code>0</code> ではない）。また国民の祝日 18 日分は <code>calendar_dates.txt</code> で <code>平日</code>→<code>土日祝</code> へ振替られるため結合が必須です。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 過去 GTFS 履歴タイムライン -->
+    <section class="section">
+      <div class="section-head">
+        <h2>2. 過去 GTFS アーカイブ履歴と「現在ダイヤ混同防止」ルール</h2>
+        <span class="section-note">2022-06-01 〜 2027-03-13（9 バージョン）と AI カメラ観測期間の重なり</span>
+      </div>
+      <div id="history-timeline" style="overflow-x:auto; margin-bottom:14px;"></div>
+      <div class="two-col">
+        <div class="card-soft">
+          <h3>実測で見つかったダイヤ差（2025 年 GW）</h3>
+          <ul>
+            <li><strong>通常ダイヤ（2024-04 / 2025-09 / 2026-03）</strong>：平日 379 便 / 土日祝 344 便（計 <strong>723 便</strong>）</li>
+            <li><strong>R7.4.26 環状線増回（<code>ddb62cb1</code>）</strong>：平日 393 便 / 土日祝 358 便（計 <strong>751 便 / +28 便</strong>）</li>
+            <li>過去のイベント日・GW に現行 2026 ダイヤを当てると増便を見落とすため、対象日時点のアーカイブ照合が不可欠。</li>
+          </ul>
+        </div>
+        <div class="card-soft">
+          <h3>混同防止ルール（Silver / API 契約）</h3>
+          <ul>
+            <li><code>feed_start_date &lt;= target_date &lt;= feed_end_date</code> のうち最新改正版のみを適用。</li>
+            <li>有効期間外の日付には現行ダイヤを流用せず <code>scheduled_trips = null</code> を返す。</li>
+            <li>API・UI に <code>dataClassification: "scheduled"</code> と <code>feed_version</code> を常時明示。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 建物・背景地図データの比較 -->
+    <section class="section">
+      <div class="section-head">
+        <h2>3. 富山市中心部の建物・背景地図データ評価</h2>
+        <span class="section-note">OSM 実測範囲: 36.683,137.204 〜 36.706,137.224（富山駅〜総曲輪・西町）</span>
+      </div>
+
+      <div class="card-soft" style="margin-bottom:16px;">
+        <h3>富山市中心部 OSM 建物（全 7,954 棟）の高さ属性保有率（実測）</h3>
+        <div class="stacked-bar">
+          <div style="width:1.8%; background:#0e9384;" title="height 明示: 143棟 (1.8%)"></div>
+          <div style="width:4.7%; background:#1d5fd6;" title="building:levels のみ: 376棟 (4.7%)"></div>
+          <div style="width:93.5%; background:#cbd7e6;" title="高さ・階数なし: 7,435棟 (93.5%)"></div>
+        </div>
+        <div class="legend">
+          <span><i class="dot" style="background:#0e9384;"></i><code>height</code> 明示: <strong>143 棟 (1.8%)</strong></span>
+          <span><i class="dot" style="background:#1d5fd6;"></i><code>building:levels</code> のみ: <strong>376 棟 (4.7%)</strong></span>
+          <span><i class="dot" style="background:#cbd7e6;"></i>高さ・階数なし: <strong>7,435 棟 (93.5%)</strong></span>
+          <span style="margin-left:auto;">※ 名称付き建物: 244 棟 (3.1%)</span>
+        </div>
+      </div>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>データソース</th>
+              <th>富山市収録</th>
+              <th>高さ・3D</th>
+              <th>ライセンス・出典</th>
+              <th>本プロジェクトでの位置付け</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>PLATEAU（国交省）</strong></td>
+              <td><span class="pill pill-rose">未公開</span>（県内は高岡・射水のみ）</td>
+              <td>—</td>
+              <td>CC BY 4.0 等</td>
+              <td>前提にしない（将来公開時の拡張候補）</td>
+            </tr>
+            <tr>
+              <td><strong>OSM / Overture Buildings</strong></td>
+              <td><span class="pill pill-teal">7,954 棟</span>（中心部）</td>
+              <td>6.5% 保有（残り 93.5% は 2D 外周）</td>
+              <td><strong>ODbL</strong>（<code>© OpenStreetMap contributors</code> 等）</td>
+              <td><strong>簡易 2.5D 押し出しの主ソース</strong>（未設定は 9m デフォルト）</td>
+            </tr>
+            <tr>
+              <td><strong>Cesium OSM Buildings</strong></td>
+              <td>OSM 由来 3D Tiles</td>
+              <td>OSM 同等（自動押し出し）</td>
+              <td>ODbL ＋ Cesium ion 規約（トークン要）</td>
+              <td>トークン指定時のオンラインオプション</td>
+            </tr>
+            <tr>
+              <td><strong>国土地理院 基盤地図情報</strong></td>
+              <td>富山市全域（高精度）</td>
+              <td>従来版は <strong>2D のみ</strong></td>
+              <td>CC BY 4.0 互換（出典「国土地理院」）</td>
+              <td>高さ不足のため 3D 建物主ソースには不採用</td>
+            </tr>
+            <tr>
+              <td><strong>国土地理院 地理院タイル</strong></td>
+              <td><span class="pill pill-teal">HTTP 200 確認</span>（<code>pale</code>/<code>std</code>/<code>bvmap</code>）</td>
+              <td>背景地図</td>
+              <td>CC BY 4.0 互換・API キー不要</td>
+              <td><strong>オンライン背景地図の第一候補</strong>（淡色地図 <code>pale</code>）</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. オンライン vs オフライン地図アーキテクチャ -->
+    <section class="section">
+      <div class="section-head">
+        <h2>4. PLATEAU 非依存の簡易 3D・オフラインテスト地図の構成決定</h2>
+        <span class="section-note">オンライン展示と Stage 1 自動テストをアダプターで分離</span>
+      </div>
+      <div class="two-col">
+        <div class="card-soft">
+          <h3>オンライン表示（開発・展示）</h3>
+          <ul>
+            <li><strong>背景地図</strong>：地理院タイル 淡色地図（<code>pale</code>、`UrlTemplateImageryProvider`、API キー不要）</li>
+            <li><strong>簡易 3D 建物（推奨）</strong>：富山市中心部のみの軽量 GeoJSON を S3 配信し 2.5D 押し出し（<code>height</code> → <code>levels × 3.5m</code> → デフォルト <code>9.0m</code>）</li>
+            <li><strong>路面電車レイヤー</strong>：GTFS <code>shapes.txt</code>（17 系統）＋ <code>stops.txt</code>（39 電停）を WGS84 で重畳</li>
+          </ul>
+        </div>
+        <div class="card-soft">
+          <h3>オフライン自動検証（Stage 1 / CI）</h3>
+          <ul>
+            <li><strong>背景地図</strong>：CesiumJS 組み込み <code>GridImageryProvider</code>（外部通信ゼロ）</li>
+            <li><strong>地形</strong>：<code>EllipsoidTerrainProvider</code>（地形タイル通信ゼロ）</li>
+            <li><strong>空間 fixture</strong>：<code>data/fixtures/synthetic/transit/</code>（匿名 GTFS ＋ 簡易 3 棟 GeoJSON、pytest 6/6 合格）</li>
+          </ul>
+        </div>
+      </div>
+      <div class="callout">
+        <strong>次回検討メモ（地図の 2D / 3D 方針）：</strong>
+        富山市は PLATEAU 未公開・OSM 高さ保有率 6.5% であり、人流と路面電車の比較が主目的のため、必ずしも 3D（CesiumJS）に固定しなくてよい可能性がある。2D / 2.5D 地図（MapLibre GL JS 等）を含めた地図情報の扱いを次回セッションで再検討する。
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    出典：富山地方鉄道市内電車 GTFS（<a href="https://gtfs-data.jp/" target="_blank" rel="noopener">GTFSデータリポジトリ</a>・CC0 1.0）、OpenStreetMap（<code>© OpenStreetMap contributors</code>・ODbL）、国土地理院 地理院タイル（CC BY 4.0 互換）、国土交通省 PLATEAU 公開一覧（2026-12-05 確認）。
+  </footer>
+
+  <script>
+    const DATA = {"stops": [{"id": "3001-C01_01", "name": "南富山駅前", "lat": 36.67052, "lon": 137.220567, "wk_total": 137, "we_total": 126, "wk_hourly": [4, 10, 10, 10, 8, 8, 8, 8, 8, 8, 8, 8, 11, 9, 7, 4, 4, 3, 1], "we_hourly": [3, 8, 8, 9, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 6, 5, 3, 3, 1], "routes": ["富山港線（南富山）", "市内軌道線"]}, {"id": "3001-C02_01", "name": "大町", "lat": 36.672764, "lon": 137.220813, "wk_total": 274, "we_total": 252, "wk_hourly": [4, 13, 17, 21, 19, 16, 16, 16, 16, 16, 16, 16, 19, 18, 18, 10, 10, 8, 5], "we_hourly": [3, 10, 15, 17, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 14, 12, 8, 8, 5], "routes": ["富山港線（南富山）", "市内軌道線"]}, {"id": "3001-C03_01", "name": "堀川小泉", "lat": 36.675638, "lon": 137.219379, "wk_total": 274, "we_total": 252, "wk_hourly": [4, 12, 18, 20, 19, 16, 16, 16, 16, 16, 16, 17, 18, 18, 18, 11, 10, 8, 5], "we_hourly": [3, 9, 15, 17, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 12, 8, 8, 5], "routes": ["富山港線（南富山）", "市内軌道線"]}, {"id": "3001-C04_01", "name": "小泉町", "lat": 36.678258, "lon": 137.217986, "wk_total": 274, "we_total": 252, "wk_hourly": [4, 12, 18, 20, 19, 16, 16, 16, 16, 16, 16, 16, 19, 18, 18, 11, 10, 8, 5], "we_hourly": [3, 10, 14, 17, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 12, 8, 8, 5], "routes": ["富山港線（南富山）", "市内軌道線"]}, {"id": "3001-C05_01", "name": "西中野", "lat": 36.680453, "lon": 137.216897, "wk_total": 274, "we_total": 252, "wk_hourly": [4, 12, 18, 21, 18, 16, 16, 16, 16, 16, 16, 16, 20, 18, 17, 11, 10, 9, 4], "we_hourly": [3, 10, 15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 12, 8, 9, 4], "routes": ["富山港線（南富山）", "市内軌道線"]}, {"id": "3001-C06_01", "name": "広貫堂前", "lat": 36.683636, "lon": 137.215882, "wk_total": 274, "we_total": 252, "wk_hourly": [3, 13, 19, 20, 19, 16, 16, 16, 16, 16, 15, 17, 19, 18, 17, 11, 11, 8, 4], "we_hourly": [3, 10, 15, 17, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 12, 8, 8, 4], "routes": ["富山港線（南富山）", "市内軌道線"]}, {"id": "3001-C07_01", "name": "上本町", "lat": 36.686333, "lon": 137.215786, "wk_total": 274, "we_total": 252, "wk_hourly": [3, 13, 19, 20, 19, 16, 16, 16, 16, 16, 16, 16, 19, 18, 17, 12, 10, 8, 4], "we_hourly": [3, 10, 15, 17, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 12, 8, 8, 4], "routes": ["富山港線（南富山）", "市内軌道線"]}, {"id": "3001-C08_01", "name": "西町", "lat": 36.688347, "lon": 137.215661, "wk_total": 274, "we_total": 252, "wk_hourly": [3, 12, 19, 20, 19, 16, 16, 16, 16, 16, 16, 17, 19, 18, 17, 12, 10, 8, 4], "we_hourly": [2, 10, 15, 17, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 12, 9, 8, 4], "routes": ["富山港線（南富山）", "市内軌道線"]}, {"id": "3001-C09_01", "name": "中町（西町北）", "lat": 36.689769, "lon": 137.215669, "wk_total": 192, "we_total": 181, "wk_hourly": [3, 10, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 15, 14, 10, 9, 6, 4, 1], "we_hourly": [2, 7, 10, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 11, 8, 6, 4, 1], "routes": ["富山港線（南富山）", "富山港線（環状線）", "市内軌道線", "環状線"]}, {"id": "3001-C10_01", "name": "荒町", "lat": 36.691438, "lon": 137.21582, "wk_total": 329, "we_total": 307, "wk_hourly": [2, 15, 20, 23, 22, 20, 20, 20, 20, 20, 20, 20, 23, 22, 22, 15, 12, 9, 4], "we_hourly": [2, 10, 17, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 19, 15, 11, 9, 4], "routes": ["富山港線（南富山）", "富山港線（環状線）", "市内軌道線", "環状線"]}, {"id": "3001-C11_01", "name": "桜橋", "lat": 36.694976, "lon": 137.215955, "wk_total": 329, "we_total": 307, "wk_hourly": [2, 14, 21, 23, 22, 20, 20, 20, 20, 20, 20, 20, 22, 23, 22, 15, 12, 9, 4], "we_hourly": [2, 11, 16, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 19, 15, 11, 9, 4], "routes": ["富山港線（南富山）", "富山港線（環状線）", "市内軌道線", "環状線"]}, {"id": "3001-C12_01", "name": "電気ビル前", "lat": 36.696698, "lon": 137.216063, "wk_total": 329, "we_total": 307, "wk_hourly": [2, 14, 21, 24, 21, 20, 20, 20, 20, 20, 20, 20, 23, 23, 21, 15, 12, 9, 4], "we_hourly": [2, 11, 16, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 19, 15, 11, 9, 4], "routes": ["富山港線（南富山）", "富山港線（環状線）", "市内軌道線", "環状線"]}, {"id": "3001-C13_01", "name": "地鉄ビル前", "lat": 36.698582, "lon": 137.216127, "wk_total": 329, "we_total": 307, "wk_hourly": [2, 13, 23, 23, 22, 20, 20, 20, 20, 20, 19, 20, 23, 23, 21, 15, 12, 9, 4], "we_hourly": [2, 11, 17, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 19, 14, 11, 9, 4], "routes": ["富山港線（南富山）", "富山港線（環状線）", "市内軌道線", "環状線"]}, {"id": "3001-C14_01", "name": "電鉄富山駅・エスタ前", "lat": 36.700007, "lon": 137.213756, "wk_total": 329, "we_total": 307, "wk_hourly": [2, 13, 22, 24, 22, 20, 20, 20, 20, 20, 20, 20, 22, 23, 20, 16, 11, 10, 4], "we_hourly": [1, 12, 17, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 19, 14, 10, 10, 4], "routes": ["富山港線（南富山）", "富山港線（環状線）", "市内軌道線", "環状線"]}, {"id": "3001-C15_01", "name": "富山駅", "lat": 36.70161, "lon": 137.2129, "wk_total": 392, "we_total": 364, "wk_hourly": [2, 13, 27, 31, 26, 24, 24, 24, 24, 24, 24, 24, 24, 29, 24, 19, 14, 10, 5], "we_hourly": [2, 11, 20, 22, 24, 24, 24, 24, 24, 24, 24, 24, 24, 24, 23, 19, 12, 10, 5], "routes": ["富山港線（南富山）", "富山港線（富山大学前）", "富山港線（環状線）", "市内軌道線", "環状線"]}, {"id": "3001-C16_01", "name": "新富町", "lat": 36.69892, "lon": 137.211389, "wk_total": 313, "we_total": 295, "wk_hourly": [1, 11, 20, 24, 21, 20, 20, 20, 20, 20, 20, 20, 20, 21, 19, 15, 12, 6, 3], "we_hourly": [1, 8, 13, 19, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 14, 11, 6, 3], "routes": ["富山港線（富山大学前）", "富山港線（環状線）", "市内軌道線", "環状線"]}, {"id": "3001-C17_01", "name": "県庁前", "lat": 36.695627, "lon": 137.209761, "wk_total": 313, "we_total": 295, "wk_hourly": [1, 10, 21, 25, 20, 20, 20, 20, 20, 20, 20, 20, 20, 21, 20, 14, 12, 6, 3], "we_hourly": [1, 8, 13, 19, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 14, 11, 6, 3], "routes": ["富山港線（富山大学前）", "富山港線（環状線）", "市内軌道線", "環状線"]}, {"id": "3001-C18_01", "name": "丸の内", "lat": 36.692559, "lon": 137.208934, "wk_total": 313, "we_total": 295, "wk_hourly": [1, 10, 21, 25, 21, 20, 20, 20, 20, 20, 20, 20, 19, 22, 19, 14, 11, 8, 2], "we_hourly": [0, 9, 14, 19, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 13, 11, 7, 2], "routes": ["富山港線（富山大学前）", "富山港線（環状線）", "市内軌道線", "環状線"]}, {"id": "3001-C19_01", "name": "諏訪川原", "lat": 36.692302, "lon": 137.206122, "wk_total": 258, "we_total": 240, "wk_hourly": [0, 10, 18, 23, 17, 16, 16, 16, 16, 16, 16, 16, 16, 17, 14, 12, 9, 8, 2], "we_hourly": [0, 8, 12, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 12, 7, 8, 2], "routes": ["富山港線（富山大学前）", "市内軌道線"]}, {"id": "3001-C20_01", "name": "安野屋", "lat": 36.69247, "lon": 137.20443, "wk_total": 258, "we_total": 240, "wk_hourly": [0, 10, 18, 23, 17, 16, 16, 16, 16, 16, 16, 16, 15, 18, 14, 12, 9, 8, 2], "we_hourly": [0, 8, 11, 17, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 12, 7, 8, 2], "routes": ["富山港線（富山大学前）", "市内軌道線"]}, {"id": "3001-C21_01", "name": "トヨタモビリティ富山Gスクエア五福前", "lat": 36.695693, "lon": 137.194417, "wk_total": 258, "we_total": 240, "wk_hourly": [0, 9, 20, 22, 16, 16, 16, 16, 16, 16, 16, 16, 16, 17, 15, 12, 9, 8, 2], "we_hourly": [0, 9, 10, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 11, 8, 8, 2], "routes": ["富山港線（富山大学前）", "市内軌道線"]}, {"id": "3001-C22_01", "name": "富山大学前", "lat": 36.698581, "lon": 137.191197, "wk_total": 129, "we_total": 120, "wk_hourly": [0, 4, 9, 12, 8, 8, 8, 8, 8, 8, 8, 8, 8, 9, 7, 6, 5, 4, 1], "we_hourly": [0, 4, 5, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 6, 4, 4, 1], "routes": ["富山港線（富山大学前）", "市内軌道線"]}, {"id": "3002-C23_01", "name": "国際会議場前", "lat": 36.691414, "lon": 137.211441, "wk_total": 55, "we_total": 55, "wk_hourly": [0, 1, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 2, 0, 0], "we_hourly": [0, 1, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 2, 0, 0], "routes": ["富山港線（環状線）", "環状線"]}, {"id": "3002-C24_01", "name": "大手モール", "lat": 36.689597, "lon": 137.211365, "wk_total": 55, "we_total": 55, "wk_hourly": [0, 1, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 2, 0, 0], "we_hourly": [0, 1, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 2, 0, 0], "routes": ["富山港線（環状線）", "環状線"]}, {"id": "3002-C25_01", "name": "グランドプラザ前", "lat": 36.688922, "lon": 137.213441, "wk_total": 55, "we_total": 55, "wk_hourly": [0, 1, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 2, 1, 0], "we_hourly": [0, 0, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 2, 1, 0], "routes": ["富山港線（環状線）", "環状線"]}, {"id": "3003-C39_01", "name": "岩瀬浜", "lat": 36.761363, "lon": 137.234059, "wk_total": 68, "we_total": 62, "wk_hourly": [2, 4, 5, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 6, 4, 2, 2, 2, 0], "we_hourly": [1, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2, 2, 2, 0], "routes": ["富山港線（南富山）", "富山港線（富山大学前）", "富山港線（環状線）"]}, {"id": "3003-C38_01", "name": "競輪場前", "lat": 36.757572, "lon": 137.233882, "wk_total": 136, "we_total": 124, "wk_hourly": [2, 6, 9, 11, 8, 8, 8, 8, 8, 8, 8, 8, 8, 11, 9, 6, 4, 4, 2], "we_hourly": [1, 5, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 5, 4, 4, 2], "routes": ["富山港線（南富山）", "富山港線（富山大学前）", "富山港線（環状線）"]}, {"id": "3003-C37_01", "name": "東岩瀬", "lat": 36.752021, "lon": 137.230489, "wk_total": 136, "we_total": 124, "wk_hourly": [2, 6, 8, 12, 8, 8, 8, 8, 8, 8, 8, 8, 8, 11, 9, 6, 4, 4, 2], "we_hourly": [1, 5, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 5, 4, 4, 2], "routes": ["富山港線（南富山）", "富山港線（富山大学前）", "富山港線（環状線）"]}, {"id": "3003-C36_01", "name": "萩浦小学校前", "lat": 36.747979, "lon": 137.228318, "wk_total": 136, "we_total": 124, "wk_hourly": [1, 8, 7, 12, 8, 8, 8, 8, 8, 8, 8, 8, 8, 10, 11, 5, 4, 4, 2], "we_hourly": [1, 5, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 5, 4, 4, 2], "routes": ["富山港線（南富山）", "富山港線（富山大学前）", "富山港線（環状線）"]}, {"id": "3003-C35_01", "name": "蓮町（馬場記念公園前）", "lat": 36.742329, "lon": 137.227547, "wk_total": 136, "we_total": 124, "wk_hourly": [1, 8, 8, 11, 8, 8, 8, 8, 8, 8, 8, 8, 8, 11, 9, 6, 4, 4, 2], "we_hourly": [1, 5, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 5, 4, 4, 2], "routes": ["富山港線（南富山）", "富山港線（富山大学前）", "富山港線（環状線）"]}, {"id": "3003-C34_01", "name": "犬島新町", "lat": 36.73516, "lon": 137.226586, "wk_total": 136, "we_total": 124, "wk_hourly": [1, 7, 9, 11, 8, 8, 8, 8, 8, 8, 8, 8, 8, 11, 9, 6, 4, 4, 2], "we_hourly": [1, 5, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 5, 4, 4, 2], "routes": ["富山港線（南富山）", "富山港線（富山大学前）", "富山港線（環状線）"]}, {"id": "3003-C33_01", "name": "城川原", "lat": 36.731083, "lon": 137.226023, "wk_total": 139, "we_total": 125, "wk_hourly": [1, 7, 12, 10, 9, 8, 8, 8, 8, 8, 8, 8, 7, 11, 10, 6, 3, 4, 3], "we_hourly": [1, 5, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 4, 4, 5, 2], "routes": ["富山港線（南富山）", "富山港線（富山大学前）", "富山港線（環状線）"]}, {"id": "3003-C32_01", "name": "越中中島", "lat": 36.722258, "lon": 137.224875, "wk_total": 139, "we_total": 125, "wk_hourly": [1, 7, 12, 11, 8, 8, 8, 8, 8, 8, 8, 8, 8, 10, 10, 6, 3, 4, 3], "we_hourly": [1, 5, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 5, 3, 4, 3], "routes": ["富山港線（南富山）", "富山港線（富山大学前）", "富山港線（環状線）"]}, {"id": "3003-C31_01", "name": "粟島（大阪屋ショップ前）", "lat": 36.719127, "lon": 137.224795, "wk_total": 142, "we_total": 126, "wk_hourly": [1, 7, 11, 13, 9, 8, 8, 8, 8, 8, 8, 8, 8, 10, 10, 6, 4, 4, 3], "we_hourly": [1, 4, 10, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 6, 3, 4, 3], "routes": ["富山港線（南富山）", "富山港線（富山大学前）", "富山港線（環状線）"]}, {"id": "3003-C30_01", "name": "下奥井", "lat": 36.711982, "lon": 137.224571, "wk_total": 142, "we_total": 126, "wk_hourly": [2, 5, 13, 12, 9, 8, 8, 8, 8, 8, 8, 8, 9, 9, 10, 6, 4, 4, 3], "we_hourly": [1, 4, 9, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 6, 3, 4, 3], "routes": ["富山港線（南富山）", "富山港線（富山大学前）", "富山港線（環状線）"]}, {"id": "3003-C29_01", "name": "奥田中学校前", "lat": 36.703553, "lon": 137.223568, "wk_total": 142, "we_total": 126, "wk_hourly": [2, 5, 14, 10, 10, 8, 8, 8, 8, 8, 8, 8, 9, 9, 9, 7, 5, 4, 2], "we_hourly": [1, 4, 9, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 6, 4, 4, 2], "routes": ["富山港線（南富山）", "富山港線（富山大学前）", "富山港線（環状線）"]}, {"id": "3003-C28_01", "name": "龍谷富山高校前（永楽町）", "lat": 36.702986, "lon": 137.219795, "wk_total": 142, "we_total": 126, "wk_hourly": [2, 5, 14, 10, 10, 8, 8, 8, 8, 8, 8, 8, 9, 10, 9, 6, 5, 4, 2], "we_hourly": [2, 3, 9, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 6, 4, 4, 2], "routes": ["富山港線（南富山）", "富山港線（富山大学前）", "富山港線（環状線）"]}, {"id": "3003-C27_01", "name": "インテック本社前", "lat": 36.703639, "lon": 137.216517, "wk_total": 142, "we_total": 126, "wk_hourly": [2, 5, 14, 10, 10, 8, 8, 8, 8, 8, 8, 8, 9, 9, 10, 6, 5, 4, 2], "we_hourly": [2, 3, 9, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 6, 4, 4, 2], "routes": ["富山港線（南富山）", "富山港線（富山大学前）", "富山港線（環状線）"]}, {"id": "3003-C26_01", "name": "オークスカナルパークホテル富山前", "lat": 36.703641, "lon": 137.214589, "wk_total": 71, "we_total": 63, "wk_hourly": [1, 2, 6, 6, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 3, 3, 2, 1], "we_hourly": [1, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2, 2, 1], "routes": ["富山港線（南富山）", "富山港線（富山大学前）", "富山港線（環状線）"]}], "shapes": [{"id": "3001-1", "group": "main", "label": "市内軌道線", "color": "#1d5fd6", "pts": [[36.67052, 137.220567], [36.671529, 137.221344], [36.672764, 137.220813], [36.675638, 137.219379], [36.67686, 137.218652], [36.678258, 137.217986], [36.679288, 137.217411], [36.680453, 137.216897], [36.681664, 137.216342], [36.683636, 137.215882], [36.686333, 137.215786], [36.688347, 137.215661], [36.689769, 137.215669], [36.691438, 137.21582], [36.694976, 137.215955], [36.696698, 137.216063], [36.698582, 137.216127], [36.699039, 137.216065], [36.700007, 137.213756], [36.700553, 137.212409], [36.700965, 137.212504], [36.70161, 137.2129]]}, {"id": "3002-1", "group": "main", "label": "市内軌道線", "color": "#1d5fd6", "pts": [[36.67052, 137.220567], [36.671529, 137.221344], [36.672764, 137.220813], [36.675638, 137.219379], [36.67686, 137.218652], [36.678258, 137.217986], [36.679288, 137.217411], [36.680453, 137.216897], [36.681664, 137.216342], [36.683636, 137.215882], [36.686333, 137.215786], [36.688347, 137.215661], [36.689769, 137.215669], [36.691438, 137.21582], [36.694976, 137.215955], [36.696698, 137.216063], [36.698582, 137.216127], [36.699039, 137.216065], [36.700007, 137.213756], [36.700553, 137.212409], [36.700965, 137.212504], [36.70161, 137.2129], [36.700884, 137.212469], [36.700271, 137.212218], [36.69892, 137.211389], [36.69733, 137.210422], [36.695627, 137.209761], [36.694605, 137.209361], [36.6936, 137.209013], [36.692559, 137.208934], [36.692177, 137.208927], [36.692302, 137.206122], [36.69247, 137.20443], [36.692655, 137.203317], [36.692951, 137.202187], [36.693765, 137.199522], [36.694583, 137.196525], [36.695004, 137.195563], [36.695693, 137.194417], [36.697087, 137.192652], [36.698581, 137.191197]]}, {"id": "3003-1", "group": "loop", "label": "環状線", "color": "#e07a16", "pts": [[36.70161, 137.2129], [36.700884, 137.212469], [36.700271, 137.212218], [36.69892, 137.211389], [36.69733, 137.210422], [36.695627, 137.209761], [36.694605, 137.209361], [36.6936, 137.209013], [36.692559, 137.208934], [36.692175, 137.208891], [36.691949, 137.211334], [36.691414, 137.211441], [36.690448, 137.211474], [36.689597, 137.211365], [36.68909, 137.21131], [36.688922, 137.213441], [36.688809, 137.215625], [36.689769, 137.215669], [36.691438, 137.21582], [36.694976, 137.215955], [36.696698, 137.216063], [36.698582, 137.216127], [36.699039, 137.216065], [36.700007, 137.213756], [36.700553, 137.212409], [36.700965, 137.212504], [36.70161, 137.2129]]}, {"id": "3004-1", "group": "port", "label": "富山港線直通", "color": "#0e9384", "pts": [[36.67052, 137.220567], [36.671529, 137.221344], [36.672764, 137.220813], [36.675638, 137.219379], [36.67686, 137.218652], [36.678258, 137.217986], [36.679288, 137.217411], [36.680453, 137.216897], [36.681664, 137.216342], [36.683636, 137.215882], [36.686333, 137.215786], [36.688347, 137.215661], [36.689769, 137.215669], [36.691438, 137.21582], [36.694976, 137.215955], [36.696698, 137.216063], [36.698582, 137.216127], [36.699039, 137.216065], [36.700007, 137.213756], [36.700553, 137.212409], [36.700965, 137.212504], [36.70161, 137.2129], [36.702337, 137.213379], [36.702812, 137.214129], [36.703641, 137.214589], [36.70413, 137.214986], [36.703639, 137.216517], [36.703073, 137.217938], [36.702917, 137.218488], [36.702986, 137.219795], [36.70305, 137.221163], [36.703031, 137.223527], [36.703553, 137.223568], [36.704915, 137.223555], [36.705851, 137.223702], [36.711982, 137.224571], [36.7156, 137.225115], [36.719127, 137.224795], [36.72092, 137.224646], [36.722258, 137.224875], [36.731083, 137.226023], [36.73516, 137.226586], [36.742329, 137.227547], [36.747979, 137.228318], [36.749173, 137.228692], [36.752021, 137.230489], [36.757572, 137.233882], [36.759155, 137.234506], [36.761363, 137.234059]]}, {"id": "3005-1", "group": "port", "label": "富山港線直通", "color": "#0e9384", "pts": [[36.761363, 137.234059], [36.759314, 137.234494], [36.758445, 137.234304], [36.757572, 137.233882], [36.752021, 137.230489], [36.749299, 137.228811], [36.747979, 137.228318], [36.742329, 137.227547], [36.73516, 137.226586], [36.731083, 137.226023], [36.722258, 137.224875], [36.720762, 137.22467], [36.719127, 137.224795], [36.716907, 137.224981], [36.715019, 137.225101], [36.711982, 137.224571], [36.706347, 137.22373], [36.704719, 137.223492], [36.703553, 137.223568], [36.703023, 137.223547], [36.702986, 137.219795], [36.702933, 137.218388], [36.703639, 137.216517], [36.704148, 137.215137], [36.703925, 137.214818], [36.702911, 137.214196], [36.702512, 137.213724], [36.702292, 137.213363], [36.70161, 137.2129], [36.700884, 137.212469], [36.700271, 137.212218], [36.69892, 137.211389], [36.69733, 137.210422], [36.695627, 137.209761], [36.694605, 137.209361], [36.6936, 137.209013], [36.692559, 137.208934], [36.692177, 137.208927], [36.692302, 137.206122], [36.69247, 137.20443], [36.692655, 137.203317], [36.692951, 137.202187], [36.693765, 137.199522], [36.694583, 137.196525], [36.695004, 137.195563], [36.695693, 137.194417], [36.697087, 137.192652], [36.698581, 137.191197]]}, {"id": "3006-1", "group": "port", "label": "富山港線直通", "color": "#0e9384", "pts": [[36.761363, 137.234059], [36.759314, 137.234494], [36.758445, 137.234304], [36.757572, 137.233882], [36.752021, 137.230489], [36.749299, 137.228811], [36.747979, 137.228318], [36.742329, 137.227547], [36.73516, 137.226586], [36.731083, 137.226023], [36.722258, 137.224875], [36.720762, 137.22467], [36.719127, 137.224795], [36.716907, 137.224981], [36.715019, 137.225101], [36.711982, 137.224571], [36.706347, 137.22373], [36.704719, 137.223492], [36.703553, 137.223568], [36.703023, 137.223547], [36.702986, 137.219795], [36.702933, 137.218388], [36.703639, 137.216517], [36.704148, 137.215137], [36.703925, 137.214818], [36.702911, 137.214196], [36.702512, 137.213724], [36.702292, 137.213363], [36.70161, 137.2129], [36.700884, 137.212469], [36.700271, 137.212218], [36.69892, 137.211389], [36.69733, 137.210422], [36.695627, 137.209761], [36.694605, 137.209361], [36.6936, 137.209013], [36.692559, 137.208934], [36.692175, 137.208891], [36.691949, 137.211334], [36.691414, 137.211441], [36.690448, 137.211474], [36.689597, 137.211365], [36.68909, 137.21131], [36.688922, 137.213441], [36.688809, 137.215625], [36.689769, 137.215669], [36.691438, 137.21582], [36.694976, 137.215955], [36.696698, 137.216063], [36.698582, 137.216127], [36.699039, 137.216065], [36.700007, 137.213756], [36.700553, 137.212409], [36.700965, 137.212504], [36.70161, 137.2129], [36.702337, 137.213379], [36.702812, 137.214129], [36.703641, 137.214589], [36.70413, 137.214986], [36.703639, 137.216517], [36.703073, 137.217938], [36.702917, 137.218488], [36.702986, 137.219795], [36.70305, 137.221163], [36.703031, 137.223527], [36.703553, 137.223568], [36.704915, 137.223555], [36.705851, 137.223702], [36.711982, 137.224571], [36.7156, 137.225115], [36.719127, 137.224795], [36.72092, 137.224646], [36.722258, 137.224875], [36.731083, 137.226023], [36.73516, 137.226586], [36.742329, 137.227547], [36.747979, 137.228318], [36.749173, 137.228692], [36.752021, 137.230489], [36.757572, 137.233882], [36.759155, 137.234506], [36.761363, 137.234059]]}], "history": [{"from": "2022-06-01", "to": "2023-03-15", "uid": "58990451", "label": "2022-06 ダイヤ", "note": "AIカメラ開始日(2023-02-25)をカバー", "special": false}, {"from": "2023-03-16", "to": "2024-03-15", "uid": "80c25cef", "label": "2023-03 改正", "note": "2023年春改正", "special": false}, {"from": "2023-04-17", "to": "2024-04-16", "uid": "b6f2188c", "label": "2023-04 更新", "note": "2023年4月更新", "special": false}, {"from": "2024-04-15", "to": "2025-04-14", "uid": "5a23cc1a", "label": "R6.4.15 改正", "note": "平日379 / 土日祝344 (計723便)", "special": false}, {"from": "2025-04-15", "to": "2026-04-14", "uid": "75ee0f89", "label": "R7.4.15 改正", "note": "2025年春改正", "special": false}, {"from": "2025-04-26", "to": "2026-05-06", "uid": "ddb62cb1", "label": "R7.4.26 環状線増回", "note": "GW増便: 平日393 / 土日祝358 (計751便, +28便)", "special": true}, {"from": "2025-05-07", "to": "2026-04-15", "uid": "e0a9a1fd", "label": "2025-05 通常復帰", "note": "増回終了後の通常ダイヤ", "special": false}, {"from": "2025-09-01", "to": "2026-04-14", "uid": "e1621ea0", "label": "2025-09 更新", "note": "平日379 / 土日祝344 (計723便)", "special": false}, {"from": "2026-03-14", "to": "2027-03-13", "uid": "0abf15c1", "label": "2026-03-14 改正(現行)", "note": "平日379 / 土日祝344 (計723便)", "special": false}], "featured_names": ["富山駅", "電鉄富山駅・エスタ前", "西町", "中町（西町北）", "グランドプラザ前", "大手モール", "桜橋", "岩瀬浜"], "osm_stats": {"total": 7954, "height": 143, "levels_only": 376, "none": 7435, "named": 244}};
+    const stopsByName = Object.fromEntries(DATA.stops.map(s => [s.name, s]));
+    let selectedStop = stopsByName['富山駅'] || DATA.stops[0];
+    let mapMode = 'center';
+
+    // Map zoom bounds
+    const BOUNDS = {
+      center: { minLat: 36.6845, maxLat: 36.7055, minLon: 137.2035, maxLon: 137.2215 },
+      all:    { minLat: 36.6660, maxLat: 36.7650, minLon: 137.1870, maxLon: 137.2390 },
+    };
+
+    document.querySelectorAll('#map-mode-tabs .tab-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('#map-mode-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        mapMode = btn.dataset.mode;
+        renderMap();
+      };
+    });
+
+    function renderMap() {
+      const b = BOUNDS[mapMode];
+      const W = 370, H = 420, pad = 22;
+      const sx = lon => pad + ((lon - b.minLon) / (b.maxLon - b.minLon)) * (W - pad * 2);
+      const sy = lat => H - pad - ((lat - b.minLat) / (b.maxLat - b.minLat)) * (H - pad * 2);
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block;">`;
+      svg += `<clipPath id="mapClip"><rect x="0" y="0" width="${W}" height="${H}" rx="8"/></clipPath><g clip-path="url(#mapClip)">`;
+
+      // Subtle grid
+      for (let i = 1; i < 4; i++) {
+        const gx = (W / 4) * i, gy = (H / 4) * i;
+        svg += `<line x1="${gx}" y1="0" x2="${gx}" y2="${H}" stroke="#eaf0f8" />`;
+        svg += `<line x1="0" y1="${gy}" x2="${W}" y2="${gy}" stroke="#eaf0f8" />`;
+      }
+
+      // Shapes
+      DATA.shapes.forEach(sh => {
+        const d = sh.pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${sx(p[1]).toFixed(1)},${sy(p[0]).toFixed(1)}`).join(' ');
+        svg += `<path d="${d}" fill="none" stroke="${sh.color}" stroke-width="${sh.group === 'loop' ? 3 : 2.5}" stroke-opacity="0.75" stroke-linejoin="round" />`;
+      });
+
+      // Stops
+      DATA.stops.forEach(s => {
+        const x = sx(s.lon), y = sy(s.lat);
+        if (x < -10 || x > W + 10 || y < -10 || y > H + 10) return;
+        const isSel = s.id === selectedStop.id;
+        const r = isSel ? 7 : (s.wk_total >= 150 ? 5 : 3.8);
+        const fill = isSel ? '#c93356' : '#142033';
+        svg += `<g style="cursor:pointer;" onclick="window.__selectStop('${s.id}')">
+          <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${fill}" stroke="#fff" stroke-width="1.5">
+            <title>${s.name} (${s.id}) 平日:${s.wk_total}便 / 土日祝:${s.we_total}便</title>
+          </circle>`;
+        const showLabel = isSel || (mapMode === 'center' && ['富山駅','電鉄富山駅・エスタ前','西町','グランドプラザ前','大手モール','丸の内','桜橋','中町（西町北）'].includes(s.name)) || (mapMode === 'all' && ['富山駅','南富山駅前','岩瀬浜','富山大学前','西町'].includes(s.name));
+        if (showLabel) {
+          const dx = s.name === '大手モール' || s.name === '丸の内' ? -8 : 8;
+          const anchor = dx < 0 ? 'end' : 'start';
+          svg += `<text x="${(x + dx).toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="${anchor}" font-size="${isSel ? 11 : 9.5}" font-weight="${isSel ? 700 : 600}" fill="${isSel ? '#c93356' : '#263850'}">${s.name}</text>`;
+        }
+        svg += `</g>`;
+      });
+
+      svg += `</g></svg>`;
+      document.getElementById('tram-map').innerHTML = svg;
+    }
+
+    window.__selectStop = function(stopId) {
+      const found = DATA.stops.find(s => s.id === stopId);
+      if (found) {
+        selectedStop = found;
+        renderStopTabs();
+        renderStopDetail();
+        renderMap();
+      }
+    };
+
+    function renderStopTabs() {
+      const el = document.getElementById('stop-tabs');
+      el.innerHTML = '';
+      DATA.featured_names.forEach(name => {
+        const s = stopsByName[name];
+        if (!s) return;
+        const btn = document.createElement('button');
+        btn.className = 'tab-btn' + (s.id === selectedStop.id ? ' active' : '');
+        btn.textContent = name;
+        btn.onclick = () => window.__selectStop(s.id);
+        el.appendChild(btn);
+      });
+    }
+
+    function renderStopDetail() {
+      const s = selectedStop;
+      document.getElementById('stop-detail').innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:6px;">
+          <strong style="font-size:16px;">${s.name}</strong>
+          <code>${s.id}</code>
+          <span class="pill pill-blue">WGS84: ${s.lat}, ${s.lon}</span>
+        </div>
+        <div style="font-size:13px;display:flex;flex-wrap:wrap;gap:14px;">
+          <span>平日 予定発車: <strong>${s.wk_total} 便/日</strong></span>
+          <span>土日祝 予定発車: <strong>${s.we_total} 便/日</strong></span>
+          <span>経由路線: ${s.routes.join(' / ')}</span>
+        </div>
+      `;
+
+      // Grouped bar chart (hours 5..23, weekday vs weekend)
+      const W = 620, H = 205, padL = 36, padR = 12, padT = 22, padB = 30;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const maxVal = Math.max(4, ...s.wk_hourly, ...s.we_hourly);
+      const maxY = Math.ceil(maxVal / 4) * 4;
+      const slotW = plotW / 19;
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%; max-width:680px; height:auto; display:block;">`;
+      // Legend top-right
+      svg += `<rect x="${W-165}" y="4" width="10" height="10" rx="2" fill="#1d5fd6"/><text x="${W-150}" y="13" font-size="11" fill="#2b3d54">平日</text>`;
+      svg += `<rect x="${W-100}" y="4" width="10" height="10" rx="2" fill="#e07a16"/><text x="${W-85}" y="13" font-size="11" fill="#2b3d54">土日祝</text>`;
+
+      for (let i = 0; i <= 4; i++) {
+        const v = Math.round((maxY / 4) * i);
+        const y = padT + plotH - (v / maxY) * plotH;
+        svg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e4ebf5" />`;
+        svg += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10.5" fill="#5a6a82">${v}</text>`;
+      }
+
+      for (let i = 0; i < 19; i++) {
+        const hr = i + 5;
+        const wk = s.wk_hourly[i], we = s.we_hourly[i];
+        const x0 = padL + i * slotW + 3;
+        const bw = Math.max(4, (slotW - 8) / 2);
+        const h1 = (wk / maxY) * plotH, h2 = (we / maxY) * plotH;
+        svg += `<rect x="${x0}" y="${padT + plotH - h1}" width="${bw}" height="${h1}" rx="2" fill="#1d5fd6"><title>${hr}時台 平日: ${wk}便</title></rect>`;
+        svg += `<rect x="${x0 + bw + 1.5}" y="${padT + plotH - h2}" width="${bw}" height="${h2}" rx="2" fill="#e07a16"><title>${hr}時台 土日祝: ${we}便</title></rect>`;
+        svg += `<text x="${padL + i * slotW + slotW/2}" y="${H - 10}" text-anchor="middle" font-size="10.5" fill="#5a6a82">${String(hr).padStart(2,'0')}</text>`;
+      }
+      svg += `</svg>`;
+      document.getElementById('stop-hourly-chart').innerHTML = svg;
+    }
+
+    // --- 2. Historical Timeline SVG ---
+    function renderTimeline() {
+      const minD = new Date('2022-05-01').getTime();
+      const maxD = new Date('2027-04-30').getTime();
+      const W = 960, rowH = 27, padL = 175, padR = 20, padT = 36;
+      const H = padT + DATA.history.length * rowH + 24;
+      const xOf = iso => padL + ((new Date(iso).getTime() - minD) / (maxD - minD)) * (W - padL - padR);
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%; min-width:680px; height:auto; display:block;">`;
+      // AI Camera coverage band (2023-02-25..2026-12-04)
+      const camX1 = xOf('2023-02-25'), camX2 = xOf('2026-12-04');
+      svg += `<rect x="${camX1}" y="${padT - 8}" width="${camX2 - camX1}" height="${DATA.history.length * rowH + 14}" fill="#e7f0ff" opacity="0.55" rx="6" />`;
+      svg += `<text x="${(camX1 + camX2)/2}" y="18" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d5fd6">AI カメラ人流データ期間 (2023-02-25 〜 2026-12-04) — 過去 GTFS で 100% カバー</text>`;
+
+      // Year gridlines
+      ['2023','2024','2025','2026','2027'].forEach(yr => {
+        const x = xOf(`${yr}-01-01`);
+        svg += `<line x1="${x}" y1="${padT - 8}" x2="${x}" y2="${H - 18}" stroke="#d6e0ee" stroke-dasharray="3 3" />`;
+        svg += `<text x="${x}" y="${H - 4}" text-anchor="middle" font-size="11" fill="#5a6a82">${yr}</text>`;
+      });
+
+      DATA.history.forEach((h, i) => {
+        const y = padT + i * rowH;
+        const x1 = xOf(h.from), x2 = xOf(h.to);
+        const col = h.special ? '#c93356' : '#0e9384';
+        svg += `<text x="${padL - 8}" y="${y + 15}" text-anchor="end" font-size="11.5" font-weight="${h.special ? 700 : 500}" fill="${h.special ? '#c93356' : '#142033'}">${h.label}</text>`;
+        svg += `<rect x="${x1}" y="${y + 4}" width="${Math.max(8, x2 - x1)}" height="15" rx="4" fill="${col}" opacity="0.85">
+          <title>${h.label} (${h.from} 〜 ${h.to}) uid=${h.uid} | ${h.note}</title>
+        </rect>`;
+        svg += `<text x="${x1 + 6}" y="${y + 15}" font-size="10" fill="#fff" font-weight="600">${h.from} 〜 ${h.to} (${h.note})</text>`;
+      });
+
+      svg += `</svg>`;
+      document.getElementById('history-timeline').innerHTML = svg;
+    }
+
+    renderStopTabs();
+    renderStopDetail();
+    renderMap();
+    renderTimeline();
+  </script>
+</body>
+</html>

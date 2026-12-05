@@ -1,0 +1,3 @@
+service_id,date,exception_type
+平日,20260504,2
+土日祝,20260504,1
