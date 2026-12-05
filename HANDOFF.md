@@ -9,7 +9,7 @@
 | [#1](https://github.com/nuance-sudo/buri-hackathon/issues/1) | 完了。README、ADR、開発手順を整備した。 [PR #16](https://github.com/nuance-sudo/buri-hackathon/pull/16) |
 | [#2](https://github.com/nuance-sudo/buri-hackathon/issues/2) | 完了。Emulator 1.0.1046 で S3、Lambda、HTTP API、CDK 生成テンプレートのローカル配備を確認した。公式 Skill v2 の配置と、手順に沿った AWS CLI の疎通も確認した。 [PR #17](https://github.com/nuance-sudo/buri-hackathon/pull/17) · [検証記録](docs/aws-emulator-spike.md#確認結果) |
 | [#3](https://github.com/nuance-sudo/buri-hackathon/issues/3) | 完了。合成 fixture のハーネスを導入した。マージ後の CI で通常検証、意図的な失敗の検知、成果物の保存が成功した。 [PR #18](https://github.com/nuance-sudo/buri-hackathon/pull/18) · [CI](https://github.com/nuance-sudo/buri-hackathon/actions/runs/47489579313) |
-| [#5](https://github.com/nuance-sudo/buri-hackathon/issues/5) | 検証・文書化済み（ブランチ `issue-5-gtfs-map-buildings`）。GTFS 配布元を `api.gtfs-data.jp`（CC0 1.0、2022-06〜2027-03 履歴確認）へ更新し、PLATEAU 富山市未公開・OSM 高さ率 6.5%・地理院タイルとオフライン地図方針を確定した。 [調査記録](docs/gtfs-map-buildings.md) |
+| [#5](https://github.com/nuance-sudo/buri-hackathon/issues/5) | 調査・文書化済み（ブランチ `issue-5-gtfs-map-buildings`）。GTFS 配布元を `api.gtfs-data.jp`（CC0 1.0、2022-06〜2027-03 履歴確認）へ更新し、PLATEAU 富山市未公開・OSM 高さ率 6.5%・地理院タイルとオフライン地図方針を記録した。**地図を 3D（CesiumJS）のままにするか 2D/2.5D にするかは次回再検討**。 [調査記録](docs/gtfs-map-buildings.md) · [HTML サマリー](docs/gtfs-map-buildings.html) |
 
 ## 1. 企画の決定事項
 
@@ -99,4 +99,4 @@ Local First × AWS Native × Loop Engineering。
 
 ## 6. 再開用の指示
 
-最新の Issue 状態を確認し、上記の依存関係に沿って着手する。データ調査では、取得・加工・公開・再配布の条件をソースごとに記録する。設計を変更する場合は ADR と該当 Issue に根拠を残す。
+最新の Issue 状態を確認し、上記の依存関係に沿って着手する。次回再開時はまず `#5` の結果（PLATEAU 未公開・OSM 高さ率 6.5%）を踏まえ、地図表現を 3D（CesiumJS）のままにするか 2D / 2.5D に切り替えるかを検討する。データ調査では、取得・加工・公開・再配布の条件をソースごとに記録する。設計を変更する場合は ADR と該当 Issue に根拠を残す。

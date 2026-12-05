@@ -1,6 +1,6 @@
 # GTFS・地図・建物データの実現性検証
 
-対象は [Issue #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) です。富山地方鉄道の市内電車（路面電車）GTFS、過去のダイヤ履歴、背景地図、3D 建物データの収録状況と利用条件を 2026-12-05 に実測確認し、PLATEAU に依存しない簡易 3D 表示とオフラインテスト用地図の方針を決定しました。
+対象は [Issue #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) です。富山地方鉄道の市内電車（路面電車）GTFS、過去のダイヤ履歴、背景地図、3D 建物データの収録状況と利用条件を 2026-12-05 に実測確認し、PLATEAU に依存しない簡易 3D 表示とオフラインテスト用地図の方針をまとめました。路線図・電停別予定本数・履歴タイムラインはオフライン閲覧用の [HTML サマリー](gtfs-map-buildings.html) にもまとめています。
 
 ## 結論と採用方針
 
@@ -9,6 +9,7 @@
 - **PLATEAU の収録状況**: 国土交通省 PLATEAU 公式公開一覧（`https://www.mlit.go.jp/plateau/open-data/`）で富山県内の公開自治体は **高岡市・射水市のみ** であり、**富山市は未公開**であることを実測確認しました。PLATEAU 非依存の構成を正式方針とします。
 - **簡易 3D と背景地図（オンライン）**: 背景地図は **国土地理院 地理院タイル（淡色地図 `pale` / 標準地図 `std`、CC BY 4.0 互換）** を第一候補とし、建物は **OSM / Overture 由来ポリゴンの 2.5D 押し出し（または Cesium OSM Buildings のオプション切替）** を採用します。ただし富山市中心部の OSM 建物 7,954 棟のうち高さ・階数属性を持つのは **6.5%（519 棟）** にとどまるため、高さ未設定建物はデフォルト階高（9m）による簡易表現として注記し、建物高さを分析指標には使いません。
 - **オフラインテスト用地図（Stage 1 / CI）**: CesiumJS 組み込みの **`GridImageryProvider`**（またはローカル 1 枚画像の `SingleTileImageryProvider`）＋ **`EllipsoidTerrainProvider`** ＋ **匿名合成 GeoJSON** を使い、外部タイル通信を完全にゼロにします。
+- **地図表現の再検討メモ（次回判断）**: 富山市は PLATEAU 未公開かつ OSM 高さ保有率が 6.5% にとどまるため、人流と路面電車の分析・比較という主題に対して **必ずしも 3D（CesiumJS）に固定する必要はない**。2D / 2.5D 地図（MapLibre GL JS 等）を含めて地図情報の扱いと表現方式を次回セッションで再検討し、変更する場合は [ADR 0001](adr/0001-project-foundation.md) と [#10](https://github.com/nuance-sudo/buri-hackathon/issues/10) に根拠を記録します。
 
 ## 1. 富山地方鉄道 市内電車 GTFS の実測仕様
 
@@ -92,6 +93,8 @@ ADR 0001 および Loop Engineering の要件（Stage 1 で外部タイル通信
 | 匿名合成テスト fixture（公共交通＋簡易 3D 建物） | [data/fixtures/synthetic/transit/](../data/fixtures/synthetic/transit/README.md) | 実データのクセ（`route_type=3`、祝日 `calendar_dates`、有効期間ガード）を再現した匿名合成 GTFS 一式＋オフライン 2.5D 建物 GeoJSON（3 パターン） | **許可**（Stage 1 pytest で検証） |
 
 ## 未確認事項と後続 Issue への引き継ぎ
+
+- **地図表現・ライブラリの再検討（次回判断・[#10](https://github.com/nuance-sudo/buri-hackathon/issues/10)）**: PLATEAU 未公開・OSM 高さ率 6.5% の実測結果を受け、3D（CesiumJS）を維持するか 2D / 2.5D 地図へ切り替えるかを次回セッションで判断する。切り替える場合はオフライン自動検証の構成とあわせて ADR 0001・`#10` を更新する。
 
 - **AI カメラ 27 地点の WGS84 参照座標マスタ（[#7](https://github.com/nuance-sudo/buri-hackathon/issues/7)）**: 路面電車の 39 電停は GTFS `stops.txt` に正確な `EPSG:4326` 座標がある一方、AI カメラ 27 地点には公式緯度経度がない。電停との距離・位置関係分析（[#11](https://github.com/nuance-sudo/buri-hackathon/issues/11)）に向け、設置場所名・公式配置図・OSM/地理院地図から 27 地点の参照座標テーブルを作成し精度区分を付与する。
 - **富山市中心部の建物 GeoJSON スナップショット生成（[#7](https://github.com/nuance-sudo/buri-hackathon/issues/7)・[#10](https://github.com/nuance-sudo/buri-hackathon/issues/10)）**: 方式 A（トークン不要の軽量 GeoJSON 2.5D 押し出し）向けに、OSM / Overture からの切り出しサイズと描画性能（CesiumJS 上のフレームレート）を検証する。ODbL 継承範囲（建物データ単体の配信と他データとの独立性）を確認して出典表示を設計する。
