@@ -4,9 +4,21 @@
 
 ## バージョンと起動
 
-互換性比較の基準は AWS Emulator **1.0.1046**（2026-12-05 JST 時点の公開最新版）です。配布先の `LTS/latest` は更新されるため、検証の開始前に `aws-emulator --version` で実行するバージョンを照合します。最新版が変わった場合は、対応する公開レポートと同じバージョンで再検証し、結果を別に記録します。CDK と Boto3 の依存関係はリポジトリ内のロックファイルで固定しています。 [AWS Emulator 1.0.1046](https://github.com/aws/aws-emulator/releases/tag/v1.0.1046)
+互換性比較の基準は AWS Emulator **1.0.1046** です。再現には `LTS/latest` ではなく、バージョンを含む公式パッケージを使います。別バージョンで検証する場合は、その公開レポートと照合して結果を別に記録します。CDK と Boto3 の依存関係はリポジトリ内のロックファイルで固定しています。 [公式のバージョン固定手順](https://docs.aws.amazon.com/emulator/latest/userguide/versioning.html#finding-and-installing-a-specific-version) · [AWS Emulator 1.0.1046](https://github.com/aws/aws-emulator/releases/tag/v1.0.1046)
 
-Lambda 実行の検証には Python 3.12 を使います。Linux では AWS の公式パッケージをインストールします。macOS・Windows では公式 Docker 手順を参照し、API Gateway のデータプレーン用に別途割り当てられるループバックポートに注意してください。このスパイクの通し検証は Linux のネイティブ実行を前提としています。 [Linux での導入](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-linux.html) · [Docker での導入](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-docker.html)
+このスパイクの通し検証は Linux のネイティブ実行を前提としています。公式配布先へのアクセスが許可されたホストで、OS と CPU に対応するパッケージを選びます。Debian / Ubuntu の例です。Amazon Linux 等の RPM のファイル名は、x86_64 の場合 `aws-emulator-1.0.1046-1-x86_64.rpm`、Arm の場合は末尾が `-aarch64.rpm` です。署名の確認とインストールは [Linux での導入](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-linux.html) に従ってください。
+
+```sh
+version=1.0.1046
+arch=$(dpkg --print-architecture) # amd64 または arm64
+package="aws-emulator_${version}-1_${arch}.deb"
+curl --fail --silent --show-error --location --output "$package" \
+  "https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/$package"
+```
+
+[公式 Docker 手順](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-docker.html) も同じ Linux パッケージからイメージを作ります。公式のビルド済みイメージはありません。Docker で検証する場合は Dockerfile の配布 URL も固定し、API Gateway 用の別ポートをループバックだけに公開します。
+
+インストール後にバージョンを照合して起動します。
 
 ```sh
 aws-emulator --version | grep -E '(^|[[:space:]])1[.]0[.]1046($|[[:space:]])' &&
@@ -42,7 +54,7 @@ curl --noproxy 127.0.0.1 --fail --silent --show-error \
 
 ## 確認結果
 
-| 操作 | この Cloud での結果 | AWS 公開レポート 1.0.1046 の対応するテスト |
+| 操作 | 初回 Codex Cloud での結果 | AWS 公開レポート 1.0.1046 の対応するテスト |
 | --- | --- | --- |
 | S3 PutObject / GetObject | 実行待ち | `s3.cli-s3-put-get-roundtrip` が成功 |
 | Python 3.12 Lambda の Invoke | ローカルの Python でハンドラーの戻り値を確認。Emulator での実行待ち | `lambda.invoke-echo` が成功 |
@@ -54,8 +66,10 @@ curl --noproxy 127.0.0.1 --fail --silent --show-error \
 
 公開スコアの SHA-256 を GitHub Release の値と照合し、Evaluation Suite の対応するテストを確認しました。公開レポートには `lambda.invoke-with-response-stream-managed-streaming`、`cloudformation.cdk-rebootstrap-with-a-custom-template-updates-the-toolkit-stack-in-place` の失敗もあります。これらは今回の最小スコープの対象外です。このプロジェクトの操作で `NotImplemented` が出た場合は、操作名、HTTP ステータス、Emulator バージョンを記録します。 [公開レポート](https://github.com/aws/aws-emulator/releases/tag/v1.0.1046) · [Evaluation Suite](https://github.com/aws/aws-emulator-evaluation-suite/tree/5861b9208a1a9c5665cd634c68f00fb562bc7088)
 
-Cloud 環境から公式配布先 `downloads.aws.com` へのアクセスは HTTP 403 で拒否され、ドメイン追加も公開済み環境設定で拒否されました。公式ソースビルドの必要空き容量は100 GB以上で、この環境の空き容量は7.5 GBでした。S3、Lambda、API Gateway、CloudFormation の通し検証には、公式パッケージを取得できる Linux 環境で上のコマンドを実行します。 [公式ソースビルド要件](https://github.com/aws/aws-emulator/tree/v1.0.1046#building-from-source)
+初回の Codex Cloud 環境は公式配布先 `downloads.aws.com` へのアクセスが HTTP 403 で拒否され、公開済み環境設定でも追加できませんでした。再確認した Dot クラウドも同ドメインが許可先に含まれず、Emulator とコンテナ実行環境は未導入でした。GitHub Release に公式パッケージはなく、公式ソースビルドに必要な空き容量（100 GB 以上）もありません。別経路での取得や実 AWS への接続は行っていません。 [Release の配布ファイル](https://github.com/aws/aws-emulator/releases/expanded_assets/v1.0.1046) · [公式ソースビルド要件](https://github.com/aws/aws-emulator/tree/v1.0.1046#building-from-source)
+
+再確認では、取得できた PR ソースに対する JavaScript / Python の構文チェック、Python 3.12 で Lambda ハンドラーの直接入力と HTTP API v2 入力、`smoke.py` は SDK と HTTP をスタブに置き換えて 4 コマンドの入力・判定を確認し、認証ファイルがない場合や Gateway の接続先がループバック外の場合は送信前に停止することも確認しました。いずれも実 Emulator の検証には数えません。公式パッケージを取得できる Linux ホストで `curl` のヘルスチェックと `smoke.py deploy` / `s3` / `lambda` / `gateway` を実行し、バージョン、各コマンドの終了コード、`PASS` またはエラーを PR に記録します。
 
 ## 互換性が不足した場合の開発経路
 
-Lambda の実行または HTTP API の接続に互換性の問題が出た場合は、AWS SAM CLI の `sam local invoke` と `sam local start-api` を使います。CloudFormation 固有の問題が発生した場合は、CDK synth を構成の検査に使い、ローカルで対応するリソースの準備を SDK に切り替えます。S3 または Emulator を起動できない環境では、ファイル上の合成 fixture を読むアダプターで #3・#9 の通常の検証を進めます。いずれの場合も、実環境との互換性は #14 の統合検証で確認します。 [SAM のローカル実行](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/using-sam-cli-local.html) · [ハーネス #3](https://github.com/nuance-sudo/buri-hackathon/issues/3) · [垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9) · [統合検証 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
+Lambda の実行または HTTP API の接続に互換性の問題が出た場合は、代替の AWS SAM CLI を検証します。必要に応じて SAM 用のテンプレートを用意し、`sam local invoke` と `sam local start-api` で確認します。この CDK テンプレートをそのまま SAM で実行できるとは確認していません。CloudFormation 固有の問題が発生した場合は、CDK synth を構成の検査に使い、ローカルで対応するリソースの準備を SDK に切り替えます。S3 または Emulator を起動できない環境では、ファイル上の合成 fixture を読むアダプターで #3・#9 の通常の検証を進めます。いずれの場合も、実環境との互換性は #14 の統合検証で確認します。 [SAM のローカル実行](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/using-sam-cli-local.html) · [ハーネス #3](https://github.com/nuance-sudo/buri-hackathon/issues/3) · [垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9) · [統合検証 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
