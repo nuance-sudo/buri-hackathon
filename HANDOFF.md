@@ -2,13 +2,14 @@
 
 最終更新: 2026-12-05  
 対象リポジトリ: https://github.com/nuance-sudo/buri-hackathon  
-状態: 企画・開発契約と検証ハーネスを整備済み。AWS Emulator の通し検証は `make verify-emulator` で再現できる。次は人流データと GTFS・地図・建物データの調査。
+状態: 企画・開発契約、検証ハーネス（Stage 1・Stage 2）、および富山市 AI カメラ人流データの実現性検証（#4）を整備済み。次は GTFS・地図・建物データの調査（#5）とイベント・気象データの調査（#6）。
 
 | Issue | 現状と証跡 |
 | --- | --- |
 | [#1](https://github.com/nuance-sudo/buri-hackathon/issues/1) | 完了。README、ADR、開発手順を整備した。 [PR #16](https://github.com/nuance-sudo/buri-hackathon/pull/16) |
 | [#2](https://github.com/nuance-sudo/buri-hackathon/issues/2) | 完了。Emulator 1.0.1046 で S3、Lambda、HTTP API、CDK 生成テンプレートのローカル配備を確認した。公式 Skill v2 の配置と、手順に沿った AWS CLI の疎通も確認した。 [PR #17](https://github.com/nuance-sudo/buri-hackathon/pull/17) · [検証記録](docs/aws-emulator-spike.md#確認結果) |
 | [#3](https://github.com/nuance-sudo/buri-hackathon/issues/3) | 完了。合成 fixture のハーネスを導入した。マージ後の CI で通常検証、意図的な失敗の検知、成果物の保存が成功した。 [PR #18](https://github.com/nuance-sudo/buri-hackathon/pull/18) · [CI](https://github.com/nuance-sudo/buri-hackathon/actions/runs/47489579313) |
+| [#4](https://github.com/nuance-sudo/buri-hackathon/issues/4) | 検証・文書化済み（ブランチ `issue-4-ai-camera-data`）。実 CSV 2 系統（日次静的 CP932 3 スキーマ・`/db/` UTF-8 BOM）、期間 2023-02-25〜2026-12-04、欠損/方向/利用条件を記録し、実サンプルと匿名合成 fixture を分離した。 [調査記録](docs/ai-camera-pedestrian-data.md) |
 
 ## 1. 企画の決定事項
 
@@ -73,7 +74,7 @@ Local First × AWS Native × Loop Engineering。
 
 各 Issue 本文に目的・優先度・依存関係・受入条件・証跡を定義済み。新規 Issue の重複登録は不要。
 
-次に [人流データ調査 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) と [GTFS・地図・建物データ調査 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) を並行して進める。[イベント・気象調査 #6](https://github.com/nuance-sudo/buri-hackathon/issues/6) は #4 の結果を、[Fabric データ契約 #7](https://github.com/nuance-sudo/buri-hackathon/issues/7) は #4 と #5 の結果を待つ。
+次に [GTFS・地図・建物データ調査 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) と [イベント・気象調査 #6](https://github.com/nuance-sudo/buri-hackathon/issues/6) を並行して進められる。[Fabric データ契約 #7](https://github.com/nuance-sudo/buri-hackathon/issues/7) は #5 の結果も揃ってから着手する。
 
 ## 5. 参考リンク・未確認事項
 

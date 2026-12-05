@@ -45,7 +45,7 @@ Loop Engineering の初期成果は、固定 fixture の人流 1 件を API 経�
 
 | 確認先 | 確認事項 |
 | --- | --- |
-| [人流 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) | AI カメラ CSV の実ファイル、提供期間、粒度、列、座標、欠損・重複、取得・公開・再配布条件 |
+| [人流 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) | CSV 実ファイル・期間（2023-02-25〜最新）・1時間粒度・3スキーマ系統・欠損/重複/方向・利用条件を確認済み（[調査記録](../ai-camera-pedestrian-data.md)）。27 地点の WGS84 座標確定と市ページ「28か所」との1地点差は #5・#7 へ引き継ぎ |
 | [GTFS・地図・建物 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) | GTFS の履歴・有効期間、背景地図と建物の富山市収録範囲・高さ属性、利用条件と出典表示。PLATEAU は利用が確認できた場合の選択肢 |
 | [イベント・気象 #6](https://github.com/nuance-sudo/buri-hackathon/issues/6) | 開催時刻・場所、気象の観測期間、人流データとの期間の重なり、取得・公開条件 |
 | [データ契約 #7](https://github.com/nuance-sudo/buri-hackathon/issues/7)・[実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) | Fabric の容量・認証、スキーマと座標参照系、Fabric から AWS への更新方式、AWS のリージョン・認証・CDK 構成 |

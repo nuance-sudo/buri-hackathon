@@ -1,0 +1,50 @@
+{
+  "dataClassification": "synthetic_fixture",
+  "crs": "EPSG:4326",
+  "timezone": "Asia/Tokyo",
+  "note": "自動検証用の匿名合成地点定義。実カメラ座標・実測値は含まない。",
+  "cameras": [
+    {
+      "cameraId": "SYN_01",
+      "displayName": "合成検証地点 A（標準16指標）",
+      "areaId": "SYN_AREA_1",
+      "schemaVariant": "standard_16",
+      "supportsAttributes": true,
+      "directionBreakdown": null,
+      "latitude": 36.7,
+      "longitude": 137.21
+    },
+    {
+      "cameraId": "SYN_02",
+      "displayName": "合成検証地点 B（構内4方向10指標）",
+      "areaId": "SYN_AREA_1",
+      "schemaVariant": "station_4way_10",
+      "supportsAttributes": false,
+      "directionBreakdown": [
+        "east",
+        "west",
+        "south",
+        "north"
+      ],
+      "latitude": 36.701,
+      "longitude": 137.211
+    },
+    {
+      "cameraId": "SYN_03",
+      "displayName": "合成検証地点 C（地下道6区分22指標）",
+      "areaId": "SYN_AREA_2",
+      "schemaVariant": "underpass_6part_22",
+      "supportsAttributes": true,
+      "directionBreakdown": [
+        "south",
+        "north",
+        "elevator_up",
+        "elevator_down",
+        "stairs_up",
+        "stairs_down"
+      ],
+      "latitude": 36.699,
+      "longitude": 137.212
+    }
+  ]
+}

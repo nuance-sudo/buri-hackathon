@@ -1,0 +1,3 @@
+# Preserve exact bytes (CP932 / CRLF and UTF-8 BOM) for data samples and synthetic CSV fixtures
+data/samples/**/*.csv -text -whitespace
+data/fixtures/synthetic/**/*.csv -text -whitespace
