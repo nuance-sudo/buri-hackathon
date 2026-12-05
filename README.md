@@ -22,7 +22,7 @@
 
 開発は仕様と受入条件から始め、実装、ローカル実行、自動テスト、修正、PR の順に進めます。最初に合成 fixture の人流 1 件を API 経由で 3D 地図に表示し、E2E テストで確かめます。Emulator の互換性検証を #2、共通コマンドと CI の構築を #3 で進めます。データソース調査の #4 と #5 は先行できます。 [Emulator #2](https://github.com/nuance-sudo/buri-hackathon/issues/2) · [開発ハーネス #3](https://github.com/nuance-sudo/buri-hackathon/issues/3) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9)
 
-アプリ、Emulator の設定、Makefile、CI は実装予定です。現時点で使える文書の検証手順と、各コマンドが提供される予定の Issue は開発手順を参照してください。 [AGENTS.md](AGENTS.md)
+アプリ、Makefile、CI は実装予定です。現時点で実行できる検証と、各コマンドが提供される予定の Issue は開発手順と Emulator スパイクを参照してください。 [AGENTS.md](AGENTS.md) · [Emulator スパイク](docs/aws-emulator-spike.md)
 
 ## 設計とデータ利用
 
