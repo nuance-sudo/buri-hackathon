@@ -21,6 +21,8 @@
       --wave-station: #6ee4ef;
       --wave-sogawa: #ffa487;
       --wave-tram: #aebde1;
+      --weather: #9ecbff;
+      --event: #ffc17a;
       --zero: #4c81f2;
       --missing: #9da6ad;
       font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans CJK JP", Meiryo, sans-serif;
@@ -70,6 +72,54 @@
     .sidebar h2 { font-size: 14px; letter-spacing: .055em; margin-bottom: 11px; }
     .sidebar h3 { font-size: 12px; }
     .hint { color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .calendar-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .calendar-jump { display: none; }
+    .calendar-months, .calendar-grid { display: grid; gap: 3px; }
+    .calendar-months { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 7px; }
+    .calendar-months button { padding: 6px 1px; white-space: nowrap; font-size: 11px; }
+    .calendar-months button[aria-pressed="true"] { background: #23443f; color: var(--accent); border-color: #47766b; }
+    .calendar-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    .calendar-weekday { text-align: center; color: var(--muted); font-size: 10px; }
+    .calendar-weekday[data-weekend], .calendar-date[data-holiday] .day-number { color: var(--event); }
+    .calendar-date {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 1px; min-width: 0; min-height: 24px; padding: 2px 0; border: 1px solid transparent;
+      border-radius: 5px; color: #899ea7; font-size: 11px; line-height: 1.1; font-variant-numeric: tabular-nums;
+    }
+    button.calendar-date { background: #1a303a; border-color: #37505b; color: var(--text); font-weight: 600; }
+    button.calendar-date[data-event] { border-color: #8e6d4c; }
+    button.calendar-date[data-baseline] { border: 1px dashed var(--accent); }
+    button.calendar-date[aria-pressed="true"] { border-color: var(--accent); background: #25534f; }
+    .day-number { display: flex; align-items: center; gap: 2px; }
+    .day-number svg { width: 11px; height: 11px; color: var(--weather); }
+    .calendar-date[data-event] .day-number::before {
+      content: ""; position: absolute; top: 3px; right: 3px; border-radius: 50%;
+      width: 4px; height: 4px; background: var(--event);
+    }
+    .calendar-date[data-event] { position: relative; }
+    .day-temperature { font-size: 10px; }
+    .day-rain, .day-demo { font-size: 9px; color: var(--weather); }
+    .day-rain { background: #102a3c; border-radius: 3px; padding: 1px 2px; }
+    .day-demo { color: var(--muted); }
+    .calendar-key { margin: 6px 0 9px; font-size: 10px; }
+    .calendar-key strong { color: var(--event); font-weight: 650; }
+    .calendar-key .baseline-key { border-bottom: 1px dashed var(--accent); }
+    .date-summary { padding: 10px 11px; background: #162830; border: 1px solid #344a54; border-radius: 9px; }
+    .date-heading { display: flex; flex-wrap: wrap; gap: 3px 7px; align-items: baseline; }
+    .date-heading h3 { color: var(--text); font: 700 14px/1.4 ui-monospace, monospace; }
+    .date-kind { font-size: 10px; color: var(--accent); }
+    .date-summary .event-name { color: var(--event); font-size: 14px; margin-top: 5px; }
+    .date-detail, .weather-detail, .camera-comparison { margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--border); }
+    .date-detail .hint, .camera-comparison .hint, .date-summary > .hint { font-size: 11px; }
+    .weather-heading { font-size: 11px; color: var(--weather); }
+    .weather-values { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 3px; margin-top: 3px; }
+    .weather-values dt { color: var(--muted); font-size: 10px; }
+    .weather-values dd { font-size: 12px; font-variant-numeric: tabular-nums; }
+    .camera-comparison h3 { margin-bottom: 2px; color: var(--accent); }
+    .camera-comparison strong { color: var(--text); }
+    .date-actions { display: flex; flex-wrap: wrap; gap: 5px; margin: 7px 0; }
+    .date-actions button { padding: 5px 7px; font-size: 11px; }
+    .date-actions #show-ripple { border-color: #47766b; color: var(--accent); }
     .base-select { display: grid; gap: 6px; margin-top: 9px; }
     .base-select select, .layer-select select, .scenario select { padding: 7px 9px; width: 100%; font-size: 13px; min-height: 34px; }
     .photo-toggle { margin-top: 10px; }
@@ -145,7 +195,7 @@
       min-width: 0; background: var(--panel); border-top: 1px solid #3b515b; padding: 8px 16px 10px;
     }
     .live-readings {
-      display: grid; grid-template-columns: 1fr 1.15fr 1.3fr; gap: 6px;
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1.25fr) minmax(0, 1.1fr); gap: 6px;
     }
     .reading {
       min-width: 0; border: 1px solid var(--border); border-radius: 7px; padding: 5px 10px;
@@ -165,7 +215,7 @@
     .tram-metric span { white-space: nowrap; }
     .tram-metric [data-inactive="true"] { color: var(--route-loop); }
     .time-controls {
-      display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(160px, 220px);
+      display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(160px, 260px);
       grid-template-areas: "play wave scenario"; gap: 12px; align-items: end; margin-top: 7px;
     }
     .clock-controls { grid-area: play; display: flex; gap: 8px; align-items: center; padding-bottom: 8px; }
@@ -173,7 +223,7 @@
     .time-label { display: grid; justify-items: center; color: var(--muted); font-size: 10px; }
     #clock { color: var(--text); font: 700 18px/1.15 ui-monospace, monospace; }
     .wave-controls { grid-area: wave; --thumb: 14px; }
-    .wave-legend { display: flex; gap: 12px; color: var(--muted); font-size: 10px; margin-bottom: 3px; }
+    .wave-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--muted); font-size: 10px; margin-bottom: 3px; }
     .wave-legend span { white-space: nowrap; }
     .wave-legend i { display: inline-block; width: 9px; height: 2px; margin: 0 4px 2px 0; background: var(--wave); }
     .wave-chart {
@@ -184,6 +234,8 @@
     .wave-area { fill: var(--wave); opacity: .11; }
     .wave-line { fill: none; stroke: var(--wave); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
     .wave-bars { fill: none; stroke: var(--wave-tram); opacity: .46; stroke-width: 2; vector-effect: non-scaling-stroke; }
+    .wave-event { fill: var(--event); opacity: .18; }
+    .wave-rain { fill: none; stroke: var(--weather); stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
     #wave-cursor { stroke: #eaf7f4; stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
     .time-range {
       appearance: none; display: block; width: 100%; height: 18px; margin: 0; background: transparent;
@@ -202,6 +254,7 @@
     .wave-controls .scale { padding-inline: calc(var(--thumb) / 2); font: 10px/1.2 ui-monospace, monospace; }
     .scenario { grid-area: scenario; min-width: 0; padding-bottom: 7px; }
     .scenario label { display: block; color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+    .scenario select { text-overflow: ellipsis; }
     #map .tram-label-anchor { pointer-events: none; }
     .place-label {
       position: absolute; inset: 0 auto auto 0; display: block; pointer-events: none; margin: 0; white-space: nowrap;
@@ -221,7 +274,12 @@
     }
     .pulse-label[data-status="zero"] { --label-color: #91b7ff; }
     .pulse-label[data-status="missing"] { --label-color: #c4cbd1; border-style: dashed; }
-    .maplibregl-popup { max-width: min(300px, calc(100% - 24px)) !important; z-index: 1; }
+    .venue-marker {
+      display: grid; place-items: center; width: 27px; height: 27px; padding: 0; z-index: 1;
+      color: var(--event); background: #30271de8; border: 1px solid var(--event);
+      border-radius: 50%; box-shadow: 0 0 0 4px #ffc17a35; font-size: 14px; touch-action: manipulation;
+    }
+    .maplibregl-popup { max-width: min(300px, calc(100% - 24px)) !important; z-index: 3; }
     .maplibregl-popup .maplibregl-popup-content { color: var(--text); background: #14262e; border: 1px solid #526c76; border-radius: 9px; padding: 12px 24px 12px 12px; }
     .maplibregl-popup .maplibregl-popup-tip { visibility: hidden; }
     .maplibregl-popup .maplibregl-popup-close-button { padding: 2px 7px; color: var(--text); font-size: 16px; background: transparent; border: 0; }
@@ -235,14 +293,16 @@
       .map-mode { display: none; }
       .map-top { justify-content: flex-end; }
       .time-controls { grid-template-columns: auto minmax(0,1fr) minmax(145px,175px); gap: 8px; }
+      .live-readings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 760px) {
       .shell { height: auto; min-height: 100dvh; }
       .masthead { padding: 10px 13px; min-height: 57px; }
       .masthead-note { display: none; }
       .workspace { display: flex; flex-direction: column; }
-      .map-stage { order: -1; grid-template-rows: max(430px, 57svh) auto; }
-      .sidebar { border-right: 0; overflow: visible; }
+      .map-stage { grid-template-rows: max(420px, 55svh) auto; }
+      .sidebar { border-right: 0; max-height: min(57svh, 480px); }
+      .calendar-jump { display: block; font-size: 11px; }
       .map-top { inset: 8px 8px auto; }
       .viewpoints { justify-content: center; }
       .viewpoints button { padding: 5px 7px; font-size: 11px; }
@@ -259,6 +319,11 @@
       .legend { inset: 62px auto auto 8px; width: 164px; padding: 5px 8px; }
       .map-viewport:has(.map-message:not([hidden])) .legend { visibility: hidden; }
       .map-message.tile-message { top: 52px; }
+      #map .maplibregl-popup {
+        top: 50%; left: 50%; width: min(300px, calc(100% - 16px)); max-height: calc(100% - 20px);
+        transform: translate(-50%, -50%) !important; translate: none !important;
+      }
+      .maplibregl-popup .maplibregl-popup-content { overflow: auto; }
       .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group { margin-right: 8px; }
     }
   </style>
@@ -273,7 +338,41 @@
     <p class="masthead-note">富山駅 – 総曲輪・西町</p>
   </header>
   <main class="workspace">
-    <aside class="sidebar" aria-label="地図の設定と出典">
+    <aside class="sidebar" aria-label="日付、地図の設定と出典">
+      <section aria-labelledby="calendar-heading">
+        <div class="calendar-heading">
+          <h2 id="calendar-heading">日付・イベント・気象</h2>
+          <a class="calendar-jump" href="#map-viewport">地図・時間へ ↓</a>
+        </div>
+        <div class="calendar-months" id="calendar-months" role="group" aria-label="表示する月"></div>
+        <div class="calendar-grid" id="calendar-grid" role="group"></div>
+        <p class="hint calendar-key"><strong>● 開催日</strong> · <span class="baseline-key">基準日候補</span> · 正午の気象（実測）</p>
+        <div class="date-summary">
+          <div class="date-heading">
+            <h3 id="date-title"></h3>
+            <span class="date-kind" id="date-kind"></span>
+          </div>
+          <h3 class="event-name" id="event-name" hidden></h3>
+          <div class="weather-detail">
+            <h3 class="weather-heading" id="weather-source">富山地方気象台 · 実測</h3>
+            <p class="hint" id="weather-time"></p>
+            <dl class="weather-values" id="weather-values">
+              <div><dt>正時気温</dt><dd id="weather-temperature"></dd></div>
+              <div><dt>前1時間降水</dt><dd id="weather-rain"></dd></div>
+              <div><dt>前1時間日照</dt><dd id="weather-sunshine"></dd></div>
+            </dl>
+            <p class="hint" id="weather-period"></p>
+            <a class="hint" id="weather-link">気象庁の時別表</a>
+          </div>
+          <div class="date-actions" id="date-actions" hidden>
+            <button type="button" id="show-baseline">基準日を表示</button>
+            <button type="button" id="show-ripple" disabled>RIPPLE 差分ピンで見る</button>
+          </div>
+          <div class="date-detail" id="date-detail" hidden></div>
+          <div class="camera-comparison" id="camera-comparison" hidden></div>
+          <p class="hint" id="date-note"></p>
+        </div>
+      </section>
       <section aria-labelledby="base-heading">
         <h2 id="base-heading">背景地図</h2>
         <label class="toggle">背景を表示 <input id="show-base" type="checkbox" checked disabled></label>
@@ -354,13 +453,15 @@
         </div>
         <div class="explain">
           <h3>路面電車 · line / circle</h3>
-          <p class="hint">物理軌道を電停間で区切り、両端の予定本数の少ない方を色・太さ・発光で表します。折返し・片方向ホームは隣接区間の両方向の本数を参照します。電停タグのバーは 32 本/時でいっぱいになります。イベント日は土日祝ダイヤを使います。</p>
+          <p class="hint">物理軌道を電停間で区切り、両端の予定本数の少ない方を色・太さ・発光で表します。折返し・片方向ホームは隣接区間の両方向の本数を参照します。電停タグのバーは 32 本/時でいっぱいになります。曜日・祝日でダイヤを切り替えます。</p>
         </div>
       </section>
       <footer class="sources">
         <h2>出典</h2>
         <p class="hint"><a href="https://github.com/gsi-cyberjapan/optimal_bvmap">国土地理院最適化ベクトルタイル</a>を加工して作成。<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>（淡色地図・シームレス空中写真）。</p>
-        <p class="hint">富山地方鉄道 市内電車 <a href="https://gtfs-data.jp/">GTFS</a>（<a href="https://creativecommons.org/publicdomain/zero/1.0/deed.ja">CC0 1.0</a>）。<a href="gtfs-map-buildings.html">調査サマリー</a>収録版（ダイヤ有効期間 2026-03-14〜2027-03-13）。</p>
+        <p class="hint">富山地方鉄道 市内電車 <a href="https://gtfs-data.jp/">GTFS</a>（<a href="https://creativecommons.org/publicdomain/zero/1.0/deed.ja">CC0 1.0</a>）。2025年3月は2024-04-15改正版、2026年は2026-03-14改正版の予定発車。電停・路線形状は <a href="gtfs-map-buildings.html">GTFS 調査サマリー</a>収録版。</p>
+        <p class="hint"><a href="https://www.jma.go.jp/jma/index.html">気象庁ホームページ</a>（<a href="https://www.jma.go.jp/jma/kishou/info/coment.html">公共データ利用規約第1.0版</a>）。富山地方気象台の時別表から項目を抽出・時間帯を対応付けて表示。</p>
+        <p class="hint"><a href="https://github.com/nuance-sudo/buri-hackathon/issues/6">Issue #6</a> · <a href="events-weather-data.md">イベント・気象調査記録</a> · <a href="events-weather-data.html">HTML サマリー</a></p>
         <p class="hint">PULSE / RIPPLE の通行量・地点と、淡色地図・航空写真・グリッド上の建物 3 棟は合成デモです。</p>
       </footer>
     </aside>
@@ -383,8 +484,9 @@
           <noscript><p class="hint">地図を操作するには JavaScript を有効にしてください。</p></noscript>
         </div>
         <div class="legend" id="pulse-legend">
-          <h2><span id="legend-heading">通行量</span> <span class="hint">· 合成モック</span></h2>
+          <h2><span id="legend-heading">通行量</span> <span class="hint">· 合成モック値</span></h2>
           <p class="hint" id="legend-note" hidden></p>
+          <p class="hint" id="legend-comparison-note" hidden></p>
           <div id="legend-gradient" class="gradient" aria-hidden="true"></div>
           <div class="scale hint"><span id="legend-low">0</span><span id="legend-mid"></span><span id="legend-high">650+ 人 / 時</span></div>
           <div class="swatches">
@@ -393,7 +495,7 @@
           </div>
         </div>
       </div>
-      <div class="timeline" aria-label="時間とシナリオ" role="group">
+      <div class="timeline" aria-label="時刻と日付" role="group">
         <dl class="live-readings" aria-label="現在時刻の指標">
           <div class="reading" style="--reading-color:var(--wave-station)">
             <dt>富山駅エリア <small>合成 · 延べ通過</small></dt>
@@ -403,7 +505,7 @@
             <dt>総曲輪エリア <small>合成 · 延べ通過</small></dt>
             <dd class="reading-metric">
               <span><strong id="live-sogawa">—</strong> 人/時</span>
-              <span class="reading-note" id="live-sogawa-change" title="同じ時刻の通常の土日祝比" hidden></span>
+              <span class="reading-note" id="live-sogawa-change" hidden></span>
               <span class="reading-note" id="live-sogawa-missing" hidden></span>
             </dd>
           </div>
@@ -414,36 +516,44 @@
               <span id="live-tram-loop-reading" title="環状線の代表電停は国際会議場前">環状線 <strong id="live-tram-loop">—</strong> 本/時</span>
             </dd>
           </div>
+          <div class="reading" style="--reading-color:var(--weather)">
+            <dt>気象 <small id="live-weather-source">富山地方気象台 · 実測</small></dt>
+            <dd class="reading-metric" id="live-weather">
+              <strong id="live-temperature">—</strong>
+              <span id="live-weather-label"></span>
+              <span id="live-rain"></span>
+            </dd>
+          </div>
         </dl>
         <div class="time-controls">
           <div class="clock-controls">
             <button type="button" class="play" id="play" aria-label="時間を再生" disabled>▶ 再生</button>
-            <label class="time-label" for="hour"><output id="clock">08:00</output><span>JST · 時刻</span></label>
+            <label class="time-label" for="hour"><output id="clock">12:00</output><span>JST · 時刻</span></label>
           </div>
           <div class="wave-controls">
             <div class="wave-legend" aria-hidden="true">
               <span style="--wave:var(--wave-station)"><i></i>駅エリア</span>
               <span style="--wave:var(--wave-sogawa)"><i></i>総曲輪</span>
               <span style="--wave:var(--wave-tram)"><i></i>電車予定</span>
+              <span style="--wave:var(--event)" id="wave-event-key" hidden><i></i>開催時間</span>
+              <span style="--wave:var(--weather)" id="wave-rain-key" hidden><i></i>降水</span>
             </div>
             <svg class="wave-chart" id="wave-chart" viewBox="0 0 180 44" preserveAspectRatio="none" aria-labelledby="wave-title" role="img">
               <title id="wave-title">05〜23 時の推移。駅・総曲輪の延べ通過（合成）と富山駅の予定発車（実 GTFS、別尺度）。クリックで時刻を選択。</title>
+              <rect class="wave-event" id="wave-event" y="0" height="44" hidden/>
               <path class="wave-guide" d="M 0 20 H 180 M 0 42 H 180"/>
               <path class="wave-bars" id="wave-tram"/>
               <g style="--wave:var(--wave-station)"><path class="wave-area" id="wave-station-area"/><path class="wave-line" id="wave-station"/></g>
               <g style="--wave:var(--wave-sogawa)"><path class="wave-area" id="wave-sogawa-area"/><path class="wave-line" id="wave-sogawa"/></g>
-              <line id="wave-cursor" x1="30" x2="30" y1="0" y2="44" />
+              <path class="wave-rain" id="wave-rain"/>
+              <line id="wave-cursor" x1="70" x2="70" y1="0" y2="44" />
             </svg>
-            <input class="time-range" id="hour" type="range" min="5" max="23" step="1" value="8" aria-label="時刻（JST）" aria-valuetext="08:00 JST" disabled>
+            <input class="time-range" id="hour" type="range" min="5" max="23" step="1" value="12" aria-label="時刻（JST）" aria-valuetext="12:00 JST" disabled>
             <div class="scale hint" aria-hidden="true"><span>05:00</span><span>23:00</span></div>
           </div>
           <div class="scenario">
-            <label for="scenario">シナリオ</label>
-            <select id="scenario" disabled>
-              <option value="weekday">平日（通常）</option>
-              <option value="weekend">土日祝（通常）</option>
-              <option value="event">イベント日（総曲輪・模擬）</option>
-            </select>
+            <label for="scenario">日付・イベント / 区分</label>
+            <select id="scenario"></select>
           </div>
         </div>
       </div>
@@ -504,6 +614,67 @@
   ]
 }
 </script>
+<!-- 市内電車 GTFS 2024-04-15 改正（#6 の 5a23cc1a）。現行版と異なる電停のみ、平日・土日祝の順。 -->
+<script type="application/json" id="historical-tram-data">
+{
+  "3001-C01_01": [[4, 9, 12, 10, 8, 8, 8, 8, 8, 8, 8, 8, 11, 9, 7, 4, 4, 3, 1], [3, 8, 8, 9, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 6, 5, 3, 3, 1]],
+  "3001-C02_01": [[4, 12, 19, 21, 19, 16, 16, 16, 16, 16, 16, 16, 19, 18, 18, 11, 10, 8, 5], [3, 10, 15, 17, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 14, 12, 8, 8, 5]],
+  "3001-C03_01": [[4, 12, 19, 20, 19, 16, 16, 16, 16, 16, 16, 17, 18, 18, 18, 12, 10, 8, 5], [3, 9, 15, 17, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 12, 8, 8, 5]],
+  "3001-C04_01": [[4, 12, 19, 20, 19, 16, 16, 16, 16, 16, 16, 16, 19, 18, 18, 12, 10, 8, 5], [3, 10, 14, 17, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 12, 8, 8, 5]],
+  "3001-C05_01": [[4, 11, 20, 21, 18, 16, 16, 16, 16, 16, 16, 16, 20, 18, 17, 12, 10, 9, 4], [3, 10, 15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 12, 8, 9, 4]],
+  "3001-C06_01": [[3, 12, 21, 20, 19, 16, 16, 16, 16, 16, 15, 17, 19, 18, 18, 11, 11, 8, 4], [3, 10, 15, 17, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 12, 8, 8, 4]],
+  "3001-C07_01": [[3, 12, 21, 20, 19, 16, 16, 16, 16, 16, 16, 16, 19, 18, 18, 12, 10, 8, 4], [3, 10, 15, 17, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 12, 8, 8, 4]],
+  "3001-C08_01": [[3, 11, 21, 20, 19, 16, 16, 16, 16, 16, 16, 17, 19, 18, 18, 12, 10, 8, 4], [2, 10, 15, 17, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 12, 9, 8, 4]],
+  "3001-C09_01": [[3, 9, 14, 12, 12, 12, 12, 12, 12, 12, 12, 12, 15, 14, 10, 9, 6, 4, 1], [2, 7, 10, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 11, 8, 6, 4, 1]],
+  "3001-C10_01": [[2, 14, 22, 23, 22, 20, 20, 20, 20, 20, 20, 20, 23, 23, 22, 15, 12, 9, 4], [2, 10, 17, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 19, 15, 11, 9, 4]],
+  "3001-C11_01": [[2, 13, 23, 23, 22, 20, 20, 20, 20, 20, 20, 20, 22, 23, 23, 15, 12, 9, 4], [2, 11, 16, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 19, 15, 11, 9, 4]],
+  "3001-C12_01": [[2, 13, 23, 24, 21, 20, 20, 20, 20, 20, 20, 20, 23, 23, 22, 15, 12, 9, 4], [2, 11, 16, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 19, 15, 11, 9, 4]],
+  "3001-C13_01": [[2, 12, 25, 23, 22, 20, 20, 20, 20, 20, 19, 20, 23, 23, 22, 15, 12, 9, 4], [2, 11, 17, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 19, 14, 11, 9, 4]],
+  "3001-C14_01": [[2, 12, 24, 24, 22, 20, 20, 20, 20, 20, 20, 20, 22, 23, 21, 16, 11, 10, 4], [1, 12, 17, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 19, 14, 10, 10, 4]],
+  "3001-C15_01": [[2, 13, 27, 30, 26, 24, 24, 24, 24, 24, 24, 24, 24, 29, 25, 19, 14, 10, 5], [2, 11, 20, 22, 24, 24, 24, 24, 24, 24, 24, 24, 24, 24, 23, 19, 12, 10, 5]],
+  "3001-C16_01": [[1, 11, 19, 23, 21, 20, 20, 20, 20, 20, 20, 20, 20, 21, 21, 15, 11, 7, 3], [1, 8, 13, 19, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 14, 10, 7, 3]],
+  "3001-C17_01": [[1, 10, 21, 23, 20, 20, 20, 20, 20, 20, 20, 20, 20, 21, 22, 14, 12, 6, 3], [1, 8, 13, 19, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 14, 11, 6, 3]],
+  "3001-C18_01": [[1, 10, 20, 24, 21, 20, 20, 20, 20, 20, 20, 20, 19, 22, 21, 14, 11, 8, 2], [0, 9, 14, 19, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 13, 11, 7, 2]],
+  "3001-C19_01": [[0, 10, 18, 21, 17, 16, 16, 16, 16, 16, 16, 16, 16, 17, 16, 12, 9, 8, 2], [0, 8, 12, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 12, 7, 8, 2]],
+  "3001-C20_01": [[0, 10, 18, 21, 17, 16, 16, 16, 16, 16, 16, 16, 15, 18, 16, 12, 9, 8, 2], [0, 8, 11, 17, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 12, 7, 8, 2]],
+  "3001-C21_01": [[0, 9, 19, 21, 16, 16, 16, 16, 16, 16, 16, 16, 16, 17, 17, 12, 9, 8, 2], [0, 9, 10, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 11, 8, 8, 2]],
+  "3001-C22_01": [[0, 4, 9, 11, 8, 8, 8, 8, 8, 8, 8, 8, 8, 9, 8, 6, 5, 4, 1], [0, 4, 5, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 6, 4, 4, 1]],
+  "3003-C38_01": [[2, 6, 9, 11, 8, 8, 8, 8, 8, 8, 8, 8, 8, 11, 8, 6, 4, 4, 2], [1, 5, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 5, 4, 4, 2]],
+  "3003-C37_01": [[2, 6, 8, 12, 8, 8, 8, 8, 8, 8, 8, 8, 8, 11, 8, 6, 4, 4, 2], [1, 5, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 5, 4, 4, 2]],
+  "3003-C36_01": [[1, 8, 7, 12, 8, 8, 8, 8, 8, 8, 8, 8, 8, 10, 10, 5, 4, 4, 2], [1, 5, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 5, 4, 4, 2]],
+  "3003-C35_01": [[1, 8, 8, 11, 8, 8, 8, 8, 8, 8, 8, 8, 8, 11, 8, 6, 4, 4, 2], [1, 5, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 5, 4, 4, 2]],
+  "3003-C34_01": [[1, 7, 9, 11, 8, 8, 8, 8, 8, 8, 8, 8, 8, 11, 8, 6, 4, 4, 2], [1, 5, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 5, 4, 4, 2]],
+  "3003-C33_01": [[1, 7, 11, 10, 9, 8, 8, 8, 8, 8, 8, 8, 7, 11, 9, 6, 3, 4, 3], [1, 5, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 4, 4, 5, 2]],
+  "3003-C32_01": [[1, 7, 11, 11, 8, 8, 8, 8, 8, 8, 8, 8, 8, 10, 9, 6, 3, 4, 3], [1, 5, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 5, 3, 4, 3]],
+  "3003-C31_01": [[1, 7, 10, 13, 9, 8, 8, 8, 8, 8, 8, 8, 8, 10, 9, 6, 4, 4, 3], [1, 4, 10, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 6, 3, 4, 3]],
+  "3003-C30_01": [[2, 5, 12, 12, 9, 8, 8, 8, 8, 8, 8, 8, 9, 9, 9, 6, 4, 4, 3], [1, 4, 9, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 6, 3, 4, 3]],
+  "3003-C29_01": [[2, 5, 13, 10, 10, 8, 8, 8, 8, 8, 8, 8, 9, 9, 8, 7, 5, 4, 2], [1, 4, 9, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 6, 4, 4, 2]],
+  "3003-C28_01": [[2, 5, 13, 10, 10, 8, 8, 8, 8, 8, 8, 8, 9, 10, 8, 6, 5, 4, 2], [2, 3, 9, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 6, 4, 4, 2]],
+  "3003-C27_01": [[2, 5, 13, 10, 10, 8, 8, 8, 8, 8, 8, 8, 9, 9, 9, 6, 5, 4, 2], [2, 3, 9, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 6, 4, 4, 2]],
+  "3003-C26_01": [[1, 2, 6, 6, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 4, 3, 3, 2, 1], [1, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2, 2, 1]]
+}
+</script>
+<!-- #6 イベントマスタから表示項目・会場・基準日・気象庁の日別 URL を抽出。 -->
+<script type="application/json" id="calendar-events">
+[
+  {"name": "つながるweekend⁺", "timePrecision": "exact_datetime", "sourceUrl": "https://tohokatsu.city.toyama.lg.jp/topics/past-event/weekend_20250323/", "note": "富山駅周辺の複数会場。南北自由通路を比較対象とした。基準日候補は降雨があり気象条件が異なる。", "nearbyCameraIds": ["07"], "sessions": [{"dateJst": "2025-03-23", "startTimeJst": "10:00", "endTimeJst": "16:00"}], "venue": {"name": "富山駅南北自由通路", "longitude": 137.213071, "latitude": 36.70125, "coordinatePrecision": "station_reference", "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E9%A7%85", "note": "駅全体の参照点"}, "baselineCandidates": [{"eventDateJst": "2025-03-23", "dateJst": "2025-03-16", "cameraId": "07", "windowStartJst": "10:00", "windowEndJst": "16:00", "stationUrls": {"2025-03-23": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2025&month=03&day=23&view=", "2025-03-16": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2025&month=03&day=16&view="}}]},
+  {"name": "超絶！ザ・スゴ技ショー VOL80", "timePrecision": "exact_datetime", "sourceUrl": "https://www.siminplaza.co.jp/?tid=105980", "note": "10時台は30分しか開催時間に含まれないため比較は11時から。両日とも降水現象なし。気温と日照に差がある。", "nearbyCameraIds": ["17"], "sessions": [{"dateJst": "2026-06-13", "startTimeJst": "10:30", "endTimeJst": "16:00"}], "venue": {"name": "グランドプラザ", "longitude": 137.214615, "latitude": 36.689072, "coordinatePrecision": "street_address_reference", "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E7%B7%8F%E6%9B%B2%E8%BC%AA3-6-15", "note": "施設公表住所の街区参照点"}, "baselineCandidates": [{"eventDateJst": "2026-06-13", "dateJst": "2026-06-06", "cameraId": "17", "windowStartJst": "11:00", "windowEndJst": "16:00", "stationUrls": {"2026-06-13": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=6&day=13&view=", "2026-06-06": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=6&day=6&view="}}]},
+  {"name": "第66回富山まつり", "timePrecision": "multi_day_per_day_hours", "sourceUrl": "https://www.city.toyama.lg.jp/bunka/b_event/1017665.html", "note": "市が公表した全体時間を当てた。個別会場・演目の時間、交通規制は日ごとに異なる。基準日は祝日前の連休を含む週末。", "nearbyCameraIds": ["14"], "sessions": [{"dateJst": "2026-09-26", "startTimeJst": "10:00", "endTimeJst": "21:00"}, {"dateJst": "2026-09-27", "startTimeJst": "10:00", "endTimeJst": "21:00"}], "venue": {"name": "富山城址公園・城址大通り及びその周辺", "longitude": 137.21228, "latitude": 36.692028, "coordinatePrecision": "street_address_reference", "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E6%9C%AC%E4%B8%B8%EF%BC%91%E7%95%AA%EF%BC%96%EF%BC%92%E5%8F%B7", "note": "公園の住所参照点。複数会場の代表地点"}, "baselineCandidates": [{"eventDateJst": "2026-09-26", "dateJst": "2026-09-19", "cameraId": "14", "windowStartJst": "10:00", "windowEndJst": "21:00", "stationUrls": {"2026-09-26": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=26&view=", "2026-09-19": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=19&view="}}, {"eventDateJst": "2026-09-27", "dateJst": "2026-09-20", "cameraId": "14", "windowStartJst": "10:00", "windowEndJst": "21:00", "stationUrls": {"2026-09-27": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=27&view=", "2026-09-20": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=20&view="}}]}
+]
+</script>
+<!-- 気象庁 富山地方気象台の抽出 CSV を加工。05〜23 時台の [正時天気, 正時気温, 翌時欄の降水, 翌時欄の日照]。 -->
+<script type="application/json" id="calendar-weather">
+{
+  "2025-03-16": [["雨", "4.2", "1.0", null], ["雨", "4.2", "0.5", "0.0"], ["雨", "4.4", "1.5", "0.0"], ["雨", "4.6", "2.0", "0.0"], ["雨", "5.0", "0.5", "0.0"], ["雨", "5.7", "0.5", "0.0"], ["雨", "7.1", "0.0", "0.0"], ["雨", "7.6", "0.0", "0.0"], ["雨", "7.7", "1.5", "0.0"], ["雨", "7.8", "1.5", "0.0"], ["雨", "7.5", "2.0", "0.0"], ["雨", "7.5", "2.0", "0.0"], ["雨", "7.5", "0.5", "0.0"], ["雨", "7.6", "1.0", null], ["雨", "7.3", "0.5", null], ["雨", "6.7", "0.0", null], ["雨", "6.8", "0.0", null], ["雨", "6.7", "0.0", null], ["雨", "6.3", "0.5", null]],
+  "2025-03-23": [["晴れ", "13.4", "--", "0.0"], ["晴れ", "11.7", "--", "0.4"], ["晴れ", "11.9", "--", "1.0"], ["晴れ", "14.5", "--", "1.0"], ["晴れ", "17.5", "--", "1.0"], ["晴れ", "18.2", "--", "1.0"], ["晴れ", "18.8", "--", "1.0"], ["晴れ", "20.0", "--", "1.0"], ["晴れ", "20.9", "--", "1.0"], ["晴れ", "20.3", "--", "1.0"], ["晴れ", "17.8", "--", "0.9"], ["晴れ", "16.1", "--", "1.0"], ["晴れ", "13.5", "--", "0.2"], ["晴れ", "11.9", "--", "0.0"], ["晴れ", "11.2", "--", null], ["晴れ", "11.1", "--", null], ["晴れ", "10.7", "--", null], ["晴れ", "10.1", "--", null], ["晴れ", "9.2", "--", null]],
+  "2026-06-06": [["晴れ", "20.4", "--", "0.3"], ["晴れ", "21.7", "--", "0.0"], ["曇", "22.1", "--", "0.0"], ["曇", "22.5", "0.0", "0.0"], ["雨", "21.7", "0.0", "0.0"], ["曇", "22.1", "0.0", "0.4"], ["曇", "23.7", "--", "0.7"], ["晴れ", "26.0", "--", "0.7"], ["曇", "26.1", "--", "0.6"], ["晴れ", "26.2", "--", "0.9"], ["晴れ", "26.7", "--", "0.7"], ["晴れ", "25.4", "--", "0.8"], ["曇", "25.0", "--", "0.3"], ["曇", "23.8", "--", "0.4"], ["曇", "22.5", "--", "0.0"], ["曇", "21.6", "--", null], ["曇", "20.8", "--", null], ["曇", "20.4", "--", null], ["曇", "20.1", "--", null]],
+  "2026-06-13": [["晴れ", "17.0", "--", "1.0"], ["晴れ", "18.1", "--", "1.0"], ["晴れ", "21.2", "--", "1.0"], ["晴れ", "23.0", "--", "1.0"], ["晴れ", "25.5", "--", "1.0"], ["晴れ", "26.0", "--", "1.0"], ["晴れ", "27.5", "--", "1.0"], ["晴れ", "27.7", "--", "1.0"], ["晴れ", "28.1", "--", "1.0"], ["晴れ", "27.1", "--", "1.0"], ["晴れ", "27.2", "--", "1.0"], ["晴れ", "26.9", "--", "1.0"], ["晴れ", "26.4", "--", "0.9"], ["晴れ", "25.4", "--", "0.9"], ["晴れ", "24.6", "--", "0.0"], ["晴れ", "23.2", "--", null], ["晴れ", "22.7", "--", null], ["晴れ", "22.5", "--", null], ["晴れ", "21.6", "--", null]],
+  "2026-09-19": [["曇", "22.3", "--", "0.0"], ["曇", "22.1", "--", "0.2"], ["晴れ", "23.6", "--", "0.2"], ["曇", "24.6", "--", "0.7"], ["晴れ", "26.5", "--", "1.0"], ["晴れ", "27.5", "--", "1.0"], ["晴れ", "28.5", "--", "1.0"], ["晴れ", "28.7", "--", "1.0"], ["晴れ", "28.1", "--", "0.9"], ["曇", "27.6", "--", "0.5"], ["曇", "26.9", "--", "0.2"], ["曇", "26.3", "--", "0.1"], ["曇", "25.6", "--", "0.0"], ["曇", "24.6", "--", null], ["曇", "24.2", "--", null], ["曇", "24.2", "--", null], ["曇", "24.6", "--", null], ["曇", "24.1", "--", null], ["曇", "23.4", "--", null]],
+  "2026-09-20": [["曇", "22.0", "0.0", "0.0"], ["雨", "22.3", "0.0", "0.0"], ["曇", "22.3", "0.0", "0.0"], ["雨", "22.2", "0.0", "0.0"], ["雨", "22.1", "0.0", "0.0"], ["曇", "23.5", "--", "0.2"], ["曇", "25.0", "--", "0.0"], ["曇", "25.1", "0.0", "0.0"], ["雨", "24.1", "0.0", "0.0"], ["曇", "24.3", "--", "0.0"], ["曇", "24.6", "0.0", "0.0"], ["雨", "24.4", "0.5", "0.0"], ["曇", "23.9", "0.0", "0.0"], ["雨", "24.1", "0.5", null], ["雨", "23.9", "0.0", null], ["曇", "23.1", "--", null], ["曇", "23.1", "--", null], ["曇", "22.3", "--", null], ["曇", "22.3", "--", null]],
+  "2026-09-26": [["雨", "18.3", "0.0", "0.0"], ["雨", "18.3", "0.5", "0.0"], ["雨", "18.7", "0.0", "0.0"], ["雨", "18.9", "0.0", "0.0"], ["雨", "19.7", "0.0", "0.0"], ["雨", "20.9", "0.0", "0.0"], ["曇", "20.9", "--", "0.0"], ["曇", "20.9", "--", "0.0"], ["曇", "20.9", "--", "0.0"], ["曇", "21.1", "--", "0.0"], ["曇", "21.6", "--", "0.0"], ["曇", "21.3", "--", "0.0"], ["曇", "20.8", "--", "0.0"], ["曇", "20.5", "--", null], ["曇", "20.8", "--", null], ["曇", "20.6", "--", null], ["曇", "19.9", "--", null], ["曇", "19.8", "--", null], ["曇", "19.3", "--", null]],
+  "2026-09-27": [["曇", "18.7", "--", "0.0"], ["曇", "18.7", "--", "0.0"], ["曇", "19.4", "--", "0.0"], ["曇", "20.5", "--", "0.2"], ["曇", "22.0", "--", "0.4"], ["曇", "23.6", "--", "1.0"], ["晴れ", "25.2", "--", "0.8"], ["曇", "25.0", "0.0", "0.0"], ["曇", "23.8", "--", "0.0"], ["曇", "23.4", "--", "0.0"], ["曇", "23.5", "--", "0.0"], ["曇", "23.2", "--", "0.0"], ["曇", "23.6", "--", "0.0"], ["曇", "22.2", "--", null], ["曇", "23.0", "0.0", null], ["雨", "22.5", "0.0", null], ["曇", "22.2", "--", null], ["曇", "21.5", "--", null], ["曇", "21.5", "--", null]]
+}
+</script>
 <script>
   "use strict";
 
@@ -520,6 +691,8 @@
   const lastHour = Number(hour.max);
   const dayHours = Array.from({length: lastHour - firstHour + 1}, (_, index) => firstHour + index);
   const scenario = byId('scenario');
+  const calendarMonths = byId('calendar-months');
+  const calendarGrid = byId('calendar-grid');
   const waveChart = byId('wave-chart');
   const play = byId('play');
   const viewButtons = [...document.querySelectorAll('[data-view]')];
@@ -527,7 +700,7 @@
     base: byId('show-base'), buildings: byId('show-buildings'),
     tram: byId('show-tram'), pulse: byId('show-pulse')
   };
-  const controls = [basemap, hour, scenario, play, ...viewButtons, ...Object.values(toggles)];
+  const controls = [basemap, hour, play, byId('show-ripple'), ...viewButtons, ...Object.values(toggles)];
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const gsi = 'https://cyberjapandata.gsi.go.jp/xyz/';
   const pmtilesUrl = `pmtiles://${gsi}optimal_bvmap-v1/optimal_bvmap-v1.pmtiles`;
@@ -564,7 +737,7 @@
     },
     'diff-pin': {
       title: '差分ピン · RIPPLE 比較',
-      description: '同じ地点・時刻の 2 シナリオから人数差と増減率を計算します。±10% 以内は淡色です。観測値の比較差分であり因果効果の断定ではありません。',
+      description: '同じ地点・時刻の合成モック値から、選択日と基準日の差分と増減率を計算します。±10% 以内は淡色です。',
       hitLayers: ['diff-sites']
     },
     'columns-3d': {
@@ -574,8 +747,57 @@
     }
   };
   const comparisonNote = '※観測値の比較差分であり因果効果の断定ではありません';
-  const comparisonDay = () => scenario.value === 'weekend' ? 'weekday' : 'weekend';
-  const dayNames = {weekday: '平日（通常）', weekend: '土日祝（通常）'};
+  const demoDates = ['2025-03-19', '2026-06-10', '2026-09-24'];
+  const initialDate = '2026-09-27';
+  const weekdays = [...'日月火水木金土'];
+  // Calendar keys are civil dates in Asia/Tokyo. UTC arithmetic keeps weekdays independent of the browser zone.
+  const weekdayOf = (date) => new Date(`${date}T00:00:00Z`).getUTCDay();
+  const holidayNames = {
+    '2025-03-20': '春分の日',
+    '2026-09-21': '敬老の日',
+    '2026-09-22': '休日',
+    '2026-09-23': '秋分の日'
+  };
+  const weekendService = (date) => weekdayOf(date) % 6 === 0 || Object.hasOwn(holidayNames, date);
+  const monthOf = (date) => date.slice(0, 7);
+  const months = demoDates.map(monthOf);
+  const monthLabel = (month) => `${month.slice(0, 4)}年${Number(month.slice(5))}月`;
+  const dateLabel = (date) => `${date}（${weekdays[weekdayOf(date)]}）`;
+  const minutesAt = (time) => {
+    const [hours, minutes] = time.split(':').map(Number);
+    return hours * 60 + minutes;
+  };
+  const weatherByDate = JSON.parse(byId('calendar-weather').textContent);
+  const weatherAt = (date, time = Number(hour.value)) => weatherByDate[date]?.[time - firstHour];
+  const precipitationValue = (raw) => raw && raw !== '--' ? Number(raw) : null;
+  const sourceLinks = new Map();
+  const eventsByDate = new Map();
+  const baselineDates = new Set();
+  for (const event of JSON.parse(byId('calendar-events').textContent)) {
+    for (const candidate of event.baselineCandidates) {
+      const {eventDateJst, dateJst, stationUrls} = candidate;
+      const session = event.sessions.find(({dateJst: date}) => date === eventDateJst);
+      eventsByDate.set(eventDateJst, {
+        event, session, candidate,
+        start: minutesAt(session.startTimeJst), end: minutesAt(session.endTimeJst)
+      });
+      baselineDates.add(dateJst);
+      for (const [date, url] of Object.entries(stationUrls)) sourceLinks.set(date, url);
+    }
+  }
+  const dates = [...Object.keys(weatherByDate), ...demoDates].sort();
+  const kindOf = (date) => eventsByDate.has(date) ? 'イベント開催日' : baselineDates.has(date) ? '同曜日基準日候補' : '平日デモ';
+  function comparisonDay(date = scenario.value) {
+    const eventDay = eventsByDate.get(date);
+    if (eventDay) return eventDay.candidate.dateJst;
+    if (baselineDates.has(date)) return demoDates.find((demo) => monthOf(demo) === monthOf(date));
+    const dayDistance = (candidate) => Math.abs(Number(date.slice(8)) - Number(candidate.slice(8)));
+    return [...baselineDates].filter((candidate) => monthOf(candidate) === monthOf(date))
+      .sort((a, b) => dayDistance(a) - dayDistance(b))[0];
+  }
+  const historicalTram = JSON.parse(byId('historical-tram-data').textContent);
+  const isHistorical = (date) => monthOf(date) === '2025-03';
+  const tramVersion = (date) => isHistorical(date) ? '2024-04-15〜2025-04-14' : '2026-03-14〜2027-03-13';
   const buildingChoices = new Map([['gsi-pmtiles-dark', true]]);
   const photoPaint = () => ({
     'raster-brightness-max': dimPhoto.checked ? .56 : 1,
@@ -592,8 +814,12 @@
     port: stopsByName.get('インテック本社前')
   };
   const stationStop = stopsByName.get('富山駅');
-  const departuresAt = (stop, time = Number(hour.value), day = scenario.value) =>
-    (day === 'weekday' ? stop.wk_hourly : stop.we_hourly)[time - firstHour];
+  function stopSchedule(stop, date, weekend) {
+    const historical = isHistorical(date) && historicalTram[stop.id];
+    return historical ? historical[Number(weekend)] : weekend ? stop.we_hourly : stop.wk_hourly;
+  }
+  const departuresAt = (stop, time = Number(hour.value), date = scenario.value) =>
+    stopSchedule(stop, date, weekendService(date))[time - firstHour];
   const routeDepartures = (group) => departuresAt(routeRepresentatives[group]);
   const stopBounds = [
     [Math.min(...gtfs.stops.map((stop) => stop.lon)), Math.min(...gtfs.stops.map((stop) => stop.lat))],
@@ -703,7 +929,7 @@
     return featureCollection(lines);
   }
 
-  // 座標・時間帯別の通行量はモック専用。係数は朝、昼、夕方、イベント加算の順。
+  // 座標・時間帯別の通行量はモック専用。係数は朝、昼、夕方、会場付近の加算の順。
   const sites = [
     {id: 'station', name: '富山駅南口付近', position: [137.21342, 36.70115], weights: [620, 325, 480, 38]},
     {id: 'marier', name: 'マリエとやま付近', position: [137.21403, 36.70056], weights: [355, 375, 365, 30]},
@@ -747,6 +973,7 @@
   const pulseLabels = [];
   let popup;
   let selected;
+  let venueMarker;
   let playTimer;
   let columnFrame;
   let ringFrame;
@@ -768,42 +995,60 @@
   }
   const footprints = sites.map(({position}) => octagon(position));
 
-  function volumeAt({id, weights}, time, day) {
+  const eventIntensity = {'2025-03-23': .95, '2026-06-13': 1.15, '2026-09-26': .75, '2026-09-27': 1.35};
+  function eventOverlap(eventDay, time) {
+    return Math.max(0, Math.min(eventDay.end, (time + 1) * 60) - Math.max(eventDay.start, time * 60)) / 60;
+  }
+
+  function volumeAt({id, weights, position}, time, date) {
     if (id === 'ote' && time === 14) return null; // 機器障害の例
     if (id === 'ote' && time === 5) return 0;
     const peak = (at, spread) => Math.exp(-((time - at) ** 2) / (2 * spread ** 2));
-    const [morning, noon, evening, event] = weights;
-    if (day === 'weekday') {
-      return Math.round(morning * peak(8, 1.1) + noon * peak(13, 2.2) + evening * peak(18, 1.4));
+    const [morning, noon, evening, extra] = weights;
+    const regular = weekendService(date)
+      ? morning * .28 * peak(9, 1.3) + noon * 1.24 * peak(13, 2.4) + evening * .82 * peak(18, 1.55)
+      : morning * peak(8, 1.1) + noon * peak(13, 2.2) + evening * peak(18, 1.4);
+    let lift = 0;
+    const eventDay = eventsByDate.get(date);
+    if (eventDay) {
+      const {longitude, latitude} = eventDay.event.venue;
+      const meters = Math.hypot((position[0] - longitude) * 89400, (position[1] - latitude) * 111320);
+      const proximity = Math.exp(-((meters / 440) ** 2) / 2);
+      const midHour = (eventDay.start + eventDay.end) / 120;
+      lift = Math.max(noon, extra) * eventIntensity[date] * proximity
+        * eventOverlap(eventDay, time) * (.55 + .45 * peak(midHour, 2.5));
     }
-    const regular = morning * .28 * peak(9, 1.3) + noon * 1.24 * peak(13, 2.4) + evening * .82 * peak(18, 1.55);
-    return Math.round(regular + (day === 'event' ? event * peak(16, 2.2) : 0));
+    const rain = precipitationValue(weatherAt(date, time)?.[2]);
+    const reduction = rain === null ? 0 : Math.min(.22, .025 + rain * .095);
+    return Math.round((regular + lift) * (1 - reduction));
   }
 
-  function areaAt(area, time, day) {
+  function areaAt(area, time, date, reference) {
     let total = 0;
     let baseline = 0;
     let missing = 0;
     for (const id of areaSites[area]) {
       const site = sitesById.get(id);
-      const value = volumeAt(site, time, day);
+      const value = volumeAt(site, time, date);
       if (value === null) {
         missing += 1;
       } else {
         total += value;
-        if (day === 'event') baseline += volumeAt(site, time, 'weekend');
+        baseline += volumeAt(site, time, reference);
       }
     }
     return {total: missing === areaSites[area].length ? null : total, baseline, missing};
   }
 
-  const timelineDays = Object.fromEntries([...scenario.options].map(({value: day}) => [
-    day, dayHours.map((time) => ({
-      station: areaAt('station', time, day),
-      sogawa: areaAt('sogawa', time, day),
-      tram: departuresAt(stationStop, time, day)
-    }))
-  ]));
+  const timelineDays = Object.fromEntries(dates.map((date) => {
+    const reference = comparisonDay(date);
+    const readings = dayHours.map((time) => ({
+      station: areaAt('station', time, date, reference),
+      sogawa: areaAt('sogawa', time, date, reference),
+      tram: departuresAt(stationStop, time, date)
+    }));
+    return [date, readings];
+  }));
   const timelineSamples = Object.values(timelineDays).flat();
   const maxAreaVolume = Math.max(...timelineSamples.flatMap(({station, sogawa}) => [station.total, sogawa.total]));
   const maxTramDepartures = Math.max(...timelineSamples.map(({tram}) => tram));
@@ -1033,7 +1278,10 @@
     byId('legend-heading').textContent = diff ? '通行量の差分' : heat ? '定点の熱量' : '通行量';
     const note = byId('legend-note');
     note.hidden = !diff && !heat;
-    note.textContent = diff ? `比較基準　${dayNames[comparisonDay()]}比` : '27 地点の定点観測を模擬';
+    note.textContent = diff ? `比較基準 ${comparisonLabel()}` : '27 地点の延べ通過を模擬';
+    const caveat = byId('legend-comparison-note');
+    caveat.hidden = !diff;
+    caveat.textContent = comparisonNote;
     byId('legend-gradient').classList.toggle('diff', diff);
     byId('legend-low').textContent = diff ? '− 減' : heat ? '低' : '0';
     byId('legend-mid').textContent = diff ? '±0' : '';
@@ -1079,7 +1327,7 @@
     tramMode.disabled = basemap.disabled || !toggles.tram.checked;
     byId('density-key').hidden = !toggles.tram.checked || tramMode.value !== 'density';
     byId('systems-key').hidden = !toggles.tram.checked || tramMode.value !== 'systems';
-    if (selected && !toggles[selected.group].checked) popup.remove();
+    if (selected && toggles[selected.group]?.checked === false) popup.remove();
     updateLabels();
     syncRingAnimation();
   }
@@ -1099,7 +1347,7 @@
     labelFrame = undefined;
     const bounds = viewport.getBoundingClientRect();
     const obstacles = [...viewport.querySelectorAll(
-      '.map-mode, .viewpoints, .legend, .map-message, .maplibregl-ctrl'
+      '.map-mode, .viewpoints, .legend, .map-message, .maplibregl-ctrl, .venue-marker'
     )].filter((element) => element.getClientRects().length).map((element) => element.getBoundingClientRect());
     const clears = (box, obstacle) => box.left >= obstacle.right + 2 || box.right <= obstacle.left - 2 ||
       box.top >= obstacle.bottom + 2 || box.bottom <= obstacle.top - 2;
@@ -1221,6 +1469,240 @@
   }
 
   const formatCount = new Intl.NumberFormat('ja-JP');
+  const weatherPaths = {
+    '晴れ': 'M8 1v2m0 10v2M1 8h2m10 0h2M3 3l1.4 1.4m7.2 7.2L13 13m0-10-1.4 1.4m-7.2 7.2L3 13M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
+    '曇': 'M4.5 12h7a2.5 2.5 0 1 0-.5-5A3.5 3.5 0 0 0 4.3 8a2 2 0 0 0 .2 4Z',
+    '雨': 'M4 9h8a2 2 0 1 0-.5-4A3 3 0 0 0 5.5 6 1.6 1.6 0 1 0 4 9Zm1 2-1 2m4-2-1 3m4-3-1 2'
+  };
+  const observedCounts = {
+    '2025-03-23': [23706, 19449], '2026-06-13': [3906, 2968],
+    '2026-09-26': [1245, 835], '2026-09-27': [4944, 720]
+  };
+  const cameraNames = {'07': '富山駅構内（南北自由通路）', '17': '総曲輪フェリオ北西側', '14': '市民プラザ前（東西歩道前）'};
+  const rainLabel = (raw) => raw === '--' ? '-- 現象なし' : raw == null ? '—' : `${raw} mm`;
+
+  function calendarWeather(date, time = 12) {
+    const weather = weatherAt(date, time);
+    return weather ? `${weather[0]} ${weather[1]} ℃ · 降水 ${rainLabel(weather[2])}` : '気象は合成デモ';
+  }
+
+  function comparisonLabel() {
+    const date = comparisonDay();
+    const measuredAt = weatherAt(date) ? `${timeLabel()} 台 ` : '平日デモ · ';
+    return `${dateLabel(date)} · ${measuredAt}${calendarWeather(date, Number(hour.value))}`;
+  }
+
+  function makeText(tag, value, className) {
+    const element = document.createElement(tag);
+    element.textContent = value;
+    if (className) element.className = className;
+    return element;
+  }
+
+  function sourceLink(label, url) {
+    const link = makeText('a', label);
+    link.href = url;
+    return link;
+  }
+
+  function weatherIcon(label) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute('d', weatherPaths[label] ?? weatherPaths['曇']);
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('fill', 'none');
+    svg.append(path);
+    return svg;
+  }
+
+  function drawCalendar() {
+    const date = scenario.value;
+    const month = monthOf(date);
+    const paired = eventsByDate.get(date)?.candidate.dateJst;
+    const weekdaysAtStart = weekdayOf(`${month}-01`);
+    const [year, number] = month.split('-').map(Number);
+    const daysInMonth = new Date(Date.UTC(year, number, 0)).getUTCDate();
+    const cells = [];
+    calendarGrid.setAttribute('aria-label', monthLabel(month));
+    for (const button of calendarMonths.children) {
+      button.setAttribute('aria-pressed', button.dataset.month === month);
+    }
+    for (const [index, label] of weekdays.entries()) {
+      const cell = makeText('span', label, 'calendar-weekday');
+      cell.toggleAttribute('data-weekend', index % 6 === 0);
+      cells.push(cell);
+    }
+    const totalCells = Math.ceil((weekdaysAtStart + daysInMonth) / 7) * 7;
+    for (let index = 0; index < totalCells; index++) {
+      const day = index + 1 - weekdaysAtStart;
+      if (day < 1 || day > daysInMonth) {
+        cells.push(document.createElement('span'));
+        continue;
+      }
+      const key = `${month}-${String(day).padStart(2, '0')}`;
+      const dayNumber = makeText('span', day, 'day-number');
+      if (!dates.includes(key)) {
+        const cell = makeText('span', '', 'calendar-date');
+        if (holidayNames[key]) {
+          cell.dataset.holiday = '';
+          cell.title = holidayNames[key];
+        }
+        cell.append(dayNumber);
+        cells.push(cell);
+        continue;
+      }
+      const button = makeText('button', '', 'calendar-date');
+      const event = eventsByDate.get(key)?.event;
+      const weather = weatherAt(key, 12);
+      const pairedLabel = key === paired ? ' · 選択日の比較基準' : '';
+      const label = `${dateLabel(key)} · ${event?.name ?? kindOf(key)}${pairedLabel} · ${calendarWeather(key)}`;
+      button.type = 'button';
+      button.dataset.date = key;
+      button.toggleAttribute('data-event', Boolean(event));
+      button.toggleAttribute('data-baseline', key === paired);
+      button.setAttribute('aria-pressed', key === date);
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      button.append(dayNumber);
+      if (weather) {
+        dayNumber.append(weatherIcon(weather[0]));
+        button.append(makeText('span', `${weather[1]}°`, 'day-temperature'), makeText('span', `雨 ${weather[2]}`, 'day-rain'));
+      } else {
+        button.append(makeText('span', '合成', 'day-demo'));
+      }
+      cells.push(button);
+    }
+    calendarGrid.replaceChildren(...cells);
+  }
+
+  function eventHours({session}) {
+    return `${session.startTimeJst}–${session.endTimeJst}`;
+  }
+
+  function venueDetails({event, session}) {
+    const {venue, nearbyCameraIds} = event;
+    return [
+      `${dateLabel(session.dateJst)} ${eventHours({session})} JST · 公表予定`,
+      `時刻精度 ${event.timePrecision}`,
+      `${venue.name} · 近傍カメラ ${nearbyCameraIds.map((id) => `${id} ${cameraNames[id]}`).join(' / ')}`,
+      `会場座標の精度 ${venue.coordinatePrecision}（${venue.note}）`,
+      `EPSG:4326 · ${venue.longitude}, ${venue.latitude}`
+    ];
+  }
+
+  function eventLinks({event}) {
+    const links = makeText('p', '', 'hint');
+    links.append(sourceLink('公式開催情報', event.sourceUrl), ' · ', sourceLink('会場参照座標', event.venue.sourceUrl));
+    return links;
+  }
+
+  function weatherTotals(date, {windowStartJst, windowEndJst}) {
+    const slots = dayHours.filter((time) => time * 60 >= minutesAt(windowStartJst) && (time + 1) * 60 <= minutesAt(windowEndJst))
+      .map((time) => weatherAt(date, time));
+    const sum = (values) => values.reduce((total, value) => total + Number(value), 0);
+    const sun = slots.map(([, , , sunshine]) => sunshine).filter((value) => value !== null);
+    return {
+      temperature: (sum(slots.map(([, temperature]) => temperature)) / slots.length).toFixed(1),
+      rain: sum(slots.map(([, , rain]) => precipitationValue(rain))).toFixed(1),
+      sunshine: sum(sun).toFixed(1), count: slots.length, sunshineCount: sun.length
+    };
+  }
+
+  function updateDateSummary() {
+    const date = scenario.value;
+    const eventDay = eventsByDate.get(date);
+    byId('date-title').textContent = dateLabel(date);
+    byId('date-kind').textContent = kindOf(date);
+    for (const id of ['event-name', 'date-detail', 'camera-comparison', 'date-actions']) byId(id).hidden = !eventDay;
+    byId('date-note').textContent = comparisonNote;
+    if (!eventDay) return;
+    const {event, candidate} = eventDay;
+    const base = candidate.dateJst;
+    const eventDayNumber = event.sessions.findIndex((session) => session.dateJst === date) + 1;
+    byId('event-name').textContent = event.sessions.length > 1 ? `${event.name} · ${eventDayNumber}日目` : event.name;
+    byId('date-detail').replaceChildren(...venueDetails(eventDay).map((line) => makeText('p', line, 'hint')),
+      makeText('p', event.note, 'hint'), eventLinks(eventDay));
+    const [count, reference] = observedCounts[date];
+    const observed = weatherTotals(date, candidate);
+    const baseline = weatherTotals(base, candidate);
+    const heading = makeText('h3', '単一カメラ実測（#6 調査）');
+    const metrics = makeText('p', '', 'hint');
+    metrics.append(makeText('strong', `${formatCount.format(count)} / ${formatCount.format(reference)} 通過`),
+      `（${signed(Number((100 * (count - reference) / reference).toFixed(1)))}%）`);
+    byId('camera-comparison').replaceChildren(heading,
+      makeText('p', `カメラ ${candidate.cameraId} · ${candidate.windowStartJst}–${candidate.windowEndJst} JST`, 'hint'),
+      makeText('p', `開催日 / 基準日候補 ${dateLabel(base)}`, 'hint'), metrics,
+      makeText('p', `平均気温 ${observed.temperature} / ${baseline.temperature} ℃ · 降水 ${observed.rain} / ${baseline.rain} mm`, 'hint'),
+      makeText('p', `日照 ${observed.sunshine} / ${baseline.sunshine} h（有効 ${observed.sunshineCount}/${observed.count}・${baseline.sunshineCount}/${baseline.count} 枠）`, 'hint'));
+  }
+
+  function updateWeather() {
+    const date = scenario.value;
+    const weather = weatherAt(date);
+    byId('weather-source').textContent = weather ? '富山地方気象台 · 実測' : '気象 · 合成デモ（気象庁実測は対象 8 日）';
+    byId('live-weather-source').textContent = weather ? '富山地方気象台 · 実測' : '合成デモ · 実測対象外';
+    for (const id of ['weather-values', 'weather-period', 'weather-link']) byId(id).hidden = !weather;
+    const [label, temperature, rain, sunshine] = weather ?? [];
+    byId('weather-time').textContent = `${timeLabel()} 台 JST${weather ? ` · ${label}` : ''}`;
+    byId('live-temperature').textContent = weather ? `${temperature}℃` : '—';
+    byId('live-weather-label').textContent = label ?? '';
+    byId('live-rain').textContent = weather ? `降水 ${rainLabel(rain)}` : '';
+    if (!weather) return;
+    const end = Number(hour.value) + 1;
+    byId('weather-temperature').textContent = `${temperature} ℃`;
+    byId('weather-rain').textContent = rainLabel(rain);
+    byId('weather-sunshine').textContent = sunshine === null ? '—' : `${sunshine} h`;
+    const rainNote = rain === '0.0' ? ' · 0.5 mm 未満を含む' : '';
+    byId('weather-period').textContent = `降水・日照 ${timeLabel()}–${String(end).padStart(2, '0')}:00（気象庁 ${end} 時欄）${rainNote}`;
+    byId('weather-link').href = sourceLinks.get(date);
+  }
+
+  function selectDate(date, focusCalendar = false) {
+    if (selected?.group === 'venue' && selected.id !== date) popup.remove();
+    scenario.value = date;
+    drawCalendar();
+    updateDateSummary();
+    syncVenueMarker();
+    updateTimeline();
+    if (focusCalendar) calendarGrid.querySelector('[aria-pressed="true"]').focus();
+  }
+
+  function setupCalendar() {
+    for (const month of months) {
+      const button = makeText('button', monthLabel(month));
+      button.type = 'button';
+      button.dataset.month = month;
+      button.addEventListener('click', () => {
+        if (month === monthOf(scenario.value)) return;
+        selectDate([...eventsByDate.keys()].filter((date) => monthOf(date) === month).at(-1));
+      });
+      calendarMonths.append(button);
+      const options = document.createElement('optgroup');
+      options.label = monthLabel(month);
+      for (const date of dates.filter((key) => monthOf(key) === month)) {
+        const name = eventsByDate.get(date)?.event.name ?? kindOf(date);
+        options.append(new Option(`${dateLabel(date)} · ${name} · ${calendarWeather(date)}`, date));
+      }
+      scenario.append(options);
+    }
+    calendarGrid.addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-date]');
+      if (button) selectDate(button.dataset.date, true);
+    });
+    scenario.addEventListener('change', () => selectDate(scenario.value));
+    byId('show-baseline').addEventListener('click', () => selectDate(comparisonDay(), true));
+    byId('show-ripple').addEventListener('click', () => {
+      toggles.pulse.checked = true;
+      pulseMode.value = 'diff-pin';
+      pulseMode.dispatchEvent(new Event('change'));
+      if (matchMedia('(max-width: 760px)').matches) viewport.scrollIntoView({block: 'start'});
+    });
+    selectDate(initialDate);
+  }
+
   const waveWidth = waveChart.viewBox.baseVal.width;
   const waveX = (index) => waveWidth * index / (dayHours.length - 1);
   const waveFloor = 42;
@@ -1256,6 +1738,28 @@
     }
     byId('wave-tram').setAttribute('d', day.map(({tram}, index) =>
       `M ${waveX(index)} ${waveFloor} v ${-24 * tram / maxTramDepartures}`).join(' '));
+    const eventDay = eventsByDate.get(scenario.value);
+    const band = byId('wave-event');
+    band.toggleAttribute('hidden', !eventDay);
+    byId('wave-event-key').hidden = !eventDay;
+    if (eventDay) {
+      band.setAttribute('x', waveX(eventDay.start / 60 - firstHour));
+      band.setAttribute('width', waveX((eventDay.end - eventDay.start) / 60));
+    }
+    const rainMarks = dayHours.flatMap((time, index) => {
+      const rain = precipitationValue(weatherAt(scenario.value, time)?.[2]);
+      if (rain === null) return [];
+      const height = rain === 0 ? .2 : Math.min(12, 2 + rain * 4);
+      return [`M ${waveX(index)} ${waveFloor} v ${-height}`];
+    });
+    byId('wave-rain').setAttribute('d', rainMarks.join(' '));
+    byId('wave-rain-key').hidden = rainMarks.length === 0;
+    byId('wave-title').textContent = [
+      '05〜23 時の推移。駅・総曲輪の延べ通過（合成）、富山駅の予定発車（実 GTFS、別尺度）。',
+      eventDay && `開催時間 ${eventHours(eventDay)} JST（公表予定）。`,
+      rainMarks.length && '富山地方気象台の実測降水。点は 0.0 mm、棒は 0.0 mm を超える時間帯。',
+      'クリックで時刻を選択。'
+    ].filter(Boolean).join('');
   }
 
   function updateReadings() {
@@ -1266,13 +1770,17 @@
     byId('live-station').textContent = station.total === null ? '—' : formatCount.format(station.total);
     byId('live-sogawa').textContent = sogawa.total === null ? '—' : formatCount.format(sogawa.total);
     byId('live-tram-station').textContent = tram;
+    byId('live-tram-station').closest('.reading').querySelector('small').textContent =
+      `実 GTFS · ${weekendService(scenario.value) ? '土日祝' : '平日'}予定`;
     byId('live-tram-loop').textContent = loop;
     byId('live-tram-loop-reading').dataset.inactive = loop === 0;
     const change = byId('live-sogawa-change');
-    change.hidden = scenario.value !== 'event' || !sogawa.baseline;
+    const eventDay = eventsByDate.get(scenario.value);
+    change.hidden = !eventDay || !sogawa.baseline;
     if (!change.hidden) {
       const rate = 100 * (sogawa.total - sogawa.baseline) / sogawa.baseline;
-      change.textContent = `土日祝比 ${rateLabel(rate)}`;
+      change.textContent = `基準日比 ${rateLabel(rate)}`;
+      change.title = `同時刻の ${dateLabel(eventDay.candidate.dateJst)} 比（合成モック値）`;
       change.dataset.highlight = rate > 0;
     }
     const missing = byId('live-sogawa-missing');
@@ -1285,6 +1793,20 @@
     const cursor = byId('wave-cursor');
     cursor.setAttribute('x1', waveX(index));
     cursor.setAttribute('x2', waveX(index));
+    updateWeather();
+  }
+
+  function syncVenueMarker() {
+    if (!venueMarker) return;
+    const eventDay = eventsByDate.get(scenario.value);
+    const button = venueMarker.getElement();
+    button.hidden = !eventDay;
+    if (!eventDay) return;
+    const {name, longitude, latitude} = eventDay.event.venue;
+    button.setAttribute('aria-label', `会場 ${name}の詳細`);
+    button.title = `会場 · ${name}`;
+    venueMarker.setLngLat([longitude, latitude]);
+    updateLabels();
   }
 
   function updateTram() {
@@ -1325,12 +1847,13 @@
     byId('clock').value = timeLabel();
     hour.setAttribute('aria-valuetext', `${timeLabel()} JST`);
     updateReadings();
+    updatePulseLegend();
+    if (!map) return;
     updateTram();
     samples = sites.map(sampleAt);
     map.getSource('pulse-sites')?.setData(pointData());
     updatePulseLabels();
-    updatePulseLegend();
-    refreshPopup();
+    if (selected?.group !== 'venue') refreshPopup();
     cancelAnimationFrame(columnFrame);
     const previous = displayedVolumes;
     const next = samples.map(({value}) => value);
@@ -1387,28 +1910,36 @@
 
   function refreshPopup() {
     if (!selected) return;
-    if (selected.group === 'tram') {
+    if (selected.group === 'venue') {
+      const eventDay = eventsByDate.get(scenario.value);
+      const [schedule, ...details] = venueDetails(eventDay);
+      const content = popupContent(eventDay.event.name, schedule, details, comparisonNote);
+      content.append(eventLinks(eventDay));
+      popup.setDOMContent(content);
+    } else if (selected.group === 'tram') {
       const stop = stopsById.get(selected.id);
-      const weekday = scenario.value === 'weekday';
-      const service = weekday ? '平日' : '土日祝';
+      const date = scenario.value;
+      const service = weekendService(date) ? '土日祝' : '平日';
       const count = departuresAt(stop);
-      const dayNote = scenario.value === 'event' ? 'イベント日モックでは土日祝ダイヤを表示しています。' : '';
+      const total = (weekend) => stopSchedule(stop, date, weekend).reduce((sum, hours) => sum + hours, 0);
       popup.setDOMContent(popupContent(stop.name, `${timeLabel()} 台 · 予定発車 ${count} 本（${service}）`, [
-        `系統 ${stop.routes.join(' / ')}`, `1日合計　平日 ${stop.wk_total} 本 / 土日祝 ${stop.we_total} 本`,
-        ...(dayNote ? [dayNote] : [])
+        `系統 ${stop.routes.join(' / ')}`,
+        `1日合計　平日 ${total(false)} 本 / 土日祝 ${total(true)} 本`,
+        `GTFS 有効期間 ${tramVersion(date)}`
       ], '※GTFS 予定運行本数（実乗客数ではありません）'));
     } else {
       const site = sitesById.get(selected.id);
       const {value, baseline, delta, rate} = sampleAt(site);
       const measurement = value === null ? '未計測 (null)' : value === 0 ? '計測値 0 人 / 時' : `${value} 人 / 時`;
       const details = [
-        `${timeLabel()} 台 · ${scenario.selectedOptions[0].textContent}`,
+        `${timeLabel()} 台 JST · ${dateLabel(scenario.value)}`,
         ...(value === null ? ['機器障害を想定した欠損です。'] : [])
       ];
       const diff = pulseMode.value === 'diff-pin';
       if (diff) {
         details.push(
-          `比較基準　${dayNames[comparisonDay()]} · ${baseline === null ? '未計測 (null)' : `${baseline} 人 / 時`}`,
+          `比較基準 ${comparisonLabel()}`,
+          `基準値　${baseline === null ? '未計測 (null)' : `${baseline} 人 / 時`}`,
           `差分　${delta === null ? '算出不可（欠測）' : `${signed(delta)} 人 / 時`}`,
           `増減率　${delta === null ? '算出不可（欠測）' : rate === null ? '算出不可（基準が 0）' : rateLabel(rate)}`,
           comparisonNote
@@ -1416,6 +1947,19 @@
       }
       popup.setDOMContent(popupContent(site.name, measurement, details, '合成モック値・参考配置（公式座標ではありません）'));
     }
+    fitPopup();
+  }
+
+  function fitPopup() {
+    if (!popup.isOpen()) return;
+    const element = popup.getElement();
+    const bounds = viewport.getBoundingClientRect();
+    element.style.translate = '';
+    const box = element.getBoundingClientRect();
+    const inset = 8;
+    const x = Math.max(bounds.left + inset - box.left, Math.min(0, bounds.right - inset - box.right));
+    const y = Math.max(bounds.top + inset - box.top, Math.min(0, bounds.bottom - inset - box.bottom));
+    element.style.translate = `${x}px ${y}px`;
   }
 
   function openPopup(group, id, position) {
@@ -1423,6 +1967,7 @@
     popup.setLngLat(position);
     refreshPopup();
     popup.addTo(map);
+    fitPopup();
   }
 
   function handleMapClick(event) {
@@ -1471,8 +2016,7 @@
     const ramp = densityPalette.slice(1).map(([count, color]) => `${color} ${(count - 1) / 30 * 100}%`);
     byId('density-ramp').style.backgroundImage = `linear-gradient(90deg, ${ramp.join(', ')})`;
     updateMode();
-    updatePulseLegend();
-    updateReadings();
+    setupCalendar();
     samples = sites.map(sampleAt);
     displayedVolumes = samples.map(({value}) => value);
     const cdn = 'https://cdn.jsdelivr.net/npm/';
@@ -1509,6 +2053,16 @@
     map.addControl(new maplibregl.NavigationControl({visualizePitch: true}), 'bottom-right');
     popup = new maplibregl.Popup({offset: 12, closeOnClick: false});
     popup.on('close', () => { selected = undefined; });
+    const venueButton = makeText('button', '◆', 'venue-marker');
+    venueButton.type = 'button';
+    venueButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const isOpen = selected?.group === 'venue';
+      popup.remove();
+      if (!isOpen) openPopup('venue', scenario.value, venueMarker.getLngLat());
+    });
+    venueMarker = new maplibregl.Marker({element: venueButton}).setLngLat(center).addTo(map);
+    syncVenueMarker();
     for (const name of ['富山駅', '桜橋', 'グランドプラザ前', '西町']) {
       const stop = stopsByName.get(name);
       const anchor = document.createElement('span');
@@ -1558,6 +2112,8 @@
       syncRingAnimation();
     });
     map.on('move', updateCamera);
+    map.on('move', fitPopup);
+    map.on('resize', fitPopup);
     map.on('style.load', () => {
       syncVisibility();
       syncPhotoPaint();
@@ -1601,7 +2157,6 @@
       hour.value = dayHours[Math.round(position * (dayHours.length - 1))];
       updateTimeline();
     });
-    scenario.addEventListener('change', updateTimeline);
     play.addEventListener('click', togglePlayback);
     updateTram();
     updatePulseLabels();
