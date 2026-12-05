@@ -45,7 +45,7 @@ Loop Engineering の初期成果は、固定 fixture の人流 1 件を API 経�
 
 | 確認先 | 確認事項 |
 | --- | --- |
-| [人流 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) | AI カメラ CSV の実ファイル、提供期間、粒度、列、座標、欠損・重複、取得・公開・再配布条件 |
+| [人流 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) | CSV 実ファイル、期間（2023-02-25〜最新）、1 時間粒度、3 スキーマ系統、欠損・重複・通行方向、利用条件を確認済み。27 地点の WGS84 座標確定は #7 へ引き継ぐ。市公式ページ「28か所52台」と公開システムの 1 地点差は参考記録とする。 [調査記録](../ai-camera-pedestrian-data.md) |
 | [GTFS・地図・建物 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) | GTFS の配布元・履歴、PLATEAU 富山市未公開、OSM 建物高さ・階数属性率 6.5%、建物・地理院タイルの利用条件を確認済み。地図表現は ADR 0002 で MapLibre GL JS ベースへ確定。AI カメラ 27 地点の WGS84 参照座標マスタを #7、地図基盤とオフライン E2E の実装を #10 へ引き継ぐ。自前の軽量建物 GeoJSON は将来の切替候補。 [調査記録](../gtfs-map-buildings.md) · [ADR 0002](0002-map-rendering-and-visualization.md) · [プロトタイプ](../map-prototype.html) |
 | [イベント・気象 #6](https://github.com/nuance-sudo/buri-hackathon/issues/6) | 開催時刻・場所、気象の観測期間、人流データとの期間の重なり、取得・公開条件 |
 | [データ契約 #7](https://github.com/nuance-sudo/buri-hackathon/issues/7)・[実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) | Fabric の容量・認証、スキーマと座標参照系、Fabric から AWS への更新方式、AWS のリージョン・認証・CDK 構成 |
