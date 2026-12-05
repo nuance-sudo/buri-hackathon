@@ -1,0 +1,2 @@
+agency_id,agency_name,agency_url,agency_timezone,agency_lang
+SYN_AGENCY,合成路面電車事業者,https://example.invalid/transit,Asia/Tokyo,ja

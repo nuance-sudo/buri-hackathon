@@ -1,0 +1,2 @@
+feed_publisher_name,feed_publisher_url,feed_contact_url,feed_contact_email,feed_lang,feed_start_date,feed_end_date,feed_version
+富山地方鉄道株式会社,https://www.chitetsu.co.jp/,https://www.chitetsu.co.jp/,sonosujiya@gmail.com,ja,20260314,20270313,20260314_2026年03月14日（軌道2026年3月14日改正） その筋屋 1.664

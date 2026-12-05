@@ -9,6 +9,7 @@
 | [#1](https://github.com/nuance-sudo/buri-hackathon/issues/1) | 完了。README、ADR、開発手順を整備した。 [PR #16](https://github.com/nuance-sudo/buri-hackathon/pull/16) |
 | [#2](https://github.com/nuance-sudo/buri-hackathon/issues/2) | 完了。Emulator 1.0.1046 で S3、Lambda、HTTP API、CDK 生成テンプレートのローカル配備を確認した。公式 Skill v2 の配置と、手順に沿った AWS CLI の疎通も確認した。 [PR #17](https://github.com/nuance-sudo/buri-hackathon/pull/17) · [検証記録](docs/aws-emulator-spike.md#確認結果) |
 | [#3](https://github.com/nuance-sudo/buri-hackathon/issues/3) | 完了。合成 fixture のハーネスを導入した。マージ後の CI で通常検証、意図的な失敗の検知、成果物の保存が成功した。 [PR #18](https://github.com/nuance-sudo/buri-hackathon/pull/18) · [CI](https://github.com/nuance-sudo/buri-hackathon/actions/runs/47489579313) |
+| [#5](https://github.com/nuance-sudo/buri-hackathon/issues/5) | 検証・文書化済み（ブランチ `issue-5-gtfs-map-buildings`）。GTFS 配布元を `api.gtfs-data.jp`（CC0 1.0、2022-06〜2027-03 履歴確認）へ更新し、PLATEAU 富山市未公開・OSM 高さ率 6.5%・地理院タイルとオフライン地図方針を確定した。 [調査記録](docs/gtfs-map-buildings.md) |
 
 ## 1. 企画の決定事項
 
@@ -87,7 +88,7 @@ Local First × AWS Native × Loop Engineering。
 - 人流: https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html
 - 人流 CSV: https://toyama-ai.com/toyama_aicamera/db/
 - 人流研究事例: https://www.city.toyama.lg.jp/business/shokogyo/1010599/1018379.html
-- GTFS: https://opendata.pref.toyama.jp/dataset/chitetsu_tram_gtfs
+- GTFS: https://gtfs-data.jp/（API: `https://api.gtfs-data.jp/v2/feeds?pref=16`、`chitetsu/chitetsushinaidensha`、CC0 1.0。旧 `opendata.pref.toyama.jp` は NXDOMAIN）
 - 気象: https://www.data.jma.go.jp/risk/obsdl/
 - イベント: https://siminplaza.co.jp/grandplaza/event
 - MESH＋（人口・補助データ）: https://www.city.toyama.lg.jp/shisei/machizukuri/1015125/1014857.html

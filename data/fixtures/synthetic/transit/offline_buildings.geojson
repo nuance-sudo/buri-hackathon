@@ -1,0 +1,123 @@
+{
+  "type": "FeatureCollection",
+  "metadata": {
+    "dataClassification": "synthetic_fixture",
+    "crs": "EPSG:4326",
+    "defaultFloorHeightMeters": 3.5,
+    "defaultFallbackHeightMeters": 9.0,
+    "note": "PLATEAU非依存の簡易2.5D押し出し・オフラインE2E検証用の匿名合成建物ポリゴン"
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "buildingId": "SYN_BLD_01",
+        "label": "合成高層棟（height明示）",
+        "heightMeters": 42.0,
+        "levels": 10,
+        "heightSource": "explicit_height"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              137.2115,
+              36.7008
+            ],
+            [
+              137.2122,
+              36.7008
+            ],
+            [
+              137.2122,
+              36.7013
+            ],
+            [
+              137.2115,
+              36.7013
+            ],
+            [
+              137.2115,
+              36.7008
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "buildingId": "SYN_BLD_02",
+        "label": "合成中層棟（階数のみ）",
+        "heightMeters": null,
+        "levels": 4,
+        "heightSource": "estimated_from_levels"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              137.2126,
+              36.6948
+            ],
+            [
+              137.2133,
+              36.6948
+            ],
+            [
+              137.2133,
+              36.6953
+            ],
+            [
+              137.2126,
+              36.6953
+            ],
+            [
+              137.2126,
+              36.6948
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "buildingId": "SYN_BLD_03",
+        "label": "合成一般棟（高さ未設定フォールバック）",
+        "heightMeters": null,
+        "levels": null,
+        "heightSource": "default_fallback"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              137.2136,
+              36.6888
+            ],
+            [
+              137.2143,
+              36.6888
+            ],
+            [
+              137.2143,
+              36.6893
+            ],
+            [
+              137.2136,
+              36.6893
+            ],
+            [
+              137.2136,
+              36.6888
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

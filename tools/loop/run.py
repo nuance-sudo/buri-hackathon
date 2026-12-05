@@ -123,7 +123,7 @@ def verify(probe):
                     }
                     commands = {
                         "pytest": [str(ROOT / ".venv/bin/python"), "-m", "pytest", "-q",
-                                   "tests/test_service.py", f"--junitxml={artifact / 'pytest.xml'}"],
+                                   "tests", f"--junitxml={artifact / 'pytest.xml'}"],
                         "vitest": [str(HERE / "node_modules/.bin/vitest"), "run"],
                         "playwright": [str(HERE / "node_modules/.bin/playwright"), "test"],
                     }

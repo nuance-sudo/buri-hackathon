@@ -1,0 +1,2 @@
+feed_publisher_name,feed_publisher_url,feed_lang,feed_start_date,feed_end_date,feed_version
+合成テスト配布元,https://example.invalid/transit,ja,20260401,20270331,SYN_20260401_v1

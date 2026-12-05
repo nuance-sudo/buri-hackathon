@@ -46,7 +46,7 @@ Loop Engineering の初期成果は、固定 fixture の人流 1 件を API 経�
 | 確認先 | 確認事項 |
 | --- | --- |
 | [人流 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) | AI カメラ CSV の実ファイル、提供期間、粒度、列、座標、欠損・重複、取得・公開・再配布条件 |
-| [GTFS・地図・建物 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) | GTFS の履歴・有効期間、背景地図と建物の富山市収録範囲・高さ属性、利用条件と出典表示。PLATEAU は利用が確認できた場合の選択肢 |
+| [GTFS・地図・建物 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) | GTFS（`api.gtfs-data.jp` `chitetsushinaidensha`・CC0 1.0・2022-06〜2027-03 履歴あり）、PLATEAU 富山市未公開、OSM 建物高さ率 6.5%・Overture ODbL、地理院タイル（CC BY 4.0 互換）とオフライン `GridImageryProvider` 方針を確認済み（[調査記録](../gtfs-map-buildings.md)）。AI カメラ 27 地点の WGS84 参照座標と軽量建物 GeoJSON 生成は #7・#10 へ引き継ぎ |
 | [イベント・気象 #6](https://github.com/nuance-sudo/buri-hackathon/issues/6) | 開催時刻・場所、気象の観測期間、人流データとの期間の重なり、取得・公開条件 |
 | [データ契約 #7](https://github.com/nuance-sudo/buri-hackathon/issues/7)・[実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) | Fabric の容量・認証、スキーマと座標参照系、Fabric から AWS への更新方式、AWS のリージョン・認証・CDK 構成 |
 | [都市分析 Agent #12](https://github.com/nuance-sudo/buri-hackathon/issues/12) | Strands / AgentCore の必要性と互換性、モデル、実環境での動作 |

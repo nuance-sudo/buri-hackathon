@@ -1,0 +1,4 @@
+stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,zone_id,stop_url,location_type,platform_code,parent_station
+SYN_S01,,合成北電停,,36.701000,137.212000,,,0,,
+SYN_S02,,合成中央電停,,36.695000,137.213000,,,0,,
+SYN_S03,,合成南電停,,36.689000,137.214000,,,0,,

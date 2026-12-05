@@ -1,0 +1,7 @@
+route_id,service_id,trip_id,trip_headsign,block_id,trip_short_name,direction_id,shape_id
+SYN_LINE_A(1),平日,SYN_WK_0800,合成南電停行,,,0,SYN_SHAPE_A
+SYN_LINE_A(1),平日,SYN_WK_0815,合成南電停行,,,0,SYN_SHAPE_A
+SYN_LINE_A(1),土日祝,SYN_WE_0800,合成南電停行,,,0,SYN_SHAPE_A
+SYN_LOOP(1),平日,SYN_WK_LOOP_0900,合成環状,,,0,SYN_SHAPE_LOOP
+SYN_LOOP(1),土日祝,SYN_WE_LOOP_0900,合成環状,,,0,SYN_SHAPE_LOOP
+SYN_LOOP(1),土日祝,SYN_WE_LOOP_0920,合成環状,,,0,SYN_SHAPE_LOOP
