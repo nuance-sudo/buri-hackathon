@@ -68,7 +68,9 @@
     .sidebar h3 { font-size: 12px; }
     .hint { color: var(--muted); font-size: 12px; line-height: 1.6; }
     .base-select { display: grid; gap: 6px; margin-top: 9px; }
-    .base-select select, .scenario select { padding: 7px 9px; width: 100%; font-size: 13px; min-height: 34px; }
+    .base-select select, .pulse-select select, .scenario select { padding: 7px 9px; width: 100%; font-size: 13px; min-height: 34px; }
+    .photo-toggle { margin-top: 10px; }
+    .pulse-select { display: grid; gap: 4px; margin-top: 8px; }
     .toggle {
       display: flex; justify-content: space-between; gap: 10px; align-items: center;
       font-size: 13px; font-weight: 650; cursor: pointer;
@@ -83,6 +85,7 @@
     .swatches span { white-space: nowrap; }
     .swatches i { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 2px; background: var(--swatch); }
     .explain { background: #162830; border: 1px solid #2b444c; border-radius: 9px; padding: 10px 11px; }
+    .explain + .explain { margin-top: 8px; }
     .explain h3 { color: var(--accent); margin-bottom: 4px; }
     .camera-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 9px; }
     .camera-values div { background: #0d1a20; border: 1px solid var(--border); border-radius: 6px; padding: 5px 6px; }
@@ -123,6 +126,8 @@
     .legend { align-self: flex-end; padding: 9px 11px; width: min(228px, 100%); }
     .legend h2 { font-size: 12px; }
     .gradient { height: 5px; border-radius: 5px; margin-top: 7px; background: linear-gradient(90deg, #4c81f2, #27dce5, #f4e56b, #ff9b52, #ff5459); }
+    .gradient.diff { background: linear-gradient(90deg, #4c81f2, #e6e9ed, #ff9b52, #ff5459); }
+    .legend .missing-key i { background: transparent; border: 1px solid var(--missing); border-radius: 50%; }
     .scale { display: flex; justify-content: space-between; }
     .legend .swatches { margin-top: 3px; }
     .timeline {
@@ -140,6 +145,14 @@
       pointer-events: none; margin: 0; white-space: nowrap; color: #edf8f9; background: #14262eed;
       border: 1px solid #55717c; border-radius: 4px; padding: 1px 4px; font-weight: 650; font-size: 11px;
     }
+    .pulse-label {
+      padding: 1px 5px; white-space: nowrap; border-radius: 999px;
+      border: 1px solid var(--label-color, #617982); background: #0c1922f5;
+      color: var(--label-color, #f5fbff); box-shadow: 0 1px 4px #050b10bb;
+      font: 700 11px/1.35 system-ui, sans-serif; font-variant-numeric: tabular-nums;
+    }
+    .pulse-label[data-status="zero"] { --label-color: #91b7ff; }
+    .pulse-label[data-status="missing"] { --label-color: #c4cbd1; border-style: dashed; }
     .maplibregl-popup { max-width: min(300px, calc(100% - 24px)) !important; z-index: 1; }
     .maplibregl-popup .maplibregl-popup-content { color: var(--text); background: #14262e; border: 1px solid #526c76; border-radius: 9px; padding: 12px 24px 12px 12px; }
     .maplibregl-popup .maplibregl-popup-tip { visibility: hidden; }
@@ -194,16 +207,17 @@
           <select id="basemap" disabled>
             <option value="gsi-pmtiles-dark">PMTiles · ダーク</option>
             <option value="gsi-pale">地理院 · 淡色地図</option>
-            <option value="gsi-photo">地理院 · 航空写真</option>
+            <option value="gsi-photo" selected>地理院 · 航空写真</option>
             <option value="offline-grid">オフライン · 経緯度グリッド</option>
           </select>
         </div>
+        <label id="photo-toggle" class="toggle photo-toggle">航空写真を暗めに調光（データ強調） <input id="dim-photo" type="checkbox" checked disabled></label>
       </section>
       <section aria-labelledby="layers-heading">
         <h2 id="layers-heading">地図に重ねるレイヤー</h2>
         <ul class="layer-list">
           <li>
-            <label class="toggle">簡易 2.5D 建物 <input id="show-buildings" type="checkbox" checked disabled></label>
+            <label class="toggle">簡易 2.5D 建物 <input id="show-buildings" type="checkbox" disabled></label>
             <p class="hint" id="building-note">地理院の建物輪郭には高さ属性がないため、一律 10 m で押し出します。</p>
             <div class="swatches" id="buildings-key" hidden>
               <span style="--swatch:#7d9ffa"><i></i>明示 42 m</span>
@@ -221,8 +235,17 @@
             </div>
           </li>
           <li>
-            <label class="toggle">人流 3D 柱 <input id="show-pulse" type="checkbox" checked disabled></label>
-            <p class="hint">合成モック値・参考配置（公式座標ではありません）。大手モール付近の 05:00 は計測値 0、14:00 は未計測です。</p>
+            <label class="toggle">人流レイヤー <input id="show-pulse" type="checkbox" checked disabled></label>
+            <div class="pulse-select">
+              <label class="hint" for="pulse-mode">人流の見え方</label>
+              <select id="pulse-mode" disabled>
+                <option value="pulse-ripple">パルス波紋 · 数値付き</option>
+                <option value="heatmap">ヒートマップ · 街の熱量</option>
+                <option value="diff-pin">差分ピン · RIPPLE 比較</option>
+                <option value="columns-3d">3D 柱</option>
+              </select>
+            </div>
+            <p class="hint">27 地点の合成モック値・参考配置（公式座標ではありません）。大手モール付近の 05:00 は計測値 0、14:00 は未計測です。</p>
           </li>
         </ul>
       </section>
@@ -236,10 +259,13 @@
           <div><dt>bearing · 方角</dt><dd id="camera-bearing">—</dd></div>
         </dl>
         <div class="explain" aria-live="polite">
-          <h3 id="mode-heading">PMTiles と HTTP Range Request</h3>
+          <h3 id="mode-heading">ラスタータイル · 航空写真</h3>
           <p id="mode-description" class="hint"></p>
         </div>
-        <p class="hint" style="margin-top:8px">GeoJSON は位置と属性を記述する形式です。このページでは路線を線、電停を点、柱の底面を多角形で表します。俯瞰に切り替えると、同じ面を高さ方向に伸ばした 2.5D 表現を見比べられます。</p>
+        <div class="explain" aria-live="polite">
+          <h3 id="pulse-heading">パルス波紋 · circle</h3>
+          <p id="pulse-description" class="hint"></p>
+        </div>
       </section>
       <footer class="sources">
         <h2>出典</h2>
@@ -251,7 +277,7 @@
     <section class="map-stage" id="map-stage" aria-label="富山市のインタラクティブ地図">
       <div id="map"></div>
       <div class="map-top">
-        <span class="map-mode" id="map-mode">PMTiles · ダーク</span>
+        <span class="map-mode" id="map-mode">地理院 · 航空写真</span>
         <div class="viewpoints" aria-label="カメラ視点" role="group">
           <button type="button" data-view="oblique" aria-pressed="true" disabled>2.5D 俯瞰</button>
           <button type="button" data-view="top" aria-pressed="false" disabled>2D 真上</button>
@@ -267,12 +293,13 @@
       </div>
       <div class="map-bottom">
         <div class="legend" id="pulse-legend">
-          <h2>通行量 <span class="hint">· 合成モック</span></h2>
-          <div class="gradient" aria-hidden="true"></div>
-          <div class="scale hint"><span>0</span><span>650+ 人 / 時</span></div>
+          <h2><span id="legend-heading">通行量</span> <span class="hint">· 合成モック</span></h2>
+          <p class="hint" id="legend-note" hidden></p>
+          <div id="legend-gradient" class="gradient" aria-hidden="true"></div>
+          <div class="scale hint"><span id="legend-low">0</span><span id="legend-mid"></span><span id="legend-high">650+ 人 / 時</span></div>
           <div class="swatches">
             <span style="--swatch:var(--zero)"><i></i>計測値 0</span>
-            <span style="--swatch:var(--missing)"><i></i>未計測 (null)</span>
+            <span class="missing-key"><i></i>未計測 (null)</span>
           </div>
         </div>
         <div class="timeline" aria-label="時間とシナリオ" role="group">
@@ -355,6 +382,8 @@
   const byId = (id) => document.getElementById(id);
   const stage = byId('map-stage');
   const basemap = byId('basemap');
+  const dimPhoto = byId('dim-photo');
+  const pulseMode = byId('pulse-mode');
   const hour = byId('hour');
   const scenario = byId('scenario');
   const play = byId('play');
@@ -379,7 +408,7 @@
     },
     'gsi-photo': {
       title: 'ラスタータイル · 航空写真',
-      description: '画面に入る JPEG の写真タイルを取得し、地図の座標に合わせて並べます。タイルに焼き込まれた色や文字は画像の一部です。',
+      description: 'JPEG の写真タイルを地図の座標に合わせて並べます。raster レイヤーの明るさの上限・彩度・コントラストを変えて、写真の上に重ねるデータを見やすくできます。',
       endpoint: 'seamlessphoto/{z}/{x}/{y}.jpg', attribution: '地理院タイル（シームレス空中写真）'
     },
     'offline-grid': {
@@ -387,6 +416,37 @@
       description: 'ページ内で作った経緯度グリッドを表示します。外部タイル通信なしで、カメラ・時刻・データを固定した画面検証を再現できます。このモックの描画ライブラリは起動時に CDN から読み込みます。'
     }
   };
+  const pulseModes = {
+    'pulse-ripple': {
+      title: 'パルス波紋 · circle',
+      description: 'circle レイヤーを重ねてグロー・波紋・コアを描き、通行量を色・半径・数値で示します。動きを減らす設定では波紋が静止します。',
+      hitLayers: ['pulse-core']
+    },
+    heatmap: {
+      title: 'ヒートマップ · heatmap',
+      description: 'heatmap レイヤーに正の通行量を重みとして渡した、27 地点の定点観測の視覚化です。にじみは地点間の観測値を表しません。点を押すと地点の値を確認できます。',
+      hitLayers: ['heat-sites']
+    },
+    'diff-pin': {
+      title: '差分ピン · RIPPLE 比較',
+      description: '同じ地点・時刻の 2 シナリオから人数差と増減率を計算します。±10% 以内は淡色です。観測値の比較差分であり因果効果の断定ではありません。',
+      hitLayers: ['diff-sites']
+    },
+    'columns-3d': {
+      title: '3D 柱 · fill-extrusion',
+      description: '各地点の八角形を fill-extrusion で押し出し、通行量を柱の高さと色で示します。時刻を切り替えると、高さが滑らかに変わります。',
+      hitLayers: ['pulse-columns', 'pulse-ground']
+    }
+  };
+  const comparisonNote = '※観測値の比較差分であり因果効果の断定ではありません';
+  const comparisonDay = () => scenario.value === 'weekend' ? 'weekday' : 'weekend';
+  const dayNames = {weekday: '平日（通常）', weekend: '土日祝（通常）'};
+  const buildingChoices = new Map([['gsi-pmtiles-dark', true]]);
+  const photoPaint = () => ({
+    'raster-brightness-max': dimPhoto.checked ? .56 : 1,
+    'raster-saturation': dimPhoto.checked ? -.35 : 0,
+    'raster-contrast': dimPhoto.checked ? .12 : 0
+  });
   const center = [137.21325, 36.69325];
   const gtfs = JSON.parse(byId('gtfs-data').textContent);
   const stopsById = new Map(gtfs.stops.map((stop) => [stop.id, stop]));
@@ -439,16 +499,37 @@
     {id: 'sogawa', name: '総曲輪通り付近', position: [137.21476, 36.69036], weights: [155, 370, 320, 355]},
     {id: 'ote', name: '大手モール付近', position: [137.21189, 36.68958], weights: [85, 225, 175, 160]},
     {id: 'grand', name: 'グランドプラザ付近', position: [137.21339, 36.68942], weights: [125, 350, 300, 475]},
-    {id: 'nishicho', name: '西町交差点付近', position: [137.21530, 36.68849], weights: [150, 275, 225, 180]}
+    {id: 'nishicho', name: '西町交差点付近', position: [137.21530, 36.68849], weights: [150, 275, 225, 180]},
+    {id: 'kansui', name: '親水広場方面', position: [137.21190, 36.70350], weights: [210, 200, 300, 18]},
+    {id: 'urban', name: 'アーバンプレイス付近', position: [137.21471, 36.70240], weights: [340, 150, 225, 25]},
+    {id: 'north-west', name: '富山駅北口西側付近', position: [137.21153, 36.70205], weights: [395, 220, 290, 25]},
+    {id: 'north-east', name: '富山駅北口東側付近', position: [137.21554, 36.70132], weights: [310, 180, 250, 19]},
+    {id: 'maroot', name: 'マルート付近', position: [137.21131, 36.70052], weights: [320, 315, 380, 26]},
+    {id: 'cic', name: 'CiC 付近', position: [137.21240, 36.69944], weights: [290, 250, 280, 34]},
+    {id: 'patio', name: 'パティオさくら方面', position: [137.21420, 36.69875], weights: [235, 265, 275, 40]},
+    {id: 'station-east', name: '富山駅南口東側付近', position: [137.21603, 36.69982], weights: [260, 205, 235, 31]},
+    {id: 'station-west', name: '富山駅南口西側付近', position: [137.20962, 36.70061], weights: [220, 185, 210, 22]},
+    {id: 'plaza', name: '市民プラザ付近', position: [137.21091, 36.69051], weights: [120, 210, 165, 150]},
+    {id: 'youtown', name: 'ユウタウン総曲輪方面', position: [137.21210, 36.69102], weights: [130, 290, 215, 275]},
+    {id: 'ferio', name: '総曲輪フェリオ付近', position: [137.21353, 36.69052], weights: [130, 310, 240, 340]},
+    {id: 'sogawa-base', name: 'SOGAWA BASE 付近', position: [137.21575, 36.69139], weights: [170, 280, 245, 230]},
+    {id: 'chuo', name: '中央通り方面', position: [137.21731, 36.69013], weights: [155, 240, 210, 160]},
+    {id: 'bank', name: '北陸銀行本店方面', position: [137.21683, 36.68898], weights: [170, 170, 185, 95]},
+    {id: 'sengoku', name: '千石町通り方面', position: [137.21102, 36.68812], weights: [110, 150, 140, 90]},
+    {id: 'workshop', name: 'まちなかミニ工房方面', position: [137.21344, 36.68804], weights: [108, 195, 160, 115]}
   ];
   const sitesById = new Map(sites.map((site) => [site.id, site]));
   const grid = makeGrid();
   let map;
-  const labels = [];
+  const tramLabels = [];
+  const pulseLabels = [];
   let popup;
   let selected;
   let playTimer;
-  let animationFrame;
+  let columnFrame;
+  let ringFrame;
+  let ringReady = false;
+  let samples = [];
   let displayedVolumes = [];
   let loadTimer;
 
@@ -475,29 +556,62 @@
     return Math.round(regular + (day === 'event' ? event * peak(16, 2.2) : 0));
   }
 
-  const currentVolumes = () => sites.map((site) => volumeAt(site, Number(hour.value), scenario.value));
-  function pulseData(volumes) {
-    return featureCollection(sites.flatMap(({id, position}, index) => {
-      const value = volumes[index];
-      const height = value === null ? 3 : .7 + value * .30;
-      const properties = {id, value, height, missing: value === null};
-      const column = feature('Polygon', [footprints[index]], properties);
-      return value === null || value === 0 ? [column, feature('Point', position, properties)] : [column];
-    }));
+  function sampleAt(site) {
+    const time = Number(hour.value);
+    const value = volumeAt(site, time, scenario.value);
+    const baseline = volumeAt(site, time, comparisonDay());
+    const delta = value === null || baseline === null ? null : value - baseline;
+    return {
+      id: site.id, value, baseline, delta,
+      rate: delta === null || baseline === 0 ? null : 100 * delta / baseline,
+      status: value === null ? 'missing' : value === 0 ? 'zero' : 'positive'
+    };
+  }
+  const pointData = () => featureCollection(sites.map(({position}, index) =>
+    feature('Point', position, samples[index])
+  ));
+  const columnData = () => featureCollection(samples.map(({id, status}, index) => {
+    const value = displayedVolumes[index];
+    return feature('Polygon', [footprints[index]], {id, value, status, height: .7 + (value ?? 0) * .30});
+  }));
+
+  function visibility({group, representation}) {
+    return toggles[group].checked && (!representation || representation === pulseMode.value) ? 'visible' : 'none';
   }
 
-  function visibility(group) {
-    return toggles[group].checked ? 'visible' : 'none';
-  }
+  const positive = ['==', ['get', 'status'], 'positive'];
+  const missing = ['==', ['get', 'status'], 'missing'];
+  const count = ['number', ['get', 'value'], 0];
+  const volumeColor = ['interpolate', ['linear'], count,
+    0, '#4c81f2', 140, '#27dce5', 300, '#f4e56b', 450, '#ff9b52', 650, '#ff5459'];
+  const diffColor = ['case',
+    ['==', ['get', 'delta'], null], '#9da6ad',
+    ['==', ['get', 'rate'], null], ['case', ['>', ['number', ['get', 'delta'], 0], 0], '#ff9b52', '#4c81f2'],
+    ['interpolate', ['linear'], ['number', ['get', 'rate'], 0],
+      -100, '#4c81f2', -10, '#e6e9ed', 10, '#e6e9ed', 55, '#ff9b52', 120, '#ff5459']];
+  const zeroOrMissing = ['!', positive];
+  const pointPaint = {
+    'circle-radius': ['case', positive, 3, 5],
+    'circle-color': ['case', positive, '#d9f1ee', '#4c81f2'],
+    'circle-opacity': ['case', missing, 0, 1],
+    'circle-stroke-width': ['case', positive, 1, 2],
+    'circle-stroke-color': ['case', missing, '#b4bec6', '#132630']
+  };
 
   function makeStyle(mode) {
     const style = {version: 8, sources: {}, layers: [], light: {anchor: 'viewport', color: '#ffffff', intensity: .36}};
     const {sources, layers} = style;
     const geojson = (data) => ({type: 'geojson', data});
-    const add = (group, id, type, source, paint, options = {}) => layers.push({
-      id, type, ...(source && {source}), paint, ...options,
-      layout: {...options.layout, visibility: visibility(group)}, metadata: {group}
-    });
+    const add = (group, id, type, source, paint, options = {}) => {
+      const {representation, layout, ...properties} = options;
+      const metadata = {group, representation};
+      layers.push({
+        id, type, ...(source && {source}), paint, ...properties,
+        layout: {...layout, visibility: visibility(metadata)}, metadata
+      });
+    };
+    const addPulse = (representation, id, type, source, paint, filter) =>
+      add('pulse', id, type, source, paint, {representation, ...(filter && {filter})});
     add('base', 'background', 'background', null, {'background-color': '#101f26'});
 
     if (mode === 'gsi-pmtiles-dark') {
@@ -534,7 +648,9 @@
           type: 'raster', tiles: [gsi + endpoint], tileSize: 256, maxzoom: 18,
           attribution: `<a href="https://maps.gsi.go.jp/development/ichiran.html">${attribution}</a>`
         };
-        add('base', 'raster', 'raster', 'gsi', {'raster-fade-duration': 0});
+        add('base', 'raster', 'raster', 'gsi', {
+          'raster-fade-duration': 0, ...(mode === 'gsi-photo' && photoPaint())
+        });
       }
       sources.demoBuildings = geojson(demoBuildings);
       add('buildings', 'buildings', 'fill-extrusion', 'demoBuildings', {
@@ -544,7 +660,16 @@
 
     sources.routes = geojson(tramRoutes);
     sources.stops = geojson(tramStops);
-    sources.pulse = geojson(pulseData(displayedVolumes));
+    sources['pulse-sites'] = geojson(pointData());
+    sources.pulse = geojson(columnData());
+    addPulse('heatmap', 'pulse-heatmap', 'heatmap', 'pulse-sites', {
+      'heatmap-weight': ['/', count, 650],
+      'heatmap-intensity': 2.4,
+      'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 12, 16, 15, 32, 18, 48],
+      'heatmap-opacity': .85,
+      'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'],
+        0, 'rgba(40, 79, 240, 0)', .13, '#4c81f2', .29, '#27dce5', .49, '#f4e56b', .72, '#ff9b52', 1, '#ff5459']
+    }, positive);
     add('tram', 'tram-routes', 'line', 'routes', {
       'line-color': ['match', ['get', 'group'], 'main', routeColors.main, 'loop', routeColors.loop, routeColors.port],
       'line-offset': ['interpolate', ['linear'], ['zoom'], 11, 0, 14,
@@ -555,17 +680,33 @@
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3, 15, 4.7],
       'circle-color': '#f6ffff', 'circle-stroke-width': 1.75, 'circle-stroke-color': '#263e4b'
     });
-    add('pulse', 'pulse-columns', 'fill-extrusion', 'pulse', {
-      'fill-extrusion-color': ['case', ['get', 'missing'], '#9da6ad',
-        ['interpolate', ['linear'], ['number', ['get', 'value'], 0],
-          0, '#4c81f2', 140, '#27dce5', 300, '#f4e56b', 450, '#ff9b52', 650, '#ff5459']],
+    const ringRadius = ['interpolate', ['linear'], count, 0, 6, 650, 17];
+    addPulse('pulse-ripple', 'pulse-glow', 'circle', 'pulse-sites', {
+      'circle-radius': ['+', ringRadius, 7], 'circle-color': volumeColor,
+      'circle-blur': .8, 'circle-opacity': .45
+    }, positive);
+    addPulse('pulse-ripple', 'pulse-ring', 'circle', 'pulse-sites', {
+      'circle-radius': ringRadius, 'circle-opacity': 0,
+      'circle-stroke-color': volumeColor, 'circle-stroke-width': 1.5, 'circle-stroke-opacity': .75,
+      'circle-stroke-width-transition': {duration: 0}, 'circle-stroke-opacity-transition': {duration: 0}
+    }, positive);
+    addPulse('pulse-ripple', 'pulse-core', 'circle', 'pulse-sites', {
+      ...pointPaint,
+      'circle-radius': ['case', positive, ['interpolate', ['linear'], count, 0, 3.5, 650, 8], 5],
+      'circle-color': volumeColor
+    });
+    addPulse('heatmap', 'heat-sites', 'circle', 'pulse-sites', pointPaint);
+    addPulse('diff-pin', 'diff-sites', 'circle', 'pulse-sites', {
+      ...pointPaint,
+      'circle-radius': ['case', positive, ['interpolate', ['linear'], ['abs', ['number', ['get', 'rate'], 0]], 0, 5, 120, 12], 5],
+      'circle-color': ['case', ['==', ['get', 'status'], 'zero'], '#4c81f2', diffColor],
+      'circle-opacity': ['case', missing, 0, .94]
+    });
+    addPulse('columns-3d', 'pulse-columns', 'fill-extrusion', 'pulse', {
+      'fill-extrusion-color': volumeColor,
       'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': .93
-    }, {filter: ['==', ['geometry-type'], 'Polygon']});
-    add('pulse', 'pulse-ground', 'circle', 'pulse', {
-      'circle-radius': 5,
-      'circle-color': ['case', ['get', 'missing'], '#9da6ad', '#4c81f2'],
-      'circle-stroke-color': '#d4e4eb', 'circle-stroke-width': 1
-    }, {filter: ['==', ['geometry-type'], 'Point']});
+    }, ['!', missing]);
+    addPulse('columns-3d', 'pulse-ground', 'circle', 'pulse-sites', pointPaint, zeroOrMissing);
     return style;
   }
 
@@ -575,10 +716,35 @@
     byId('map-mode').textContent = basemap.selectedOptions[0].textContent;
     byId('mode-heading').textContent = modes[mode].title;
     byId('mode-description').textContent = modes[mode].description;
+    byId('photo-toggle').hidden = mode !== 'gsi-photo';
+    dimPhoto.disabled = mode !== 'gsi-photo' || basemap.disabled;
+    toggles.buildings.checked = buildingChoices.get(mode) ?? false;
     byId('building-note').textContent = vectorBuildings
       ? '地理院の建物輪郭には高さ属性がないため、一律 10 m で押し出します。'
       : '合成 GeoJSON の 3 棟です。明示高さ、階数 × 3.5 m、既定 9 m の順で高さを決めます。';
     byId('buildings-key').hidden = vectorBuildings;
+  }
+
+  function syncPhotoPaint() {
+    if (basemap.value !== 'gsi-photo' || !map.getLayer('raster')) return;
+    for (const [property, value] of Object.entries(photoPaint())) map.setPaintProperty('raster', property, value);
+  }
+
+  function updatePulseLegend() {
+    const mode = pulseMode.value;
+    const {title, description} = pulseModes[mode];
+    byId('pulse-heading').textContent = title;
+    byId('pulse-description').textContent = description;
+    const diff = mode === 'diff-pin';
+    const heat = mode === 'heatmap';
+    byId('legend-heading').textContent = diff ? '通行量の差分' : heat ? '定点の熱量' : '通行量';
+    const note = byId('legend-note');
+    note.hidden = !diff && !heat;
+    note.textContent = diff ? `比較基準　${dayNames[comparisonDay()]}比` : '27 地点の定点観測を模擬';
+    byId('legend-gradient').classList.toggle('diff', diff);
+    byId('legend-low').textContent = diff ? '− 減' : heat ? '低' : '0';
+    byId('legend-mid').textContent = diff ? '±0' : '';
+    byId('legend-high').textContent = diff ? '増 ＋' : heat ? '高' : '650+ 人 / 時';
   }
 
   function showMessage(heading, message, offerGrid = false) {
@@ -602,25 +768,64 @@
     updateMode();
     byId('map-message').hidden = true;
     awaitTiles();
+    ringReady = false;
+    syncRingAnimation();
     map.setStyle(makeStyle(basemap.value), {diff: false});
   }
 
   function syncVisibility() {
     for (const layer of map.getStyle()?.layers ?? []) {
       if (!map.getLayer(layer.id)) continue;
-      const desired = visibility(layer.metadata.group);
+      const desired = visibility(layer.metadata);
       if (map.getLayoutProperty(layer.id, 'visibility') !== desired) {
         map.setLayoutProperty(layer.id, 'visibility', desired);
       }
     }
     byId('pulse-legend').hidden = !toggles.pulse.checked;
+    pulseMode.disabled = basemap.disabled || !toggles.pulse.checked;
     if (selected && !toggles[selected.group].checked) popup.remove();
     updateLabels();
+    syncRingAnimation();
   }
 
   function updateLabels() {
-    const visible = toggles.tram.checked && map.getZoom() >= 14.5;
-    for (const label of labels) label.hidden = !visible;
+    const zoom = map.getZoom();
+    for (const label of tramLabels) label.hidden = !toggles.tram.checked || zoom < 14.5;
+    pulseLabels.forEach((marker, index) => {
+      const label = marker.getElement();
+      label.hidden = !toggles.pulse.checked || (samples[index].status === 'positive' &&
+        (zoom < 13.5 || !['pulse-ripple', 'diff-pin'].includes(pulseMode.value)));
+    });
+  }
+
+  function syncRingAnimation() {
+    const animate = ringReady && visibility({group: 'pulse', representation: 'pulse-ripple'}) === 'visible' &&
+      !reducedMotion.matches;
+    if (!animate) {
+      if (ringFrame !== undefined) {
+        cancelAnimationFrame(ringFrame);
+        ringFrame = undefined;
+        if (reducedMotion.matches && map.getLayer('pulse-ring')) {
+          map.setPaintProperty('pulse-ring', 'circle-stroke-width', 1.5);
+          map.setPaintProperty('pulse-ring', 'circle-stroke-opacity', .75);
+        }
+      }
+      return;
+    }
+    if (ringFrame !== undefined) return;
+    let last = -Infinity;
+    function animateRing(now) {
+      if (now - last >= 42) {
+        const phase = (now % 2100) / 2100;
+        const wave = (1 - Math.cos(phase * 2 * Math.PI)) / 2;
+        // Stroke width expands the ring without rebuilding its data-driven radius.
+        map.setPaintProperty('pulse-ring', 'circle-stroke-width', 1.15 + 3 * wave);
+        map.setPaintProperty('pulse-ring', 'circle-stroke-opacity', .85 - .50 * wave);
+        last = now;
+      }
+      ringFrame = requestAnimationFrame(animateRing);
+    }
+    ringFrame = requestAnimationFrame(animateRing);
   }
 
   function updateCamera() {
@@ -649,7 +854,7 @@
       });
     } else {
       const cameras = {
-        oblique: {center, zoom: centerZoom(), pitch: 54, bearing: -18},
+        oblique: {center, zoom: centerZoom(), pitch: 46, bearing: -18},
         top: {center: [137.21325, 36.6946], zoom: centerZoom() - .5, pitch: 0, bearing: 0},
         close: {center: [137.21334, 36.6895], zoom: centerZoom() + 1.4, pitch: 60, bearing: -18}
       };
@@ -658,34 +863,65 @@
   }
 
   const timeLabel = () => `${hour.value.padStart(2, '0')}:00`;
+  const signed = (number) => number === 0 ? '±0' : number > 0 ? `+${number}` : String(number);
+
+  function rateLabel(rate) {
+    const rounded = Math.round(rate);
+    return `${signed(rounded)}%`;
+  }
+
+  function updatePulseLabels() {
+    pulseLabels.forEach((marker, index) => {
+      const {value, status, delta, rate} = samples[index];
+      const label = marker.getElement();
+      const diff = pulseMode.value === 'diff-pin';
+      const text = status === 'missing' ? '欠測' : String(value);
+      const badge = delta === null ? '欠測' : rate === null ? '基準 0' : rateLabel(rate);
+      label.textContent = diff && status !== 'missing'
+        ? (status === 'zero' ? (rate === null ? '0 人' : `0 · ${badge}`) : badge)
+        : text;
+      label.dataset.status = status;
+      label.setAttribute('aria-label', `${sites[index].name} · ${label.textContent}`);
+      label.style.setProperty('--label-color', diff && status === 'positive'
+        ? (delta === null ? '#c4cbd1' : delta > 0 && (rate === null || rate > 10) ? '#ffad82'
+          : rate < -10 ? '#a1bdff' : '#e6e9ed')
+        : '');
+      marker.setOffset([0, status === 'positive' ? (diff ? -10 : -Math.min(17, 8 + value / 65)) : -7]);
+    });
+    updateLabels();
+  }
 
   function updateTimeline() {
     byId('clock').value = timeLabel();
     hour.setAttribute('aria-valuetext', `${timeLabel()} JST`);
+    samples = sites.map(sampleAt);
+    map.getSource('pulse-sites')?.setData(pointData());
+    updatePulseLabels();
+    updatePulseLegend();
     refreshPopup();
-    cancelAnimationFrame(animationFrame);
+    cancelAnimationFrame(columnFrame);
     const previous = displayedVolumes;
-    const next = currentVolumes();
-    if (reducedMotion.matches) {
-      drawVolumes(next);
+    const next = samples.map(({value}) => value);
+    if (reducedMotion.matches || visibility({group: 'pulse', representation: 'columns-3d'}) === 'none') {
+      drawColumns(next);
       return;
     }
     const started = performance.now();
     function interpolate(now) {
       const progress = Math.min(1, (now - started) / 380);
       const easing = progress * progress * (3 - 2 * progress);
-      drawVolumes(next.map((to, index) => {
+      drawColumns(next.map((to, index) => {
         const from = previous[index];
         return from === null || to === null ? to : from + (to - from) * easing;
       }));
-      if (progress < 1) animationFrame = requestAnimationFrame(interpolate);
+      if (progress < 1) columnFrame = requestAnimationFrame(interpolate);
     }
-    animationFrame = requestAnimationFrame(interpolate);
+    columnFrame = requestAnimationFrame(interpolate);
   }
 
-  function drawVolumes(volumes) {
+  function drawColumns(volumes) {
     displayedVolumes = volumes;
-    map.getSource('pulse')?.setData(pulseData(volumes));
+    map.getSource('pulse')?.setData(columnData());
   }
 
   function togglePlayback() {
@@ -732,13 +968,30 @@
       ], '※GTFS 予定運行本数（実乗客数ではありません）'));
     } else {
       const site = sitesById.get(selected.id);
-      const volume = volumeAt(site, Number(hour.value), scenario.value);
-      const value = volume === null ? '未計測 (null)' : volume === 0 ? '計測値 0 人 / 時' : `${volume} 人 / 時`;
-      popup.setDOMContent(popupContent(site.name, value, [
+      const {value, baseline, delta, rate} = sampleAt(site);
+      const measurement = value === null ? '未計測 (null)' : value === 0 ? '計測値 0 人 / 時' : `${value} 人 / 時`;
+      const details = [
         `${timeLabel()} 台 · ${scenario.selectedOptions[0].textContent}`,
-        ...(volume === null ? ['機器障害を想定した欠損です。'] : [])
-      ], '合成モック値・参考配置（公式座標ではありません）'));
+        ...(value === null ? ['機器障害を想定した欠損です。'] : [])
+      ];
+      const diff = pulseMode.value === 'diff-pin';
+      if (diff) {
+        details.push(
+          `比較基準　${dayNames[comparisonDay()]} · ${baseline === null ? '未計測 (null)' : `${baseline} 人 / 時`}`,
+          `差分　${delta === null ? '算出不可（欠測）' : `${signed(delta)} 人 / 時`}`,
+          `増減率　${delta === null ? '算出不可（欠測）' : rate === null ? '算出不可（基準が 0）' : rateLabel(rate)}`,
+          comparisonNote
+        );
+      }
+      popup.setDOMContent(popupContent(site.name, measurement, details, '合成モック値・参考配置（公式座標ではありません）'));
     }
+  }
+
+  function openPopup(group, id, position) {
+    selected = {group, id};
+    popup.setLngLat(position);
+    refreshPopup();
+    popup.addTo(map);
   }
 
   function handleMapClick(event) {
@@ -746,19 +999,15 @@
       const layers = ids.filter((id) => map.getLayer(id));
       if (layers.length) return map.queryRenderedFeatures(event.point, {layers})[0];
     };
-    const hit = firstFeature(['tram-stops']);
-    const column = hit ? undefined : firstFeature(['pulse-columns', 'pulse-ground']);
+    const point = firstFeature(pulseModes[pulseMode.value].hitLayers);
+    const stop = point ? undefined : firstFeature(['tram-stops']);
     popup.remove();
-    if (!hit && !column) return;
-    if (hit) {
-      selected = {group: 'tram', id: hit.properties.id};
-      popup.setLngLat(hit.geometry.coordinates);
-    } else {
-      selected = {group: 'pulse', id: column.properties.id};
-      popup.setLngLat(sitesById.get(selected.id).position);
+    if (point) {
+      const {id} = point.properties;
+      openPopup('pulse', id, sitesById.get(id).position);
+    } else if (stop) {
+      openPopup('tram', stop.properties.id, stop.geometry.coordinates);
     }
-    refreshPopup();
-    popup.addTo(map);
   }
 
   function loadAsset(url, type) {
@@ -789,7 +1038,9 @@
     const requestedMode = new URLSearchParams(location.search).get('basemap');
     if (Object.hasOwn(modes, requestedMode)) basemap.value = requestedMode;
     updateMode();
-    displayedVolumes = currentVolumes();
+    updatePulseLegend();
+    samples = sites.map(sampleAt);
+    displayedVolumes = samples.map(({value}) => value);
     const cdn = 'https://cdn.jsdelivr.net/npm/';
     const maplibreDist = `${cdn}maplibre-gl@4.7.1/dist/maplibre-gl`;
     const [library, css, protocol] = await Promise.allSettled([
@@ -815,7 +1066,7 @@
     try {
       map = new maplibregl.Map({
         container: 'map', style: makeStyle(basemap.value), center, zoom: centerZoom(),
-        pitch: 54, bearing: -18, minZoom: 10, maxZoom: 19, maxPitch: 65, renderWorldCopies: false
+        pitch: 46, bearing: -18, minZoom: 10, maxZoom: 19, maxPitch: 65, renderWorldCopies: false
       });
     } catch (error) {
       showMessage('この環境では地図を描画できません', 'WebGL を使用できるブラウザや環境でページを開いてください。');
@@ -831,7 +1082,19 @@
       label.textContent = name;
       new maplibregl.Marker({element: label, anchor: 'bottom', offset: [0, -9]})
         .setLngLat([stop.lon, stop.lat]).addTo(map);
-      labels.push(label);
+      tramLabels.push(label);
+    }
+    for (const {id, position} of sites) {
+      const label = document.createElement('button');
+      label.type = 'button';
+      label.className = 'pulse-label';
+      label.dataset.site = id;
+      label.addEventListener('click', (event) => {
+        event.stopPropagation();
+        popup.remove();
+        openPopup('pulse', id, position);
+      });
+      pulseLabels.push(new maplibregl.Marker({element: label, anchor: 'bottom'}).setLngLat(position).addTo(map));
     }
     let tilesFailed = false;
     map.on('error', (event) => {
@@ -846,13 +1109,20 @@
       clearTimeout(loadTimer);
       stage.dataset.ready = 'true';
       if (!tilesFailed) byId('map-message').hidden = true;
+      ringReady = true;
+      syncRingAnimation();
     });
     map.on('move', updateCamera);
-    map.on('style.load', syncVisibility);
+    map.on('style.load', () => {
+      syncVisibility();
+      syncPhotoPaint();
+    });
     map.on('load', () => {
       for (const control of controls) control.disabled = false;
+      dimPhoto.disabled = basemap.value !== 'gsi-photo';
+      syncVisibility();
       map.on('click', handleMapClick);
-      for (const layer of ['tram-stops', 'pulse-columns', 'pulse-ground']) {
+      for (const layer of ['tram-stops', ...Object.values(pulseModes).flatMap(({hitLayers}) => hitLayers)]) {
         map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
         map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
       }
@@ -866,10 +1136,20 @@
       basemap.dispatchEvent(new Event('change'));
     });
     for (const input of Object.values(toggles)) input.addEventListener('change', syncVisibility);
+    toggles.buildings.addEventListener('change', () => buildingChoices.set(basemap.value, toggles.buildings.checked));
+    dimPhoto.addEventListener('change', syncPhotoPaint);
+    pulseMode.addEventListener('change', () => {
+      syncVisibility();
+      updatePulseLabels();
+      updatePulseLegend();
+      refreshPopup();
+    });
+    reducedMotion.addEventListener('change', syncRingAnimation);
     for (const button of viewButtons) button.addEventListener('click', () => setView(button.dataset.view));
     hour.addEventListener('input', updateTimeline);
     scenario.addEventListener('change', updateTimeline);
     play.addEventListener('click', togglePlayback);
+    updatePulseLabels();
     updateCamera();
     awaitTiles();
   }
