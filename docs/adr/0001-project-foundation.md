@@ -1,0 +1,54 @@
+# ADR 0001 プロジェクトの責務分担と開発契約
+
+2026-12-05 採用。採用範囲は責務分担、Local First の開発方針、データを扱う原則です。個別サービスの選定、データの物理スキーマ、連携方式は後続 Issue で検証します。 [Issue #1](https://github.com/nuance-sudo/buri-hackathon/issues/1) · [HANDOFF.md](../../HANDOFF.md)
+
+## 決定事項
+
+| 領域 | 責務 |
+| --- | --- |
+| Microsoft Fabric | OneLake Lakehouse で都市データを統合・分析する。Bronze に取得した原本、Silver に正規化済みデータ、Gold に時系列集計・空間結合などの分析結果を置く |
+| AWS | アプリの実行・配信と分析 API の実行を担う。アプリへの配信が必要な場合は、Fabric の分析結果を版付きスナップショットとして S3 に置く |
+| ローカル | 合成 fixture とアダプターでデータ契約を再現する。AWS 連携の検証は AWS 公式 AWS Emulator を第一候補とする。実 AWS・Fabric の認証なしで通常の検証を反復できるようにする |
+
+アプリのドメインロジックとデータアクセスを分離し、ローカル fixture・Fabric・配信スナップショットの接続差はアダプターで扱います。実環境との互換性は、同じ契約を用いて別途検証します。 [データ契約と Adapter #7](https://github.com/nuance-sudo/buri-hackathon/issues/7) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
+
+Loop Engineering の初期成果は、固定 fixture の人流 1 件を API 経由で 3D 地図に表示する E2E です。この検証を外部タイルや実クラウドの認証に依存させず、失敗の証跡から再現できるようにします。 [開発手順](../../AGENTS.md) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9)
+
+## 技術候補
+
+| 領域 | 検証対象 |
+| --- | --- |
+| AWS の実行・配信 | S3 / CloudFront、API Gateway / Lambda、AWS CDK |
+| AWS のローカル連携 | 公式 Emulator と公式 Skill。S3、Lambda、API Gateway、CDK 連携は操作ごとに確かめ、対応が不足する箇所は SAM CLI 等を評価する。 [公式ドキュメント](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-agent.html) · [スパイク #2](https://github.com/nuance-sudo/buri-hackathon/issues/2) |
+| Fabric からの配信 | Data Factory または Notebook による収集・変換、Parquet / GeoJSON のスナップショット。ライブ GraphQL は任意の連携方式 |
+| アプリと開発時のデータアクセス | React / Vite / TypeScript / CesiumJS / Resium、Python / FastAPI / uv、DuckDB / Parquet / GeoJSON |
+| AI エージェント | Strands Agents、Bedrock、AgentCore Runtime / Dev、Mock LLM、JSON Schema ベースの Generative UI |
+
+## データ契約
+
+以下は Fabric の正規化済みデータ・分析結果、ローカル fixture、AWS 側の API・スナップショットに共通する論理契約です。列名・型・主キー・座標参照系・API 形式は実データ調査を受けて該当 Issue で定義します。 [スキーマ #7](https://github.com/nuance-sudo/buri-hackathon/issues/7) · [API 契約 #9](https://github.com/nuance-sudo/buri-hackathon/issues/9)
+
+| データ | 保持する意味 |
+| --- | --- |
+| 地点 | 観測地点・電停・会場を識別できる ID と位置情報を保持する。座標参照系を明示する |
+| 観測通行量 | 地点と観測対象の時間区間ごとに値を扱う。取得元に方向の区分があれば保持する。計測された 0 と未計測を区別し、API では未計測を `null` で表す |
+| 公共交通 | 電停・路線・予定便とダイヤの有効期間を関連付ける。予定便数は予定値として表示する |
+| イベント・気象 | 開催場所と開催時刻の精度、気象の観測地点と観測時刻を保持する。人流との期間の重なりを確認して比較に用いる |
+| 時刻と出典 | 日付、曜日、観測時刻の解釈は `Asia/Tokyo` に統一する。取得日時は観測時刻と別に記録する。原本・派生データを出典、取得日、データ版で追跡できるようにし、API・配信スナップショットからも参照できるようにする |
+| データの区分 | 実測・予定・推計・行政計画・仮想シナリオ・合成 fixture の区分を保持し、利用者に分かるように示す |
+
+定点観測は地点で数えた通行量を示します。個人の移動経路やユニーク人数の推定は禁止します。RIPPLE は比較条件と観測された差分を示し、因果効果の推定は対象外とします。 [RIPPLE #13](https://github.com/nuance-sudo/buri-hackathon/issues/13)
+
+## 未確認事項
+
+| 確認先 | 確認事項 |
+| --- | --- |
+| [AWS Emulator #2](https://github.com/nuance-sudo/buri-hackathon/issues/2) | S3 Put/Get、Lambda 実行、API Gateway 連携、CDK synth とローカルプロビジョニング、バージョン、認証・TLS、未対応操作の代替 |
+| [人流 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) | AI カメラ CSV の実ファイル、提供期間、粒度、列、座標、欠損・重複、取得・公開・再配布条件 |
+| [GTFS・地図・建物 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) | GTFS の履歴・有効期間、背景地図と建物の富山市収録範囲・高さ属性、利用条件と出典表示。PLATEAU は利用が確認できた場合の選択肢 |
+| [イベント・気象 #6](https://github.com/nuance-sudo/buri-hackathon/issues/6) | 開催時刻・場所、気象の観測期間、人流データとの期間の重なり、取得・公開条件 |
+| [データ契約 #7](https://github.com/nuance-sudo/buri-hackathon/issues/7)・[実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) | Fabric の容量・認証、スキーマと座標参照系、Fabric から AWS への更新方式、AWS のリージョン・認証・CDK 構成 |
+| [都市分析 Agent #12](https://github.com/nuance-sudo/buri-hackathon/issues/12) | Strands / AgentCore の必要性と互換性、モデル、実環境での動作 |
+| [まちナビ](https://github.com/nuance-sudo/machinavi)・[PULSE #10](https://github.com/nuance-sudo/buri-hackathon/issues/10)・[展示と記事 #15](https://github.com/nuance-sudo/buri-hackathon/issues/15) | 主催者による既存コードの流用可否、リポジトリの利用条件、イベント規約、提出期限、公開範囲 |
+
+実データを採用する際は、取得・加工・公開・再配布の可否と必要な出典表示をソース単位で記録します。許可が確認できた範囲で実データを使い、検証用には合成 fixture を用意します。候補ソースと参考資料は引き継ぎを参照してください。 [HANDOFF.md](../../HANDOFF.md)
