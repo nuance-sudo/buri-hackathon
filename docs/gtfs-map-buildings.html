@@ -261,14 +261,14 @@
               <td><span class="pill pill-teal">7,954 棟</span>（中心部）</td>
               <td>6.5% 保有（残り 93.5% は 2D 外周）</td>
               <td><strong>ODbL</strong>（<code>© OpenStreetMap contributors</code> 等）</td>
-              <td><strong>簡易 2.5D 押し出しの主ソース</strong>（未設定は 9m デフォルト）</td>
+              <td>自前の建物 GeoJSON を配信する場合の候補</td>
             </tr>
             <tr>
               <td><strong>Cesium OSM Buildings</strong></td>
               <td>OSM 由来 3D Tiles</td>
               <td>OSM 同等（自動押し出し）</td>
               <td>ODbL ＋ Cesium ion 規約（トークン要）</td>
-              <td>トークン指定時のオンラインオプション</td>
+              <td>CesiumJS 不採用に伴い参考記録として保持</td>
             </tr>
             <tr>
               <td><strong>国土地理院 基盤地図情報</strong></td>
@@ -279,10 +279,10 @@
             </tr>
             <tr>
               <td><strong>国土地理院 地理院タイル</strong></td>
-              <td><span class="pill pill-teal">HTTP 200 確認</span>（<code>pale</code>/<code>std</code>/<code>bvmap</code>）</td>
+              <td><span class="pill pill-teal">HTTP 200 確認</span>（<code>pale</code>/<code>std</code>/<code>seamlessphoto</code>/<code>experimental_bvmap</code>）</td>
               <td>背景地図</td>
               <td>CC BY 4.0 互換・API キー不要</td>
-              <td><strong>オンライン背景地図の第一候補</strong>（淡色地図 <code>pale</code>）</td>
+              <td>初期表示に <code>seamlessphoto</code>、切替候補に <code>pale</code></td>
             </tr>
           </tbody>
         </table>
@@ -292,30 +292,30 @@
     <!-- 4. オンライン vs オフライン地図アーキテクチャ -->
     <section class="section">
       <div class="section-head">
-        <h2>4. PLATEAU 非依存の簡易 3D・オフラインテスト地図の構成決定</h2>
-        <span class="section-note">オンライン展示と Stage 1 自動テストをアダプターで分離</span>
+        <h2>4. PLATEAU 非依存の地図構成とオフラインテスト方針</h2>
+        <span class="section-note">MapLibre GL JS を使い、アダプターで背景地図を切り替える</span>
       </div>
       <div class="two-col">
         <div class="card-soft">
           <h3>オンライン表示（開発・展示）</h3>
           <ul>
-            <li><strong>背景地図</strong>：地理院タイル 淡色地図（<code>pale</code>、`UrlTemplateImageryProvider`、API キー不要）</li>
-            <li><strong>簡易 3D 建物（推奨）</strong>：富山市中心部のみの軽量 GeoJSON を S3 配信し 2.5D 押し出し（<code>height</code> → <code>levels × 3.5m</code> → デフォルト <code>9.0m</code>）</li>
-            <li><strong>路面電車レイヤー</strong>：GTFS <code>shapes.txt</code>（17 系統）＋ <code>stops.txt</code>（39 電停）を WGS84 で重畳</li>
+            <li><strong>初期表示</strong>は国土地理院のシームレス空中写真（<code>seamlessphoto</code>、CC BY 4.0 互換、API キー不要）。明るさの上限・彩度・コントラストを調整して人流と路面電車を強調する。</li>
+            <li><strong>切替候補</strong>は最適化ベクトルタイルのダークテーマと地理院淡色地図（<code>pale</code>）。<code>optimal_bvmap-v1.pmtiles</code> は約 16.9 GB の単一ファイルから HTTP Range Request で必要な範囲を取得し、<code>BldA</code> を一律 10 m で簡易押し出しする。</li>
+            <li><strong>将来拡張</strong>として、スタイル URL 切替で Amazon Location Service Maps V2 や S3 / CloudFront 上の自前 PMTiles・建物 GeoJSON に対応できる構成とする。</li>
           </ul>
         </div>
         <div class="card-soft">
           <h3>オフライン自動検証（Stage 1 / CI）</h3>
           <ul>
-            <li><strong>背景地図</strong>：CesiumJS 組み込み <code>GridImageryProvider</code>（外部通信ゼロ）</li>
-            <li><strong>地形</strong>：<code>EllipsoidTerrainProvider</code>（地形タイル通信ゼロ）</li>
-            <li><strong>空間 fixture</strong>：<code>data/fixtures/synthetic/transit/</code>（匿名 GTFS ＋ 簡易 3 棟 GeoJSON、pytest 6/6 合格）</li>
+            <li><strong>背景地図</strong>は外部タイル URL のないローカル空スタイルに経緯度グリッド GeoJSON を重ねる。</li>
+            <li><strong>空間データ</strong>にはローカルの匿名合成 fixture を使う。<a href="../data/fixtures/synthetic/transit/README.md">公共交通・簡易建物 fixture</a></li>
+            <li><strong>E2E</strong>はカメラ・時刻・画面サイズを固定し、描画ライブラリもローカル配信する。外部リクエストが発生すると失敗させる。</li>
           </ul>
         </div>
       </div>
       <div class="callout">
-        <strong>次回検討メモ（地図の 2D / 3D 方針）：</strong>
-        富山市は PLATEAU 未公開・OSM 高さ保有率 6.5% であり、人流と路面電車の比較が主目的のため、必ずしも 3D（CesiumJS）に固定しなくてよい可能性がある。2D / 2.5D 地図（MapLibre GL JS 等）を含めた地図情報の扱いを次回セッションで再検討する。
+        富山市の PLATEAU 公開状況、OSM 建物の高さ・階数属性率 6.5%、実機での比較を踏まえ、<strong>MapLibre GL JS の 2D / 斜め 2.5D を採用</strong>しました。数値付きの人流パルス波紋と共用軌道のダイヤ密度グローを既定とし、時間スライダーに 1 日推移のミニグラフとライブ計器 HUD を組み込みます。
+        <a href="adr/0002-map-rendering-and-visualization.md">ADR 0002</a> · <a href="map-prototype.html">地図プロトタイプ</a>
       </div>
     </section>
   </main>

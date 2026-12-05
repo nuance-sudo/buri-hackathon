@@ -2,25 +2,25 @@
 
 最終更新: 2026-12-05  
 対象リポジトリ: https://github.com/nuance-sudo/buri-hackathon  
-状態: 企画・開発契約、検証ハーネス（Stage 1・Stage 2）、および富山市 AI カメラ人流データの実現性検証（#4）を整備済み。次は GTFS・地図・建物データの調査（#5）とイベント・気象データの調査（#6）。
+状態: 企画・開発契約、検証ハーネス（Stage 1・Stage 2）、人流調査（#4）、GTFS・地図・建物調査（#5）と地図の採用方針を文書化済み。次はイベント・気象データ調査（#6）、データ契約（#7）、#5・#10 への決定事項の反映。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md)
 
 | Issue | 現状と証跡 |
 | --- | --- |
 | [#1](https://github.com/nuance-sudo/buri-hackathon/issues/1) | 完了。README、ADR、開発手順を整備した。 [PR #16](https://github.com/nuance-sudo/buri-hackathon/pull/16) |
 | [#2](https://github.com/nuance-sudo/buri-hackathon/issues/2) | 完了。Emulator 1.0.1046 で S3、Lambda、HTTP API、CDK 生成テンプレートのローカル配備を確認した。公式 Skill v2 の配置と、手順に沿った AWS CLI の疎通も確認した。 [PR #17](https://github.com/nuance-sudo/buri-hackathon/pull/17) · [検証記録](docs/aws-emulator-spike.md#確認結果) |
 | [#3](https://github.com/nuance-sudo/buri-hackathon/issues/3) | 完了。合成 fixture のハーネスを導入した。マージ後の CI で通常検証、意図的な失敗の検知、成果物の保存が成功した。 [PR #18](https://github.com/nuance-sudo/buri-hackathon/pull/18) · [CI](https://github.com/nuance-sudo/buri-hackathon/actions/runs/47489579313) |
-| [#5](https://github.com/nuance-sudo/buri-hackathon/issues/5) | 調査・文書化済み（ブランチ `issue-5-gtfs-map-buildings`）。GTFS 配布元を `api.gtfs-data.jp`（CC0 1.0、2022-06〜2027-03 履歴確認）へ更新し、PLATEAU 富山市未公開・OSM 高さ率 6.5%・地理院タイルとオフライン地図方針を記録した。**地図を 3D（CesiumJS）のままにするか 2D/2.5D にするかは次回再検討**。 [調査記録](docs/gtfs-map-buildings.md) · [HTML サマリー](docs/gtfs-map-buildings.html) |
+| [#5](https://github.com/nuance-sudo/buri-hackathon/issues/5) | GTFS 配布元 `api.gtfs-data.jp`（CC0 1.0、2022-06〜2027-03 の履歴）、PLATEAU 富山市未公開、OSM の高さ・階数属性率 6.5% を確認済み。試作での比較を経て MapLibre GL JS の 2D / 2.5D 表示とオフライン構成を採用した。Issue 本文・コメントへの反映は次回作業。 [調査記録](docs/gtfs-map-buildings.md) · [HTML サマリー](docs/gtfs-map-buildings.html) · [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md) · [地図プロトタイプ](docs/map-prototype.html) |
 | [#4](https://github.com/nuance-sudo/buri-hackathon/issues/4) | 完了（ブランチ `issue-4-ai-camera-data`）。実 CSV 2 系統（日次静的 CP932 3 スキーマ・`/db/` UTF-8 BOM）、期間 2023-02-25〜2026-12-04、欠損/方向/利用条件を記録し、実サンプルと匿名合成 fixture を分離した。 [調査記録](docs/ai-camera-pedestrian-data.md) · [HTML サマリー](docs/ai-camera-pedestrian-data.html) |
 
 ## 1. 企画の決定事項
 
 **TOYAMA PULSE（仮称）— 人の動きから、街を読み解く。**
 
-富山市中心市街地（まず富山駅〜総曲輪・西町を候補とする）の人流と公共交通を中心に、Microsoft Fabric で都市データを統合・分析し、3D GIS と AI エージェントで街の活動を理解する都市分析プラットフォームを作る。
+富山市中心市街地（富山駅〜総曲輪・西町の約 2 km 四方を中心とする）の人流と公共交通を軸に、Microsoft Fabric で都市データを統合・分析し、インタラクティブ地図（2.5D）と AI エージェントで街の活動を理解する都市分析プラットフォームを作る。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md)
 
-- **PULSE（旧案 C）**: 基本機能。人流の地点・時間帯・曜日・天候別の可視化、比較。
-- **TRAM（旧案 B）**: 基本機能。路面電車の路線・電停・交通アクセスと人流の位置関係。
-- **RIPPLE（旧案 3）**: 応用機能。イベント開催時と通常時の人流を比較し、周辺地点の変化を見せる。ぶり会議で「基盤を使うとこんな分析もできる」と実演する位置付け。プロダクト全体をイベント専用にしない。
+- **PULSE（旧案 C）**は基本機能。数値付きパルス波紋を既定とし、人流を地点・時間帯・曜日・天候別に可視化して比較する。
+- **TRAM（旧案 B）**は基本機能。共用軌道を重複のない区間にまとめ、GTFS の予定本数に応じたダイヤ密度グローと主要電停の本数・ミニバーで人流との位置関係を示す。
+- **RIPPLE（旧案 3）**は展示用の応用機能。イベント時と基準日の人流を地点別に比較し、差分ピンと増減率を示す。観測された差分からイベントの因果効果は断定できない旨を添える。
 - 旧案 A（2040年人口・コンパクトシティの検証）は主題から外した。将来の拡張候補。
 - 成果物: ぶり会議ハッカソン展示、Zenn Microsoft Fabric コンテスト技術記事。
 - AWS の AI Urban Digital Twin を参考にするが、富山固有の人流・公共交通を主役とする。
@@ -32,7 +32,7 @@ Local First × AWS Native × Loop Engineering。
 
 - AWS: アプリの実行・配信基盤。S3 + CloudFront、API Gateway + Lambda、AWS CDK を候補。AI エージェントは Strands Agents + Bedrock / AgentCore Runtime を候補とし、必要性と互換性を検証して確定する。
 - Fabric: データ分析基盤。Data Factory / Notebook、OneLake Lakehouse、Bronze（原本）→ Silver（正規化）→ Gold（時系列・空間結合・集計）。AWS 側の S3 には必要に応じて配信用スナップショットを置く。ライブ GraphQL 連携は選択肢であり、必須ではない。
-- UI: React / Vite / TypeScript / CesiumJS / Resium を候補。地図・時間スライダー・比較グラフ、JSON Schema ベースの Generative UI。
+- UI は React / Vite / TypeScript を候補とし、地図の描画は MapLibre GL JS を採用する。背景地図は暗めに調光した地理院のシームレス空中写真を既定とし、PMTiles のダークテーマや地理院淡色地図に切り替えられる構成とする。時間スライダーに 1 日推移のミニグラフとライブ計器 HUD を統合する。Generative UI は JSON Schema ベースを候補とする。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md)
 - Backend: Python / FastAPI / uv を候補。ドメインロジックと AWS/Fabric アクセスを分離し、Adapter で環境差を吸収する。
 - Local: AWS **公式 AWS Emulator** を第一候補とする。確認済みの操作と互換性不足時の代替手順はスパイクに記録した。AgentCore Dev、Mock LLM、DuckDB / Parquet / GeoJSON fixture を候補とする。 [Emulator スパイク](docs/aws-emulator-spike.md)
 - 本番サービスや API の対応状況、リージョン、認証方式、モデル、CDK の詳細は未決定。AWS/Fabric への接続なしで回せるテストを優先し、実環境の統合検証を別にする。
@@ -46,10 +46,10 @@ Local First × AWS Native × Loop Engineering。
 - Stage 2 は Linux 上の AWS Emulator。公式パッケージと `make setup-emulator` で準備し、`make verify-emulator` で CDK synth・配備・S3・Lambda・HTTP API を順に検証する。証跡は `.artifacts/emulator/` に残り、`make logs-emulator` で確認できる。 [Emulator の導入と検証](docs/aws-emulator-spike.md)
 - Stage 3 は接続先と認証を明示的に切り替えて実 AWS・Fabric を検証する。分析 API の AWS 連携は #9、実環境での受入は #14 で扱う。 [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
 - AGENTS.md に実行手順、制約、完了条件、テストの証跡を定義。
-- pytest・Vitest・Playwright で固定 fixture と最小画面を検証する。Geo UI ではカメラ位置・時刻・画面サイズを固定し、外部タイルに依存しない簡易地図を用意する。
+- pytest・Vitest・Playwright で固定 fixture と最小画面を検証する。地図 E2E はカメラ位置・時刻・画面サイズを固定し、ローカル空スタイル、経緯度グリッド GeoJSON、匿名合成 fixture を使う。描画ライブラリもローカル配信し、外部通信はゼロとする。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md)
 - エージェント評価は文章一致ではなく、ツール選択・数値と出典・構造化 UI・異常時の処理を検証。
 - ローカル AWS 認証は専用のダミー資格情報・エンドポイントを使い、本番への誤接続を防止。秘密情報を Git に登録しない。
-- 初期の最小垂直スライス: fixture の人流データ → API → 3D 地図 → E2E テスト。完成後に機能を追加する。
+- 初期の最小垂直スライスは、fixture の人流データ → API → 地図（MapLibre GL JS）→ E2E テスト。完成後に機能を追加する。
 
 ## 4. 登録済み Issue
 
@@ -66,7 +66,7 @@ Local First × AWS Native × Loop Engineering。
 | #7 | Fabric Lakehouseのデータ契約とローカルAdapter |
 | #8 | Fabric収集・変換・集計パイプラインを実装 |
 | #9 | AWS上の分析APIとS3配信の垂直スライス |
-| #10 | CesiumJS基盤とPULSE人流可視化 |
+| #10 | CesiumJS基盤とPULSE人流可視化（現在の Issue タイトル。ADR 0002 により MapLibre GL JS 基盤へ更新予定） |
 | #11 | TRAM公共交通レイヤーとアクセス分析 |
 | #12 | 都市分析AgentとGenerative UIを実装 |
 | #13 | RIPPLEイベント分析を実装 |
@@ -75,7 +75,7 @@ Local First × AWS Native × Loop Engineering。
 
 各 Issue 本文に目的・優先度・依存関係・受入条件・証跡を定義済み。新規 Issue の重複登録は不要。
 
-次に [GTFS・地図・建物データ調査 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) と [イベント・気象調査 #6](https://github.com/nuance-sudo/buri-hackathon/issues/6) を並行して進められる。[Fabric データ契約 #7](https://github.com/nuance-sudo/buri-hackathon/issues/7) は #5 の結果も揃ってから着手する。
+イベント・気象調査 #6 と Fabric データ契約 #7 に着手できる。#7 は #4・#5 の調査結果を使い、AI カメラ 27 地点の WGS84 参照座標マスタと精度区分を整備する。 [イベント・気象調査 #6](https://github.com/nuance-sudo/buri-hackathon/issues/6) · [Fabric データ契約 #7](https://github.com/nuance-sudo/buri-hackathon/issues/7)
 
 ## 5. 参考リンク・未確認事項
 
@@ -96,8 +96,8 @@ Local First × AWS Native × Loop Engineering。
 - PLATEAU: https://www.mlit.go.jp/plateau/open-data/
 - 建物代替: https://cesium.com/platform/cesium-ion/content/cesium-osm-buildings/ / https://docs.overturemaps.org/guides/buildings/
 
-優先して確認するのは、人流 CSV の実ファイル・期間・粒度・座標・欠損・利用条件と、GTFS の履歴・有効期間、富山市の建物データ収録・高さ・利用条件。イベント日時と人流期間の重なり、Fabric の容量と認証、イベント規約・締切・コード再利用可否も未確認。PLATEAU の富山市モデルは以前の公開一覧で見つからなかったため前提にしない。推計・行政計画・実績・仮想シナリオを混同しない。
+残る確認事項は、AI カメラの参照座標と精度区分、イベント日時・気象観測と人流期間の重なり、Fabric の容量と認証、イベント規約・締切・コード再利用可否。推計・行政計画・実績・仮想シナリオを混同しない。 [ADR 0001](docs/adr/0001-project-foundation.md#未確認事項)
 
 ## 6. 再開用の指示
 
-最新の Issue 状態を確認し、上記の依存関係に沿って着手する。次回再開時はまず `#5` の結果（PLATEAU 未公開・OSM 高さ率 6.5%）を踏まえ、地図表現を 3D（CesiumJS）のままにするか 2D / 2.5D に切り替えるかを検討する。データ調査では、取得・加工・公開・再配布の条件をソースごとに記録する。設計を変更する場合は ADR と該当 Issue に根拠を残す。
+地図の採用方針は ADR 0002 で確定済み。最新の Issue 状態を確認し、#6 のイベント・気象データ調査と #7 のデータ契約・参照座標マスタ整備を進める。#5 には調査と採用方針の証跡を反映し、#10 のタイトル・本文・受入条件を MapLibre GL JS 基盤とオフライン E2E の方針に合わせて更新する。#11 の実装には共用軌道とダイヤ密度グローの方針を引き継ぐ。データ調査では、取得・加工・公開・再配布の条件をソースごとに記録する。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md) · [#6](https://github.com/nuance-sudo/buri-hackathon/issues/6) · [#7](https://github.com/nuance-sudo/buri-hackathon/issues/7) · [#5](https://github.com/nuance-sudo/buri-hackathon/issues/5) · [#10](https://github.com/nuance-sudo/buri-hackathon/issues/10) · [#11](https://github.com/nuance-sudo/buri-hackathon/issues/11)
