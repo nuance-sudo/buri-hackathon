@@ -1,0 +1,51 @@
+name: Loop Engineering
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: loop-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local-fixture:
+    # Draft PRs publish code for review without starting a hosted runner.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      AWS_EC2_METADATA_DISABLED: "true"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+      - name: Install locked dependencies
+        run: make setup
+      - name: Install Chromium system dependencies
+        run: tools/loop/node_modules/.bin/playwright install-deps chromium
+      - name: Verify synthetic fixture
+        run: make verify
+      - name: Prove the failure path is detected
+        run: make verify-check-failure
+      - name: Keep logs and browser evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: loop-evidence
+          path: .artifacts/loop/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
