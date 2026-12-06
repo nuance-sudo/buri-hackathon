@@ -1,6 +1,6 @@
 # Lakehouse データ契約 v1.0.0
 
-Fabric Lakehouse の Bronze・Silver・Gold と、DuckDB が読む Parquet スナップショットに共通する契約です。コードのレジストリに列順・型・NULL 可否・自然主キー・データ区分を定義します。`json_schema(table_name)` が行単位の JSON Schema、`TableContract.spark_schema()` が Spark StructType 用の定義を返します。 [スキーマ定義](../src/toyama_pulse/contracts/schemas.py) · [設計決定](adr/0003-data-contract-and-local-adapter.md)
+Fabric Lakehouse の Bronze・Silver・Gold と、DuckDB が読む Parquet スナップショットに共通する契約です。TypeScript のレジストリに列順・型・NULL 可否・自然主キー・データ区分を定義します。`jsonSchema(tableName)` が行単位の JSON Schema Draft 2020-12、`sparkSchema(tableName)` が Spark StructType JSON を返します。 [スキーマ定義](../src/contracts/schemas.ts) · [設計決定](adr/0003-data-contract-and-local-adapter.md)
 
 ## Bronze
 
@@ -38,16 +38,16 @@ Fabric Lakehouse の Bronze・Silver・Gold と、DuckDB が読む Parquet ス�
 
 ## 型と不変条件
 
-| 論理型 | Fabric Spark / Delta | DuckDB | Parquet |
-| --- | --- | --- | --- |
-| 文字列・日内時刻 `HH:mm:ss` | `string` | `VARCHAR` | `BYTE_ARRAY / UTF8` |
-| 時・曜日・順位等 | `integer` | `INTEGER` | `INT32` |
-| カウント・サンプル数 | `long` | `BIGINT` | `INT64` |
-| 測定値、平均、率、距離 | `double` | `DOUBLE` | `DOUBLE` |
-| 真偽値 | `boolean` | `BOOLEAN` | `BOOLEAN` |
-| JST 日付 | `date` | `DATE` | `INT32 / DATE` |
-| 時点 | `timestamp` | `TIMESTAMP WITH TIME ZONE` | `INT64 / TIMESTAMP_MICROS`（UTC 調整済み） |
-| ID 配列 | `array<string>` | `VARCHAR[]` | `LIST<BYTE_ARRAY / UTF8>` |
+| 論理型 | TypeScript | DuckDB | Parquet | Fabric Spark / Delta |
+| --- | --- | --- | --- | --- |
+| 文字列・日内時刻 `HH:mm:ss` | `string` | `VARCHAR` | `BYTE_ARRAY / UTF8` | `string` |
+| 時・曜日・順位等 | `number` | `INTEGER` | `INT32` | `integer` |
+| カウント・サンプル数 | `number`（安全な整数） | `BIGINT` | `INT64` | `long` |
+| 測定値、平均、率、距離 | `number` | `DOUBLE` | `DOUBLE` | `double` |
+| 真偽値 | `boolean` | `BOOLEAN` | `BOOLEAN` | `boolean` |
+| JST 日付 | `string`（`YYYY-MM-DD`） | `DATE` | `INT32 / DATE` | `date` |
+| 時点 | `string`（`+09:00`） | `TIMESTAMP WITH TIME ZONE` | `INT64 / TIMESTAMP_MICROS`（UTC 調整済み） | `timestamp` |
+| ID 配列 | `string[]` | `VARCHAR[]` | `LIST<BYTE_ARRAY / UTF8>` | `array<string>` |
 
 - Fabric のセッション・DuckDB のセッション・API は `Asia/Tokyo` を基準にします。Parquet の UTC 時点を API で `+09:00` 付き ISO 8601 に変換し、JST 日付と時間枠の開始時の一致を検査します。時間枠は開始を含み終了を含まない 1 時間です。
 - 地点は WGS84（`EPSG:4326`）、順序は経度・緯度です。27 カメラの参照座標は出典と精度付きの別マスタで管理します。 [参照マスタの照合・精度](../data/reference/README.md)
@@ -58,22 +58,29 @@ Fabric Lakehouse の Bronze・Silver・Gold と、DuckDB が読む Parquet ス�
 
 - **人流**。CP932 をデコードし、指標カテゴリと NFKC 正規化したデータ名で列を解決します。過去の短いスキーマの指標欠落、駅構内の性別・年代非対応、404 は欠測を保持します。注記付き全ゼロは未計測として扱い、属性のみの欠測注記がある日に通行カウントが入っていれば保持します。注記なし全ゼロは 0 を保ち、品質フラグを付けます。24 時間を保持し、中核は 05〜23 時です。4 方向、地下道の南北＋EV・階段 6 区分は排他内訳です。カテゴリ重複のない再取得は自然キーで冪等に取り込み、同じ入力版内の値の衝突はエラーにします。通行量は延べ通過カウントとして表示し、ユニーク人数や個人の経路は推定しません。 [人流調査](ai-camera-pedestrian-data.md)
 - **GTFS**。市内電車の対象フィードを選び、`route_type=3` を受け入れます。事業者名を trim し、対象日を含む版のうち開始日が最新の版（同日は UID 順）を使用します。`calendar_dates` の追加・除外を適用し、乗車不可を指定した発車を予定便数の対象から外します。24 時台の発車は同じ版で前日も有効な場合に翌日の時間枠へ入れます。今回の実フィード調査では 24 時超えは確認されていません。版の有効期間外は `null`、期間内の便なしは `0` です。有効期間内でスナップショットに収録していない日はエラーにします。予定便数と実乗客数・実運行実績を区別します。 [GTFS 調査](gtfs-map-buildings.md)
-- **気象**。気温の 12 時正時値を人流の 12 時枠に、前 1 時間積算の降水・日照の 13 時値を同じ 12 時枠に結合します。24 時表記は翌日 00 時に正規化してから割り当てます。`0.0` は取得値、`--` は対応指標で `0.0` と現象なしフラグを保持します。`×`・`///`・`#`・空欄は異なる原表記を保ち、値は `null` です。`)`・`]` は値と品質を保持し、資料不足の `]` は Gold の結合・比較から除外します。補助配信は `include_auxiliary=True` のときに別ソースとして返します。補助の積雪 0.0 で主ソースの欠測を補いません。 [気象調査](events-weather-data.md)
+- **気象**。気温の 12 時正時値を人流の 12 時枠に、前 1 時間積算の降水・日照の 13 時値を同じ 12 時枠に結合します。24 時表記は翌日 00 時に正規化してから割り当てます。`0.0` は取得値、`--` は対応指標で `0.0` と現象なしフラグを保持します。`×`・`///`・`#`・空欄は異なる原表記を保ち、値は `null` です。`)`・`]` は値と品質を保持し、資料不足の `]` は Gold の結合・比較から除外します。補助配信は `includeAuxiliary: true` のときに別ソースとして返します。補助の積雪 0.0 で主ソースの欠測を補いません。 [気象調査](events-weather-data.md)
 - **イベント**。`exact_datetime` は開始と終了あり、`multi_day_per_day_hours` は日別の開始と終了あり、`start_time_only` は終了が `null`、`date_only` は開始・終了とも `null` です。Silver は日別、API は `sessions[]` で返します。日付フィルターは該当するセッションを返します。RIPPLE は両日の観測値があれば差を計算し、基準値が 0 なら率は `null` です。降水一致は利用可能な主ソース値と現象なしフラグによる比較です。どちらかの降水が欠測なら比較判定は `null` です。観測差分の表示に因果効果を含めません。 [イベント調査](events-weather-data.md)
 
 ## ローカルで実行
 
-リポジトリルートでセットアップ済みの Python 3.12 を使用します。
+リポジトリルートで Node.js 20.19.6 または 24 を使います。
 
 ```sh
-export PYTHONPATH=src
-.venv/bin/python -m toyama_pulse.adapters.fixture_builder \
+npm ci
+npm run typecheck
+npm run build
+npm run contract:export -- --output .artifacts/contract/schema
+npm run fixture:build -- \
   --output .artifacts/contract/local --fabric .artifacts/contract/fabric
-.venv/bin/python -m toyama_pulse.parity \
+npm run parity -- \
   --local .artifacts/contract/local --fabric .artifacts/contract/fabric \
   --report .artifacts/contract/parity.json
 ```
 
-ビルダーは出力を一時領域で完成させてから公開します。同じ出力があるときは行数・ファイルハッシュを照合でき、内容が異なる版は別ディレクトリへ生成します。生成した Parquet は Git に登録しません。 `DuckDBParquetAdapter` と `FabricLakehouseSnapshotAdapter` は `AnalyticsRepository` を実装します。`list_locations()` と `get_pedestrian_counts()` の `to_dict()` は `timezone`、`crs`、`dataClassification`、`provenance`、`notes`、`items` を返します。 [Adapter ポート](../src/toyama_pulse/adapters/ports.py) · [レスポンス型](../src/toyama_pulse/contracts/models.py)
+契約 CLI は Bronze・Silver・Gold の計 13 件について `<table>.schema.json` と `<table>.spark.json` を出力し、`type-mappings.json` も保存します。#8 の PySpark Notebook では Spark 定義を `StructType.fromJson()` に渡せます。ビルド済み CLI は `dist/` の ESM を Node.js で実行します。
 
-Fabric スナップショットは `tables/<table_name>/part-*.parquet` と `_fabric_export_manifest.json` を配置します。各テーブルのマニフェストに列・自然キー・行数・ファイル SHA-256・`delta.version`・`delta.schemaString` を保存します。Fabric 側では `spark.sql.session.timeZone=Asia/Tokyo` と `spark.sql.parquet.outputTimestampType=TIMESTAMP_MICROS` を指定し、出力する Delta 版の全行を Parquet に書き出します。圧縮・パート境界は比較対象外です。検証は各パートの物理形式、マニフェスト、論理制約、データ値と API 応答を比較し、差分があれば詳細 JSON と終了コード 1 を返します。匿名の Fabric 形式出力は形式・差分検知の Stage 1 確認に使用し、実環境の独立生成結果は #8・#14 で照合します。 [Fabric パリティテスト](../tests/test_fabric_parity.py)
+ビルダーは一時ディレクトリでスナップショットを完成させてから公開します。同じ出力先への再実行ではマニフェストと既存ファイルのハッシュを照合し、内容が異なる版は別ディレクトリへ生成します。生成した Parquet は Git に登録しません。DuckDB は拡張の自動インストール・読み込みを無効にし、指定したローカルディレクトリ内のファイルにアクセスします。
+
+`DuckDBParquetAdapter` と `FabricLakehouseSnapshotAdapter` は非同期の `AnalyticsRepository` を実装します。`listLocations()` と `getPedestrianCounts()` は `timezone`、`crs`、`dataClassification`、`provenance`、`notes`、`items` を camelCase のオブジェクトで返します。HTTP 層は `serializeAnalyticsResult()` またはフレームワークの JSON 出力を使えます。読み取り完了時は Adapter の `close()` で DuckDB の接続を解放します。 [Adapter ポート](../src/adapters/ports.ts) · [レスポンス型](../src/contracts/models.ts)
+
+Fabric スナップショットは `tables/<table_name>/part-*.parquet` と `_fabric_export_manifest.json` を配置します。各テーブルのマニフェストに列・自然キー・行数・ファイル SHA-256・`delta.version`・`delta.schemaString` を保存します。Fabric 側では `spark.sql.session.timeZone=Asia/Tokyo` と `spark.sql.parquet.outputTimestampType=TIMESTAMP_MICROS` を指定し、出力する Delta 版の全行を Parquet に書き出します。圧縮・パート境界は比較対象外です。検証は各パートの物理形式、マニフェスト、論理制約、データ値と API 応答を比較し、比較結果を詳細 JSON で出力し、全項目が一致すれば終了コード 0、差分があれば 1 を返します。匿名の Fabric 形式出力は形式・差分検知の Stage 1 確認に使用し、実環境の独立生成結果は #8・#14 で照合します。 [Fabric パリティテスト](../tests/fabric-parity.test.ts)

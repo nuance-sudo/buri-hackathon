@@ -85,10 +85,10 @@ def down():
     print("Fixture service stopped.")
 
 
-def run_step(name, command, artifact, env):
+def run_step(name, command, artifact, env, cwd=HERE):
     try:
         result = subprocess.run(
-            command, cwd=HERE, env=env, stdout=subprocess.PIPE,
+            command, cwd=cwd, env=env, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, timeout=180, check=False,
         )
         code, output = result.returncode, result.stdout
@@ -121,18 +121,18 @@ def verify(probe):
                         "LOOP_BROWSER_RESULTS": str(artifact / "browser"),
                         "LOOP_PROBE": "1" if probe else "0",
                     }
-                    env["PYTHONPATH"] = os.pathsep.join(
-                        filter(None, (str(ROOT / "src"), env.get("PYTHONPATH")))
-                    )
                     commands = {
-                        "pytest": [str(ROOT / ".venv/bin/python"), "-m", "pytest", "-q",
-                                   "tests", str(ROOT / "tests"),
-                                   f"--junitxml={artifact / 'pytest.xml'}"],
-                        "vitest": [str(HERE / "node_modules/.bin/vitest"), "run"],
-                        "playwright": [str(HERE / "node_modules/.bin/playwright"), "test"],
+                        "pytest": (HERE, [str(ROOT / ".venv/bin/python"), "-m", "pytest", "-q",
+                                           "tests", f"--junitxml={artifact / 'pytest.xml'}"]),
+                        "vitest": (HERE, [str(HERE / "node_modules/.bin/vitest"), "run"]),
+                        "typecheck": (ROOT, ["npm", "run", "typecheck"]),
+                        "typecheck_tests": (ROOT, [str(ROOT / "node_modules/.bin/tsc"), "-p", "tsconfig.test.json"]),
+                        "build": (ROOT, ["npm", "run", "build"]),
+                        "vitest_contracts": (ROOT, ["npm", "test"]),
+                        "playwright": (HERE, [str(HERE / "node_modules/.bin/playwright"), "test"]),
                     }
-                    for name, command in commands.items():
-                        codes[name] = run_step(name, command, artifact, env)
+                    for name, (cwd, command) in commands.items():
+                        codes[name] = run_step(name, command, artifact, env, cwd=cwd)
                 finally:
                     service.shutdown()
                     thread.join()
@@ -153,7 +153,10 @@ def verify_failure_detection():
     codes = json.loads((artifact / "exit-codes.json").read_text())
     report = artifact / "playwright.json"
     stats = json.loads(report.read_text())["stats"] if report.exists() else {}
-    expected_codes = {"verify": 1, "pytest": 0, "vitest": 0, "playwright": 1}
+    expected_codes = {
+        "verify": 1, "pytest": 0, "vitest": 0, "typecheck": 0, "typecheck_tests": 0,
+        "build": 0, "vitest_contracts": 0, "playwright": 1,
+    }
     if (
         status != 1 or codes != expected_codes or stats.get("unexpected") != 1
         or "intentional harness failure" not in (artifact / "playwright.log").read_text()

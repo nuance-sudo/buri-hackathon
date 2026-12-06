@@ -18,13 +18,15 @@ Loop Engineering の初期成果は、固定 fixture の人流 1 件を API 経�
 
 ## 技術候補
 
+2026-12-06 に、アプリ・分析 API・データ契約・ローカル Adapter・都市分析 Agent・AWS CDK の実装言語を TypeScript に決定しました。Microsoft Fabric の #8 ETL は Notebook の PySpark / Spark SQL で実装します。開発ツール層の Stage 1・Stage 2 ハーネスは既存の構成を使います。 [ADR 0003](0003-data-contract-and-local-adapter.md)
+
 | 領域 | 検証対象 |
 | --- | --- |
-| AWS の実行・配信 | S3 / CloudFront、API Gateway / Lambda、AWS CDK |
+| AWS の実行・配信 | S3 / CloudFront、API Gateway / Lambda（Node.js）、AWS CDK（TypeScript） |
 | AWS のローカル連携 | 公式 Emulator と公式 Skill。S3、Lambda、API Gateway、CDK 連携は操作ごとに確かめ、対応が不足する箇所は SAM CLI 等を評価する。 [公式ドキュメント](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-agent.html) · [スパイク #2](https://github.com/nuance-sudo/buri-hackathon/issues/2) |
-| Fabric からの配信 | Data Factory または Notebook による収集・変換、Parquet / GeoJSON のスナップショット。ライブ GraphQL は任意の連携方式 |
-| アプリと開発時のデータアクセス | React / Vite / TypeScript、MapLibre GL JS（採用済み）、Python / FastAPI / uv、DuckDB / Parquet / GeoJSON。 [ADR 0002](0002-map-rendering-and-visualization.md) |
-| AI エージェント | Strands Agents、Bedrock、AgentCore Runtime / Dev、Mock LLM、JSON Schema ベースの Generative UI |
+| Fabric からの配信 | Data Factory または Notebook による収集、Notebook の PySpark / Spark SQL による変換、Parquet / GeoJSON のスナップショット。ライブ GraphQL は任意の連携方式 |
+| アプリと開発時のデータアクセス | Node.js / React / Vite / TypeScript、MapLibre GL JS、`@duckdb/node-api` / Parquet / GeoJSON。 [ADR 0002](0002-map-rendering-and-visualization.md) |
+| AI エージェント | Strands Agents TypeScript SDK、Bedrock、AgentCore Runtime / Dev、Mock LLM、JSON Schema ベースの Generative UI |
 
 ## データ契約
 

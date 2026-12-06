@@ -7,6 +7,7 @@ EMULATOR = $(PYTHON) tools/aws-emulator/run.py
 setup:
 	$(PYTHON) -m venv .venv
 	.venv/bin/python -m pip install --require-hashes -r tools/loop/requirements.txt
+	npm ci
 	npm --prefix tools/loop ci
 	@if [ -z "$$PLAYWRIGHT_CHROMIUM_EXECUTABLE" ]; then cd tools/loop && ./node_modules/.bin/playwright install chromium; fi
 
