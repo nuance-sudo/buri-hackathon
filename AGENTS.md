@@ -37,6 +37,7 @@ git diff --check HEAD
 
 Stage 2 は Linux のネイティブ実行を前提とする。`AWS_EMULATOR_BIN` または PATH で実行ファイルを指定できる。導入手順、確認済みのバージョン、公式 Skill はスパイクの記録を参照する。 [AWS Emulator の導入と互換性スパイク](docs/aws-emulator-spike.md)
 
+- 実装言語は原則 TypeScript を使う。Microsoft Fabric Notebook（PySpark / Spark SQL）や、TypeScript に適切な公式 SDK・ライブラリがない領域のみ Python を使う。 [ADR 0001](docs/adr/0001-project-foundation.md) · [ADR 0003](docs/adr/0003-data-contract-and-local-adapter.md)
 - AWS にアクセスするローカル処理では、親プロセスの `AWS_*` を破棄し、その回の専用資格情報と CA を使う。STS が `000000000000` を返すことを確認し、ループバック以外の宛先を拒否する。認証情報は Git に登録しない。 [Emulator #2](https://github.com/nuance-sudo/buri-hackathon/issues/2)
 - 自動検証には決定的な合成 fixture を用い、実データのサンプルと分けて保存する。地図の E2E は時刻・カメラ・画面サイズを固定し、外部タイルに依存しない地図を使う。 [人流調査 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) · [PULSE #10](https://github.com/nuance-sudo/buri-hackathon/issues/10)
 - まちナビのコードは主催者の回答を確認してから流用を判断する。実データを追加するときは先に利用条件を確認し、加工・公開・再配布に必要な条件を記録する。 [データ利用の確認事項](docs/adr/0001-project-foundation.md#未確認事項)

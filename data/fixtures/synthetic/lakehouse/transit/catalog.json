@@ -1,0 +1,14 @@
+{
+  "feeds": [
+    {
+      "uid": "SYN_REGULAR",
+      "source_id": "schedule-regular",
+      "directory": "regular"
+    },
+    {
+      "uid": "SYN_SPECIAL",
+      "source_id": "schedule-special",
+      "directory": "special"
+    }
+  ]
+}

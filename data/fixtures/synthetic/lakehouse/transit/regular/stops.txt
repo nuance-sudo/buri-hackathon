@@ -1,0 +1,4 @@
+stop_id,stop_name,stop_lat,stop_lon
+SYN_STOP_01,Synthetic STOP 01,-23.451,12.34
+SYN_STOP_02,Synthetic STOP 02,-23.4507,12.3421
+SYN_STOP_03,Synthetic STOP 03,-23.4495,12.3441

@@ -1,0 +1,25 @@
+{
+  "name": "toyama-pulse",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "test": "vitest run",
+    "fixture:build": "node dist/adapters/fixture-builder.js",
+    "parity": "node dist/parity/cli.js",
+    "contract:export": "node dist/contracts/export-cli.js"
+  },
+  "dependencies": {
+    "@duckdb/node-api": "1.4.4-r.4",
+    "iconv-lite": "0.7.2"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.37",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  }
+}

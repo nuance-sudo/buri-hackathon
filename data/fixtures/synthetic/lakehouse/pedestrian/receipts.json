@@ -1,0 +1,68 @@
+[
+  {
+    "location_id": "SYN_CAM_01",
+    "date_jst": "2026-04-27",
+    "path": "pedestrian/01_2026-04-27.csv",
+    "http_status": 200
+  },
+  {
+    "location_id": "SYN_CAM_01",
+    "date_jst": "2026-05-01",
+    "path": "pedestrian/01_2026-05-01.csv",
+    "http_status": 200
+  },
+  {
+    "location_id": "SYN_CAM_01",
+    "date_jst": "2026-05-02",
+    "path": "pedestrian/01_2026-05-02.csv",
+    "http_status": 404
+  },
+  {
+    "location_id": "SYN_CAM_01",
+    "date_jst": "2026-05-03",
+    "path": "pedestrian/01_2026-05-03.csv",
+    "http_status": 200
+  },
+  {
+    "location_id": "SYN_CAM_01",
+    "date_jst": "2026-05-04",
+    "path": "pedestrian/01_2026-05-04.csv",
+    "http_status": 200
+  },
+  {
+    "location_id": "SYN_CAM_01",
+    "date_jst": "2026-05-11",
+    "path": "pedestrian/01_2026-05-11.csv",
+    "http_status": 200
+  },
+  {
+    "location_id": "SYN_CAM_01",
+    "date_jst": "2026-05-18",
+    "path": "pedestrian/01_2026-05-18.csv",
+    "http_status": 404
+  },
+  {
+    "location_id": "SYN_CAM_02",
+    "date_jst": "2026-05-04",
+    "path": "pedestrian/02_2026-05-04.csv",
+    "http_status": 200
+  },
+  {
+    "location_id": "SYN_CAM_03",
+    "date_jst": "2026-05-04",
+    "path": "pedestrian/03_2026-05-04.csv",
+    "http_status": 200
+  },
+  {
+    "location_id": "SYN_CAM_03",
+    "date_jst": "2026-05-05",
+    "path": "pedestrian/03_2026-05-05.csv",
+    "http_status": 200
+  },
+  {
+    "location_id": "SYN_CAM_01",
+    "date_jst": "2026-05-04",
+    "path": "pedestrian/01_2026-05-04.csv",
+    "http_status": 200
+  }
+]
