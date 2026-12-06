@@ -4,7 +4,7 @@
 
 ## 対象地域と機能
 
-初期の対象候補は富山駅から総曲輪・西町までです。実際に扱う地点と期間は、人流の観測範囲と公共交通データの有効期間を確認して決めます。 [人流データ調査記録](docs/ai-camera-pedestrian-data.md) · [人流データ調査 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) · [GTFS・地図データ調査記録](docs/gtfs-map-buildings.md) · [GTFS・地図データ調査 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5)
+初期の対象候補は富山駅から総曲輪・西町までです。イベント周辺の観測通行量の比較では、2024-04-01 以降を候補とし、気象庁の観測値と対象日に有効な公共交通の予定を重ねます。 [人流データ調査記録](docs/ai-camera-pedestrian-data.md) · [人流データ調査 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) · [GTFS・地図データ調査記録](docs/gtfs-map-buildings.md) · [GTFS・地図データ調査 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) · [イベント・気象データ調査](docs/events-weather-data.md)
 
 | 機能 | 位置付け | できること |
 | --- | --- | --- |

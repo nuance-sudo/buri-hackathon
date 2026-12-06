@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>イベント・気象データ 調査サマリー | TOYAMA PULSE</title>
+  <style>
+    :root {
+      --bg: #f6f8fb; --surface: #fff; --soft: #f0f4fa; --text: #142033;
+      --muted: #52647d; --border: #dde5f0; --blue: #1d5fd6;
+      --teal: #097a70; --amber: #955304; --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--text); background: var(--bg); line-height: 1.65;
+      font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, sans-serif; }
+    .wrap { max-width: 1120px; margin: auto; }
+    .hero { background: linear-gradient(125deg, #0d3b4c, #0a716e 55%, #1d5fd6);
+      color: white; padding: 34px 24px; }
+    .hero p { margin: 0; max-width: 820px; }
+    h1 { margin: 8px 0; font-size: clamp(23px, 4vw, 32px); line-height: 1.3; }
+    h2 { margin: 0 0 12px; font-size: 19px; }
+    h3 { margin: 0 0 8px; font-size: 16px; line-height: 1.4; }
+    p { margin: 6px 0 12px; }
+    main { padding: 24px 18px 44px; }
+    section { padding: 19px 22px; margin-bottom: 20px; }
+    section, .kpi { background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: 0 2px 10px #1420330d; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 246px), 1fr)); gap: 12px; }
+    .kpi { padding: 14px 16px; }
+    .kpi strong { display: block; font-size: 20px; }
+    .kpis { margin-bottom: 20px; }
+    .quiet { color: var(--muted); font-size: 13px; }
+    .hero .quiet { color: #d8edea; }
+    a { color: var(--blue); text-underline-offset: 3px; }
+    nav { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 15px; }
+    .card { background: var(--soft); padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
+    .card p { margin: 4px 0; }
+    .precision { color: var(--teal); font-size: 12px; overflow-wrap: anywhere; }
+    .scroll { overflow-x: auto; }
+    .timeline { min-width: 585px; width: 100%; height: auto; display: block; }
+    .timeline text, .chart text { font-family: inherit; font-size: 13px; fill: var(--muted); }
+    .timeline .name { fill: var(--text); font-size: 14px; font-weight: 600; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 7px; margin: 12px 0; }
+    button { padding: 6px 12px; background: var(--soft); color: var(--text); border: 1px solid var(--border);
+      border-radius: 999px; font: inherit; font-size: 13px; cursor: pointer; }
+    button[aria-pressed="true"] { color: white; background: var(--blue); border-color: var(--blue); }
+    :focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 5px 16px; }
+    .legend span::before { content: ""; display: inline-block; vertical-align: middle; margin-right: 6px;
+      width: 16px; border-top: 3px solid var(--blue); }
+    .legend .reference::before { border-color: var(--teal); border-top-style: dashed; }
+    .legend .window::before { border: 7px solid #e7f0ff; width: 2px; }
+    .plots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0 14px; }
+    figure { margin: 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; }
+    figcaption { font-weight: 600; }
+    .chart { width: 100%; display: block; }
+    .chart .gridline { stroke: var(--border); }
+    .chart .event-line, .chart .reference-line { fill: none; stroke-width: 2.3; }
+    .chart .event-line { stroke: var(--blue); }
+    .chart .reference-line { stroke: var(--teal); stroke-dasharray: 5 3; }
+    .chart .event-point { fill: var(--blue); }
+    .chart .reference-point { fill: var(--surface); stroke: var(--teal); stroke-width: 1.5; }
+    details { margin: 10px 0; }
+    summary { cursor: pointer; color: var(--blue); font-weight: 600; }
+    table { border-collapse: collapse; width: 100%; margin: 7px 0; font-size: 13px; white-space: nowrap; }
+    th, td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    thead th { background: var(--soft); }
+    .selected-row { background: #edf4ff; }
+    .note { padding: 8px 12px; background: #fff4e5; border-left: 3px solid #c26d0a; color: var(--amber); }
+    footer { color: var(--muted); font-size: 13px; }
+    @media (max-width: 680px) { main { padding-inline: 12px; } section { padding: 14px; } .plots { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <p class="quiet">TOYAMA PULSE · 実現性検証 #6 · 2026-12-06 JST</p>
+      <h1>イベント・気象データ</h1>
+      <p>富山市中心市街地の過去イベントと、同じカメラ・曜日・時間帯の観測通行量を比較しました。気象の主ソースは気象庁の富山地方気象台です。</p>
+    </div>
+  </header>
+  <main class="wrap">
+    <nav aria-label="ページ内の目次">
+      <a href="#coverage">期間重複</a><a href="#events">選定イベント</a><a href="#comparison">時間帯別比較</a><a href="#weather">気象 2 系統</a>
+    </nav>
+    <div class="grid kpis">
+      <div class="kpi"><span class="quiet">公式根拠を確認</span><strong>3 イベント</strong>駅通路・広場・城址公園周辺</div>
+      <div class="kpi"><span class="quiet">4 ソースを照合</span><strong>8 日</strong>開催日 4 日と同曜日の基準日候補 4 日</div>
+      <div class="kpi"><span class="quiet">人流の比較対象</span><strong>05:00–24:00 JST</strong>1 時間枠・地点ごとの延べ通過数</div>
+    </div>
+
+    <section id="coverage">
+      <h2>期間重複</h2>
+      <div class="scroll">
+        <svg class="timeline" viewBox="0 0 940 200" role="img" aria-labelledby="timeline-title timeline-desc">
+          <title id="timeline-title">GTFS・カメラ・気象・選定イベントの期間</title>
+          <desc id="timeline-desc">GTFS は 2022-06-01 から 2027-03-13。カメラは 2023-02-25 から 2026-12-04、2024-04-01 以降が安定期。気象は安定期の端点と対象 8 日を確認。イベントは 2025 年 3 月、2026 年 6 月と 9 月に開催。</desc>
+          <g id="timeline-drawing"></g>
+        </svg>
+      </div>
+      <p class="quiet">出典は #4 人流調査、#5 GTFS 調査、#6 気象時別表。気象は端点と対象 8 日を取得しました。カメラには既知欠損日があります。GTFS は予定運行です。</p>
+    </section>
+
+    <section id="events">
+      <h2>選定イベント</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>つながるweekend⁺</h3>
+          <p>2025-03-23（日）10:00–16:00</p>
+          <p class="precision"><code>exact_datetime</code></p>
+          <p>富山駅南北自由通路 · カメラ 07</p>
+          <p class="quiet">当日 12 時　晴れ・20.0 ℃</p>
+          <p><a href="https://tohokatsu.city.toyama.lg.jp/topics/past-event/weekend_20250323/">市の開催案内</a> · <a href="https://toyamachimirai.com/past/page/3/">主催者アーカイブ</a></p>
+        </article>
+        <article class="card">
+          <h3>超絶！ザ・スゴ技ショー VOL80</h3>
+          <p>2026-06-13（土）10:30–16:00</p>
+          <p class="precision"><code>exact_datetime</code></p>
+          <p>グランドプラザ · カメラ 17（総曲輪フェリオ北西側）</p>
+          <p class="quiet">当日 12 時　晴れ・27.7 ℃</p>
+          <p><a href="https://www.siminplaza.co.jp/?tid=105980">運営元の日時・終了案内</a></p>
+        </article>
+        <article class="card">
+          <h3>第66回富山まつり</h3>
+          <p>2026-09-26（土）・27（日）各 10:00–21:00</p>
+          <p class="precision"><code>multi_day_per_day_hours</code></p>
+          <p>富山城址公園・城址大通り周辺 · カメラ 14（市民プラザ前）</p>
+          <p class="quiet">当日 12 時　26 日は曇・20.9 ℃、27 日は曇・25.0 ℃</p>
+          <p><a href="https://www.city.toyama.lg.jp/bunka/b_event/1017665.html">市の開催案内</a> · <a href="https://www.toyamashi-kankoukyoukai.jp/feature/toyama-matsuri/">公式日程・終了案内</a></p>
+        </article>
+      </div>
+      <p class="quiet">公表時刻は予定値。参照座標の CRS は EPSG:4326。天気・気温は富山地方気象台の 12 時観測。取得日は JST 2026-12-06。</p>
+    </section>
+
+    <section id="comparison">
+      <h2>開催日と同曜日の基準日候補</h2>
+      <p class="quiet">各組は同地点・1 週前の同曜日・同じ時間枠。グラフの薄青部分は開催時間に完全に含まれる比較枠です。</p>
+      <div class="tabs" role="group" aria-label="比較する開催日">
+        <button type="button" data-pair="station" aria-pressed="true">3月23日 · 駅</button>
+        <button type="button" data-pair="show" aria-pressed="false">6月13日 · グランドプラザ</button>
+        <button type="button" data-pair="festival1" aria-pressed="false">9月26日 · 富山まつり</button>
+        <button type="button" data-pair="festival2" aria-pressed="false">9月27日 · 富山まつり</button>
+      </div>
+      <p id="comparison-result" aria-live="polite"></p>
+      <div class="legend quiet"><span id="legend-event"></span><span id="legend-reference" class="reference"></span><span class="window">比較時間枠</span></div>
+      <div id="plots" class="plots"></div>
+      <details>
+        <summary>時間帯別の数値を表示</summary>
+        <div class="scroll"><table>
+          <thead><tr><th scope="col">枠開始 JST</th><th scope="col">通過数<br>開催 / 基準</th><th scope="col">気温 ℃<br>開催 / 基準</th><th scope="col">降水 mm<br>開催 / 基準</th><th scope="col">日照 h<br>開催 / 基準</th></tr></thead>
+          <tbody id="hourly"></tbody>
+        </table></div>
+      </details>
+      <p class="quiet">気温は枠開始時の値、降水量と日照時間は枠終了までの 1 時間の値です。「なし」は降水現象なし（原記号 <code>--</code>）、「—」は値なしです。日照の値なしは線をつなぎません。出典は富山市 AI カメラ人流データ、気象庁ホームページ。グラフ用に抽出・加工しています。</p>
+      <p class="note">各組とも気象差があり、基準日候補の周辺催事は網羅的に未確認です。観測差から催事の因果効果、個人の移動経路、ユニーク人数は推定しません。</p>
+    </section>
+
+    <section id="weather">
+      <h2>気象 2 系統の比較</h2>
+      <div class="scroll"><table>
+        <thead><tr><th scope="col">項目</th><th scope="col">A 気象庁</th><th scope="col">B AI カメラサイト</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">採用方針</th><td>主ソース。富山地方気象台の実測</td><td>表示照合用。上流の出所・地点が未確認</td></tr>
+          <tr><th scope="row">取得</th><td>CSV は POST、時別表は GET</td><td>日次静的 GET、CP932・ヘッダーなし</td></tr>
+          <tr><th scope="row">内容</th><td>気温・降水・日照・風・湿度・積雪ほか</td><td>時・天気・気温・積雪。降水・日照列なし</td></tr>
+          <tr><th scope="row">品質と公開</th><td>品質と現象なしを保持。出典と加工を表示</td><td>品質情報なし。原本の再配布条件は確認中</td></tr>
+        </tbody>
+      </table></div>
+      <h3>12 時の実値</h3>
+      <div class="scroll"><table>
+        <thead><tr><th scope="col">日付 JST</th><th scope="col">A 気温・天気</th><th scope="col">B 気温・天気</th><th scope="col">A 降水 mm<br>12:00–13:00</th><th scope="col">積雪 cm<br>A / B</th></tr></thead>
+        <tbody id="weather-values"></tbody>
+      </table></div>
+      <p class="quiet">原記号 <code>--</code> は現象なし、<code>×</code> は欠測です。降水の <code>0.0</code> には 0.5 mm 未満の現象が含まれます。B の第 4 列は表示コードで積雪と確認しました。</p>
+    </section>
+    <footer>
+      <p><strong>出典</strong>　<a href="https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html">富山市 AI カメラ人流データ</a> · <a href="https://www.data.jma.go.jp/stats/etrn/">気象庁 過去の気象データ検索</a> · <a href="https://toyama-ai.com/toyama_aicamera/assets/common.js">AI カメラ気象の表示コード</a> · <a href="https://gtfs-data.jp/search?target_feed=chitetsu*chitetsushinaidensha">GTFS データリポジトリ・富山地方鉄道</a></p>
+    </footer>
+  </main>
+  <script type="application/json" id="observations">{
+      "pairs": {
+        "station": {"camera":"07","start":10,"end":16,"days":[{"date":"2025-03-23","values":[[760,13.4,0.0,0.0,"--"],[430,11.7,0.0,0.4,"--"],[878,11.9,0.0,1.0,"--"],[1148,14.5,0.0,1.0,"--"],[2996,17.5,0.0,1.0,"--"],[4194,18.2,0.0,1.0,"--"],[4433,18.8,0.0,1.0,"--"],[4244,20.0,0.0,1.0,"--"],[4175,20.9,0.0,1.0,"--"],[3514,20.3,0.0,1.0,"--"],[3146,17.8,0.0,0.9,"--"],[2598,16.1,0.0,1.0,"--"],[1741,13.5,0.0,0.2,"--"],[1415,11.9,0.0,0.0,"--"],[1022,11.2,0.0,null,"--"],[773,11.1,0.0,null,"--"],[777,10.7,0.0,null,"--"],[419,10.1,0.0,null,"--"],[299,9.2,0.0,null,"--"]]},{"date":"2025-03-16","values":[[233,4.2,1.0,null,"1.0"],[494,4.2,0.5,0.0,"0.5"],[755,4.4,1.5,0.0,"1.5"],[1151,4.6,2.0,0.0,"2.0"],[2845,5.0,0.5,0.0,"0.5"],[3663,5.7,0.5,0.0,"0.5"],[3010,7.1,0.0,0.0,"0.0"],[3140,7.6,0.0,0.0,"0.0"],[3426,7.7,1.5,0.0,"1.5"],[3119,7.8,1.5,0.0,"1.5"],[3091,7.5,2.0,0.0,"2.0"],[2170,7.5,2.0,0.0,"2.0"],[1620,7.5,0.5,0.0,"0.5"],[1293,7.6,1.0,null,"1.0"],[932,7.3,0.5,null,"0.5"],[773,6.7,0.0,null,"0.0"],[470,6.8,0.0,null,"0.0"],[335,6.7,0.0,null,"0.0"],[259,6.3,0.5,null,"0.5"]]}]},
+        "show": {"camera":"17","start":11,"end":16,"days":[{"date":"2026-06-13","values":[[30,17.0,0.0,1.0,"--"],[75,18.1,0.0,1.0,"--"],[81,21.2,0.0,1.0,"--"],[157,23.0,0.0,1.0,"--"],[240,25.5,0.0,1.0,"--"],[472,26.0,0.0,1.0,"--"],[673,27.5,0.0,1.0,"--"],[833,27.7,0.0,1.0,"--"],[801,28.1,0.0,1.0,"--"],[842,27.1,0.0,1.0,"--"],[757,27.2,0.0,1.0,"--"],[776,26.9,0.0,1.0,"--"],[640,26.4,0.0,0.9,"--"],[609,25.4,0.0,0.9,"--"],[332,24.6,0.0,0.0,"--"],[168,23.2,0.0,null,"--"],[129,22.7,0.0,null,"--"],[119,22.5,0.0,null,"--"],[54,21.6,0.0,null,"--"]]},{"date":"2026-06-06","values":[[34,20.4,0.0,0.3,"--"],[58,21.7,0.0,0.0,"--"],[59,22.1,0.0,0.0,"--"],[110,22.5,0.0,0.0,"0.0"],[189,21.7,0.0,0.0,"0.0"],[407,22.1,0.0,0.4,"0.0"],[551,23.7,0.0,0.7,"--"],[624,26.0,0.0,0.7,"--"],[521,26.1,0.0,0.6,"--"],[620,26.2,0.0,0.9,"--"],[652,26.7,0.0,0.7,"--"],[577,25.4,0.0,0.8,"--"],[510,25.0,0.0,0.3,"--"],[446,23.8,0.0,0.4,"--"],[316,22.5,0.0,0.0,"--"],[176,21.6,0.0,null,"--"],[134,20.8,0.0,null,"--"],[74,20.4,0.0,null,"--"],[48,20.1,0.0,null,"--"]]}]},
+        "festival1": {"camera":"14","start":10,"end":21,"days":[{"date":"2026-09-26","values":[[0,18.3,0.0,0.0,"0.0"],[2,18.3,0.5,0.0,"0.5"],[4,18.7,0.0,0.0,"0.0"],[18,18.9,0.0,0.0,"0.0"],[44,19.7,0.0,0.0,"0.0"],[77,20.9,0.0,0.0,"0.0"],[153,20.9,0.0,0.0,"--"],[193,20.9,0.0,0.0,"--"],[177,20.9,0.0,0.0,"--"],[142,21.1,0.0,0.0,"--"],[203,21.6,0.0,0.0,"--"],[156,21.3,0.0,0.0,"--"],[94,20.8,0.0,0.0,"--"],[19,20.5,0.0,null,"--"],[16,20.8,0.0,null,"--"],[15,20.6,0.0,null,"--"],[0,19.9,0.0,null,"--"],[0,19.8,0.0,null,"--"],[0,19.3,0.0,null,"--"]]},{"date":"2026-09-19","values":[[3,22.3,0.0,0.0,"--"],[13,22.1,0.0,0.2,"--"],[14,23.6,0.0,0.2,"--"],[14,24.6,0.0,0.7,"--"],[16,26.5,0.0,1.0,"--"],[37,27.5,0.0,1.0,"--"],[50,28.5,0.0,1.0,"--"],[90,28.7,0.0,1.0,"--"],[125,28.1,0.0,0.9,"--"],[66,27.6,0.0,0.5,"--"],[154,26.9,0.0,0.2,"--"],[153,26.3,0.0,0.1,"--"],[115,25.6,0.0,0.0,"--"],[18,24.6,0.0,null,"--"],[22,24.2,0.0,null,"--"],[5,24.2,0.0,null,"--"],[0,24.6,0.0,null,"--"],[0,24.1,0.0,null,"--"],[0,23.4,0.0,null,"--"]]}]},
+        "festival2": {"camera":"14","start":10,"end":21,"days":[{"date":"2026-09-27","values":[[3,18.7,0.0,0.0,"--"],[19,18.7,0.0,0.0,"--"],[19,19.4,0.0,0.0,"--"],[183,20.5,0.0,0.2,"--"],[274,22.0,0.0,0.4,"--"],[399,23.6,0.0,1.0,"--"],[484,25.2,0.0,0.8,"--"],[834,25.0,0.0,0.0,"0.0"],[911,23.8,0.0,0.0,"--"],[950,23.4,0.0,0.0,"--"],[590,23.5,0.0,0.0,"--"],[553,23.2,0.0,0.0,"--"],[158,23.6,0.0,0.0,"--"],[26,22.2,0.0,null,"--"],[39,23.0,0.0,null,"0.0"],[0,22.5,0.0,null,"0.0"],[0,22.2,0.0,null,"--"],[0,21.5,0.0,null,"--"],[0,21.5,0.0,null,"--"]]},{"date":"2026-09-20","values":[[5,22.0,0.0,0.0,"0.0"],[16,22.3,0.0,0.0,"0.0"],[13,22.3,0.0,0.0,"0.0"],[11,22.2,0.0,0.0,"0.0"],[35,22.1,0.0,0.0,"0.0"],[98,23.5,0.0,0.2,"--"],[131,25.0,0.0,0.0,"--"],[88,25.1,0.0,0.0,"0.0"],[82,24.1,0.0,0.0,"0.0"],[105,24.3,0.0,0.0,"--"],[86,24.6,0.0,0.0,"0.0"],[55,24.4,0.5,0.0,"0.5"],[73,23.9,0.0,0.0,"0.0"],[1,24.1,0.5,null,"0.5"],[1,23.9,0.0,null,"0.0"],[0,23.1,0.0,null,"--"],[0,23.1,0.0,null,"--"],[0,22.3,0.0,null,"--"],[0,22.3,0.0,null,"--"]]}]}
+      },
+      "noon": [
+        ["2025-03-23", "20.0 ℃・晴れ", "18.1 ℃・晴", "--", "-- / 0.0"],
+        ["2025-03-16", "7.6 ℃・雨", "6.1 ℃・霧雨", "0.0", "-- / 0.0"],
+        ["2026-06-13", "27.7 ℃・晴れ", "27.0 ℃・晴", "--", "× / 0.0"],
+        ["2026-06-06", "26.0 ℃・晴れ", "22.3 ℃・晴", "--", "× / 0.0"],
+        ["2026-09-26", "20.9 ℃・曇", "20.4 ℃・霧雨", "--", "× / 0.0"],
+        ["2026-09-19", "28.7 ℃・晴れ", "27.0 ℃・晴", "--", "× / 0.0"],
+        ["2026-09-27", "25.0 ℃・曇", "24.6 ℃・晴", "0.0", "× / 0.0"],
+        ["2026-09-20", "25.1 ℃・曇", "25.8 ℃・晴", "0.0", "× / 0.0"]
+      ]
+    }</script>
+  <script>
+    const { pairs, noon } = JSON.parse(document.querySelector('#observations').textContent);
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const integer = new Intl.NumberFormat('ja-JP');
+    const buttons = [...document.querySelectorAll('[data-pair]')];
+    const hours = Array.from({ length: 19 }, (_, i) => i + 5);
+    const metrics = [
+      { label: '観測通行量（延べ通過数）', decimals: 0 },
+      { label: '気温（℃）', decimals: 1 },
+      { label: '降水量（mm）', decimals: 1 },
+      { label: '日照時間（h）', decimals: 1 },
+    ];
+
+    function svgElement(parent, tag, attributes, label) {
+      const el = document.createElementNS(svgNs, tag);
+      Object.entries(attributes).forEach(([key, value]) => el.setAttribute(key, value));
+      if (label !== undefined) el.textContent = label;
+      parent.append(el);
+      return el;
+    }
+
+    function drawTimeline() {
+      const root = document.querySelector('#timeline-drawing');
+      const time = date => Date.parse(`${date}T00:00:00+09:00`);
+      const begin = time('2022-06-01');
+      const end = time('2027-03-13');
+      const x = date => 158 + (time(date) - begin) / (end - begin) * 743;
+      for (const year of [2023, 2024, 2025, 2026, 2027]) {
+        const at = x(`${year}-01-01`);
+        svgElement(root, 'line', { x1: at, x2: at, y1: 22, y2: 176, stroke: '#dde5f0' });
+        svgElement(root, 'text', { x: at, y: 18, 'text-anchor': 'middle' }, `${year}`);
+      }
+      const tracks = [
+        ['市内電車 GTFS', '2022-06-01', '2027-03-13', '#0e9384'],
+        ['AI カメラ', '2023-02-25', '2026-12-04', '#1d5fd6'],
+        ['気象庁の確認日', '2024-04-01', '2026-12-04', '#c26d0a'],
+      ];
+      for (const [i, [name, from, until, color]] of tracks.entries()) {
+        const y = 46 + 40 * i;
+        svgElement(root, 'text', { x: 4, y: y + 4, class: 'name' }, name);
+        svgElement(root, 'line', {
+          x1: x(from), x2: x(until), y1: y, y2: y, stroke: color,
+          'stroke-width': i === 2 ? 2 : 8, 'stroke-dasharray': i === 2 ? '3 3' : 'none',
+          'stroke-linecap': 'round',
+        });
+        svgElement(root, 'text', { x: x(from), y: y + 19 }, from);
+        svgElement(root, 'text', { x: x(until), y: y + 19, 'text-anchor': 'end' }, until);
+      }
+      svgElement(root, 'rect', { x: x('2024-04-01'), y: 82, width: x('2026-12-04') - x('2024-04-01'), height: 8, fill: '#14499d' });
+      svgElement(root, 'text', { x: x('2024-04-01'), y: 105 }, '2024-04-01 安定期');
+      svgElement(root, 'text', { x: 4, y: 171, class: 'name' }, '選定イベント');
+      for (const [date, label, anchor] of [
+        ['2025-03-23', '3月23日', 'middle'],
+        ['2026-06-13', '6月13日', 'end'],
+        ['2026-09-26', '9月26–27日', 'start'],
+      ]) {
+        svgElement(root, 'circle', { cx: x(date), cy: 166, r: 5, fill: '#a3395a' });
+        svgElement(root, 'text', { x: x(date), y: 189, 'text-anchor': anchor }, label);
+      }
+    }
+
+    function makeChart(metric, index, pair) {
+      const figure = document.createElement('figure');
+      const caption = document.createElement('figcaption');
+      caption.textContent = metric.label;
+      figure.append(caption);
+      const svg = svgElement(figure, 'svg', {
+        class: 'chart', viewBox: '0 0 500 145', role: 'img',
+        'aria-label': `${metric.label}の時間帯別比較。時間帯別の数値は下の表から参照できます。`,
+      });
+      const samples = pair.days.map(day => day.values.map(row => row[index]));
+      const values = samples.flat().filter(value => value !== null);
+      const low = index === 1 && values.length > 0 ? Math.floor(Math.min(...values) / 5) * 5 : 0;
+      const high = index === 1 && values.length > 0
+        ? Math.max(low + 5, Math.ceil(Math.max(...values) / 5) * 5)
+        : Math.max(1, ...values);
+      const x = hour => 46 + (hour - 5) / 18 * 439;
+      const y = value => 109 - (value - low) / (high - low) * 89;
+      const end = Math.min(23, pair.end);
+      svgElement(svg, 'rect', {
+        x: x(pair.start), y: 17, width: x(end) - x(pair.start), height: 94, fill: '#e7f0ff',
+      });
+      for (const value of [low, (low + high) / 2, high]) {
+        svgElement(svg, 'line', { class: 'gridline', x1: 46, x2: 485, y1: y(value), y2: y(value) });
+        svgElement(svg, 'text', { x: 40, y: y(value) + 4, 'text-anchor': 'end' },
+          index === 0 ? integer.format(Math.round(value)) : value.toFixed(metric.decimals));
+      }
+      for (const hour of [5, 8, 11, 14, 17, 20, 23]) {
+        svgElement(svg, 'text', { x: x(hour), y: 132, 'text-anchor': 'middle' }, `${hour}時`);
+      }
+      for (const [series, readings] of samples.entries()) {
+        const className = series === 0 ? 'event' : 'reference';
+        let path = '';
+        let previous = null;
+        readings.forEach((value, i) => {
+          if (value !== null) path += `${previous === null ? 'M' : 'L'}${x(hours[i])} ${y(value)} `;
+          previous = value;
+        });
+        svgElement(svg, 'path', { d: path, class: `${className}-line` });
+        readings.forEach((value, i) => {
+          if (value === null) return;
+          const point = svgElement(svg, 'circle', { cx: x(hours[i]), cy: y(value), r: 2.8, class: `${className}-point` });
+          svgElement(point, 'title', {}, `${pair.days[series].date} ${hours[i]}時　${value}`);
+        });
+      }
+      return figure;
+    }
+
+    function addRow(body, values, selected = false) {
+      const row = body.insertRow();
+      if (selected) row.className = 'selected-row';
+      const label = document.createElement('th');
+      label.scope = 'row';
+      label.textContent = values[0];
+      row.append(label);
+      for (const value of values.slice(1)) row.insertCell().textContent = value;
+    }
+
+    function displayCell(row, metricIndex) {
+      const value = row[metricIndex];
+      if (value === null) return '—';
+      if (metricIndex === 2 && row[4] === '--') return 'なし';
+      return metricIndex === 0 ? integer.format(value) : value.toFixed(1);
+    }
+
+    function selectPair(key) {
+      const pair = pairs[key];
+      const [event, reference] = pair.days;
+      for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.pair === key));
+      document.querySelector('#legend-event').textContent = `開催日 ${event.date}`;
+      document.querySelector('#legend-reference').textContent = `基準日候補 ${reference.date}`;
+      const range = day => day.values.slice(pair.start - 5, pair.end - 5);
+      const [eventRows, referenceRows] = pair.days.map(range);
+      const n = eventRows.filter((row, i) => row[0] !== null && referenceRows[i][0] !== null).length;
+      let totals = '観測通行量の欠測により全枠の差分は未定義';
+      if (n === eventRows.length) {
+        const [count, baseline] = [eventRows, referenceRows].map(rows => rows.reduce((sum, row) => sum + row[0], 0));
+        const change = count - baseline;
+        const rate = baseline === 0 ? '未定義' : `${(change * 100 / baseline).toFixed(1)}%`;
+        const signed = `${change >= 0 ? '+' : ''}${integer.format(change)}`;
+        totals = `${integer.format(count)} / ${integer.format(baseline)} 通過 · 差分 ${signed}（増減率 ${rate}）`;
+      }
+      document.querySelector('#comparison-result').textContent =
+        `カメラ ${pair.camera} · ${pair.start}:00–${pair.end}:00 JST · ${totals} · 基準日 1 日、${n}/${pair.end - pair.start} 枠`;
+      document.querySelector('#plots').replaceChildren(...metrics.map((metric, i) => makeChart(metric, i, pair)));
+      const table = document.querySelector('#hourly');
+      table.replaceChildren();
+      for (const [i, hour] of hours.entries()) {
+        const cells = metrics.map((_, metric) =>
+          `${displayCell(event.values[i], metric)} / ${displayCell(reference.values[i], metric)}`);
+        addRow(table, [`${String(hour).padStart(2, '0')}:00`, ...cells], hour >= pair.start && hour < pair.end);
+      }
+    }
+
+    drawTimeline();
+    const weatherTable = document.querySelector('#weather-values');
+    for (const row of noon) addRow(weatherTable, row);
+    for (const button of buttons) button.addEventListener('click', () => selectPair(button.dataset.pair));
+    selectPair('station');
+  </script>
+</body>
+</html>
