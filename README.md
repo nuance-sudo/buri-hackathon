@@ -1,29 +1,115 @@
 # TOYAMA PULSE
 
-富山市中心市街地の観測通行量と公共交通を地図上で比較し、時間帯や場所による街の活動の違いを読み解く都市分析プロジェクトです。Microsoft Fabric で都市データを統合・分析し、インタラクティブ地図（2.5D）や都市分析エージェントで利用します。成果物はぶり会議ハッカソンの展示と、Zenn Microsoft Fabric コンテストの技術記事です。
+**人の動きから、街を読み解く。**
 
-## 対象地域と機能
+TOYAMA PULSE は、富山市中心市街地（富山駅〜総曲輪・西町の約 2 km 四方）の人流・路面電車・気象・イベントを統合する都市分析プラットフォームです。2.5D インタラクティブ地図と AI エージェントを使って、時間帯や場所による街の活動の違いを読み解きます。
 
-初期の対象候補は富山駅から総曲輪・西町までです。イベント周辺の観測通行量の比較では、2024-04-01 以降を候補とし、気象庁の観測値と対象日に有効な公共交通の予定を重ねます。 [人流データ調査記録](docs/ai-camera-pedestrian-data.md) · [人流データ調査 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) · [GTFS・地図データ調査記録](docs/gtfs-map-buildings.md) · [GTFS・地図データ調査 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) · [イベント・気象データ調査](docs/events-weather-data.md)
+ぶり会議ハッカソンでの展示と、Zenn Microsoft Fabric コンテストへの技術記事の投稿を目指しています。
 
-| 機能 | 位置付け | できること |
+## できること
+
+アプリ本体では、次の 4 つの機能を実装する予定です。
+
+以下の画面イメージは、仮想データを使った UI モックです。
+
+### PULSE — 人流の鼓動を可視化（基本機能）
+
+![PULSE の画面イメージ（仮想データによる UI モック）](docs/images/mock-pulse.png)
+
+富山市 AI カメラ 27 地点の 1 時間ごとの観測通行量を、地点・時間帯・曜日・天候別に比較します。MapLibre GL JS の地図は真上からの 2D と斜めからの 2.5D を切り替えられます。初期表示は数値付きのパルス波紋で、分布や地点ごとの差を見たいときはヒートマップ・差分ピン・3D 柱に切り替えます。凡例と地図上の表示で、計測値の `0` と未計測の `null` を区別します。
+
+時間スライダーには、駅エリアと総曲輪エリアの人流、電車の予定本数を並べた 1 日分の波形ミニグラフと、選択時刻の値を示すライブ計器 HUD を組み込みます。スライダーを動かしながら、両エリアで通行量が多くなる時間帯や、その時間帯に電車が何本予定されているかを同じ画面で確認できます。
+
+### TRAM — 路面電車と街のつながり（基本機能）
+
+![TRAM の画面イメージ（仮想データによる UI モック）](docs/images/mock-tram.png)
+
+富山地方鉄道の市内電車 GTFS（39 電停）は、選択した日に有効なダイヤ版を使います。複数の系統が通る軌道は、重複のない区間にまとめて表示します。予定運行本数（本/時）に応じて線の色・太さ・発光が変わる「ダイヤ密度グロー」で区間ごとの本数を見比べられます。予定が 0 本の区間は発光しない点線で表示し、系統別の色分けにも切り替えられます。
+
+主要電停の本数とミニバーを人流レイヤーと見比べると、観測通行量の多い地点の近くに、どの電停があり、何本の運行が予定されているかを確認できます。観測地点と電停の位置関係は、参照座標から計算した直線距離と、その距離を 80 m/分で換算した徒歩目安で示します。
+
+### RIPPLE — イベント時の街の変化を比較（展示用の応用機能）
+
+![RIPPLE の画面イメージ（仮想データによる UI モック）](docs/images/mock-ripple.png)
+
+中心市街地のイベントを選び、開催日と基準日の観測通行量を同じ地点・曜日・時間帯で比較します。会場周辺の差分ピンと増減率を見比べると、どの観測地点で通行量が増減し、変化がどの程度だったかを確認できます。
+
+比較に使った日付・時間帯・気象条件と、欠損や比較に使えたサンプル数を表示します。基準値が `0` の場合も観測値がそろえば差分を表示し、増減率は未定義とします。イベントの因果効果の推定は対象外です。
+
+### 都市分析 AI エージェント — 対話で読み解く（Generative UI）
+
+![都市分析 AI エージェントの画面イメージ（仮想データによる UI モック）](docs/images/mock-agent.png)
+
+「富山駅周辺と総曲輪では、通行量が多い時間帯はどう違う？」のように自然な言葉で質問できます。エージェントは読み取り専用ツールで地図・分析 API と同じ分析データを参照し、数値・出典・注記を含む構造化 UI（Generative UI）で回答します。地点の比較、時間帯ごとの推移、観測地点と電停の位置関係を、条件や根拠とあわせて確認できます。
+
+### 地図プロトタイプで試せること
+
+アプリ本体に先立って作成した検証用プロトタイプでは、2026 年 1 月 1 日〜12 月 5 日の全 339 日を選べます。27 地点の実測通過数（欠測を含む）、富山地方気象台の時別観測値、選択日に有効な市内電車 GTFS を重ねて確認できます。カレンダーには中心市街地のイベント 18 件と、越中大手市場の開催日程を収録しています。 [地図プロトタイプ](docs/map-prototype.html)
+
+## 扱うデータと分析の約束事
+
+| データソース | 役割 | データ区分・出典 |
 | --- | --- | --- |
-| PULSE | 基本機能 | 観測地点・時間帯・曜日・天候ごとの通行量を可視化し、比較する |
-| TRAM | 基本機能 | 路面電車の路線・電停・予定運行本数と、人流の観測地点との位置関係を示す |
-| RIPPLE | 展示用の応用機能 | イベント開催時と通常時の観測通行量を、周辺地点ごとに比較する |
+| 富山市 AI カメラ（公開 27 地点・52 台） | 1 時間ごとの観測通行量 | 実測。富山市の公開統計を出典表示のうえ利用 |
+| 富山地方鉄道 市内電車 GTFS（39 電停） | 電停・系統・軌道の表示と、対象日の予定運行本数の集計 | 予定ダイヤ。GTFS データリポジトリ、CC0 1.0 |
+| 気象庁 富山地方気象台（47607） | 気温・降水量・日照時間などを人流と照合 | 実測。気象庁の時別観測値を主ソースに採用 |
+| 中心市街地イベントの公表日程 | 開催日・時間帯・会場を記録し、基準日との比較に使用 | 予定。市や主催者が公表した名称・日程・会場などの事実を出典付きで記録 |
+| 国土地理院 シームレス空中写真・最適化ベクトルタイル | 空中写真を既定の背景地図に使用。ベクトルタイルは背景の切替候補 | 背景地図。国土地理院の出典と加工の有無を表示 |
 
-初期スコープの対象外は、イベント専用サービス化、2040 年人口やコンパクトシティ施策の検証、個人の移動経路やユニーク人数の推定、GTFS による実乗客数の推定、イベントによる因果効果の推定です。
+### データの扱いと初期スコープ
 
-## アーキテクチャと開発順序
+- **人流**は定点カメラで数えた延べ通過カウントです。同じ人の往復や複数地点の通過も数に含まれます。個人の移動経路やユニーク人数は推定しません。
+- **GTFS** は予定ダイヤです。対象日に有効な版とその有効期間を示し、有効な版がなければデータなし（`null`）とします。実運行本数・実車両位置・実乗客数は推定しません。
+- **RIPPLE** は比較条件と観測された差分を示します。気象や周辺催事の条件をそろえた基準日の選定は後続の [RIPPLE #13](https://github.com/nuance-sudo/buri-hackathon/issues/13) で扱います。
+- **欠損・時刻・出典**はデータ契約で統一します。計測された `0` と未計測の `null` を区別し、日付・曜日・観測時刻は JST（`Asia/Tokyo`）で扱います。実測・予定・推計・行政計画・仮想シナリオ・合成 fixture・未検証の区分と、出典・取得日・データ版を保持します。観測地点の座標は WGS84 の参照座標で、推計の根拠と精度区分を記録しています。 [データ契約](docs/data-contract.md) · [参照座標](data/reference/README.md)
+- 実データはソースごとに取得・加工・公開・再配布の条件を確認した範囲で使います。既存のまちナビ（machinavi）は、主催者にコードの流用可否を確認するまで参考資料として扱います。 [データ利用の確認事項](docs/adr/0001-project-foundation.md#未確認事項)
+- イベント専用サービス化と、2040 年人口・コンパクトシティ施策の検証は初期スコープの対象外です。
 
-- **Microsoft Fabric** は都市データの統合・分析を担います。OneLake Lakehouse で原本、正規化済みデータ、集計・結合結果を管理します。ETL は Fabric Notebook の PySpark / Spark SQL で実装します。
-- **AWS** はアプリと分析 API の実行・配信を担います。アプリ、分析 API、都市分析 Agent、CDK は TypeScript を使います。S3 は必要に応じて配信スナップショットを保持します。
-- **ローカル** では匿名合成入力から DuckDB / Parquet スナップショットを生成し、Fabric と同じ 12 テーブルを TypeScript の Adapter 経由で扱います。AWS 連携は AWS 公式 AWS Emulator で検証します。 [データ契約と実行手順](docs/data-contract.md)
+## 仕組み
 
-開発は仕様と受入条件から始め、実装、ローカル実行、自動テスト、修正、PR の順に進めます。アプリの最初の目標は、合成 fixture の人流 1 件を API 経由で地図（MapLibre GL JS）に表示し、E2E テストで確かめることです。人流と GTFS・地図・建物データの調査結果は、データ契約と地図実装に引き継ぎます。 [人流データ調査 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) · [GTFS・地図データ調査 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9)
+```mermaid
+flowchart LR
+    Sources["人流・GTFS・気象・イベント"]
+    subgraph Fabric["Microsoft Fabric (OneLake Lakehouse)"]
+        Bronze["Bronze (原本・取得台帳)"] --> Silver["Silver (正規化)"] --> Gold["Gold (結合・集計)"]
+    end
+    subgraph AWS["AWS (CDK で構成)"]
+        S3["S3 (版付き配信スナップショット)"]
+        API["分析 API (TypeScript)"]
+        Agent["都市分析 AI エージェント (TypeScript)"]
+        S3 --> API
+        S3 --> Agent
+    end
+    UI["フロントエンド (React / Vite / TypeScript / MapLibre GL JS)"]
+    Local["ローカル検証 (DuckDB / Parquet・AWS Emulator)"]
 
-検証は、合成 fixture と CI の Stage 1、`make verify-emulator` で CDK・S3・Lambda・HTTP API を通す Stage 2、実 AWS・Fabric に明示的に切り替える Stage 3 の順に進めます。Stage 1 と Stage 2 はクラウド認証なしで実行できます。 [開発手順](AGENTS.md) · [ハーネスの使い方](docs/loop-harness.md) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
+    Sources --> Bronze
+    Gold -->|必要に応じて出力| S3
+    API --> UI
+    Agent --> UI
+    Local -.->|同じデータ契約で検証| API
+```
 
-## 設計とデータ利用
+Microsoft Fabric は Notebook の PySpark / Spark SQL で原本を正規化し、時間帯別の集計や地点と電停の空間結合を行います。AWS はアプリの実行・配信を担い、必要に応じて分析結果を S3 に置きます。分析 API とエージェントは同じデータアクセス層を使い、フロントエンドは結果を地図と対話画面に表示する構成です。
 
-責務の境界、確定した方針、技術候補、データ契約、未確認事項を ADR に記録しています。既存のまちナビ（machinavi）は主催者に流用可否を確認するまで参考資料として扱います。実データはソースごとに利用条件を確認し、加工・公開・再配布できる範囲を記録します。 [ADR 0001](docs/adr/0001-project-foundation.md) · [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md) · [ADR 0003](docs/adr/0003-data-contract-and-local-adapter.md) · [27 地点の参照座標](data/reference/README.md) · [地図プロトタイプ](docs/map-prototype.html) · [HANDOFF.md](HANDOFF.md)
+Local First の開発では、合成 fixture から DuckDB / Parquet で同じデータ契約を再現し、AWS 連携は AWS 公式の AWS Emulator で検証します。 [設計方針](docs/adr/0001-project-foundation.md) · [検証の流れ](docs/loop-harness.md)
+
+## 現在地
+
+| 進捗 | 内容 |
+| --- | --- |
+| 完了済み（#1〜#3） | 企画・開発契約、AWS Emulator の互換性スパイク、検証ハーネスと CI |
+| 完了済み（#4〜#6） | 人流・GTFS／地図／建物・イベント／気象の実現性検証、地図描画方針と検証用プロトタイプ |
+| 完了済み（#7〜#8） | Lakehouse データ契約、ローカル Adapter、27 地点の参照座標、Fabric ETL の実装と合成入力による Stage 1 の出力照合 |
+| 今後の実装（#9〜#11） | AWS 分析 API と S3 配信、MapLibre GL JS 基盤と PULSE、TRAM |
+| 今後の実装（#12〜#13） | 都市分析 AI エージェントと Generative UI、RIPPLE |
+| 今後の検証・公開準備（#14〜#15） | AWS・Fabric 実環境の統合と Fabric 出力の照合、ぶり会議での展示と Zenn 記事の準備 |
+
+### ドキュメント案内
+
+- 進捗・実装順・未確認事項 — [HANDOFF.md](HANDOFF.md) · [GitHub Issues](https://github.com/nuance-sudo/buri-hackathon/issues)
+- 開発手順と Stage 1〜3 の検証 — [AGENTS.md](AGENTS.md) · [検証ハーネス](docs/loop-harness.md) · [AWS Emulator の導入と互換性スパイク](docs/aws-emulator-spike.md)
+- 設計の経緯 — [ADR 0001 プロジェクトの責務と開発方針](docs/adr/0001-project-foundation.md) · [ADR 0002 地図描画と可視化](docs/adr/0002-map-rendering-and-visualization.md) · [ADR 0003 データ契約とローカル Adapter](docs/adr/0003-data-contract-and-local-adapter.md)
+- データ処理と地点情報 — [Lakehouse データ契約](docs/data-contract.md) · [Fabric パイプライン](docs/fabric-pipeline.md) · [AI カメラ 27 地点の参照座標](data/reference/README.md)
+- データの調査記録 — [人流](docs/ai-camera-pedestrian-data.md) · [GTFS・地図・建物](docs/gtfs-map-buildings.md) · [イベント・気象](docs/events-weather-data.md)
+- 地図の操作と表示例 — [地図プロトタイプ](docs/map-prototype.html)
