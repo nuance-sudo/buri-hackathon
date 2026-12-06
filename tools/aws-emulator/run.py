@@ -17,11 +17,16 @@ from urllib.parse import urlsplit
 
 
 TOOLS = Path(__file__).resolve().parent
-ARTIFACTS = TOOLS.parents[1] / ".artifacts" / "emulator"
+ROOT = TOOLS.parents[1]
+CDK = ROOT / "infra" / "cdk"
+ARTIFACTS = ROOT / ".artifacts" / "emulator"
 BIND = "127.0.0.1"
 HEALTH_PATH = "/__admin/health"
-SMOKE_STEPS = ("deploy", "s3", "lambda", "gateway")
-STEPS = ("version", "emulator", "health", "synth", *SMOKE_STEPS)
+SMOKE_STEPS = ("deploy", "api-unseeded", "api-v1", "api-version-switch")
+STEPS = (
+    "version", "emulator", "health", "build", "fixture-v1", "fixture-v2",
+    "snapshot-v1", "snapshot-v2", "lambda-bundle", "cdk-build", "synth", *SMOKE_STEPS,
+)
 
 
 def exit_code(returncode):
@@ -73,12 +78,12 @@ class Verification:
         if self.signal is not None:
             raise InterruptedError(f"Interrupted by {signal.Signals(self.signal).name}.")
 
-    def start(self, step, command, env):
+    def start(self, step, command, env, cwd=TOOLS):
         self.check_signal()
         with (self.artifact / f"{step}.log").open("w", encoding="utf-8") as log:
             try:
                 return subprocess.Popen(
-                    command, cwd=TOOLS, env=env, stdin=subprocess.DEVNULL,
+                    command, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                     stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
                 )
             except OSError as error:
@@ -86,8 +91,8 @@ class Verification:
                 print(error, file=log)
                 raise
 
-    def command(self, step, command, env, timeout):
-        process = self.start(step, command, env)
+    def command(self, step, command, env, timeout, cwd=TOOLS):
+        process = self.start(step, command, env, cwd)
         deadline = time.monotonic() + timeout
         try:
             while process.poll() is None:
@@ -160,7 +165,7 @@ class Verification:
         env = child_env(workdir)
         self.command("version", [binary, "--version"], env, timeout=20)
         python = TOOLS / ".venv" / "bin" / "python"
-        if not python.is_file() or not (TOOLS / "node_modules" / ".bin" / "cdk").is_file():
+        if not python.is_file() or not (CDK / "node_modules" / ".bin" / "cdk").is_file():
             raise RuntimeError("Stage 2 dependencies are missing. Run make setup-emulator.")
 
         output = workdir / "cdk.out"
@@ -169,12 +174,39 @@ class Verification:
         )
         try:
             port, run_dir = self.health(emulator, workdir)
-            self.command("synth", ["npm", "run", "synth", "--", "--output", output], env, timeout=120)
-            template = output / "ToyamaEmulatorSpike.template.json"
+            self.command("build", ["npm", "run", "build"], env, timeout=120, cwd=ROOT)
+            fixture = ROOT / "data" / "fixtures" / "synthetic" / "lakehouse"
+            updated = workdir / "fixture-input-v2"
+            shutil.copytree(fixture, updated)
+            locations_path = updated / "locations.json"
+            locations = json.loads(locations_path.read_text(encoding="utf-8"))
+            next(row for row in locations if row["location_id"] == "SYN_CAM_01")["display_name"] = "Synthetic CAM 01 v2"
+            locations_path.write_text(json.dumps(locations, ensure_ascii=False) + "\n", encoding="utf-8")
+            for version, source in (("v1", fixture), ("v2", updated)):
+                parquet = workdir / f"parquet-{version}"
+                self.command(f"fixture-{version}", [
+                    "npm", "run", "fixture:build", "--", "--output", parquet, "--source", source,
+                ], env, timeout=120, cwd=ROOT)
+            for version, published in (("v1", "2026-05-06"), ("v2", "2026-05-07")):
+                self.command(f"snapshot-{version}", [
+                    "npm", "run", "snapshot:export", "--", "--source", workdir / f"parquet-{version}",
+                    "--output", workdir / version, "--version", version,
+                    "--published-at-jst", f"{published}T09:00:00+09:00",
+                ], env, timeout=120, cwd=ROOT)
+            bundle = workdir / "lambda"
+            self.command("lambda-bundle", ["npm", "run", "build:lambda", "--", "--output", bundle],
+                         env, timeout=120, cwd=ROOT)
+            self.command("cdk-build", ["npm", "run", "build"], env, timeout=120, cwd=CDK)
+            self.command("synth", [
+                "npm", "run", "synth", "--", "-c", "deployMode=emulator",
+                "-c", "allowedOrigin=http://127.0.0.1:4174", "--output", output,
+            ], env, timeout=120, cwd=CDK)
+            template = output / "ToyamaPulseApiStack.template.json"
             for step in SMOKE_STEPS:
                 self.command(
                     step, [python, "smoke.py", step, "--port", str(port), "--run-dir", run_dir,
-                           "--template", template],
+                           "--template", template, "--zip", bundle / "analytics-api.zip",
+                           "--snapshots", workdir],
                     env, timeout=150,
                 )
         finally:

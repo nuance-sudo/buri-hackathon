@@ -3,11 +3,17 @@ import { join } from "node:path";
 import iconv from "iconv-lite";
 import { CORE_HOURS, hourStart } from "../contracts/constants.js";
 import {
-  EventTimePrecision, PedestrianQualityFlag as PedQuality, TransitValidityStatus,
+  EventTimePrecision, PedestrianQualityFlag as PedQuality,
   WeatherQualityFlag as WeatherQuality, WeatherTimeSemantics,
 } from "../contracts/enums.js";
 import { PEDESTRIAN_LABELS, PEDESTRIAN_METRICS } from "../contracts/schemas.js";
 import type { Row } from "./storage.js";
+import { parseDate } from "../contracts/dates.js";
+import { pedigree, transitSlot } from "./transit-slot.js";
+import type { SourceIdentity } from "./transit-slot.js";
+
+export { parseDate, pedigree };
+export type { SourceIdentity };
 
 type CsvRecord = Record<string, string>;
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
@@ -55,16 +61,6 @@ function csvRecords(path: string): CsvRecord[] {
   });
 }
 
-export function parseDate(value: string): string {
-  const iso = value.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
-  const ms = Date.parse(iso + "T00:00:00Z");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || !Number.isFinite(ms) ||
-      new Date(ms).toISOString().slice(0, 10) !== iso) {
-    throw new Error(`Invalid calendar date: ${value}`);
-  }
-  return iso;
-}
-
 function integer(value: string): number {
   const parsed = Number(value);
   if (!/^[+-]?\d+$/.test(value.trim()) || !Number.isSafeInteger(parsed)) {
@@ -90,17 +86,6 @@ function localTime(value: string | null | undefined): string | null {
     throw new Error(`Invalid local time: ${value}`);
   }
   return [hour, minute, second].map((part) => String(part).padStart(2, "0")).join(":");
-}
-
-export interface SourceIdentity {
-  source_id: string;
-  dataset_version: string;
-  fetched_at_jst: string;
-  data_classification: string;
-}
-export function pedigree(provenance: SourceIdentity): SourceIdentity {
-  const { source_id, dataset_version, fetched_at_jst, data_classification } = provenance;
-  return { source_id, dataset_version, fetched_at_jst, data_classification };
 }
 
 const labelKey = (group: string, label: string) => `${group}/${label}`;
@@ -220,20 +205,6 @@ export class Feed {
       if (hour >= 0 && hour < 24) yield { stopId: departure.stop_id, hour, trip };
     }
   }
-}
-
-export function transitSlot(day: string, stopId: string, hour: number, feed: Feed | undefined,
-                            active: ReadonlySet<string>, trips: CsvRecord[], catalog: SourceIdentity): Row {
-  return {
-    stop_id: stopId, service_date_jst: day, hour_jst: hour, observed_at_jst: hourStart(day, hour),
-    scheduled_departures: feed ? trips.length : null,
-    active_service_ids: feed ? [...new Set([...active, ...trips.map((trip) => trip.service_id)])].sort() : null,
-    route_ids: feed ? [...new Set(trips.map((trip) => trip.route_id))].sort() : null,
-    feed_uid: feed?.uid ?? null, feed_version: feed?.version ?? null,
-    feed_start_date: feed?.start ?? null, feed_end_date: feed?.end ?? null,
-    validity_status: feed ? TransitValidityStatus.VALID : TransitValidityStatus.OUT_OF_FEED_VALIDITY,
-    ...pedigree(feed?.provenance ?? catalog),
-  };
 }
 
 export function transitHours(feeds: readonly Feed[], days: readonly string[], stopIds: readonly string[],

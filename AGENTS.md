@@ -24,18 +24,18 @@ git diff --check HEAD
 | `make setup` | ローカルの依存関係を準備する |
 | `make up` / `make down` | ローカルサービスを起動・停止する |
 | `make seed` / `make reset` | 固定 fixture を投入し、ローカル検証の状態を戻す |
-| `make verify` | 実 AWS・Fabric の認証なしで pytest・Vitest・Playwright を実行する |
+| `make verify` | 実 AWS・Fabric の認証なしで pytest・Vitest・Playwright と React 一覧のビルドを実行する |
 | `make verify-check-failure` | 意図的な失敗を検知し、終了コード・ログ・画像・トレースの保存を確かめる |
 | `make logs` | 直近の検証と手動起動のログを表示する |
-| `make setup-emulator` | Stage 2 の Python・CDK 依存関係を準備する。Emulator 本体は公式パッケージから別途用意する |
-| `make verify-emulator` | Emulator を一時起動し、CDK synth・配備・S3・Lambda・HTTP API を検証する |
+| `make setup-emulator` | Stage 2 の Python・TypeScript CDK・ルート npm 依存関係を準備する。Emulator 本体は公式パッケージから別途用意する |
+| `make verify-emulator` | Emulator を一時起動し、分析 API スタックの CDK synth・配備・未投入 503・S3 版切替を検証する |
 | `make logs-emulator` | 直近の Stage 2 の終了コードと各ステップのログを表示する |
 
 個別の `lint`、`test`、`integration`、`e2e`、`eval`、`screenshot` ターゲットは今後の候補。現時点のスクリーンショットは `make verify` と `make verify-check-failure` が成果物に保存する。
 
 ## ローカル開発の制約
 
-Stage 2 は Linux のネイティブ実行を前提とする。`AWS_EMULATOR_BIN` または PATH で実行ファイルを指定できる。導入手順、確認済みのバージョン、公式 Skill はスパイクの記録を参照する。 [AWS Emulator の導入と互換性スパイク](docs/aws-emulator-spike.md)
+Stage 2 は Linux のネイティブ実行を前提とする。`AWS_EMULATOR_BIN` または PATH で実行ファイルを指定できる。導入手順、確認済みのバージョン、公式 Skill はスパイクの記録を参照する。 [AWS Emulator の導入と互換性スパイク](docs/aws-emulator-spike.md) · [API 契約](docs/api-contract.md) · [ADR 0004](docs/adr/0004-analytics-api-and-s3-snapshot.md)
 
 - 実装言語は原則 TypeScript を使う。Microsoft Fabric Notebook（PySpark / Spark SQL）や、TypeScript に適切な公式 SDK・ライブラリがない領域のみ Python を使う。 [ADR 0001](docs/adr/0001-project-foundation.md) · [ADR 0003](docs/adr/0003-data-contract-and-local-adapter.md)
 - AWS にアクセスするローカル処理では、親プロセスの `AWS_*` を破棄し、その回の専用資格情報と CA を使う。STS が `000000000000` を返すことを確認し、ループバック以外の宛先を拒否する。認証情報は Git に登録しない。 [Emulator #2](https://github.com/nuance-sudo/buri-hackathon/issues/2)

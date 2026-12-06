@@ -7,3 +7,8 @@ tools/loop/node_modules/
 /node_modules/
 /dist/
 /plans/
+/apps/web/node_modules/
+/apps/web/dist/
+/infra/cdk/node_modules/
+/infra/cdk/dist/
+/infra/cdk/cdk.out/

@@ -1,4 +1,4 @@
-"""Provision and exercise the spike on AWS Emulator's loopback endpoint."""
+"""Provision and exercise the analytics API on AWS Emulator's loopback endpoint."""
 
 import argparse
 import configparser
@@ -8,16 +8,17 @@ import os
 from pathlib import Path
 import re
 import ssl
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 import boto3
 from botocore.config import Config
 
 
-STACK = "ToyamaEmulatorSpike"
+STACK = "ToyamaPulseApiStack"
 ACCOUNT = "000000000000"
 REGION = "us-east-1"
-TEMPLATE = Path(__file__).parent / "cdk.out" / f"{STACK}.template.json"
+POINTER = "snapshots/current.json"
+CODE_KEY = "analytics-api.zip"
 
 
 def require(condition, message):
@@ -81,91 +82,137 @@ def emulator_session(port, directory):
     return client, ssl.create_default_context(cafile=str(ca_file))
 
 
-def deploy(cloudformation, template):
-    require(template.is_file(), "Run npm run synth before deploy.")
+def deploy(client, cloudformation, template, bundle):
+    s3 = client("s3")
+    code_bucket = "toyama-pulse-emulator-code"
+    s3.create_bucket(Bucket=code_bucket)
+    s3.put_object(Bucket=code_bucket, Key=CODE_KEY, Body=bundle.read_bytes())
     cloudformation.create_stack(
         StackName=STACK,
         TemplateBody=template.read_text(encoding="utf-8"),
         Capabilities=["CAPABILITY_IAM"],
+        Parameters=[
+            {"ParameterKey": "CodeBucket", "ParameterValue": code_bucket},
+            {"ParameterKey": "CodeKey", "ParameterValue": CODE_KEY},
+        ],
     )
-    cloudformation.get_waiter("stack_create_complete").wait(
-        StackName=STACK, WaiterConfig={"Delay": 2, "MaxAttempts": 45},
-    )
-
-
-def check_s3(client, bucket):
-    key = "synthetic/pulse.txt"
-    expected = b"toyama-pulse-spike\n"
-    s3 = client("s3")
-    s3.put_object(Bucket=bucket, Key=key, Body=expected)
-    with s3.get_object(Bucket=bucket, Key=key)["Body"] as body:
-        require(body.read() == expected, "S3 GetObject returned different bytes.")
-
-
-def check_lambda(client, function):
-    response = client("lambda").invoke(
-        FunctionName=function, Payload=b'{"rawPath":"/direct"}',
-    )
-    with response["Payload"] as body:
-        result = json.load(body)
-    require(
-        response["StatusCode"] == 200 and not response.get("FunctionError")
-        and result.get("statusCode") == 200
-        and json.loads(result["body"]) == {
-            "marker": "toyama-pulse-spike", "path": "/direct", "method": None,
-        },
-        "Lambda Invoke did not return the expected handler result.",
-    )
-
-
-def check_gateway(client, tls, api_id):
-    endpoint = urlsplit(client("apigatewayv2").get_api(ApiId=api_id)["ApiEndpoint"])
-    require(
-        endpoint.hostname == "127.0.0.1" and endpoint.port
-        and endpoint.scheme in ("http", "https")
-        and not (endpoint.username or endpoint.password or endpoint.query or endpoint.fragment),
-        "Blocked an API Gateway invoke endpoint outside loopback.",
-    )
-    if endpoint.scheme == "https":
-        connection = http.client.HTTPSConnection(
-            endpoint.hostname, endpoint.port, timeout=10, context=tls,
-        )
-    else:
-        connection = http.client.HTTPConnection(endpoint.hostname, endpoint.port, timeout=10)
     try:
-        connection.request("GET", f"{endpoint.path.rstrip('/')}/health")
-        response = connection.getresponse()
-        require(response.status == 200, f"API Gateway GET /health returned HTTP {response.status}.")
-        require(
-            json.load(response) == {"marker": "toyama-pulse-spike", "path": "/health", "method": "GET"},
-            "API Gateway returned a different Lambda proxy payload.",
+        cloudformation.get_waiter("stack_create_complete").wait(
+            StackName=STACK, WaiterConfig={"Delay": 2, "MaxAttempts": 45},
         )
+    except Exception:
+        for event in cloudformation.describe_stack_events(StackName=STACK)["StackEvents"]:
+            if event["ResourceStatus"].endswith("FAILED"):
+                print(event["LogicalResourceId"], event.get("ResourceStatusReason", ""))
+        raise
+
+
+def publish(client, bucket, directory):
+    s3 = client("s3")
+    for path in sorted((directory / "snapshots").rglob("*.json")):
+        key = path.relative_to(directory).as_posix()
+        if key != POINTER:
+            s3.put_object(Bucket=bucket, Key=key, Body=path.read_bytes(), ContentType="application/json")
+    s3.put_object(Bucket=bucket, Key=POINTER, Body=(directory / POINTER).read_bytes(),
+                  ContentType="application/json")
+    print(f"Published {directory.name} and then updated {POINTER}")
+
+
+def api_request(endpoint, tls, method, path, status, query=None):
+    connection = http.client.HTTPSConnection(endpoint.hostname, endpoint.port, timeout=30, context=tls)
+    target = endpoint.path.rstrip("/") + path
+    if query:
+        target += "?" + urlencode(query)
+    try:
+        connection.request(method, target)
+        response = connection.getresponse()
+        body = response.read()
+        print(f"{method} {path} {urlencode(query or {})} -> {response.status}")
+        if response.status != status:
+            print(body.decode("utf-8", errors="replace"))
+            raise SystemExit(f"Expected HTTP {status}, got {response.status}")
+        require(response.getheader("content-type") == "application/json; charset=utf-8",
+                "Expected a JSON response.")
+        require(response.getheader("cache-control") == "no-store", "Missing no-store.")
+        require(response.getheader("access-control-allow-origin") == "http://127.0.0.1:4174",
+                "Missing configured CORS origin.")
+        return json.loads(body), response.getheader("x-snapshot-version")
     finally:
         connection.close()
 
 
+def check_api(client, tls, step, outputs, snapshots):
+    endpoint = urlsplit(client("apigatewayv2").get_api(ApiId=outputs["ApiId"])["ApiEndpoint"])
+    require(
+        endpoint.scheme == "https" and endpoint.port and endpoint.netloc == f"127.0.0.1:{endpoint.port}"
+        and not (endpoint.query or endpoint.fragment),
+        f"Blocked an API Gateway invoke endpoint outside the Emulator TLS listener (scheme={endpoint.scheme}).",
+    )
+
+    def get(path, status=200, query=None):
+        return api_request(endpoint, tls, "GET", path, status, query)
+
+    def error(path, status, code, query=None, method="GET"):
+        body, version = api_request(endpoint, tls, method, path, status, query)
+        require(body["error"]["code"] == code and version is None, f"Expected {code}: {body}")
+
+    if step == "api-unseeded":
+        error("/health", 503, "SNAPSHOT_UNAVAILABLE")
+        error("/locations", 503, "SNAPSHOT_UNAVAILABLE")
+        return
+
+    version = "v1" if step == "api-v1" else "v2"
+    publish(client, outputs["SnapshotBucketName"], snapshots / version)
+    body, header = get("/health")
+    require(body == {
+        "status": "ok", "snapshotVersion": version, "sourceMode": "s3",
+        "timezone": "Asia/Tokyo", "crs": "EPSG:4326",
+    } and header == version, f"Incorrect health response: {body}")
+    body, header = get("/locations", query={"locationType": "camera", "areaId": "SYN_A"})
+    require(header == version and [row["locationId"] for row in body["items"]] == ["SYN_CAM_01", "SYN_CAM_02"]
+            and body["timezone"] == "Asia/Tokyo" and body["crs"] == "EPSG:4326" and body["provenance"]
+            and body["dataClassification"] == "synthetic_fixture", "Unexpected location response.")
+    expected_name = "Synthetic CAM 01" if version == "v1" else "Synthetic CAM 01 v2"
+    require(body["items"][0]["displayName"] == expected_name, "Expected the published display name.")
+    print(f"Snapshot {version}: {expected_name}")
+    if version == "v2":
+        return
+
+    body, header = get("/pedestrian-counts", query={
+        "locationId": "SYN_CAM_01", "dateFrom": "2026-05-02", "dateTo": "2026-05-04", "hourJst": "10",
+    })
+    require(header == version and [
+        (row["observedDateJst"], row["passingCount"], row["qualityFlag"]) for row in body["items"]
+    ] == [
+        ("2026-05-02", None, "missing_source_file"),
+        ("2026-05-03", 0, "all_zero_unannotated"),
+        ("2026-05-04", 15, "ok"),
+    ] and any("延べ通過カウント" in note for note in body["notes"]), "Incorrect pedestrian response.")
+    error("/pedestrian-counts", 400, "INVALID_QUERY_PARAMETER", {"hourJst": "25"})
+    error("/pedestrian-counts", 400, "INVALID_QUERY_PARAMETER", {"unknown": "1"})
+    error("/pedestrian-counts", 400, "INVALID_QUERY_PARAMETER", [("hourJst", "10"), ("hourJst", "10")])
+    error("/unknown", 404, "NOT_FOUND")
+    error("/health", 405, "METHOD_NOT_ALLOWED", method="POST")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("check", choices=("deploy", "s3", "lambda", "gateway"))
-    parser.add_argument("--port", type=int, default=9297)
-    parser.add_argument("--run-dir", type=Path)
-    parser.add_argument("--template", type=Path, default=TEMPLATE)
+    parser.add_argument("check", choices=("deploy", "api-unseeded", "api-v1", "api-version-switch"))
+    parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--run-dir", type=Path, required=True)
+    parser.add_argument("--template", type=Path, required=True)
+    parser.add_argument("--zip", type=Path, required=True)
+    parser.add_argument("--snapshots", type=Path, required=True)
     args = parser.parse_args()
-    run_dir = args.run_dir or Path.home() / ".aws" / "emulator" / str(args.port)
-    client, tls = emulator_session(args.port, run_dir)
+    client, tls = emulator_session(args.port, args.run_dir)
 
     cloudformation = client("cloudformation")
     if args.check == "deploy":
-        deploy(cloudformation, args.template)
+        deploy(client, cloudformation, args.template, args.zip)
     else:
         stack = cloudformation.describe_stacks(StackName=STACK)["Stacks"][0]
         outputs = {item["OutputKey"]: item["OutputValue"] for item in stack["Outputs"]}
-        if args.check == "s3":
-            check_s3(client, outputs["BucketName"])
-        elif args.check == "lambda":
-            check_lambda(client, outputs["FunctionName"])
-        else:
-            check_gateway(client, tls, outputs["ApiId"])
+        check_api(client, tls, args.check, outputs, args.snapshots)
     print(f"PASS {args.check}")
 
 

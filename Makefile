@@ -9,6 +9,7 @@ setup:
 	.venv/bin/python -m pip install --require-hashes -r tools/loop/requirements.txt
 	npm ci
 	npm --prefix tools/loop ci
+	npm --prefix apps/web ci
 	@if [ -z "$$PLAYWRIGHT_CHROMIUM_EXECUTABLE" ]; then cd tools/loop && ./node_modules/.bin/playwright install chromium; fi
 
 up down seed reset verify logs:
@@ -20,7 +21,8 @@ verify-check-failure:
 setup-emulator:
 	$(PYTHON) -m venv tools/aws-emulator/.venv
 	tools/aws-emulator/.venv/bin/python -m pip install --require-hashes -r tools/aws-emulator/requirements.txt
-	npm --prefix tools/aws-emulator ci
+	npm ci
+	npm --prefix infra/cdk ci
 
 verify-emulator:
 	$(EMULATOR) verify

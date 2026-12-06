@@ -1,7 +1,9 @@
 """Local fixture lifecycle and repeatable verification. No cloud clients."""
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import subprocess
 import sys
@@ -9,6 +11,7 @@ from tempfile import TemporaryDirectory, mkdtemp
 import threading
 import time
 import traceback
+from urllib.parse import urlsplit
 from urllib.request import Request
 
 from server import HERE, FixtureServer, opener, seed
@@ -101,6 +104,43 @@ def run_step(name, command, artifact, env, cwd=HERE):
     return code
 
 
+@contextmanager
+def analytics_server(artifact, fixture, env, codes):
+    log_path = artifact / "api-server.log"
+    codes["api-server"] = 1
+    with log_path.open("w", encoding="utf-8") as log:
+        process = subprocess.Popen(
+            ["node", "dist/api/local-server.js", "--port", "0", "--source", str(fixture),
+             "--web", str(ROOT / "apps/web/dist")],
+            cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+        )
+        try:
+            for _ in range(100):
+                with log_path.open(encoding="utf-8") as startup:
+                    address = startup.readline().strip()
+                if re.fullmatch(r"http://127\.0\.0\.1:[0-9]+", address) and urlsplit(address).port:
+                    break
+                if process.poll() is not None:
+                    raise RuntimeError("Analytics server exited during startup. See api-server.log.")
+                time.sleep(0.1)
+            else:
+                raise RuntimeError("Analytics server failed to start. See api-server.log.")
+            yield address
+            if process.poll() is not None:
+                raise RuntimeError("Analytics server exited during verification. See api-server.log.")
+            codes["api-server"] = 0
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+            if process.returncode:
+                codes["api-server"] = process.returncode
+
+
 def verify(probe):
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     artifact = Path(mkdtemp(prefix="probe-" if probe else "verify-", dir=ARTIFACTS))
@@ -121,6 +161,9 @@ def verify(probe):
                         "LOOP_BROWSER_RESULTS": str(artifact / "browser"),
                         "LOOP_PROBE": "1" if probe else "0",
                     }
+                    # Stage 1 always serves the frontend and API from the same loopback origin.
+                    env["VITE_API_ORIGIN"] = ""
+                    fixture = Path(tmp) / "parquet"
                     commands = {
                         "pytest": (HERE, [str(ROOT / ".venv/bin/python"), "-m", "pytest", "-q",
                                            "tests", f"--junitxml={artifact / 'pytest.xml'}"]),
@@ -129,10 +172,20 @@ def verify(probe):
                         "typecheck_tests": (ROOT, [str(ROOT / "node_modules/.bin/tsc"), "-p", "tsconfig.test.json"]),
                         "build": (ROOT, ["npm", "run", "build"]),
                         "vitest_contracts": (ROOT, ["npm", "test"]),
-                        "playwright": (HERE, [str(HERE / "node_modules/.bin/playwright"), "test"]),
+                        "web-typecheck": (ROOT, ["npm", "--prefix", "apps/web", "run", "typecheck"]),
+                        "web-build": (ROOT, ["npm", "--prefix", "apps/web", "run", "build"]),
+                        "fixture-build": (ROOT, ["npm", "run", "fixture:build", "--", "--output", str(fixture)]),
                     }
                     for name, (cwd, command) in commands.items():
                         codes[name] = run_step(name, command, artifact, env, cwd=cwd)
+                    if codes["build"] == codes["web-build"] == codes["fixture-build"] == 0:
+                        with analytics_server(artifact, fixture, env, codes) as origin:
+                            env["LOOP_ANALYTICS_URL"] = origin
+                            codes["playwright"] = run_step(
+                                "playwright", [str(HERE / "node_modules/.bin/playwright"), "test"], artifact, env,
+                            )
+                    else:
+                        codes.update({"api-server": None, "playwright": None})
                 finally:
                     service.shutdown()
                     thread.join()
@@ -155,13 +208,15 @@ def verify_failure_detection():
     stats = json.loads(report.read_text())["stats"] if report.exists() else {}
     expected_codes = {
         "verify": 1, "pytest": 0, "vitest": 0, "typecheck": 0, "typecheck_tests": 0,
-        "build": 0, "vitest_contracts": 0, "playwright": 1,
+        "build": 0, "vitest_contracts": 0, "web-typecheck": 0, "web-build": 0, "fixture-build": 0,
+        "api-server": 0, "playwright": 1,
     }
     if (
         status != 1 or codes != expected_codes or stats.get("unexpected") != 1
         or "intentional harness failure" not in (artifact / "playwright.log").read_text()
         or not list((artifact / "browser").rglob("test-failed-*.png"))
         or not list((artifact / "browser").rglob("trace.zip"))
+        or not list((artifact / "browser").rglob("vertical-slice.png"))
     ):
         raise RuntimeError(f"Expected failure evidence missing or unrelated tests failed: {artifact}")
     print("Pipeline detected the intended assertion and saved the browser screenshot and trace.")

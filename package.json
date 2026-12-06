@@ -12,14 +12,20 @@
     "fabric:materialize": "node dist/adapters/fabric-bridge.js",
     "fixture:build": "node dist/adapters/fixture-builder.js",
     "parity": "node dist/parity/cli.js",
-    "contract:export": "node dist/contracts/export-cli.js"
+    "contract:export": "node dist/contracts/export-cli.js",
+    "build:lambda": "node dist/api/build-lambda.js",
+    "snapshot:export": "node dist/adapters/delivery-snapshot-cli.js",
+    "api:local": "node dist/api/local-server.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1185.0",
     "@duckdb/node-api": "1.4.4-r.4",
     "iconv-lite": "0.7.2"
   },
   "devDependencies": {
     "@types/node": "20.19.37",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.3",
     "typescript": "5.9.3",
     "vitest": "4.1.12"
   }
