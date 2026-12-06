@@ -1,4 +1,4 @@
-import { CRS, SCHEMA_VERSION, TIMEZONE } from "./constants.js";
+import { CORE_HOURS, CRS, GOVERNANCE_NOTES, SCHEMA_VERSION, TIMEZONE } from "./constants.js";
 import {
   CoordinatePrecision, DataClassification, DirectionBreakdownType, EventTimePrecision,
   LocationType, PedestrianQualityFlag, SchemaVariant, TransitValidityStatus,
@@ -100,7 +100,12 @@ export function jsonSchema(tableName: string) {
     "x-schema-version": SCHEMA_VERSION,
     "x-timezone": TIMEZONE,
     "x-crs": CRS,
+    "x-layer": table.layer,
     "x-data-classification-rule": table.classificationRule,
+    "x-allowed-classifications": table.allowedClassifications,
+    "x-core-hours": CORE_HOURS,
+    "x-governance-notes": GOVERNANCE_NOTES,
+    ...(tableName === "fact_pedestrian_hourly" ? { "x-pedestrian-labels": PEDESTRIAN_LABELS } : {}),
   };
 }
 

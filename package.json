@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc",
     "test": "vitest run",
+    "fabric:materialize": "node dist/adapters/fabric-bridge.js",
     "fixture:build": "node dist/adapters/fixture-builder.js",
     "parity": "node dist/parity/cli.js",
     "contract:export": "node dist/contracts/export-cli.js"

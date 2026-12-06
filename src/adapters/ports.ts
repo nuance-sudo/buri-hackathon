@@ -80,6 +80,7 @@ export type TableDescriptions = Record<string, {
 }>;
 
 export interface SnapshotManifest extends SnapshotMetadata {
+  files?: Record<string, string>;
   tables: Record<string, TableDeclaration>;
 }
 

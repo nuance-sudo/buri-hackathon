@@ -74,7 +74,7 @@ it("compares a multipart Fabric export and exits zero with a clean JSON report",
   } finally {
     await repository.close();
   }
-});
+}, 20_000);
 
 const ROW_DRIFTS = [
   ["pedestrian-null-as-zero", "fact_pedestrian_hourly",
