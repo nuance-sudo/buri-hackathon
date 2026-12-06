@@ -90,25 +90,32 @@
     button.calendar-date[data-event] { border-color: #8e6d4c; }
     button.calendar-date[data-baseline] { border: 1px dashed var(--accent); }
     button.calendar-date[aria-pressed="true"] { border-color: var(--accent); background: #25534f; }
-    .day-number { display: flex; align-items: center; gap: 3px; }
+    .day-number { display: flex; align-items: center; gap: 3px; height: 15px; }
     .day-number svg { flex: none; width: 15px; height: 15px; }
-    .calendar-date[data-event] .day-number::before {
-      content: ""; position: absolute; bottom: 3px; right: 2px; border-radius: 50%;
-      width: 4px; height: 4px; background: var(--event);
+    .day-temperature { font-size: 10px; line-height: 11px; min-height: 11px; white-space: nowrap; }
+    .day-event {
+      display: flex; align-items: center; gap: 1px; max-width: 100%; height: 12px;
+      padding-inline: 1px; border-radius: 3px; color: transparent; background: transparent;
+      font-size: 9px; line-height: 12px;
     }
-    .calendar-date[data-event] { position: relative; }
-    .day-temperature { font-size: 10px; white-space: nowrap; }
-    .day-rain, .day-total { font-size: 9px; }
-    .day-rain { color: var(--weather); background: #102a3c; border-radius: 3px; padding: 1px 2px; }
-    .day-total { color: var(--muted); }
+    .calendar-date[data-event] .day-event, .calendar-key strong { color: var(--event); background: #3a2c20; }
+    .day-event-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .day-event:has(.day-event-more) { gap: 0; padding-inline: 0; font-size: 8px; }
+    .day-event-more { flex: none; font-size: 8px; }
+    .day-total { color: var(--muted); font-size: 9px; line-height: 10px; min-height: 10px; }
     .calendar-key { margin: 6px 0 9px; font-size: 10px; }
-    .calendar-key strong { color: var(--event); font-weight: 650; }
+    .calendar-key strong { border-radius: 3px; padding: 1px 3px; font-weight: 650; }
     .calendar-key .baseline-key { border-bottom: 1px dashed var(--accent); }
     .date-summary { padding: 10px 11px; background: #162830; border: 1px solid #344a54; border-radius: 9px; }
     .date-heading { display: flex; flex-wrap: wrap; gap: 3px 7px; align-items: baseline; }
     .date-heading h3 { color: var(--text); font: 700 14px/1.4 ui-monospace, monospace; }
     .date-kind { font-size: 10px; color: var(--accent); }
-    .date-summary .event-name { color: var(--event); font-size: 14px; margin-top: 5px; }
+    .event-item .event-name { color: var(--event); font-size: 13px; }
+    .event-item > * + * { margin-top: 3px; }
+    .event-item + .event-item, .camera-comparison .comparison-item + .comparison-item {
+      margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--border);
+    }
+    .event-item button { padding: 4px 6px; color: var(--event); font-size: 11px; }
     .date-detail, .weather-detail, .camera-comparison { margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--border); }
     .date-detail .hint, .camera-comparison .hint, .date-summary > .hint { font-size: 11px; }
     .weather-heading { font-size: 11px; color: var(--weather); }
@@ -117,6 +124,7 @@
     .weather-values dt { color: var(--muted); font-size: 10px; }
     .weather-values dd { font-size: 12px; font-variant-numeric: tabular-nums; }
     .camera-comparison h3 { margin-bottom: 2px; color: var(--accent); }
+    .camera-comparison h4 { margin: 4px 0 2px; font-size: 11px; }
     .camera-comparison strong { color: var(--text); }
     .date-actions { display: flex; flex-wrap: wrap; gap: 5px; margin: 7px 0; }
     .date-actions button { padding: 5px 7px; font-size: 11px; }
@@ -348,15 +356,13 @@
         </div>
         <div class="calendar-months" id="calendar-months" role="group" aria-label="表示する月"></div>
         <div class="calendar-grid" id="calendar-grid" role="group"></div>
-        <p class="hint calendar-key"><strong>● 開催日</strong> · <span class="baseline-key">比較基準日</span><br>
-          正午の天気・気温（℃）・<span class="day-rain">降水（mm）</span> · 27 地点の延べ通過（05〜23時台）。正午の天気が欠測の日は、同日の最も近い観測時刻の天気を表示します。<br>
-          気温・降水量・日照時間・時別天気（コード 703）・日別天気概況（701/702）は、気象庁「過去の気象データ・ダウンロード」（obsdl、公共データ利用規約第 1.0 版）から加工した全 339 日分です。</p>
+        <p class="hint calendar-key"><strong>イベント短縮名（複数件は +件数）</strong> · <span class="baseline-key">比較基準日</span><br>
+          各日には正午の天気・気温（℃）、イベント短縮名、27 地点の延べ通過（05〜23 時台）を表示します。正午の天気が欠測の日は、同日の最も近い観測時刻の天気を表示します。降水量はサイドバー・ライブ指標・波形グラフに表示します。</p>
         <div class="date-summary">
           <div class="date-heading">
             <h3 id="date-title"></h3>
             <span class="date-kind" id="date-kind"></span>
           </div>
-          <h3 class="event-name" id="event-name" hidden></h3>
           <div class="weather-detail">
             <h3 class="weather-heading" id="weather-source">富山地方気象台 · 実測</h3>
             <p class="hint" id="weather-time"></p>
@@ -469,6 +475,7 @@
         <p class="hint">富山地方鉄道 市内電車 <a href="https://gtfs-data.jp/">GTFS</a>（<a href="https://creativecommons.org/publicdomain/zero/1.0/deed.ja">CC0 1.0</a>）。2026-03-13 までは e1621ea0（有効期間 2025-09-01〜2026-04-14）、03-14 からは 0abf15c1（有効期間 2026-03-14〜2027-03-13）を使います。予定運行本数を示し、実乗客数は含みません。電停・路線形状は <a href="gtfs-map-buildings.html">GTFS 調査サマリー</a>収録版です。</p>
         <p class="hint">富山地方気象台（47607）の気温・降水量・日照時間・時別天気（コード 703）・日別天気概況（701/702）を気象庁「過去の気象データ・ダウンロード」（obsdl、公共データ利用規約第 1.0 版）から加工し、2026-01-01〜12-05 の全 339 日分を収録。 <a href="https://www.data.jma.go.jp/risk/obsdl/">気象庁のデータ出典</a> · <a href="https://www.jma.go.jp/jma/kishou/info/coment.html">公共データ利用規約第 1.0 版</a></p>
         <p class="hint">祝日・休日の日付は <a href="https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html">内閣府の 2026 年一覧</a>に準拠します。</p>
+        <p class="hint">2026 年のイベントは、富山市・富山市公式観光サイト・各主催者などの公式ページから名称・公表日程・会場などの事実を収録し、会場座標には国土地理院の住所検索による参照点を使っています。個別の出典は各イベントの詳細から参照できます。</p>
         <p class="hint"><a href="https://github.com/nuance-sudo/buri-hackathon/issues/6">Issue #6</a> · <a href="events-weather-data.md">イベント・気象調査記録</a> · <a href="events-weather-data.html">HTML サマリー</a></p>
         <p class="hint">淡色地図・航空写真・オフライン経緯度グリッドに重ねる簡易 2.5D 建物 3 棟は合成デモです。</p>
       </footer>
@@ -548,7 +555,7 @@
             </div>
             <svg class="wave-chart" id="wave-chart" viewBox="0 0 180 44" preserveAspectRatio="none" aria-labelledby="wave-title" role="img">
               <title id="wave-title">05〜23 時の推移。駅・総曲輪の延べ通過（実測）と富山駅の予定発車（GTFS、別尺度）。クリックで時刻を選択。</title>
-              <rect class="wave-event" id="wave-event" y="0" height="44" hidden/>
+              <g id="wave-event" hidden></g>
               <path class="wave-guide" d="M 0 20 H 180 M 0 42 H 180"/>
               <path class="wave-bars" id="wave-tram"/>
               <g style="--wave:var(--wave-station)"><path class="wave-area" id="wave-station-area"/><path class="wave-line" id="wave-station"/></g>
@@ -669,8 +676,445 @@
 <!-- #6 イベントマスタから表示項目・会場・基準日・気象庁の日別 URL を抽出。 -->
 <script type="application/json" id="calendar-events">
 [
-  {"name":"超絶！ザ・スゴ技ショー VOL80","timePrecision":"exact_datetime","sourceUrl":"https://www.siminplaza.co.jp/?tid=105980","note":"10時台は30分しか開催時間に含まれないため比較は11時から。両日とも降水現象なし。気温と日照に差がある。","nearbyCameraIds":["17"],"sessions":[{"dateJst":"2026-06-13","startTimeJst":"10:30","endTimeJst":"16:00"}],"venue":{"name":"グランドプラザ","longitude":137.214615,"latitude":36.689072,"coordinatePrecision":"street_address_reference","sourceUrl":"https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E7%B7%8F%E6%9B%B2%E8%BC%AA3-6-15","note":"施設公表住所の街区参照点"},"baselineCandidates":[{"eventDateJst":"2026-06-13","dateJst":"2026-06-06","cameraId":"17","windowStartJst":"11:00","windowEndJst":"16:00","stationUrls":{"2026-06-13":"https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=6&day=13&view=","2026-06-06":"https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=6&day=6&view="}}]},
-  {"name":"第66回富山まつり","timePrecision":"multi_day_per_day_hours","sourceUrl":"https://www.city.toyama.lg.jp/bunka/b_event/1017665.html","note":"市が公表した全体時間を当てた。個別会場・演目の時間、交通規制は日ごとに異なる。基準日は祝日前の連休を含む週末。","nearbyCameraIds":["14"],"sessions":[{"dateJst":"2026-09-26","startTimeJst":"10:00","endTimeJst":"21:00"},{"dateJst":"2026-09-27","startTimeJst":"10:00","endTimeJst":"21:00"}],"venue":{"name":"富山城址公園・城址大通り及びその周辺","longitude":137.21228,"latitude":36.692028,"coordinatePrecision":"street_address_reference","sourceUrl":"https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E6%9C%AC%E4%B8%B8%EF%BC%91%E7%95%AA%EF%BC%96%EF%BC%92%E5%8F%B7","note":"公園の住所参照点。複数会場の代表地点"},"baselineCandidates":[{"eventDateJst":"2026-09-26","dateJst":"2026-09-19","cameraId":"14","windowStartJst":"10:00","windowEndJst":"21:00","stationUrls":{"2026-09-26":"https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=26&view=","2026-09-19":"https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=19&view="}},{"eventDateJst":"2026-09-27","dateJst":"2026-09-20","cameraId":"14","windowStartJst":"10:00","windowEndJst":"21:00","stationUrls":{"2026-09-27":"https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=27&view=","2026-09-20":"https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=20&view="}}]}
+  {
+    "name": "第72回全日本チンドンコンクール",
+    "shortLabel": "チンドン",
+    "timePrecision": "date_only",
+    "sourceUrl": "https://www.city.toyama.lg.jp/bunka/b_event/1012450.html",
+    "sourceFetchedAt": "2026-12-06T20:31:00+09:00",
+    "note": "富山市公式ページで開催日（4/3〜4/5）と会場（富山県民会館・グランドプラザほか）を確認。4月5日 14:00–16:00 に中央通り交差道路でチンドン大パレードに伴う交通規制。詳細時刻は公式パンフレット記載のため時刻枠は date_only とした。",
+    "nearbyCameraIds": ["17", "14"],
+    "sessions": [
+      {"dateJst": "2026-04-03", "startTimeJst": null, "endTimeJst": null},
+      {"dateJst": "2026-04-04", "startTimeJst": null, "endTimeJst": null},
+      {"dateJst": "2026-04-05", "startTimeJst": null, "endTimeJst": null, "label": "チンドン大パレード（14:00–16:00 交通規制）"}
+    ],
+    "venue": {
+      "name": "富山県民会館・グランドプラザほか",
+      "longitude": 137.212967,
+      "latitude": 36.695621,
+      "coordinatePrecision": "street_address_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E6%96%B0%E7%B7%8F%E6%9B%B2%E8%BC%AA4-18",
+      "note": "主会場の富山県民会館（新総曲輪4-18）住所参照点"
+    }
+  },
+  {
+    "name": "環水花火シンフォニー in スプリングナイト",
+    "shortLabel": "環水花火",
+    "timePrecision": "multi_day_per_day_hours",
+    "sourceUrl": "https://www.takaoka.or.jp/event/detail_4299.html",
+    "sourceFetchedAt": "2026-12-06T20:25:00+09:00",
+    "note": "両日とも 18:15 開始〜19:30 終了予定（受付開始 17:00 予定）。会場は富岩運河環水公園。",
+    "nearbyCameraIds": ["01"],
+    "sessions": [
+      {"dateJst": "2026-04-11", "startTimeJst": "18:15", "endTimeJst": "19:30"},
+      {"dateJst": "2026-04-12", "startTimeJst": "18:15", "endTimeJst": "19:30"}
+    ],
+    "venue": {
+      "name": "富岩運河環水公園",
+      "longitude": 137.21376,
+      "latitude": 36.708549,
+      "coordinatePrecision": "street_address_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E6%B9%8A%E5%85%A5%E8%88%B9%E7%94%BA",
+      "note": "富山市湊入船町の住所参照点"
+    }
+  },
+  {
+    "name": "花と緑のフェスティバル",
+    "shortLabel": "花と緑",
+    "timePrecision": "multi_day_per_day_hours",
+    "sourceUrl": "https://www.city.toyama.lg.jp/bunka/b_event/1018822.html",
+    "sourceFetchedAt": "2026-12-06T20:31:00+09:00",
+    "note": "富山市公式ページで 5/16（10:00–16:00）・5/17（10:00–15:00）を確認。会場はグランドプラザ。",
+    "nearbyCameraIds": ["17"],
+    "sessions": [
+      {"dateJst": "2026-05-16", "startTimeJst": "10:00", "endTimeJst": "16:00"},
+      {"dateJst": "2026-05-17", "startTimeJst": "10:00", "endTimeJst": "15:00"}
+    ],
+    "venue": {
+      "name": "グランドプラザ",
+      "longitude": 137.214615,
+      "latitude": 36.689072,
+      "coordinatePrecision": "street_address_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E7%B7%8F%E6%9B%B2%E8%BC%AA3-6-15",
+      "note": "施設公表住所の街区参照点"
+    }
+  },
+  {
+    "name": "BOOK DAY とやま 2026",
+    "shortLabel": "本の市",
+    "timePrecision": "multi_day_per_day_hours",
+    "sourceUrl": "https://www.toyamashi-kankoukyoukai.jp/event/bookdaytoyama2026/",
+    "sourceFetchedAt": "2026-12-06T20:31:00+09:00",
+    "note": "富山市公式観光サイトで終了表示と 5/23（10:00–18:00）・5/24（10:00–17:00）を確認。会場は富山駅南北自由通路。",
+    "nearbyCameraIds": ["07", "06"],
+    "sessions": [
+      {"dateJst": "2026-05-23", "startTimeJst": "10:00", "endTimeJst": "18:00"},
+      {"dateJst": "2026-05-24", "startTimeJst": "10:00", "endTimeJst": "17:00"}
+    ],
+    "venue": {
+      "name": "富山駅南北自由通路",
+      "longitude": 137.213071,
+      "latitude": 36.70125,
+      "coordinatePrecision": "station_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E9%A7%85",
+      "note": "駅全体の参照点（#6 検証済み参照座標）"
+    }
+  },
+  {
+    "name": "山王まつり（日枝神社春季例大祭）",
+    "shortLabel": "山王祭",
+    "timePrecision": "date_only",
+    "sourceUrl": "https://www.toyamashi-kankoukyoukai.jp/event/sannoumatsuri/",
+    "sourceFetchedAt": "2026-12-06T20:31:00+09:00",
+    "note": "日枝神社公式案内および富山市公式観光サイトで 5/31〜6/2 の開催を確認。5/31・6/1 の神輿渡御は 08:30 過ぎ出発〜17:00 頃還幸、3 日間にわたり周辺で露店出店。全体終了時刻が一律でないため date_only とした。",
+    "nearbyCameraIds": ["27", "17"],
+    "sessions": [
+      {"dateJst": "2026-05-31", "startTimeJst": null, "endTimeJst": null, "label": "神輿渡御（氏子西側 08:30 過ぎ〜17:00 頃）・露店"},
+      {"dateJst": "2026-06-01", "startTimeJst": null, "endTimeJst": null, "label": "神輿渡御（氏子東側 08:30 過ぎ〜17:00 頃）・露店"},
+      {"dateJst": "2026-06-02", "startTimeJst": null, "endTimeJst": null, "label": "例大祭・露店"}
+    ],
+    "venue": {
+      "name": "日枝神社および総曲輪・山王町周辺",
+      "longitude": 137.214142,
+      "latitude": 36.687294,
+      "coordinatePrecision": "street_address_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E5%B1%B1%E7%8E%8B%E7%94%BA4-12",
+      "note": "日枝神社（富山市山王町4-12）の住所参照点"
+    }
+  },
+  {
+    "name": "超絶！ザ・スゴ技ショー VOL80",
+    "shortLabel": "スゴ技",
+    "timePrecision": "exact_datetime",
+    "sourceUrl": "https://www.siminplaza.co.jp/?tid=105980",
+    "sourceFetchedAt": "2026-12-06T08:12:50+09:00",
+    "note": "10時台は30分しか開催時間に含まれないため比較は11時から。両日とも降水現象なし。気温と日照に差がある。",
+    "nearbyCameraIds": ["17"],
+    "sessions": [
+      {"dateJst": "2026-06-13", "startTimeJst": "10:30", "endTimeJst": "16:00"}
+    ],
+    "venue": {
+      "name": "グランドプラザ",
+      "longitude": 137.214615,
+      "latitude": 36.689072,
+      "coordinatePrecision": "street_address_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E7%B7%8F%E6%9B%B2%E8%BC%AA3-6-15",
+      "note": "施設公表住所の街区参照点"
+    },
+    "baselineCandidates": [
+      {
+        "eventDateJst": "2026-06-13",
+        "dateJst": "2026-06-06",
+        "cameraId": "17",
+        "windowStartJst": "11:00",
+        "windowEndJst": "16:00",
+        "stationUrls": {
+          "2026-06-13": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=6&day=13&view=",
+          "2026-06-06": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=6&day=6&view="
+        }
+      }
+    ]
+  },
+  {
+    "name": "トヤマチ夏祭り＆KNBサマーフェスティバル2026",
+    "shortLabel": "夏祭り",
+    "timePrecision": "exact_datetime",
+    "sourceUrl": "https://toyamachimirai.com/event_post/%E3%83%88%E3%83%A4%E3%83%9E%E3%83%81%E5%A4%8F%E7%A5%AD%E3%82%8A%EF%BC%86knb%E3%82%B5%E3%83%9E%E3%83%BC%E3%83%95%E3%82%A7%E3%82%B9%E3%83%86%E3%82%A3%E3%83%90%E3%83%AB2026/",
+    "sourceFetchedAt": "2026-12-06T20:25:00+09:00",
+    "note": "一般社団法人トヤマチミライ公式ページで 2026-07-12 10:00–16:00・富山駅周辺エリア開催を確認。",
+    "nearbyCameraIds": ["04", "07"],
+    "sessions": [
+      {"dateJst": "2026-07-12", "startTimeJst": "10:00", "endTimeJst": "16:00"}
+    ],
+    "venue": {
+      "name": "富山駅周辺エリア",
+      "longitude": 137.213071,
+      "latitude": 36.70125,
+      "coordinatePrecision": "station_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E9%A7%85",
+      "note": "富山駅周辺エリアの代表参照点"
+    }
+  },
+  {
+    "name": "流域ぷらっとフォーラム2026",
+    "shortLabel": "流域祭",
+    "timePrecision": "exact_datetime",
+    "sourceUrl": "https://tohokatsu.city.toyama.lg.jp/topics/event/%E6%B5%81%E5%9F%9F%E3%81%B7%E3%82%89%E3%81%A3%E3%81%A8%E3%83%95%E3%82%A9%E3%83%BC%E3%83%A9%E3%83%A0%EF%BC%92%EF%BC%90%EF%BC%92%EF%BC%96%E3%80%802026-7-18-%E9%96%8B%E5%82%AC/",
+    "sourceFetchedAt": "2026-12-06T20:25:00+09:00",
+    "note": "富山市「とほ活」公式ページで 2026-07-18 11:00–16:00・グランドプラザ開催を確認。",
+    "nearbyCameraIds": ["17"],
+    "sessions": [
+      {"dateJst": "2026-07-18", "startTimeJst": "11:00", "endTimeJst": "16:00"}
+    ],
+    "venue": {
+      "name": "グランドプラザ",
+      "longitude": 137.214615,
+      "latitude": 36.689072,
+      "coordinatePrecision": "street_address_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E7%B7%8F%E6%9B%B2%E8%BC%AA3-6-15",
+      "note": "施設公表住所の街区参照点"
+    }
+  },
+  {
+    "name": "城彩 2DAYS EVENT",
+    "shortLabel": "城彩",
+    "timePrecision": "multi_day_per_day_hours",
+    "sourceUrl": "https://jousai.jp/",
+    "sourceFetchedAt": "2026-12-06T20:31:00+09:00",
+    "note": "公式サイトで 8/1（12:00–21:00）・8/2（12:00–17:00）、会場は富山城址公園南西広場を確認。8/1 19:40–20:25 は神通川の花火時間帯と重複。",
+    "nearbyCameraIds": ["14"],
+    "sessions": [
+      {"dateJst": "2026-08-01", "startTimeJst": "12:00", "endTimeJst": "21:00"},
+      {"dateJst": "2026-08-02", "startTimeJst": "12:00", "endTimeJst": "17:00"}
+    ],
+    "venue": {
+      "name": "富山城址公園 南西広場",
+      "longitude": 137.21228,
+      "latitude": 36.692028,
+      "coordinatePrecision": "street_address_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E6%9C%AC%E4%B8%B8%EF%BC%91%E7%95%AA%EF%BC%96%EF%BC%92%E5%8F%B7",
+      "note": "富山城址公園の住所参照点"
+    }
+  },
+  {
+    "name": "BLACK SAMURAI 富山 Homecoming Night Festival",
+    "shortLabel": "BS富山",
+    "timePrecision": "exact_datetime",
+    "sourceUrl": "https://www.kansui-park.jp/events/events-1341/",
+    "sourceFetchedAt": "2026-12-06T20:25:00+09:00",
+    "note": "富岩運河環水公園公式サイトで 2026-08-22 開催を確認。本文に 14:00–20:30（予定）・一覧見出しに 14:00–21:00 の記載があり、予定枠として 14:00–20:30 を採用。",
+    "nearbyCameraIds": ["01"],
+    "sessions": [
+      {"dateJst": "2026-08-22", "startTimeJst": "14:00", "endTimeJst": "20:30"}
+    ],
+    "venue": {
+      "name": "富岩運河環水公園",
+      "longitude": 137.21376,
+      "latitude": 36.708549,
+      "coordinatePrecision": "street_address_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E6%B9%8A%E5%85%A5%E8%88%B9%E7%94%BA",
+      "note": "富山市湊入船町の住所参照点"
+    }
+  },
+  {
+    "name": "MACHIMEGURI 6（まちめぐり シックス）",
+    "shortLabel": "まち巡",
+    "timePrecision": "exact_datetime",
+    "sourceUrl": "https://tohokatsu.city.toyama.lg.jp/topics/event/machimeguri-6%EF%BC%88%E3%81%BE%E3%81%A1%E3%82%81%E3%81%90%E3%82%8A-%E3%82%B7%E3%83%83%E3%82%AF%E3%82%B9%EF%BC%89%E3%80%802026-9-20%E9%96%8B%E5%82%AC/",
+    "sourceFetchedAt": "2026-12-06T20:31:00+09:00",
+    "note": "富山市「とほ活」公式ページで 2026-09-20 10:00–17:00・富山市親水広場開催を確認。",
+    "nearbyCameraIds": ["01"],
+    "sessions": [
+      {"dateJst": "2026-09-20", "startTimeJst": "10:00", "endTimeJst": "17:00"}
+    ],
+    "venue": {
+      "name": "富山市 親水広場",
+      "longitude": 137.214905,
+      "latitude": 36.70705,
+      "coordinatePrecision": "street_address_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E6%B9%8A%E5%85%A5%E8%88%B9%E7%94%BA12-1",
+      "note": "隣接する YKK AP アリーナ（湊入船町12-1）の住所参照点"
+    }
+  },
+  {
+    "name": "第66回富山まつり",
+    "shortLabel": "富山祭",
+    "timePrecision": "multi_day_per_day_hours",
+    "sourceUrl": "https://www.city.toyama.lg.jp/bunka/b_event/1017665.html",
+    "sourceFetchedAt": "2026-12-06T08:14:44+09:00",
+    "note": "市が公表した全体時間を当てた。個別会場・演目の時間、交通規制は日ごとに異なる。基準日は祝日前の連休を含む週末。",
+    "nearbyCameraIds": ["14"],
+    "sessions": [
+      {"dateJst": "2026-09-26", "startTimeJst": "10:00", "endTimeJst": "21:00"},
+      {"dateJst": "2026-09-27", "startTimeJst": "10:00", "endTimeJst": "21:00"}
+    ],
+    "venue": {
+      "name": "富山城址公園・城址大通り及びその周辺",
+      "longitude": 137.21228,
+      "latitude": 36.692028,
+      "coordinatePrecision": "street_address_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E6%9C%AC%E4%B8%B8%EF%BC%91%E7%95%AA%EF%BC%96%EF%BC%92%E5%8F%B7",
+      "note": "公園の住所参照点。複数会場の代表地点"
+    },
+    "baselineCandidates": [
+      {
+        "eventDateJst": "2026-09-26",
+        "dateJst": "2026-09-19",
+        "cameraId": "14",
+        "windowStartJst": "10:00",
+        "windowEndJst": "21:00",
+        "stationUrls": {
+          "2026-09-26": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=26&view=",
+          "2026-09-19": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=19&view="
+        }
+      },
+      {
+        "eventDateJst": "2026-09-27",
+        "dateJst": "2026-09-20",
+        "cameraId": "14",
+        "windowStartJst": "10:00",
+        "windowEndJst": "21:00",
+        "stationUrls": {
+          "2026-09-27": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=27&view=",
+          "2026-09-20": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=20&view="
+        }
+      }
+    ]
+  },
+  {
+    "name": "富山デザインフェア2026",
+    "shortLabel": "デザイン",
+    "timePrecision": "multi_day_per_day_hours",
+    "sourceUrl": "https://www.city.toyama.lg.jp/business/shokogyo/1010601/1005740.html",
+    "sourceFetchedAt": "2026-12-06T20:31:00+09:00",
+    "note": "富山市公式ページで 10/2（11:00–18:00）・10/3（10:00–18:00）・10/4（10:00–17:00）を確認。会場は富山市民プラザ。",
+    "nearbyCameraIds": ["14"],
+    "sessions": [
+      {"dateJst": "2026-10-02", "startTimeJst": "11:00", "endTimeJst": "18:00"},
+      {"dateJst": "2026-10-03", "startTimeJst": "10:00", "endTimeJst": "18:00"},
+      {"dateJst": "2026-10-04", "startTimeJst": "10:00", "endTimeJst": "17:00"}
+    ],
+    "venue": {
+      "name": "富山市民プラザ",
+      "longitude": 137.211365,
+      "latitude": 36.690559,
+      "coordinatePrecision": "street_address_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E5%A4%A7%E6%89%8B%E7%94%BA6-14",
+      "note": "富山市民プラザ（大手町6-14）の住所参照点"
+    }
+  },
+  {
+    "name": "TOYAMA GROOVE PARK 2026",
+    "shortLabel": "グルーヴ",
+    "timePrecision": "exact_datetime",
+    "sourceUrl": "https://www.hokuriku.ccbc.co.jp/?p=7524",
+    "sourceFetchedAt": "2026-12-06T20:25:00+09:00",
+    "note": "主催者公式ニュースで 2026-10-03 11:00–20:00・富山城址公園開催を確認。",
+    "nearbyCameraIds": ["14"],
+    "sessions": [
+      {"dateJst": "2026-10-03", "startTimeJst": "11:00", "endTimeJst": "20:00"}
+    ],
+    "venue": {
+      "name": "富山城址公園",
+      "longitude": 137.21228,
+      "latitude": 36.692028,
+      "coordinatePrecision": "street_address_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E6%9C%AC%E4%B8%B8%EF%BC%91%E7%95%AA%EF%BC%96%EF%BC%92%E5%8F%B7",
+      "note": "富山城址公園の住所参照点"
+    }
+  },
+  {
+    "name": "富山マラソン2026（前日受付・EXPO）",
+    "shortLabel": "マラソン",
+    "timePrecision": "exact_datetime",
+    "sourceUrl": "https://www.toyamamarathon.com/news/convention/runner-1031/",
+    "sourceFetchedAt": "2026-12-06T20:31:00+09:00",
+    "note": "富山マラソン公式サイトで 2026-10-31 09:30–19:00 のランナー受付および富山マラソンEXPO開催（YKK AP アリーナ）を確認。",
+    "nearbyCameraIds": ["01", "07"],
+    "sessions": [
+      {"dateJst": "2026-10-31", "startTimeJst": "09:30", "endTimeJst": "19:00", "label": "ランナー受付・富山マラソンEXPO"}
+    ],
+    "venue": {
+      "name": "YKK AP アリーナ（富山市総合体育館）",
+      "longitude": 137.214905,
+      "latitude": 36.70705,
+      "coordinatePrecision": "street_address_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E6%B9%8A%E5%85%A5%E8%88%B9%E7%94%BA12-1",
+      "note": "YKK AP アリーナ（湊入船町12-1）の住所参照点"
+    }
+  },
+  {
+    "name": "富山マラソン2026",
+    "shortLabel": "マラソン",
+    "timePrecision": "exact_datetime",
+    "sourceUrl": "https://www.toyamamarathon.com/about/",
+    "sourceFetchedAt": "2026-12-06T20:31:00+09:00",
+    "note": "富山マラソン公式サイトで 2026-11-01 09:00 一斉スタート〜16:00 過ぎ終了（高岡市役所前スタート・富岩運河環水公園フィニッシュ）を確認。1 週前（10/25）は全地点欠測のため比較基準は 2 週前（10/18）を参照。",
+    "nearbyCameraIds": ["01", "07"],
+    "sessions": [
+      {"dateJst": "2026-11-01", "startTimeJst": "09:00", "endTimeJst": "16:00", "label": "マラソン（16:00 過ぎ終了）"}
+    ],
+    "venue": {
+      "name": "富岩運河環水公園（フィニッシュ会場）",
+      "longitude": 137.21376,
+      "latitude": 36.708549,
+      "coordinatePrecision": "street_address_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E6%B9%8A%E5%85%A5%E8%88%B9%E7%94%BA",
+      "note": "フィニッシュ会場（富岩運河環水公園・湊入船町）の住所参照点"
+    }
+  },
+  {
+    "name": "富山まちなか学生EXPO2026",
+    "shortLabel": "学生祭",
+    "timePrecision": "multi_day_per_day_hours",
+    "sourceUrl": "https://ikoikosogawa.com/mc-events/%E5%AF%8C%E5%B1%B1%E3%81%BE%E3%81%A1%E3%81%AA%E3%81%8B%E5%AD%A6%E7%94%9Fexpo2026/",
+    "sourceFetchedAt": "2026-12-06T20:25:00+09:00",
+    "note": "イコイコソーガワ掲載の公式告知で 11/21・11/22 両日 11:00–16:00、グランドプラザ・SOGAWA BASE ほか開催を確認。",
+    "nearbyCameraIds": ["17", "19"],
+    "sessions": [
+      {"dateJst": "2026-11-21", "startTimeJst": "11:00", "endTimeJst": "16:00"},
+      {"dateJst": "2026-11-22", "startTimeJst": "11:00", "endTimeJst": "16:00"}
+    ],
+    "venue": {
+      "name": "グランドプラザ・SOGAWA BASE ほか",
+      "longitude": 137.214615,
+      "latitude": 36.689072,
+      "coordinatePrecision": "street_address_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E7%B7%8F%E6%9B%B2%E8%BC%AA3-6-15",
+      "note": "主会場グランドプラザの街区参照点"
+    }
+  },
+  {
+    "name": "ゼロニイ クリスマスマーケット 2026",
+    "shortLabel": "Xmas",
+    "timePrecision": "exact_datetime",
+    "sourceUrl": "https://www.toyamashi-kankoukyoukai.jp/event/12-5%E5%9C%9F-%E3%82%BC%E3%83%AD%E3%83%8B%E3%82%A4-%E3%82%AF%E3%83%AA%E3%82%B9%E3%83%9E%E3%82%B9%E3%83%9E%E3%83%BC%E3%82%B1%E3%83%83%E3%83%88/",
+    "sourceFetchedAt": "2026-12-06T20:25:00+09:00",
+    "note": "富山市公式観光サイトで終了表示と 2026-12-05 10:00–17:00・グランドプラザ開催を確認。",
+    "nearbyCameraIds": ["17"],
+    "sessions": [
+      {"dateJst": "2026-12-05", "startTimeJst": "10:00", "endTimeJst": "17:00"}
+    ],
+    "venue": {
+      "name": "グランドプラザ",
+      "longitude": 137.214615,
+      "latitude": 36.689072,
+      "coordinatePrecision": "street_address_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E7%B7%8F%E6%9B%B2%E8%BC%AA3-6-15",
+      "note": "施設公表住所の街区参照点"
+    }
+  },
+  {
+    "name": "とやま＊まちなかマーケット 越中大手市場",
+    "shortLabel": "大手市場",
+    "timePrecision": "multi_day_per_day_hours",
+    "sourceUrl": "https://www.ooteichiba.com/",
+    "sourceFetchedAt": "2026-12-06T20:31:00+09:00",
+    "note": "越中大手市場公式サイトの 2026 年開催日程のうち収録期間内（〜12/5）の 11 開催日を収録。7/18・8/22 はナイトマルシェ（17:00–21:00）、7/26 は市民プラザ開催、10/25 は人流全地点欠測日。",
+    "nearbyCameraIds": ["14"],
+    "sessions": [
+      {"dateJst": "2026-03-22", "startTimeJst": "10:00", "endTimeJst": "16:00"},
+      {"dateJst": "2026-04-26", "startTimeJst": "10:00", "endTimeJst": "16:00"},
+      {"dateJst": "2026-04-29", "startTimeJst": "10:00", "endTimeJst": "16:00", "label": "富山中央メーデー"},
+      {"dateJst": "2026-05-31", "startTimeJst": "10:00", "endTimeJst": "16:00", "label": "トランジットモール"},
+      {"dateJst": "2026-06-28", "startTimeJst": "10:00", "endTimeJst": "16:00"},
+      {"dateJst": "2026-07-18", "startTimeJst": "17:00", "endTimeJst": "21:00", "label": "ナイトマルシェ"},
+      {"dateJst": "2026-07-26", "startTimeJst": "10:00", "endTimeJst": "16:00", "label": "富山市民プラザ"},
+      {"dateJst": "2026-08-22", "startTimeJst": "17:00", "endTimeJst": "21:00", "label": "ナイトマルシェ"},
+      {"dateJst": "2026-09-27", "startTimeJst": "10:00", "endTimeJst": "16:00", "label": "トランジットモール"},
+      {"dateJst": "2026-10-25", "startTimeJst": "10:00", "endTimeJst": "16:00"},
+      {"dateJst": "2026-11-29", "startTimeJst": "10:00", "endTimeJst": "16:00", "label": "トランジットモール"}
+    ],
+    "venue": {
+      "name": "大手モール・富山市民プラザ",
+      "longitude": 137.211533,
+      "latitude": 36.691013,
+      "coordinatePrecision": "street_address_reference",
+      "sourceUrl": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E5%A4%A7%E6%89%8B%E7%94%BA",
+      "note": "大手モール（富山市大手町）の住所参照点"
+    }
+  }
 ]
 </script>
 <!-- 気象庁 obsdl（富山地方気象台 47607）を加工。数値欄は Fabric Lakehouse の fact_weather_hourly 経由。
@@ -2256,25 +2700,31 @@
   const eventsByDate = new Map();
   const baselineDates = new Set();
   for (const event of JSON.parse(byId('calendar-events').textContent)) {
-    for (const candidate of event.baselineCandidates) {
-      const {eventDateJst, dateJst} = candidate;
-      const session = event.sessions.find(({dateJst: date}) => date === eventDateJst);
-      eventsByDate.set(eventDateJst, {
-        event, session, candidate,
-        start: minutesAt(session.startTimeJst), end: minutesAt(session.endTimeJst)
-      });
-      baselineDates.add(dateJst);
+    for (const [index, session] of event.sessions.entries()) {
+      const {dateJst} = session;
+      const candidate = event.baselineCandidates?.find(({eventDateJst}) => eventDateJst === dateJst);
+      const entries = eventsByDate.get(dateJst) ?? [];
+      entries.push({event, session, candidate, dayNumber: index + 1});
+      eventsByDate.set(dateJst, entries);
+      if (candidate) baselineDates.add(candidate.dateJst);
     }
   }
+  const eventsFor = (date) => eventsByDate.get(date) ?? [];
+  const explicitBaseline = (date) => eventsFor(date).find(({candidate}) => candidate)?.candidate.dateJst;
   function kindOf(date) {
     if (eventsByDate.has(date)) return 'イベント開催日';
     if (baselineDates.has(date)) return 'イベントの基準日候補';
     return pedestrian.dayTotals[date] === null ? '全地点欠測' : '人流実測';
   }
   function comparisonDay(date = scenario.value) {
+    const explicit = explicitBaseline(date);
+    if (explicit) return explicit;
     const previousWeek = shiftDate(date, -7);
-    return eventsByDate.get(date)?.candidate.dateJst ??
-      (previousWeek < dates[0] ? shiftDate(date, 7) : previousWeek);
+    if (previousWeek < dates[0]) return shiftDate(date, 7);
+    for (let ref = previousWeek; ref >= dates[0]; ref = shiftDate(ref, -7)) {
+      if (pedestrian.dayTotals[ref] != null) return ref;
+    }
+    return previousWeek;
   }
   const historicalTram = JSON.parse(byId('historical-tram-data').textContent);
   const isHistorical = (date) => date < '2026-03-14';
@@ -2424,7 +2874,7 @@
   const pulseLabels = [];
   let popup;
   let selected;
-  let venueMarker;
+  const venueMarkers = new Map();
   let playTimer;
   let columnFrame;
   let ringFrame;
@@ -2943,8 +3393,8 @@
   }
 
   function calendarWeather(date, icon = calendarCondition(date)) {
-    const [label, temperature, rain] = weatherAt(date, 12);
-    const parts = [`正午 ${label ?? '天気未観測'} ${weatherValue(temperature, ' ℃')}`, `降水 ${weatherValue(rain, ' mm')}`];
+    const [label, temperature] = weatherAt(date, 12);
+    const parts = [`正午 ${label ?? '天気未観測'} ${weatherValue(temperature, ' ℃')}`];
     if (label === null && icon.label !== null) {
       parts.push(`${String(icon.time).padStart(2, '0')}:00 の天気 ${icon.label}`);
     }
@@ -2954,9 +3404,13 @@
   function comparisonLabel(includeWeather = false) {
     const selectedDate = scenario.value;
     const reference = comparisonDay(selectedDate);
-    const method = eventsByDate.has(selectedDate) ? 'イベントの基準日候補'
-      : reference < selectedDate ? '1 週前の同曜日' : '1 週後の同曜日';
-    return [dateLabel(reference), method, includeWeather && calendarWeather(reference)].filter(Boolean).join(' · ');
+    const weeks = (Date.parse(selectedDate) - Date.parse(reference)) / (7 * 86400000);
+    const method = explicitBaseline(selectedDate) ? 'イベントの基準日候補'
+      : weeks > 1 ? `${weeks} 週前の同曜日（1 週前欠測）`
+        : weeks === 1 ? '1 週前の同曜日' : '1 週後の同曜日';
+    const parts = [dateLabel(reference), method];
+    if (includeWeather) parts.push(calendarWeather(reference), `降水 ${weatherValue(weatherAt(reference, 12)[2], ' mm')}`);
+    return parts.join(' · ');
   }
 
   function makeText(tag, value, className) {
@@ -3017,21 +3471,22 @@
       const dayNumber = makeText('span', day, 'day-number');
       if (!Object.hasOwn(pedestrian.counts, key)) {
         const cell = makeText('span', '', 'calendar-date');
-        cell.append(dayNumber);
+        cell.append(dayNumber, makeText('span', '', 'day-temperature'), makeText('span', '', 'day-event'),
+          makeText('span', '', 'day-total'));
         cells.push(cell);
         continue;
       }
       const button = makeText('button', '', 'calendar-date');
-      const event = eventsByDate.get(key)?.event;
-      const [, temperature, rain] = weatherAt(key, 12);
+      const entries = eventsFor(key);
+      const [, temperature] = weatherAt(key, 12);
       const condition = calendarCondition(key);
       const total = pedestrian.dayTotals[key];
       const totalLabel = total === null ? '27 地点すべて欠測' : `27 地点で延べ ${formatCount.format(total)} 通過`;
-      const label = [dateLabel(key), holidayNames[key], event?.name,
+      const label = [dateLabel(key), holidayNames[key], ...entries.map(({event}) => event.name),
         key === paired && '選択日の比較基準', calendarWeather(key, condition), totalLabel].filter(Boolean).join(' · ');
       button.type = 'button';
       button.dataset.date = key;
-      button.toggleAttribute('data-event', Boolean(event));
+      button.toggleAttribute('data-event', entries.length > 0);
       button.toggleAttribute('data-baseline', key === paired);
       button.toggleAttribute('data-holiday', Object.hasOwn(holidayNames, key));
       button.toggleAttribute('data-weekend', weekendService(key));
@@ -3041,25 +3496,35 @@
       button.append(dayNumber);
       if (Object.hasOwn(weatherPaths, condition.label)) dayNumber.append(weatherIcon(condition.label));
       const compactTotal = total === null ? '欠測' : total >= 10000 ? `${(total / 10000).toFixed(1)}万` : formatCount.format(total);
+      const badge = makeText('span', '', 'day-event');
+      if (entries.length) badge.append(makeText('span', entries[0].event.shortLabel, 'day-event-name'));
+      if (entries.length > 1) badge.append(makeText('span', `+${entries.length - 1}`, 'day-event-more'));
       button.append(makeText('span', weatherValue(temperature, '°'), 'day-temperature'),
-        makeText('span', rain ?? '—', 'day-rain'), makeText('span', compactTotal, 'day-total'));
+        badge, makeText('span', compactTotal, 'day-total'));
       cells.push(button);
     }
     calendarGrid.replaceChildren(...cells);
   }
 
-  function eventHours({session}) {
-    return `${session.startTimeJst}–${session.endTimeJst}`;
+  function timeWindow({startTimeJst, endTimeJst}) {
+    return startTimeJst && endTimeJst ? [minutesAt(startTimeJst), minutesAt(endTimeJst)] : null;
+  }
+
+  function eventHeading({event, dayNumber}) {
+    return event.sessions.length > 1 ? `${event.name} · ${dayNumber}日目` : event.name;
   }
 
   function venueDetails({event, session}) {
     const {venue, nearbyCameraIds} = event;
+    const time = timeWindow(session)
+      ? `${session.startTimeJst}–${session.endTimeJst} JST · 公表予定（${event.timePrecision}）`
+      : `時刻未公表（${event.timePrecision}）`;
     return [
-      `${dateLabel(session.dateJst)} ${eventHours({session})} JST · 公表予定`,
-      `時刻精度 ${event.timePrecision}`,
+      [`${dateLabel(session.dateJst)} ${time}`, session.label].filter(Boolean).join(' · '),
       `${venue.name} · 近傍カメラ ${nearbyCameraIds.map((id) => sitesById.get(id).name).join(' / ')}`,
       `会場座標の精度 ${venue.coordinatePrecision}（${venue.note}）`,
-      `EPSG:4326 · ${venue.longitude}, ${venue.latitude}`
+      `EPSG:4326 · ${venue.longitude}, ${venue.latitude}`,
+      event.note
     ];
   }
 
@@ -3067,6 +3532,13 @@
     const links = makeText('p', '', 'hint');
     links.append(sourceLink('公式開催情報', event.sourceUrl), ' · ', sourceLink('会場参照座標', event.venue.sourceUrl));
     return links;
+  }
+
+  function eventDetails(entry, className) {
+    const item = makeText('div', '', className);
+    item.append(makeText('h3', eventHeading(entry), 'event-name'),
+      ...venueDetails(entry).map((line) => makeText('p', line, 'hint')), eventLinks(entry));
+    return item;
   }
 
   function weatherTotals(date, hours) {
@@ -3086,23 +3558,62 @@
 
   function updateDateSummary() {
     const date = scenario.value;
-    const eventDay = eventsByDate.get(date);
+    const entries = eventsFor(date);
     byId('date-title').textContent = dateLabel(date);
-    byId('date-kind').textContent = [holidayNames[date], kindOf(date)].filter(Boolean).join(' · ');
-    for (const id of ['event-name', 'date-detail', 'camera-comparison']) byId(id).hidden = !eventDay;
+    byId('date-kind').textContent = [holidayNames[date], kindOf(date),
+      entries.length && pedestrian.dayTotals[date] === null && '全地点欠測'].filter(Boolean).join(' · ');
     byId('show-baseline').title = comparisonLabel(true);
     byId('date-note').textContent = comparisonNote;
-    if (!eventDay) return;
-    const {event, candidate} = eventDay;
-    const base = candidate.dateJst;
-    const eventDayNumber = event.sessions.findIndex((session) => session.dateJst === date) + 1;
-    byId('event-name').textContent = event.sessions.length > 1 ? `${event.name} · ${eventDayNumber}日目` : event.name;
-    byId('date-detail').replaceChildren(...venueDetails(eventDay).map((line) => makeText('p', line, 'hint')),
-      makeText('p', event.note, 'hint'), eventLinks(eventDay));
-    const start = minutesAt(candidate.windowStartJst);
-    const end = minutesAt(candidate.windowEndJst);
-    const hours = dayHours.filter((time) => time * 60 >= start && (time + 1) * 60 <= end);
-    const site = sitesById.get(candidate.cameraId);
+    const details = byId('date-detail');
+    details.hidden = entries.length === 0;
+    details.replaceChildren(...entries.map((entry) => {
+      const item = eventDetails(entry, 'event-item');
+      const button = makeText('button', '地図で会場を見る');
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        const key = venueKey(entry);
+        const venue = venueMarkers.get(key);
+        if (!venue) return;
+        const position = venue.marker.getLngLat();
+        if (matchMedia('(max-width: 760px)').matches) viewport.scrollIntoView({block: 'start'});
+        for (const button of viewButtons) button.setAttribute('aria-pressed', 'false');
+        map.jumpTo({center: position});
+        popup.remove();
+        openPopup('venue', key, position);
+      });
+      item.append(button);
+      return item;
+    }));
+    const comparisons = entries.map(cameraComparison).filter(Boolean);
+    const card = byId('camera-comparison');
+    card.hidden = comparisons.length === 0;
+    card.replaceChildren(makeText('h3', '同じカメラの実測比較'), ...comparisons);
+  }
+
+  function cameraComparison({event, session, candidate}) {
+    const date = session.dateJst;
+    const base = candidate?.dateJst ?? comparisonDay(date);
+    const cameraId = candidate?.cameraId ?? event.nearbyCameraIds[0];
+    const site = sitesById.get(cameraId);
+    if (!site) return;
+    const rangeMinutes = candidate ? [minutesAt(candidate.windowStartJst), minutesAt(candidate.windowEndJst)]
+      : timeWindow(session);
+    let hours = dayHours;
+    let coverage = '05〜23 時台（日計）';
+    if (rangeMinutes) {
+      const [start, end] = rangeMinutes;
+      hours = dayHours.filter((time) => time * 60 >= start && (time + 1) * 60 <= end);
+      let scope = '開催時間内の 1 時間枠';
+      if (!hours.length && !candidate) {
+        hours = dayHours.filter((time) => time * 60 < end && (time + 1) * 60 > start);
+        scope = '開催時間と重なる 1 時間枠';
+      }
+      if (!hours.length) return;
+      const atHour = (time) => `${String(time).padStart(2, '0')}:00`;
+      const range = candidate ? `${candidate.windowStartJst}–${candidate.windowEndJst}`
+        : `${atHour(hours[0])}–${atHour(hours.at(-1) + 1)}`;
+      coverage = `${range} JST（${candidate ? '検証済みの時間枠' : scope}）`;
+    }
     const countFor = (day) => {
       const values = hours.map((time) => volumeAt(site, time, day));
       return values.includes(null) ? null : values.reduce((sum, value) => sum + value, 0);
@@ -3111,18 +3622,19 @@
     const reference = countFor(base);
     const observed = weatherTotals(date, hours);
     const baseline = weatherTotals(base, hours);
-    const heading = makeText('h3', '同じカメラの実測比較');
     const metrics = makeText('p', '', 'hint');
-    const displayCount = (value) => value === null ? '—' : formatCount.format(value);
+    const displayCount = (value) => value === null ? '—（欠測）' : formatCount.format(value);
     metrics.append(makeText('strong', `${displayCount(count)} / ${displayCount(reference)} 通過`));
     if (count !== null && reference > 0) {
       metrics.append(`（${signed(Number((100 * (count - reference) / reference).toFixed(1)))}%）`);
     }
-    byId('camera-comparison').replaceChildren(heading,
-      makeText('p', `カメラ ${candidate.cameraId} · ${candidate.windowStartJst}–${candidate.windowEndJst} JST`, 'hint'),
-      makeText('p', `開催日 / 基準日候補 ${dateLabel(base)}`, 'hint'), metrics,
+    const item = makeText('div', '', 'comparison-item');
+    item.append(makeText('h4', event.name),
+      makeText('p', `カメラ ${cameraId} · ${coverage}`, 'hint'),
+      makeText('p', `開催日 / 基準日 ${candidate ? dateLabel(base) : comparisonLabel()}`, 'hint'), metrics,
       makeText('p', `平均気温 ${observed.temperature} / ${baseline.temperature} ℃ · 降水 ${observed.rain} / ${baseline.rain} mm`, 'hint'),
       makeText('p', `日照 ${observed.sunshine} / ${baseline.sunshine} h（数値あり ${observed.sunshineCount}/${observed.count}・${baseline.sunshineCount}/${baseline.count} 枠）`, 'hint'));
+    return item;
   }
 
   function updateWeather() {
@@ -3145,12 +3657,11 @@
   }
 
   function selectDate(date, focusCalendar = false) {
-    if (selected?.group === 'venue' && selected.id !== date) popup.remove();
     scenario.value = date;
     drawCalendar();
     updateDateSummary();
-    syncVenueMarker();
     updateTimeline();
+    syncVenueMarkers();
     if (focusCalendar) calendarGrid.querySelector('[aria-pressed="true"]').focus();
   }
 
@@ -3168,8 +3679,8 @@
       const options = document.createElement('optgroup');
       options.label = `2026年${monthLabel(month)}`;
       for (const date of monthDates) {
-        const name = eventsByDate.get(date)?.event.name ?? kindOf(date);
-        options.append(new Option(`${dateLabel(date)} · ${holidayNames[date] ?? name}`, date));
+        const names = [holidayNames[date], ...eventsFor(date).map(({event}) => event.name)].filter(Boolean);
+        options.append(new Option(`${dateLabel(date)} · ${names.length ? names.join(' / ') : kindOf(date)}`, date));
       }
       scenario.append(options);
     }
@@ -3223,14 +3734,26 @@
     }
     byId('wave-tram').setAttribute('d', day.map(({tram}, index) =>
       `M ${waveX(index)} ${waveFloor} v ${-24 * tram / maxTramDepartures}`).join(' '));
-    const eventDay = eventsByDate.get(scenario.value);
-    const band = byId('wave-event');
-    band.toggleAttribute('hidden', !eventDay);
-    byId('wave-event-key').hidden = !eventDay;
-    if (eventDay) {
-      band.setAttribute('x', waveX(eventDay.start / 60 - firstHour));
-      band.setAttribute('width', waveX((eventDay.end - eventDay.start) / 60));
-    }
+    const bands = byId('wave-event');
+    const schedules = [];
+    const rectangles = eventsFor(scenario.value).flatMap(({event, session}) => {
+      const rangeMinutes = timeWindow(session);
+      if (!rangeMinutes) return [];
+      const [start, end] = rangeMinutes;
+      const left = Math.max(0, waveX(start / 60 - firstHour));
+      const right = Math.min(waveWidth, waveX(end / 60 - firstHour));
+      if (right <= left) return [];
+      schedules.push(`${event.name} ${session.startTimeJst}–${session.endTimeJst} JST`);
+      const band = document.createElementNS(bands.namespaceURI, 'rect');
+      band.setAttribute('class', 'wave-event');
+      band.setAttribute('x', left);
+      band.setAttribute('width', right - left);
+      band.setAttribute('height', waveChart.viewBox.baseVal.height);
+      return [band];
+    });
+    bands.replaceChildren(...rectangles);
+    bands.toggleAttribute('hidden', rectangles.length === 0);
+    byId('wave-event-key').hidden = rectangles.length === 0;
     const rainMarks = dayHours.flatMap((time, index) => {
       const raw = weatherAt(scenario.value, time)[2];
       if (raw === null || raw === '--') return [];
@@ -3242,7 +3765,7 @@
     byId('wave-rain-key').hidden = rainMarks.length === 0;
     byId('wave-title').textContent = [
       '05〜23 時の推移。駅・総曲輪の延べ通過（実測）、富山駅の予定発車（GTFS、別尺度）。',
-      eventDay && `開催時間 ${eventHours(eventDay)} JST（公表予定）。`,
+      schedules.length && `開催時間 ${schedules.join('、')}（公表予定）。`,
       rainMarks.length && '富山地方気象台の実測降水。点は 0.0 mm、棒は 0.0 mm を超える時間帯。',
       'クリックで時刻を選択。'
     ].filter(Boolean).join('');
@@ -3261,8 +3784,7 @@
     byId('live-tram-loop').textContent = loop;
     byId('live-tram-loop-reading').dataset.inactive = loop === 0;
     const change = byId('live-sogawa-change');
-    const eventDay = eventsByDate.get(scenario.value);
-    change.hidden = !eventDay || sogawa.total === null || !(sogawa.baseline > 0);
+    change.hidden = !eventsByDate.has(scenario.value) || sogawa.total === null || !(sogawa.baseline > 0);
     if (!change.hidden) {
       const rate = 100 * (sogawa.total - sogawa.baseline) / sogawa.baseline;
       change.textContent = `基準日比 ${rateLabel(rate)}`;
@@ -3282,17 +3804,61 @@
     updateWeather();
   }
 
-  function syncVenueMarker() {
-    if (!venueMarker) return;
-    const eventDay = eventsByDate.get(scenario.value);
-    const button = venueMarker.getElement();
-    button.hidden = !eventDay;
-    if (!eventDay) return;
-    const {name, longitude, latitude} = eventDay.event.venue;
-    button.setAttribute('aria-label', `会場 ${name}の詳細`);
-    button.title = `会場 · ${name}`;
-    venueMarker.setLngLat([longitude, latitude]);
+  function venueKey({event}) {
+    const {longitude, latitude} = event.venue;
+    return `${longitude},${latitude}`;
+  }
+
+  function syncVenueMarkers() {
+    if (!map) return;
+    if (selected?.group === 'venue') popup.remove();
+    for (const {marker} of venueMarkers.values()) marker.remove();
+    venueMarkers.clear();
+
+    const groups = new Map();
+    for (const entry of eventsFor(scenario.value)) {
+      const key = venueKey(entry);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(entry);
+    }
+    for (const [key, entries] of groups) {
+      const {longitude, latitude} = entries[0].event.venue;
+      const label = entries.map(({event}) => `${event.venue.name} · ${event.name}`).join(' / ');
+      const button = makeText('button', entries.length > 1 ? String(entries.length) : '◆', 'venue-marker');
+      button.type = 'button';
+      button.setAttribute('aria-label', `会場の詳細 · ${label}`);
+      button.title = label;
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const isOpen = selected?.group === 'venue' && selected.id === key;
+        popup.remove();
+        if (!isOpen) openPopup('venue', key, marker.getLngLat());
+      });
+      const marker = new maplibregl.Marker({element: button}).setLngLat([longitude, latitude]).addTo(map);
+      venueMarkers.set(key, {entries, marker});
+    }
+    frameVenueMarkers();
     updateLabels();
+  }
+
+  function frameVenueMarkers() {
+    const positions = [...venueMarkers.values()].map(({marker}) => marker.getLngLat());
+    if (!positions.length) return;
+    const mobile = matchMedia('(max-width: 760px)').matches;
+    const {clientWidth: width, clientHeight: height} = viewport;
+    const legendBottom = byId('pulse-legend').getBoundingClientRect().bottom;
+    const top = mobile ? legendBottom - viewport.getBoundingClientRect().top + 18 : 72;
+    const points = positions.map((position) => map.project(position));
+    const fits = points.every(({x, y}, index) => x >= 24 && x <= width - 24 && y >= top && y <= height - 28 &&
+      points.slice(0, index).every((point) => Math.abs(x - point.x) >= 30 || Math.abs(y - point.y) >= 30));
+    if (fits) return;
+    const bounds = new maplibregl.LngLatBounds();
+    for (const position of positions) bounds.extend(position);
+    for (const button of viewButtons) button.setAttribute('aria-pressed', 'false');
+    map.fitBounds(bounds, {
+      padding: {top, bottom: 42, left: 37, right: 37},
+      maxZoom: centerZoom(), bearing: 0, pitch: 0, duration: 0
+    });
   }
 
   function updateTram() {
@@ -3397,10 +3963,10 @@
   function refreshPopup() {
     if (!selected) return;
     if (selected.group === 'venue') {
-      const eventDay = eventsByDate.get(scenario.value);
-      const [schedule, ...details] = venueDetails(eventDay);
-      const content = popupContent(eventDay.event.name, schedule, details, comparisonNote);
-      content.append(eventLinks(eventDay));
+      const {entries} = venueMarkers.get(selected.id);
+      const content = makeText('div', '', 'popup');
+      content.append(...entries.map((entry) => eventDetails(entry, 'event-item')),
+        makeText('p', comparisonNote, 'hint'));
       popup.setDOMContent(content);
     } else if (selected.group === 'tram') {
       const stop = stopsById.get(selected.id);
@@ -3544,16 +4110,7 @@
     map.addControl(new maplibregl.NavigationControl({visualizePitch: true}), 'bottom-right');
     popup = new maplibregl.Popup({offset: 12, closeOnClick: false});
     popup.on('close', () => { selected = undefined; });
-    const venueButton = makeText('button', '◆', 'venue-marker');
-    venueButton.type = 'button';
-    venueButton.addEventListener('click', (event) => {
-      event.stopPropagation();
-      const isOpen = selected?.group === 'venue';
-      popup.remove();
-      if (!isOpen) openPopup('venue', scenario.value, venueMarker.getLngLat());
-    });
-    venueMarker = new maplibregl.Marker({element: venueButton}).setLngLat(center).addTo(map);
-    syncVenueMarker();
+    syncVenueMarkers();
     for (const name of ['富山駅', '桜橋', 'グランドプラザ前', '西町']) {
       const stop = stopsByName.get(name);
       const anchor = document.createElement('span');
@@ -3636,6 +4193,7 @@
       syncVisibility();
       updatePulseLabels();
       updatePulseLegend();
+      frameVenueMarkers();
       refreshPopup();
     });
     reducedMotion.addEventListener('change', syncRingAnimation);
