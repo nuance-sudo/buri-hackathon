@@ -2,7 +2,7 @@
 
 最終更新: 2026-12-06\
 対象リポジトリ: https://github.com/nuance-sudo/buri-hackathon  
-状態: 企画・開発契約、検証ハーネス（Stage 1・Stage 2）、人流調査（#4）、GTFS・地図・建物調査（#5）と地図の採用方針を文書化済み。#6 で実イベント 3 件と比較対象 8 日を照合し、#7 でデータ契約、Adapter、27 地点の参照座標を整備した。#8 で Fabric 用 ETL と Stage 1 の独立パリティを実装した。次は AWS 分析 API（#9）と、#14 の実 Fabric 照合。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md)
+状態: 企画・開発契約、検証ハーネス（Stage 1・Stage 2）、人流調査（#4）、GTFS・地図・建物調査（#5）と地図の採用方針を文書化済み。#6 で実イベント 3 件と比較対象 8 日を照合し、#7 でデータ契約、Adapter、27 地点の参照座標を整備した。#8 で Fabric 用 ETL と Stage 1 の独立パリティを実装した。#9 で AWS 分析 API、版付き S3 配信、React 一覧を接続した。次は #10 の地図と #14 の実環境統合。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md)
 
 | Issue | 現状と証跡 |
 | --- | --- |
@@ -14,6 +14,7 @@
 | [#6](https://github.com/nuance-sudo/buri-hackathon/issues/6) | 公式情報で開催を確認した 3 件を選定し、開催日・基準日候補の計 8 日で人流・気象・GTFS を照合した。気象庁を主ソースに採用。 [調査記録](docs/events-weather-data.md) · [HTML サマリー](docs/events-weather-data.html) |
 | [#7](https://github.com/nuance-sudo/buri-hackathon/issues/7) | Silver 8・Gold 4 テーブルのレジストリ、ビルダー、DuckDB / Fabric Adapter、契約エクスポートとパリティ CLI を TypeScript に統一した。Fabric 形式の独立出力は #8 の Stage 1 で照合済み。 [データ契約](docs/data-contract.md) · [ADR 0003](docs/adr/0003-data-contract-and-local-adapter.md) · [参照座標](data/reference/README.md) |
 | [#8](https://github.com/nuance-sudo/buri-hackathon/issues/8) | Bronze 取得台帳、Silver 8・Gold 4 テーブル、Notebook 4 本、Data Factory 定義、Parquet・GeoJSON 3 層を実装。合成入力の 2 回実行で重複 0、既存 Adapter とのパリティ 4 項目で差分 0。実 Fabric は #14 に引き継ぐ。 [実行手順](docs/fabric-pipeline.md) |
+| [#9](https://github.com/nuance-sudo/buri-hackathon/issues/9) | 分析 API、全 12 テーブルの JSON 配信、再配備なしの版切替、React 一覧を実装。Stage 2 の対象を TypeScript CDK の分析 API スタックに移行した。 [API 契約](docs/api-contract.md) · [ADR 0004](docs/adr/0004-analytics-api-and-s3-snapshot.md) |
 
 ## 1. 企画の決定事項
 
@@ -33,7 +34,7 @@
 
 Local First × AWS Native × Loop Engineering。
 
-- AWS: アプリの実行・配信基盤。S3 + CloudFront、API Gateway + Lambda、AWS CDK を候補。AI エージェントは Strands Agents TypeScript SDK + Bedrock / AgentCore Runtime を候補とし、必要性と互換性を検証して確定する。
+- AWS: アプリの実行・配信基盤。API Gateway + Lambda、S3 の配信スナップショット、TypeScript CDK を #9 で採用。CloudFront は配信候補。AI エージェントは Strands Agents TypeScript SDK + Bedrock / AgentCore Runtime を候補とし、必要性と互換性を検証して確定する。
 - Fabric: データ分析基盤。Data Factory / Notebook、PySpark / Spark SQL の ETL（#8）、OneLake Lakehouse、Bronze（原本）→ Silver（正規化）→ Gold（時系列・空間結合・集計）。AWS 側の S3 には必要に応じて配信用スナップショットを置く。ライブ GraphQL 連携は選択肢であり、必須ではない。
 - UI は React / Vite / TypeScript を候補とし、地図の描画は MapLibre GL JS を採用する。背景地図は暗めに調光した地理院のシームレス空中写真を既定とし、PMTiles のダークテーマや地理院淡色地図に切り替えられる構成とする。時間スライダーに 1 日推移のミニグラフとライブ計器 HUD を統合する。Generative UI は JSON Schema ベースを候補とする。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md)
 - 分析 API・データ契約・ローカル Adapter・CDK は TypeScript。Node.js と `@duckdb/node-api` を使い、AWS/Fabric アクセスを非同期 Repository の実装にまとめる。
@@ -47,12 +48,12 @@ Local First × AWS Native × Loop Engineering。
 
 - Stage 1 は合成 fixture の高速ループ。`make setup` 後に `make verify` と `make verify-check-failure` を実行する。GitHub Actions も同じコマンドを使う。 [ハーネスの使い方](docs/loop-harness.md)
 - Stage 2 は Linux 上の AWS Emulator。公式パッケージと `make setup-emulator` で準備し、`make verify-emulator` で CDK synth・配備・S3・Lambda・HTTP API を順に検証する。証跡は `.artifacts/emulator/` に残り、`make logs-emulator` で確認できる。 [Emulator の導入と検証](docs/aws-emulator-spike.md)
-- Stage 3 は接続先と認証を明示的に切り替えて実 AWS・Fabric を検証する。分析 API の AWS 連携は #9、実環境での受入は #14 で扱う。 [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
+- Stage 3 は接続先と認証を明示的に切り替えて実 AWS・Fabric を検証する。実 Fabric の出力と S3 公開、AWS のランタイム・IAM・CORS・認証・ログ・コストの受入は #14 で扱う。 [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
 - AGENTS.md に実行手順、制約、完了条件、テストの証跡を定義。
 - pytest・Vitest・Playwright で固定 fixture と最小画面を検証する。地図 E2E はカメラ位置・時刻・画面サイズを固定し、ローカル空スタイル、経緯度グリッド GeoJSON、匿名合成 fixture を使う。描画ライブラリもローカル配信し、外部通信はゼロとする。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md)
 - エージェント評価は文章一致ではなく、ツール選択・数値と出典・構造化 UI・異常時の処理を検証。
 - ローカル AWS 認証は専用のダミー資格情報・エンドポイントを使い、本番への誤接続を防止。秘密情報を Git に登録しない。
-- 初期の最小垂直スライスは、fixture の人流データ → API → 地図（MapLibre GL JS）→ E2E テスト。完成後に機能を追加する。
+- 初期の垂直スライスは、合成 fixture → API → React 一覧を E2E で確認する。MapLibre GL JS の地図と時間スライダーは #10 で追加する。
 
 ## 4. 登録済み Issue
 
@@ -69,7 +70,7 @@ Local First × AWS Native × Loop Engineering。
 | #7 | Fabric Lakehouseのデータ契約とローカルAdapter |
 | #8 | Fabric収集・変換・集計パイプラインを実装 |
 | #9 | AWS上の分析APIとS3配信の垂直スライス |
-| #10 | CesiumJS基盤とPULSE人流可視化（現在の Issue タイトル。ADR 0002 により MapLibre GL JS 基盤へ更新予定） |
+| #10 | MapLibre GL JS 基盤と PULSE 人流可視化 |
 | #11 | TRAM公共交通レイヤーとアクセス分析 |
 | #12 | 都市分析AgentとGenerative UIを実装 |
 | #13 | RIPPLEイベント分析を実装 |
@@ -103,4 +104,4 @@ Local First × AWS Native × Loop Engineering。
 
 ## 6. 再開用の指示
 
-地図の採用方針は ADR 0002 で確定済み。最新の Issue 状態を確認し、#8 の Fabric 実行手順と #9 の API 契約を参照する。#9 では TypeScript の Adapter を分析 API と CDK の構成に接続する。#12 では Strands Agents TypeScript SDK のツールに同じ Repository を渡す。#13 では気象条件とサンプル数を表示し、#14 では実 Fabric の独立出力を `npm run parity` で照合する。#5 には調査と採用方針の証跡を反映し、#10 のタイトル・本文・受入条件を MapLibre GL JS 基盤とオフライン E2E の方針に合わせて更新する。#11 の実装には共用軌道とダイヤ密度グローの方針を引き継ぐ。データ調査では、取得・加工・公開・再配布の条件をソースごとに記録する。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md) · [#6](https://github.com/nuance-sudo/buri-hackathon/issues/6) · [#7](https://github.com/nuance-sudo/buri-hackathon/issues/7) · [#5](https://github.com/nuance-sudo/buri-hackathon/issues/5) · [#10](https://github.com/nuance-sudo/buri-hackathon/issues/10) · [#11](https://github.com/nuance-sudo/buri-hackathon/issues/11)
+地図の採用方針は ADR 0002 で確定済み。最新の Issue 状態を確認し、#8 の Fabric 実行手順と #9 の API 契約を参照する。#10 では分析 API を使い、MapLibre GL JS 上で地点・中核時間・品質・出典を表示する。#12 では Strands Agents TypeScript SDK のツールに同じ Repository を渡す。#13 では気象条件とサンプル数を表示し、#14 では実 Fabric の独立出力を `npm run parity` で照合する。#5 には調査と採用方針の証跡を反映し、#10 は既存 Issue の MapLibre GL JS とオフライン E2E の方針に沿って実装する。#11 の実装には共用軌道とダイヤ密度グローの方針を引き継ぐ。データ調査では、取得・加工・公開・再配布の条件をソースごとに記録する。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md) · [#6](https://github.com/nuance-sudo/buri-hackathon/issues/6) · [#7](https://github.com/nuance-sudo/buri-hackathon/issues/7) · [#5](https://github.com/nuance-sudo/buri-hackathon/issues/5) · [#10](https://github.com/nuance-sudo/buri-hackathon/issues/10) · [#11](https://github.com/nuance-sudo/buri-hackathon/issues/11)

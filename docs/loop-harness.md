@@ -10,7 +10,7 @@ AWS 連携の変更は Stage 1、Stage 2 の順に確認し、実環境で確か
 
 ## Stage 1 を手元で再現する
 
-ここで使う画面と `/__loop/fixture` はハーネス専用です。Emulator の導入状況にかかわらず実行できます。
+`make up` の画面と `/__loop/fixture` はハーネス専用です。`make verify` は分析 API と React 一覧も起動します。 [分析 API の手動起動](api-contract.md#ローカルで実行)
 
 Python 3.12（venv と pip を含む）、Node.js 20.19.6 または 24、npm、GNU Make を使います。CI は Node.js 24 を使います。Linux または macOS の POSIX シェルを想定しています。初回の依存取得にはネットワークが必要ですが、テスト実行には AWS/Fabric の認証、外部のデータ・タイルは不要です。Linux で Chromium の OS 依存が不足する場合は、セットアップ後に `tools/loop/node_modules/.bin/playwright install-deps chromium` を実行します。
 
@@ -24,11 +24,11 @@ make logs
 make down
 ```
 
-- `make setup` はロック済みのルートと `tools/loop/` の npm 依存、ハーネスの Python 依存、Chromium を準備します。
+- `make setup` はロック済みのルート、`tools/loop/`、`apps/web/` の npm 依存、ハーネスの Python 依存、Chromium を準備します。
 - `make seed` は固定の合成 fixture を作業ツリー内の `.loop-state/` に上書きします。アプリ起動前・起動中どちらでも実行できます。未投入のまま起動すると画面に読み込み失敗を出します。
 - `make down` はこの作業ツリーのサービスだけを停止します。`make reset` は停止して fixture を初期値に戻します。画面を再表示する場合は `make up` を実行します。成果物は削除しません。
 - 4173 が使用中なら `LOOP_PORT=4174 make up` で変更できます。起動中にポートを切り替える場合は一度停止してください。
-- `make verify` は一時ディレクトリと空きポートで別サービスを起動し、毎回 fixture を投入して検証後に終了します。`make up` や `make seed` を先に実行する必要はなく、手動起動の状態には触れません。
+- `make verify` は一時ディレクトリと空きポートで検証サービスを起動します。合成 Parquet を毎回生成し、分析 API と React 一覧を別の空きポートから同一オリジンで配信します。検証後に両サービスを停止します。`make up` や `make seed` を先に実行する必要はなく、手動起動の状態には触れません。
 - 既存 Chromium を使用する必要がある環境では、実行可能ファイルの絶対パスを `PLAYWRIGHT_CHROMIUM_EXECUTABLE` に設定します。通常は `make setup` が Playwright 指定の Chromium を取得します。
 
 ## 何を検証するか
@@ -36,13 +36,13 @@ make down
 | 手段 | 検証 |
 | --- | --- |
 | pytest | 未投入時の HTTP 503、固定の JST 時刻と合成データの返却 |
-| `tsc --noEmit` と TypeScript ビルド | 実装とテストの型、Node.js 用 ESM CLI のビルド |
-| Vitest | ハーネスの人流表示、#7 の契約・Adapter・Fabric パリティ・参照座標 |
-| Playwright | ローカル HTTP から受け取った合成値と時刻を固定画面サイズで表示。外部リクエストは阻止し、試みがあればテストを失敗させる |
+| `tsc --noEmit` と TypeScript ビルド | 実装とテストの型、Node.js 用 ESM CLI と React 一覧のビルド |
+| Vitest | ハーネスの人流表示、#7 の契約・Adapter・Fabric パリティ・参照座標、分析 API と S3 スナップショットの版切替・検証 |
+| Playwright | 既存の合成画面と、分析 API から取得した人流・座標・出典の一覧を固定画面サイズで表示。地点切替と API エラー表示を確認する。外部リクエストは阻止し、試みがあればテストを失敗させる |
 
-実行ごとの成果物は `.artifacts/loop/` 配下に残ります。 `exit-codes.json` にハーネスと各テストの終了コード、各 `.log` に標準出力と標準エラー、正常時は `fixture.png`、ブラウザー起動後の失敗時にはスクリーンショットとトレースが残ります。依存未導入など、ブラウザーを起動できない失敗ではログと終了コードだけが残ります。`make logs` で直近の通常実行、故意に失敗させた実行、手動起動のログを表示できます。
+実行ごとの成果物は `.artifacts/loop/` 配下に残ります。 `exit-codes.json` にハーネスと各テストの終了コード、各 `.log` に標準出力と標準エラー、正常時は `fixture.png` と `vertical-slice.png`、ブラウザー起動後の失敗時にはスクリーンショットとトレースが残ります。依存未導入など、ブラウザーを起動できない失敗ではログと終了コードだけが残ります。`make logs` で直近の通常実行、故意に失敗させた実行、手動起動のログを表示できます。
 
-`make verify-check-failure` は合成値 **42** に対して **999** を期待させ、Playwright だけが終了コード 1 になり、pytest・両方の Vitest・型検査・ビルドが終了コード 0 になることを照合します。ログ・画像・トレースも確認します。期待通りに検知できた場合だけこの自己検査は成功します。終了コードの伝播を直接見るには `LOOP_PROBE=1 make verify` を実行してください。このコマンド自体は非ゼロで終了し、fixture やコードは変更されません。
+`make verify-check-failure` は合成値 **42** に対して **999** を期待させ、Playwright だけが終了コード 1 になり、pytest・両方の Vitest・型検査・ビルド・分析 API の起動が終了コード 0 になることを照合します。React 一覧の E2E も成功し、一覧の画像と、既存合成画面の失敗画像・トレースを確認します。期待通りに検知できた場合だけこの自己検査は成功します。終了コードの伝播を直接見るには `LOOP_PROBE=1 make verify` を実行してください。このコマンド自体は非ゼロで終了し、fixture やコードは変更されません。
 
 GitHub Actions では同じ Make コマンドを使用します。通常の PR と `main` への push が対象で、Draft PR のジョブはスキップします。失敗時も取得済みの成果物を 7 日間保存します。AWS/Fabric への接続・クラウド認証やシークレットは使用しません。
 
@@ -58,4 +58,4 @@ make logs-emulator
 
 Emulator は認証を有効にして空きポートで起動し、テレメトリを無効にします。その回の CA で HTTPS のヘルスチェックを行い、各 AWS チェックの前に STS アカウントを確認します。終了時にプロセスと一時領域を片付けます。
 
-結果は `.artifacts/emulator/<実行ID>/` の `exit-codes.json` と各 `.log` に残ります。`null` は未実行のステップです。失敗した場合は `make logs-emulator` で直近の実行を確認します。アプリの AWS 連携は #9 で追加します。 [Emulator の検証範囲](aws-emulator-spike.md#認証tls-と検証コマンド) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9)
+結果は `.artifacts/emulator/<実行ID>/` の `exit-codes.json` と各 `.log` に残ります。`null` は未実行のステップです。失敗した場合は `make logs-emulator` で直近の実行を確認します。Stage 2 は `ToyamaPulseApiStack` を対象とし、CDK synth、配備、未投入 503、v1 の正常・異常応答、v2 のデータ反映を検証します。 [分析 API 契約](api-contract.md) · [ADR 0004](adr/0004-analytics-api-and-s3-snapshot.md) [Emulator の検証範囲](aws-emulator-spike.md#認証tls-と検証コマンド) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9)

@@ -1,0 +1,195 @@
+import { mkdtemp, readFile, rm, mkdir, writeFile, symlink } from "node:fs/promises";
+import { get } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { unzipSync } from "fflate";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { DuckDBParquetAdapter } from "../src/adapters/duckdb-local.js";
+import { buildFixture } from "../src/adapters/fixture-builder.js";
+import { SnapshotIntegrityError, SnapshotUnavailableError } from "../src/adapters/snapshot-errors.js";
+import { buildLambda } from "../src/api/build-lambda.js";
+import { createLambdaHandler } from "../src/api/lambda.js";
+import { startLocalServer } from "../src/api/local-server.js";
+import { handleAnalyticsRequest } from "../src/api/router.js";
+import type { AnalyticsService } from "../src/api/types.js";
+import { LocationType } from "../src/contracts/enums.js";
+
+let directory: string;
+let repository: DuckDBParquetAdapter;
+const provider = { getRepository: vi.fn(async () => ({ version: "local-v1", repository })) };
+const service: AnalyticsService = { provider, sourceMode: "local-duckdb", allowedOrigin: "http://127.0.0.1:4174" };
+
+function request(path: string, query = "", method = "GET", analytics = service) {
+  return handleAnalyticsRequest({ method, path, query: new URLSearchParams(query), requestId: "test-request" }, analytics);
+}
+
+beforeAll(async () => {
+  directory = await mkdtemp(join(tmpdir(), "toyama-api-test-"));
+  const fixture = join(directory, "parquet");
+  await buildFixture(fixture);
+  repository = new DuckDBParquetAdapter(fixture);
+});
+
+afterAll(async () => {
+  await repository?.close();
+  await rm(directory, { recursive: true, force: true });
+});
+
+describe("analytics router", () => {
+  it("returns health, snapshot metadata and response headers", async () => {
+    const response = await request("/health");
+    expect(response.statusCode).toBe(200);
+    expect(response.headers).toEqual({
+      "content-type": "application/json; charset=utf-8", "cache-control": "no-store",
+      "x-content-type-options": "nosniff", "x-snapshot-version": "local-v1",
+      "access-control-allow-origin": "http://127.0.0.1:4174",
+      "access-control-expose-headers": "x-snapshot-version",
+    });
+    expect(JSON.parse(response.body)).toEqual({
+      status: "ok", snapshotVersion: "local-v1", sourceMode: "local-duckdb", timezone: "Asia/Tokyo", crs: "EPSG:4326",
+    });
+  });
+
+  it("returns the unmodified repository envelope for locations and counts", async () => {
+    const locations = await request("/locations", "locationType=camera&areaId=SYN_A");
+    expect(locations.statusCode).toBe(200);
+    expect(JSON.parse(locations.body)).toEqual(await repository.listLocations({ locationType: LocationType.CAMERA, areaId: "SYN_A" }));
+
+    const counts = await request("/pedestrian-counts", "locationId=SYN_CAM_01&dateFrom=2026-05-02&dateTo=2026-05-04&hourJst=10&coreHoursOnly=true");
+    const data = JSON.parse(counts.body);
+    expect(counts.statusCode).toBe(200);
+    expect(data).toEqual(await repository.getPedestrianCounts({
+      locationId: "SYN_CAM_01", dateFrom: "2026-05-02", dateTo: "2026-05-04", hourJst: 10, coreHoursOnly: true,
+    }));
+    expect(data.items.map((item: { passingCount: number | null }) => item.passingCount)).toEqual([null, 0, 15]);
+    expect(data.notes[0]).toContain("延べ通過カウント");
+  });
+
+  it("accepts leap days, hour endpoints, false, and empty results", async () => {
+    for (const query of ["dateFrom=2028-02-29&dateTo=2028-02-29&hourJst=0", "locationId=missing&hourJst=23&coreHoursOnly=false"]) {
+      const response = await request("/pedestrian-counts", query);
+      expect(response.statusCode).toBe(200);
+      expect(JSON.parse(response.body).items).toEqual([]);
+    }
+    const response = await request("/pedestrian-counts", "hourJst=0&coreHoursOnly=false");
+    expect(JSON.parse(response.body)).toEqual(await repository.getPedestrianCounts({ hourJst: 0 }));
+    expect(JSON.parse((await request("/locations", "areaId=missing")).body).items).toEqual([]);
+  });
+
+  it.each([
+    ["/health", "unknown=1", "unknown"],
+    ["/locations", "unknown=1", "unknown"],
+    ["/locations", "areaId=A&%61reaId=A", "areaId"],
+    ["/locations", "areaId=++", "areaId"],
+    ["/locations", "locationType=CAMERA", "locationType"],
+    ["/pedestrian-counts", "locationId=", "locationId"],
+    ["/pedestrian-counts", "locationId=x&locationId=y", "locationId"],
+    ["/pedestrian-counts", "dateFrom=2026-02-29", "dateFrom"],
+    ["/pedestrian-counts", "dateTo=2026-04-31", "dateTo"],
+    ["/pedestrian-counts", "dateFrom=20260502", "dateFrom"],
+    ["/pedestrian-counts", "dateTo=2026-5-02", "dateTo"],
+    ["/pedestrian-counts", "dateFrom=2026-05-04&dateTo=2026-05-02", "dateTo"],
+    ...["-1", "24", "25", "01", "1.0", "NaN", "1e0", "%2B1", "1%0A"].map((value) =>
+      ["/pedestrian-counts", `hourJst=${value}`, "hourJst"]),
+    ["/pedestrian-counts", "coreHoursOnly=TRUE", "coreHoursOnly"],
+    ["/pedestrian-counts", "coreHoursOnly=0", "coreHoursOnly"],
+    ["/pedestrian-counts", "unknown=1", "unknown"],
+  ])("rejects invalid query %s?%s before opening the snapshot", async (path, query, field) => {
+    provider.getRepository.mockClear();
+    const response = await request(path, query);
+    expect(response.statusCode).toBe(400);
+    expect(response.headers["x-snapshot-version"]).toBeUndefined();
+    expect(JSON.parse(response.body)).toMatchObject({
+      error: { code: "INVALID_QUERY_PARAMETER", details: [{ field, reason: expect.any(String) }] }, requestId: "test-request",
+    });
+    expect(provider.getRepository).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 and 405 with a GET Allow header", async () => {
+    const unknown = await request("/unknown");
+    expect(unknown.statusCode).toBe(404);
+    expect(JSON.parse(unknown.body).error.code).toBe("NOT_FOUND");
+    for (const method of ["POST", "OPTIONS", "HEAD"]) {
+      const response = await request("/health", "", method);
+      expect(response.statusCode).toBe(405);
+      expect(response.headers.allow).toBe("GET");
+      expect(JSON.parse(response.body).error.code).toBe("METHOD_NOT_ALLOWED");
+    }
+  });
+
+  it.each([
+    [new SnapshotUnavailableError("private path"), 503, "SNAPSHOT_UNAVAILABLE"],
+    [new SnapshotIntegrityError("private path"), 500, "SNAPSHOT_INTEGRITY_ERROR"],
+    [new Error("private path"), 500, "INTERNAL_ERROR"],
+  ])("masks private errors in the HTTP response", async (cause, status, code) => {
+    const logError = vi.fn();
+    const response = await request("/health", "", "GET", {
+      ...service, allowedOrigin: undefined, logError,
+      provider: { async getRepository() { throw cause; } },
+    });
+    expect(response.statusCode).toBe(status);
+    expect(response.body).not.toContain("private path");
+    expect(JSON.parse(response.body)).toMatchObject({ error: { code }, requestId: "test-request" });
+    expect(response.headers["access-control-allow-origin"]).toBeUndefined();
+    expect(logError).toHaveBeenCalledWith(cause, "test-request");
+  });
+});
+
+describe("HTTP entry points", () => {
+  it("preserves raw query duplicates and supports the decoded Gateway event parameters", async () => {
+    const handle = createLambdaHandler({ ...service, sourceMode: "s3" });
+    const event = {
+      rawPath: "/locations",
+      requestContext: { requestId: "gateway-request", http: { method: "GET", path: "/locations" } },
+    };
+    const duplicate = await handle({ ...event, rawQueryString: "areaId=SYN_A&areaId=SYN_A",
+      queryStringParameters: { areaId: "SYN_A,SYN_A" } });
+    expect(duplicate.statusCode).toBe(400);
+    expect(JSON.parse(duplicate.body).requestId).toBe("gateway-request");
+    const success = await handle({ ...event, queryStringParameters: { areaId: "SYN_A", locationType: "camera" } });
+    expect(success.statusCode).toBe(200);
+    expect(JSON.parse(success.body).items.map((item: { locationId: string }) => item.locationId)).toEqual(["SYN_CAM_01", "SYN_CAM_02"]);
+    const literal = await handle({ ...event, rawQueryString: "areaId=A%2CB" });
+    expect(literal.statusCode).toBe(200);
+    expect(JSON.parse(literal.body).items).toEqual([]);
+  });
+
+  it("serves the API and only allowed frontend paths on loopback", async () => {
+    const webRoot = join(directory, "web");
+    await mkdir(join(webRoot, "assets"), { recursive: true });
+    await writeFile(join(webRoot, "index.html"), "<h1>Toyama</h1>");
+    await writeFile(join(webRoot, "assets", "main.js"), "console.log('Toyama');");
+    await writeFile(join(directory, "outside.js"), "not-public");
+    await symlink(join(directory, "outside.js"), join(webRoot, "assets", "escape.js"));
+    const { server, origin } = await startLocalServer(service, { webRoot });
+    try {
+      expect(origin).toMatch(/^http:\/\/127\.0\.0\.1:/);
+      expect(await (await fetch(origin)).text()).toContain("<h1>Toyama</h1>");
+      expect((await fetch(origin + "/assets/main.js")).headers.get("content-type")).toContain("text/javascript");
+      expect((await fetch(origin + "/health")).headers.get("x-snapshot-version")).toBe("local-v1");
+      expect((await fetch(origin + "/locations?areaId=A&areaId=A")).status).toBe(400);
+      for (const path of ["/assets/escape.js", "/assets/../outside.js", "/assets/%2e%2e%2foutside.js"]) {
+        const status = await new Promise<number | undefined>((resolve, reject) => {
+          get(origin, { path }, (response) => { response.resume(); resolve(response.statusCode); }).on("error", reject);
+        });
+        expect(status).toBe(404);
+      }
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it("builds a deterministic CJS deployment ZIP without native and local CSV dependencies", async () => {
+    const first = await buildLambda(join(directory, "first"));
+    const second = await buildLambda(join(directory, "second"));
+    const zip = await readFile(first.zipPath);
+    expect(zip.equals(await readFile(second.zipPath))).toBe(true);
+    const files = unzipSync(zip);
+    expect(Object.keys(files)).toEqual(["index.js"]);
+    const js = Buffer.from(files["index.js"]).toString();
+    expect(js).toContain('require("@aws-sdk/client-s3")');
+    expect(js).toContain("module.exports");
+    expect(js).not.toMatch(/@duckdb\/|iconv-lite|\.node["']/i);
+    expect(first.inputs.every((path) => path.startsWith("src/"))).toBe(true);
+  });
+});

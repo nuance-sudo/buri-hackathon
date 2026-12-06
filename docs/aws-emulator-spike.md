@@ -1,6 +1,6 @@
 # AWS Emulator の導入と互換性スパイク
 
-対象は [Issue #2](https://github.com/nuance-sudo/buri-hackathon/issues/2) の S3、Lambda、API Gateway、CDK です。検証用の最小スタックは [tools/aws-emulator](../tools/aws-emulator) にあります。
+対象は [Issue #2](https://github.com/nuance-sudo/buri-hackathon/issues/2) の S3、Lambda、API Gateway、CDK です。現行の Stage 2 は #9 の TypeScript CDK 分析 API スタックを配備します。 [CDK アプリ](../infra/cdk) · [API 契約](api-contract.md) · [ADR 0004](adr/0004-analytics-api-and-s3-snapshot.md)
 
 ## バージョンと導入
 
@@ -30,7 +30,7 @@ export AWS_EMULATOR_BIN="$emulator_dir/extracted/opt/aws-emulator/bin/aws-emulat
 
 ## 認証・TLS と検証コマンド
 
-リポジトリのルートで実行します。初回の依存取得にはネットワークと Python 3.12（venv と pip を含む）、Node.js 24、npm、GNU Make が必要です。
+リポジトリのルートで実行します。初回の依存取得にはネットワークと Python 3.12（venv と pip を含む）、Node.js 20.19.6 または 24、npm、GNU Make が必要です。
 
 ```sh
 make setup-emulator
@@ -38,13 +38,15 @@ make verify-emulator
 make logs-emulator
 ```
 
-各実行は新しい一時領域と空きループバックポートで Emulator を起動します。起動時に認証を有効にし、テレメトリを無効にします。その回の `ca.pem` で HTTPS の `/__admin/health` を確認した後、CDK synth と `smoke.py deploy`、`s3`、`lambda`、`gateway` を順に実行します。`deploy` はインラインの Lambda と `BootstraplessSynthesizer` を使うスタックを CloudFormation に送信するため、CDK bootstrap は省略できます。 [CDK と AWS Emulator の公式手順](https://docs.aws.amazon.com/cdk/v2/guide/testing-locally-aws-emulator.html)
+各実行は新しい一時領域と空きループバックポートで Emulator を起動します。起動時に認証を有効にし、テレメトリを無効にします。その回の `ca.pem` で HTTPS の `/__admin/health` を確認した後、合成 fixture から配信用 JSON の v1・v2 と Node.js Lambda ZIP を生成し、`npm_config_offline=true` で CDK synth を実行します。CloudFormation は `BootstraplessSynthesizer` と S3 上の ZIP を使って `ToyamaPulseApiStack` を配備します。HTTP API で未投入 503、v1 の正常・異常応答、Lambda 再配備なしの v2 への切替を確認します。 [CDK と AWS Emulator の公式手順](https://docs.aws.amazon.com/cdk/v2/guide/testing-locally-aws-emulator.html)
 
-子プロセスには親の `AWS_*` を引き継がず、npm の更新確認と CDK の外部参照・テレメトリを無効にします。各 AWS チェックで専用の署名キーを使い、STS が `000000000000` を返すことを確認します。SDK は検証用 CA を使い、`https://127.0.0.1:<port>` 以外へのリクエストを拒否します。API Gateway の呼び出しも `127.0.0.1` に直接接続し、HTTPS には同じ CA を使います。 [公式 SDK 接続手順](https://docs.aws.amazon.com/emulator/latest/userguide/point-sdk-to-emulator.html)
+子プロセスには親の `AWS_*` を引き継がず、npm の更新確認と CDK の外部参照・テレメトリを無効にします。各 AWS チェックで専用の署名キーを使い、STS が `000000000000` を返すことを確認します。SDK は検証用 CA を使い、`https://127.0.0.1:<port>` 以外へのリクエストを拒否します。API Gateway の呼び出しは同じ Emulator の署名済み `GetApi` が返す専用 HTTPS ポートを使い、接続先を `127.0.0.1` に限定して同じ CA で検証します。 [公式 SDK 接続手順](https://docs.aws.amazon.com/emulator/latest/userguide/point-sdk-to-emulator.html)
 
 成功・失敗・割り込み時にその回の Emulator を停止し、設定、署名キー、証明書、CDK 出力を含む一時領域を削除します。実行ごとの終了コードとログは `.artifacts/emulator/<実行ID>/` に残ります。Stage 1 と実環境の Stage 3 を含む開発手順はハーネスの文書を参照してください。 [検証フロー](loop-harness.md)
 
 ## 確認結果
+
+以下は #2 の Python スパイク当時の記録です。
 
 Stage 2 の Make ターゲットでも、公式 Debian パッケージ 1.0.1046 で HTTPS ヘルスチェックから HTTP API まで通し、全ステップが終了コード 0 で完了しました。通信追跡ではループバックの IP アドレスだけを観測し、synth の失敗時と `SIGTERM` での中断時にはプロセスと一時領域が残らないことを確認しました。
 

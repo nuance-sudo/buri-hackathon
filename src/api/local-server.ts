@@ -1,0 +1,116 @@
+import { randomUUID } from "node:crypto";
+import { readFile, realpath, stat } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { ServerResponse } from "node:http";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+import { CRS, SCHEMA_VERSION, TIMEZONE } from "../contracts/constants.js";
+import { DuckDBParquetAdapter } from "../adapters/duckdb-local.js";
+import { FileSnapshotObjectStore } from "../adapters/local-snapshot-store.js";
+import { S3SnapshotRepositoryProvider } from "../adapters/s3-snapshot.js";
+import { SnapshotIntegrityError, SnapshotUnavailableError } from "../adapters/snapshot-errors.js";
+import { ANALYTICS_PATHS, handleAnalyticsRequest } from "./router.js";
+import type { AnalyticsService } from "./types.js";
+
+const CONTENT_TYPES: Record<string, string> = {
+  html: "text/html; charset=utf-8",
+  js: "text/javascript; charset=utf-8",
+  css: "text/css; charset=utf-8",
+};
+
+async function serveAsset(path: string, root: string, response: ServerResponse): Promise<boolean> {
+  if (path !== "/" && !/^\/assets\/[A-Za-z0-9_-]+\.(?:js|css)$/.test(path)) return false;
+  const file = path === "/" ? "index.html" : path.slice(1);
+  try {
+    const target = await realpath(resolve(root, file));
+    const local = relative(root, target);
+    if (isAbsolute(local) || local === ".." || local.startsWith(".." + sep) || !(await stat(target)).isFile()) return false;
+    const body = await readFile(target);
+    response.writeHead(200, {
+      "content-type": CONTENT_TYPES[file.split(".").at(-1)!],
+      "x-content-type-options": "nosniff",
+      "cache-control": "no-store",
+    }).end(body);
+    return true;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && ["ENOENT", "ENOTDIR"].includes(String(error.code))) return false;
+    throw error;
+  }
+}
+
+export async function startLocalServer(service: AnalyticsService, options: { port?: number; webRoot?: string } = {}) {
+  const webRoot = options.webRoot ? await realpath(options.webRoot) : undefined;
+  const server = createServer(async (request, response) => {
+    const requestId = randomUUID();
+    const [path, ...query] = (request.url ?? "/").split("?");
+    try {
+      if (webRoot && request.method === "GET" && !ANALYTICS_PATHS.includes(path) &&
+          await serveAsset(path, webRoot, response)) return;
+    } catch (error) {
+      service.logError?.(error, requestId);
+    }
+    const result = await handleAnalyticsRequest({
+      method: request.method ?? "GET", path, query: new URLSearchParams(query.join("?")), requestId,
+    }, service);
+    response.writeHead(result.statusCode, result.headers).end(result.body);
+  });
+  await new Promise<void>((ready, reject) => {
+    server.once("error", reject);
+    server.listen(options.port ?? 0, "127.0.0.1", () => {
+      server.off("error", reject);
+      ready();
+    });
+  });
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected a loopback port");
+  return { server, origin: `http://127.0.0.1:${address.port}` };
+}
+
+async function main() {
+  const { values } = parseArgs({ options: {
+    source: { type: "string" }, format: { type: "string", default: "duckdb" },
+    version: { type: "string", default: "local" },
+    port: { type: "string", default: "4174" }, web: { type: "string" },
+  } });
+  const { source, format, version, port, web } = values;
+  if (!source || (format !== "duckdb" && format !== "delivery")) {
+    throw new Error("Usage: npm run api:local -- --source DIR [--format duckdb|delivery] [--port PORT] [--web DIR]");
+  }
+  if (!/^[0-9]+$/.test(port!) || Number(port) > 65535) throw new Error("Port must be an integer from 0 to 65535");
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(version!)) throw new Error("Invalid local snapshot version");
+  let repository: DuckDBParquetAdapter | undefined;
+  const provider = format === "delivery"
+    ? new S3SnapshotRepositoryProvider(new FileSnapshotObjectStore(source))
+    : {
+      async getRepository() {
+        try {
+          repository ??= new DuckDBParquetAdapter(source);
+          const { timezone, crs, schema_version } = repository.snapshotMetadata;
+          if (timezone !== TIMEZONE || crs !== CRS || schema_version !== SCHEMA_VERSION) {
+            throw new SnapshotIntegrityError("Local snapshot metadata differs from the data contract");
+          }
+          return { version: version!, repository };
+        } catch (cause) {
+          if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") {
+            throw new SnapshotUnavailableError("Local Parquet snapshot is missing", { cause });
+          }
+          if (cause instanceof SyntaxError) throw new SnapshotIntegrityError("Local manifest is invalid", { cause });
+          throw cause;
+        }
+      },
+    };
+  const { server, origin } = await startLocalServer({
+    provider, sourceMode: format === "delivery" ? "local-delivery" : "local-duckdb",
+    allowedOrigin: process.env.ALLOWED_ORIGIN,
+    logError: (error, requestId) => console.error({ requestId, error }),
+  }, { port: Number(port), webRoot: web });
+  console.log(origin);
+  const close = () => server.close(() => { void repository?.close(); });
+  process.once("SIGTERM", close);
+  process.once("SIGINT", close);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  await main();
+}

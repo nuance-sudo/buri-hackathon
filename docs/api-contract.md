@@ -1,0 +1,76 @@
+# 分析 API と配信スナップショット
+
+ローカルの Node.js サーバーと AWS の HTTP API → Lambda は、同じルーターと分析 Repository を使います。日時は JST（`Asia/Tokyo`）、座標は WGS84（`EPSG:4326`）です。 [Lakehouse データ契約](data-contract.md) · [ADR 0004](adr/0004-analytics-api-and-s3-snapshot.md)
+
+## HTTP API
+
+| 経路 | クエリ | 成功時の JSON |
+| --- | --- | --- |
+| `GET /health` | 指定なし | `{ status: "ok", snapshotVersion, sourceMode, timezone, crs }` |
+| `GET /locations` | `locationType` は `camera`、`tram_stop`、`event_venue` のいずれか。 `areaId` は空白だけを除く非空文字列 | `AnalyticsResult<Location>` |
+| `GET /pedestrian-counts` | `locationId` は空白だけを除く非空文字列。 `dateFrom` と `dateTo` は実在する `YYYY-MM-DD` で両端を含む。 `hourJst` は先頭ゼロのない整数 0〜23。 `coreHoursOnly` は `true` または `false` | `AnalyticsResult<PedestrianCount>` |
+
+各フィルターは省略できます。 `dateFrom` と `dateTo` の両方がある場合は `dateFrom <= dateTo` が必要です。 `coreHoursOnly=true` は 05〜23 時の中核時間に絞ります。省略または `false` では全時間帯を対象にします。未知キーと同一キーの複数指定は 400 です。Lambda は API Gateway v2 の `rawQueryString` を使い、重複を検出します。 [API Gateway のペイロード仕様](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-lambda.html)
+
+`AnalyticsResult<T>` は `{ timezone, crs, dataClassification, provenance, notes, items }` です。地点は地点 ID 順、人流は地点 ID・JST 日付・時順です。該当なしは 200 と `items: []` を返します。観測値は `passingCount` に入り、未計測は `null`、計測されたゼロは `0` です。品質フラグ、データ区分、出典、注記も保持します。 `sourceMode` は `local-duckdb`、`local-delivery`、`s3` のいずれかです。 [レスポンス型](../src/contracts/models.ts)
+
+応答には `Content-Type: application/json; charset=utf-8`、`Cache-Control: no-store`、`X-Content-Type-Options: nosniff` を付けます。成功時は `X-Snapshot-Version` を返します。 `ALLOWED_ORIGIN` を設定すると、その値を `Access-Control-Allow-Origin` に使い、`X-Snapshot-Version` をブラウザーから参照可能にします。UI は単純 GET を使います。既知の経路に対する `OPTIONS` は 405 です。
+
+| HTTP | `error.code` | 条件 |
+| --- | --- | --- |
+| 400 | `INVALID_QUERY_PARAMETER` | 未知・重複キー、型・範囲・日付順の違反 |
+| 404 | `NOT_FOUND` | 未定義の経路 |
+| 405 | `METHOD_NOT_ALLOWED` | 定義済みの経路に GET 以外。 `Allow: GET` を付与 |
+| 503 | `SNAPSHOT_UNAVAILABLE` | ポインタ、マニフェスト、テーブルが未投入または欠損 |
+| 500 | `SNAPSHOT_INTEGRITY_ERROR` | JSON、SHA-256、行数、契約の検証に失敗 |
+| 500 | `INTERNAL_ERROR` | 予期しない処理失敗 |
+
+エラーは `{ error: { code, message, details?: [{ field?, reason }] }, requestId? }` です。スタックトレースと内部のストレージ情報は応答に含めません。
+
+## S3 の公開形式
+
+```text
+snapshots/
+  current.json
+  v1/
+    delivery-manifest.json
+    tables/
+      dim_location.json
+      dim_dataset_provenance.json
+      fact_pedestrian_hourly.json
+      … 残り 9 テーブル
+```
+
+`current.json` は `{ version, manifestKey, publishedAtJst }` です。マニフェストは `format: "toyama-pulse-delivery-json"`、`schemaVersion`、`snapshotVersion`、`timezone`、`crs`、`dataClassification`、`notes`、`generation` と、テーブル名ごとの `tables[name]: { key, rowCount, sha256 }` を保持します。 `generation` は Parquet マニフェストの生成情報で、対象日や GTFS 版の解決に使います。テーブルは列順を固定した snake_case の行の JSON 配列です。SHA-256 は末尾の LF を含む UTF-8 ファイル全体を対象にします。
+
+公開時は新しい版のオブジェクトをすべて配置してから、最後にポインタを差し替えます。公開済みの版は固定し、ロールバック時は保持している旧版にポインタを戻します。Lambda はリクエストごとにポインタを読み、同じ版の検証済み Repository を再利用します。新しい版は全テーブルの検証が済んでからキャッシュに入ります。
+
+## ローカルで実行
+
+```sh
+make setup
+npm run build
+npm --prefix apps/web run build
+npm run fixture:build -- --output .artifacts/api/parquet
+npm run api:local -- --source .artifacts/api/parquet --web apps/web/dist
+```
+
+ブラウザーで `http://127.0.0.1:4174/` を開きます。API はループバックにバインドし、`--port 0` で空きポートを選べます。 `--web` を省略すると API のみを配信します。UI の既定は同一オリジンです。API を別オリジンに置く場合は、UI のビルド時に `VITE_API_ORIGIN` を、CDK の synth 時に `-c allowedOrigin=<UI のオリジン>` を設定します。
+
+ローカル配信用 JSON に切り替える場合は、上のサーバーを停止して次を実行します。Fabric 出力を読む場合はエクスポーターに `--format fabric` を指定できます。既定の `auto` はソースの Parquet マニフェストで形式を判別します。
+
+```sh
+npm run snapshot:export -- --source .artifacts/api/parquet --output .artifacts/api/delivery \
+  --version v1 --published-at-jst 2026-05-06T09:00:00+09:00
+npm run api:local -- --source .artifacts/api/delivery --format delivery --web apps/web/dist
+```
+
+## Stage 2 と CDK
+
+```sh
+make setup-emulator
+make verify-emulator
+make logs-emulator
+```
+
+Stage 2 は本体の `ToyamaPulseApiStack` を Emulator 内に配備し、未投入 503、v1 の正常系・異常系、v2 の内容とヘッダーを確認します。標準 AWS 向けの synth では、ルートで `npm run build` と `npm run build:lambda` を実行してから、`infra/cdk` の `npm run build` と `npm run synth` を実行します。標準配備は `cdk deploy` のアセット方式を使います。実 AWS の bootstrap・配備と Fabric 連携は #14 で検証します。 [Stage 2 検証](loop-harness.md#stage-2-を手元で再現する) · [実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
