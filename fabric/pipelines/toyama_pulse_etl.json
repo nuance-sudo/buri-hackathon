@@ -1,0 +1,321 @@
+{
+  "properties": {
+    "parameters": {
+      "package_root": {
+        "type": "string",
+        "defaultValue": "/lakehouse/default/Files/toyama-pulse/code"
+      },
+      "source": {
+        "type": "string",
+        "defaultValue": "/lakehouse/default/Files/toyama-pulse/input/acquisition.json"
+      },
+      "contracts_dir": {
+        "type": "string",
+        "defaultValue": "/lakehouse/default/Files/toyama-pulse/contracts"
+      },
+      "bronze_root": {
+        "type": "string",
+        "defaultValue": "/lakehouse/default/Files/toyama-pulse/bronze"
+      },
+      "output_root": {
+        "type": "string",
+        "defaultValue": "/lakehouse/default/Files/toyama-pulse/snapshots"
+      },
+      "include_auxiliary": {
+        "type": "bool",
+        "defaultValue": false
+      }
+    },
+    "activities": [
+      {
+        "name": "01_bronze_ingest",
+        "type": "TridentNotebook",
+        "dependsOn": [],
+        "policy": {
+          "timeout": "0.02:00:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 60,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "typeProperties": {
+          "workspaceId": "REPLACE_WITH_WORKSPACE_ID",
+          "notebookId": "REPLACE_WITH_01_BRONZE_INGEST_ID",
+          "parameters": {
+            "package_root": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.package_root"
+              }
+            },
+            "source": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.source"
+              }
+            },
+            "contracts_dir": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.contracts_dir"
+              }
+            },
+            "bronze_root": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.bronze_root"
+              }
+            },
+            "output_root": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.output_root"
+              }
+            },
+            "run_id": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().RunId"
+              }
+            },
+            "include_auxiliary": {
+              "type": "bool",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.include_auxiliary"
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "02_silver_transform",
+        "type": "TridentNotebook",
+        "dependsOn": [
+          {
+            "activity": "01_bronze_ingest",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.01:00:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 60,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "typeProperties": {
+          "workspaceId": "REPLACE_WITH_WORKSPACE_ID",
+          "notebookId": "REPLACE_WITH_02_SILVER_TRANSFORM_ID",
+          "parameters": {
+            "package_root": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.package_root"
+              }
+            },
+            "source": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.source"
+              }
+            },
+            "contracts_dir": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.contracts_dir"
+              }
+            },
+            "bronze_root": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.bronze_root"
+              }
+            },
+            "output_root": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.output_root"
+              }
+            },
+            "run_id": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().RunId"
+              }
+            },
+            "include_auxiliary": {
+              "type": "bool",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.include_auxiliary"
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "03_gold_aggregate",
+        "type": "TridentNotebook",
+        "dependsOn": [
+          {
+            "activity": "02_silver_transform",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.01:00:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 60,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "typeProperties": {
+          "workspaceId": "REPLACE_WITH_WORKSPACE_ID",
+          "notebookId": "REPLACE_WITH_03_GOLD_AGGREGATE_ID",
+          "parameters": {
+            "package_root": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.package_root"
+              }
+            },
+            "source": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.source"
+              }
+            },
+            "contracts_dir": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.contracts_dir"
+              }
+            },
+            "bronze_root": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.bronze_root"
+              }
+            },
+            "output_root": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.output_root"
+              }
+            },
+            "run_id": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().RunId"
+              }
+            },
+            "include_auxiliary": {
+              "type": "bool",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.include_auxiliary"
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "04_export_snapshot",
+        "type": "TridentNotebook",
+        "dependsOn": [
+          {
+            "activity": "03_gold_aggregate",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.01:00:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 60,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "typeProperties": {
+          "workspaceId": "REPLACE_WITH_WORKSPACE_ID",
+          "notebookId": "REPLACE_WITH_04_EXPORT_SNAPSHOT_ID",
+          "parameters": {
+            "package_root": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.package_root"
+              }
+            },
+            "source": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.source"
+              }
+            },
+            "contracts_dir": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.contracts_dir"
+              }
+            },
+            "bronze_root": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.bronze_root"
+              }
+            },
+            "output_root": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.output_root"
+              }
+            },
+            "run_id": {
+              "type": "string",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().RunId"
+              }
+            },
+            "include_auxiliary": {
+              "type": "bool",
+              "value": {
+                "type": "Expression",
+                "value": "@pipeline().parameters.include_auxiliary"
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

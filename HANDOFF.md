@@ -2,7 +2,7 @@
 
 最終更新: 2026-12-06\
 対象リポジトリ: https://github.com/nuance-sudo/buri-hackathon  
-状態: 企画・開発契約、検証ハーネス（Stage 1・Stage 2）、人流調査（#4）、GTFS・地図・建物調査（#5）と地図の採用方針を文書化済み。#6 で実イベント 3 件と比較対象 8 日を照合し、#7 でデータ契約、Adapter、27 地点の参照座標を整備した。次は Fabric パイプライン（#8）と AWS 分析 API（#9）。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md)
+状態: 企画・開発契約、検証ハーネス（Stage 1・Stage 2）、人流調査（#4）、GTFS・地図・建物調査（#5）と地図の採用方針を文書化済み。#6 で実イベント 3 件と比較対象 8 日を照合し、#7 でデータ契約、Adapter、27 地点の参照座標を整備した。#8 で Fabric 用 ETL と Stage 1 の独立パリティを実装した。次は AWS 分析 API（#9）と、#14 の実 Fabric 照合。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md)
 
 | Issue | 現状と証跡 |
 | --- | --- |
@@ -12,7 +12,8 @@
 | [#5](https://github.com/nuance-sudo/buri-hackathon/issues/5) | GTFS 配布元 `api.gtfs-data.jp`（CC0 1.0、2022-06〜2027-03 の履歴）、PLATEAU 富山市未公開、OSM の高さ・階数属性率 6.5% を確認済み。試作での比較を経て MapLibre GL JS の 2D / 2.5D 表示とオフライン構成を採用した。Issue 本文・コメントへの反映は次回作業。 [調査記録](docs/gtfs-map-buildings.md) · [HTML サマリー](docs/gtfs-map-buildings.html) · [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md) · [地図プロトタイプ](docs/map-prototype.html) |
 | [#4](https://github.com/nuance-sudo/buri-hackathon/issues/4) | 完了。実 CSV 2 系統（日次静的 CP932 3 スキーマ・`/db/` UTF-8 BOM）、期間 2023-02-25〜2026-12-04、欠損/方向/利用条件を記録し、実サンプルと匿名合成 fixture を分離した。 [調査記録](docs/ai-camera-pedestrian-data.md) · [HTML サマリー](docs/ai-camera-pedestrian-data.html) |
 | [#6](https://github.com/nuance-sudo/buri-hackathon/issues/6) | 公式情報で開催を確認した 3 件を選定し、開催日・基準日候補の計 8 日で人流・気象・GTFS を照合した。気象庁を主ソースに採用。 [調査記録](docs/events-weather-data.md) · [HTML サマリー](docs/events-weather-data.html) |
-| [#7](https://github.com/nuance-sudo/buri-hackathon/issues/7) | Silver 8・Gold 4 テーブルのレジストリ、ビルダー、DuckDB / Fabric Adapter、契約エクスポートとパリティ CLI を TypeScript に統一した。Fabric の独立出力は #8・#14 で照合する。 [データ契約](docs/data-contract.md) · [ADR 0003](docs/adr/0003-data-contract-and-local-adapter.md) · [参照座標](data/reference/README.md) |
+| [#7](https://github.com/nuance-sudo/buri-hackathon/issues/7) | Silver 8・Gold 4 テーブルのレジストリ、ビルダー、DuckDB / Fabric Adapter、契約エクスポートとパリティ CLI を TypeScript に統一した。Fabric 形式の独立出力は #8 の Stage 1 で照合済み。 [データ契約](docs/data-contract.md) · [ADR 0003](docs/adr/0003-data-contract-and-local-adapter.md) · [参照座標](data/reference/README.md) |
+| [#8](https://github.com/nuance-sudo/buri-hackathon/issues/8) | Bronze 取得台帳、Silver 8・Gold 4 テーブル、Notebook 4 本、Data Factory 定義、Parquet・GeoJSON 3 層を実装。合成入力の 2 回実行で重複 0、既存 Adapter とのパリティ 4 項目で差分 0。実 Fabric は #14 に引き継ぐ。 [実行手順](docs/fabric-pipeline.md) |
 
 ## 1. 企画の決定事項
 
@@ -102,4 +103,4 @@ Local First × AWS Native × Loop Engineering。
 
 ## 6. 再開用の指示
 
-地図の採用方針は ADR 0002 で確定済み。最新の Issue 状態を確認し、#8 では `npm run contract:export` の Spark StructType JSON と自然キーを使って PySpark / Spark SQL で Fabric の ETL を実装する。#9 では TypeScript の Adapter を分析 API と CDK の構成に接続する。#12 では Strands Agents TypeScript SDK のツールに同じ Repository を渡す。#13 では気象条件とサンプル数を表示し、#14 では実 Fabric の独立出力を `npm run parity` で照合する。#5 には調査と採用方針の証跡を反映し、#10 のタイトル・本文・受入条件を MapLibre GL JS 基盤とオフライン E2E の方針に合わせて更新する。#11 の実装には共用軌道とダイヤ密度グローの方針を引き継ぐ。データ調査では、取得・加工・公開・再配布の条件をソースごとに記録する。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md) · [#6](https://github.com/nuance-sudo/buri-hackathon/issues/6) · [#7](https://github.com/nuance-sudo/buri-hackathon/issues/7) · [#5](https://github.com/nuance-sudo/buri-hackathon/issues/5) · [#10](https://github.com/nuance-sudo/buri-hackathon/issues/10) · [#11](https://github.com/nuance-sudo/buri-hackathon/issues/11)
+地図の採用方針は ADR 0002 で確定済み。最新の Issue 状態を確認し、#8 の Fabric 実行手順と #9 の API 契約を参照する。#9 では TypeScript の Adapter を分析 API と CDK の構成に接続する。#12 では Strands Agents TypeScript SDK のツールに同じ Repository を渡す。#13 では気象条件とサンプル数を表示し、#14 では実 Fabric の独立出力を `npm run parity` で照合する。#5 には調査と採用方針の証跡を反映し、#10 のタイトル・本文・受入条件を MapLibre GL JS 基盤とオフライン E2E の方針に合わせて更新する。#11 の実装には共用軌道とダイヤ密度グローの方針を引き継ぐ。データ調査では、取得・加工・公開・再配布の条件をソースごとに記録する。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md) · [#6](https://github.com/nuance-sudo/buri-hackathon/issues/6) · [#7](https://github.com/nuance-sudo/buri-hackathon/issues/7) · [#5](https://github.com/nuance-sudo/buri-hackathon/issues/5) · [#10](https://github.com/nuance-sudo/buri-hackathon/issues/10) · [#11](https://github.com/nuance-sudo/buri-hackathon/issues/11)

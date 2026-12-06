@@ -77,10 +77,10 @@ npm run parity -- \
   --report .artifacts/contract/parity.json
 ```
 
-契約 CLI は Bronze・Silver・Gold の計 13 件について `<table>.schema.json` と `<table>.spark.json` を出力し、`type-mappings.json` も保存します。#8 の PySpark Notebook では Spark 定義を `StructType.fromJson()` に渡せます。ビルド済み CLI は `dist/` の ESM を Node.js で実行します。
+契約 CLI は Bronze・Silver・Gold の計 13 件について `<table>.schema.json` と `<table>.spark.json` を出力し、`type-mappings.json` も保存します。#8 の PySpark Notebook は Spark 定義を `StructType.fromJson()` に渡して Delta テーブルを作ります。ビルド済み CLI は `dist/` の ESM を Node.js で実行します。
 
 ビルダーは一時ディレクトリでスナップショットを完成させてから公開します。同じ出力先への再実行ではマニフェストと既存ファイルのハッシュを照合し、内容が異なる版は別ディレクトリへ生成します。生成した Parquet は Git に登録しません。DuckDB は拡張の自動インストール・読み込みを無効にし、指定したローカルディレクトリ内のファイルにアクセスします。
 
 `DuckDBParquetAdapter` と `FabricLakehouseSnapshotAdapter` は非同期の `AnalyticsRepository` を実装します。`listLocations()` と `getPedestrianCounts()` は `timezone`、`crs`、`dataClassification`、`provenance`、`notes`、`items` を camelCase のオブジェクトで返します。HTTP 層は `serializeAnalyticsResult()` またはフレームワークの JSON 出力を使えます。読み取り完了時は Adapter の `close()` で DuckDB の接続を解放します。 [Adapter ポート](../src/adapters/ports.ts) · [レスポンス型](../src/contracts/models.ts)
 
-Fabric スナップショットは `tables/<table_name>/part-*.parquet` と `_fabric_export_manifest.json` を配置します。各テーブルのマニフェストに列・自然キー・行数・ファイル SHA-256・`delta.version`・`delta.schemaString` を保存します。Fabric 側では `spark.sql.session.timeZone=Asia/Tokyo` と `spark.sql.parquet.outputTimestampType=TIMESTAMP_MICROS` を指定し、出力する Delta 版の全行を Parquet に書き出します。圧縮・パート境界は比較対象外です。検証は各パートの物理形式、マニフェスト、論理制約、データ値と API 応答を比較し、比較結果を詳細 JSON で出力し、全項目が一致すれば終了コード 0、差分があれば 1 を返します。匿名の Fabric 形式出力は形式・差分検知の Stage 1 確認に使用し、実環境の独立生成結果は #8・#14 で照合します。 [Fabric パリティテスト](../tests/fabric-parity.test.ts)
+Fabric スナップショットは `tables/<table_name>/part-*.parquet` と `_fabric_export_manifest.json` を配置します。各テーブルのマニフェストに列・自然キー・行数・ファイル SHA-256・`delta.version`・`delta.schemaString` を保存します。Fabric 側では `spark.sql.session.timeZone=Asia/Tokyo` と `spark.sql.parquet.outputTimestampType=TIMESTAMP_MICROS` を指定し、出力する Delta 版の全行を Parquet に書き出します。圧縮・パート境界は比較対象外です。検証は各パートの物理形式、マニフェスト、論理制約、データ値と API 応答を比較し、比較結果を詳細 JSON で出力し、全項目が一致すれば終了コード 0、差分があれば 1 を返します。Stage 1 では従来の形式・差分検知に加え、#8 の独立 Python パイプラインを 2 回実行し、Parquet のパリティと GeoJSON 3 層を確認します。実 Fabric の独立出力は #14 で照合します。 [Fabric 実行手順](fabric-pipeline.md) · [独立パイプラインのテスト](../tests/fabric-pipeline.test.ts) · [Fabric パリティテスト](../tests/fabric-parity.test.ts)

@@ -165,7 +165,7 @@ function datetimeRows(days: string[], holidays: Set<string>): Row[] {
   });
 }
 
-async function createTable(db: DuckDBConnection, table: TableContract): Promise<void> {
+export async function createTable(db: DuckDBConnection, table: TableContract): Promise<void> {
   const columns = table.columns.map((column) =>
     `${column.name} ${TYPE_MAPPINGS[column.logicalType].duckdb}${column.nullable ? "" : " NOT NULL"}`,
   );
@@ -173,7 +173,7 @@ async function createTable(db: DuckDBConnection, table: TableContract): Promise<
   await db.run(`CREATE TABLE ${table.name} (${columns.join(", ")})`);
 }
 
-async function upsert(db: DuckDBConnection, table: TableContract, rows: Row[]): Promise<void> {
+export async function upsert(db: DuckDBConnection, table: TableContract, rows: Row[]): Promise<void> {
   const names = table.columns.map((column) => column.name);
   const unique = new Map<string, Cell[]>();
   for (const row of rows) {
@@ -198,14 +198,14 @@ async function upsert(db: DuckDBConnection, table: TableContract, rows: Row[]): 
   }
 }
 
-function tableEntry(table: TableContract, paths: string[], root: string, count: number): TableDeclaration {
+export function tableEntry(table: TableContract, paths: string[], root: string, count: number): TableDeclaration {
   return {
     layer: table.layer, primary_key: table.primaryKey, columns: table.columns.map(columnMetadata),
     row_count: count, files: Object.fromEntries(paths.map((path) => [relative(root, path), sha256(path)])),
   };
 }
 
-async function publish(outputDir: string, manifestName: string,
+export async function publish(outputDir: string, manifestName: string,
                        build: (staging: string) => Promise<SnapshotManifest>): Promise<string> {
   const target = resolve(outputDir);
   mkdirSync(dirname(target), { recursive: true });
@@ -221,7 +221,8 @@ async function publish(outputDir: string, manifestName: string,
       renameSync(staging, output);
     } catch (error) {
       if (!existsSync(manifestPath)) throw error;
-      const files = Object.values(manifest.tables).flatMap((table) => Object.entries(table.files));
+      const files = [...Object.values(manifest.tables).flatMap((table) => Object.entries(table.files)),
+        ...Object.entries(manifest.files ?? {})];
       if (!isDeepStrictEqual(readJson(manifestPath), manifest) || files.some(([file, digest]) => {
         const path = join(output, file);
         return !existsSync(path) || sha256(path) !== digest;
