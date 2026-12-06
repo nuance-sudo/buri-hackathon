@@ -1,0 +1,74 @@
+{
+  "locations": {
+    "domain": "location",
+    "source_name": "Synthetic locations",
+    "source_url": "https://example.invalid/locations",
+    "dataset_version": "v1",
+    "fetched_at_jst": "2026-06-01T12:00:00+09:00",
+    "data_classification": "synthetic_fixture"
+  },
+  "clock": {
+    "domain": "calendar",
+    "source_name": "Synthetic clock",
+    "source_url": "https://example.invalid/clock",
+    "dataset_version": "v1",
+    "fetched_at_jst": "2026-06-01T12:00:00+09:00",
+    "data_classification": "synthetic_fixture"
+  },
+  "passages": {
+    "domain": "pedestrian",
+    "source_name": "Synthetic passages",
+    "source_url": "https://example.invalid/passages",
+    "dataset_version": "v1",
+    "fetched_at_jst": "2026-06-01T12:00:00+09:00",
+    "data_classification": "synthetic_fixture"
+  },
+  "schedule-catalog": {
+    "domain": "transit",
+    "source_name": "Synthetic schedule-catalog",
+    "source_url": "https://example.invalid/schedule-catalog",
+    "dataset_version": "v1",
+    "fetched_at_jst": "2026-06-01T12:00:00+09:00",
+    "data_classification": "synthetic_fixture"
+  },
+  "schedule-regular": {
+    "domain": "transit",
+    "source_name": "Synthetic schedule-regular",
+    "source_url": "https://example.invalid/schedule-regular",
+    "dataset_version": "v1",
+    "fetched_at_jst": "2026-06-01T12:00:00+09:00",
+    "data_classification": "synthetic_fixture"
+  },
+  "schedule-special": {
+    "domain": "transit",
+    "source_name": "Synthetic schedule-special",
+    "source_url": "https://example.invalid/schedule-special",
+    "dataset_version": "v1",
+    "fetched_at_jst": "2026-06-01T12:00:00+09:00",
+    "data_classification": "synthetic_fixture"
+  },
+  "weather-primary": {
+    "domain": "weather",
+    "source_name": "Synthetic weather-primary",
+    "source_url": "https://example.invalid/weather-primary",
+    "dataset_version": "v1",
+    "fetched_at_jst": "2026-06-01T12:00:00+09:00",
+    "data_classification": "synthetic_fixture"
+  },
+  "weather-auxiliary": {
+    "domain": "weather",
+    "source_name": "Synthetic weather-auxiliary",
+    "source_url": "https://example.invalid/weather-auxiliary",
+    "dataset_version": "v1",
+    "fetched_at_jst": "2026-06-01T12:00:00+09:00",
+    "data_classification": "synthetic_fixture"
+  },
+  "events": {
+    "domain": "event",
+    "source_name": "Synthetic events",
+    "source_url": "https://example.invalid/events",
+    "dataset_version": "v1",
+    "fetched_at_jst": "2026-06-01T12:00:00+09:00",
+    "data_classification": "synthetic_fixture"
+  }
+}

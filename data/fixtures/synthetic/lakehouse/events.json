@@ -1,0 +1,83 @@
+[
+  {
+    "event_id": "SYN_EVT_01",
+    "event_name": "Synthetic Event 1",
+    "time_precision": "exact_datetime",
+    "venue_location_id": "SYN_VEN_01",
+    "nearby_camera_ids": [
+      "SYN_CAM_01"
+    ],
+    "source_url": "https://example.invalid/events/SYN_EVT_01",
+    "notes": "Synthetic fixture",
+    "sessions": [
+      {
+        "dateJst": "2026-05-04",
+        "startTimeJst": "10:00",
+        "endTimeJst": "14:00",
+        "baselineDateJst": "2026-04-27",
+        "comparisonCameraId": "SYN_CAM_01",
+        "comparisonWindowStartJst": "10:00",
+        "comparisonWindowEndJst": "14:00"
+      }
+    ]
+  },
+  {
+    "event_id": "SYN_EVT_02",
+    "event_name": "Synthetic Event 2",
+    "time_precision": "multi_day_per_day_hours",
+    "venue_location_id": "SYN_VEN_02",
+    "nearby_camera_ids": [
+      "SYN_CAM_02"
+    ],
+    "source_url": "https://example.invalid/events/SYN_EVT_02",
+    "notes": "Synthetic fixture",
+    "sessions": [
+      {
+        "dateJst": "2026-05-02",
+        "startTimeJst": "10:30",
+        "endTimeJst": "13:30"
+      },
+      {
+        "dateJst": "2026-05-03",
+        "startTimeJst": "9:00",
+        "endTimeJst": "11:00"
+      }
+    ]
+  },
+  {
+    "event_id": "SYN_EVT_03",
+    "event_name": "Synthetic Event 3",
+    "time_precision": "start_time_only",
+    "venue_location_id": "SYN_VEN_01",
+    "nearby_camera_ids": [
+      "SYN_CAM_03"
+    ],
+    "source_url": "https://example.invalid/events/SYN_EVT_03",
+    "notes": "Synthetic fixture",
+    "sessions": [
+      {
+        "dateJst": "2026-05-05",
+        "startTimeJst": "10:00",
+        "endTimeJst": null
+      }
+    ]
+  },
+  {
+    "event_id": "SYN_EVT_04",
+    "event_name": "Synthetic Event 4",
+    "time_precision": "date_only",
+    "venue_location_id": "SYN_VEN_02",
+    "nearby_camera_ids": [
+      "SYN_CAM_01"
+    ],
+    "source_url": "https://example.invalid/events/SYN_EVT_04",
+    "notes": "Synthetic fixture",
+    "sessions": [
+      {
+        "dateJst": "2026-05-06",
+        "startTimeJst": null,
+        "endTimeJst": null
+      }
+    ]
+  }
+]

@@ -121,9 +121,13 @@ def verify(probe):
                         "LOOP_BROWSER_RESULTS": str(artifact / "browser"),
                         "LOOP_PROBE": "1" if probe else "0",
                     }
+                    env["PYTHONPATH"] = os.pathsep.join(
+                        filter(None, (str(ROOT / "src"), env.get("PYTHONPATH")))
+                    )
                     commands = {
                         "pytest": [str(ROOT / ".venv/bin/python"), "-m", "pytest", "-q",
-                                   "tests", f"--junitxml={artifact / 'pytest.xml'}"],
+                                   "tests", str(ROOT / "tests"),
+                                   f"--junitxml={artifact / 'pytest.xml'}"],
                         "vitest": [str(HERE / "node_modules/.bin/vitest"), "run"],
                         "playwright": [str(HERE / "node_modules/.bin/playwright"), "test"],
                     }

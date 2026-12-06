@@ -1,0 +1,1134 @@
+{
+  "schemaVersion": "1.0.0",
+  "crs": "EPSG:4326",
+  "dataClassification": "estimated",
+  "note": "公式設置場所表示と公開地図・住所検索を照合した参照座標。公式の緯度経度は未公開。現地測量値は未確認。",
+  "sourceAttribution": [
+    "富山市 AI カメラ人流データ",
+    "© OpenStreetMap contributors, ODbL 1.0",
+    "国土地理院"
+  ],
+  "mapPixelsPerDrawingUnit": 3.779528,
+  "sources": {
+    "cam.js": {
+      "url": "https://toyama-ai.com/toyama_aicamera/config/cam.js",
+      "fetchedAt": "2026-12-06T11:20:30+09:00"
+    },
+    "db.html": {
+      "url": "https://toyama-ai.com/toyama_aicamera/db/",
+      "fetchedAt": "2026-12-06T11:20:31+09:00"
+    },
+    "official.webp": {
+      "url": "https://toyama-ai.com/toyama_aicamera/images/map-all.webp",
+      "fetchedAt": "2026-12-06T11:20:33+09:00"
+    },
+    "common.js": {
+      "url": "https://toyama-ai.com/toyama_aicamera/assets/common.js",
+      "fetchedAt": "2026-12-06T11:24:15+09:00"
+    },
+    "city.html": {
+      "url": "https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html",
+      "fetchedAt": "2026-12-06T11:20:35+09:00"
+    },
+    "osm-north.xml": {
+      "url": "https://api.openstreetmap.org/api/0.6/map?bbox=137.208,36.698,137.219,36.707",
+      "fetchedAt": "2026-12-06T11:20:39+09:00"
+    },
+    "osm-south.xml": {
+      "url": "https://api.openstreetmap.org/api/0.6/map?bbox=137.209,36.687,137.222,36.694",
+      "fetchedAt": "2026-12-06T11:20:44+09:00"
+    },
+    "gsi-0.json": {
+      "url": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E7%89%9B%E5%B3%B6%E7%94%BA18-7",
+      "fetchedAt": "2026-12-06T11:20:45+09:00"
+    },
+    "gsi-1.json": {
+      "url": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E6%98%8E%E8%BC%AA%E7%94%BA1-225",
+      "fetchedAt": "2026-12-06T11:20:47+09:00"
+    },
+    "gsi-3.json": {
+      "url": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E6%98%8E%E8%BC%AA%E7%94%BA1-220",
+      "fetchedAt": "2026-12-06T11:20:50+09:00"
+    },
+    "gsi-4.json": {
+      "url": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E6%A1%9C%E7%94%BA1%E4%B8%81%E7%9B%AE1-61",
+      "fetchedAt": "2026-12-06T11:20:51+09:00"
+    },
+    "gsi-5.json": {
+      "url": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E6%96%B0%E5%AF%8C%E7%94%BA1%E4%B8%81%E7%9B%AE2-3",
+      "fetchedAt": "2026-12-06T11:20:52+09:00"
+    },
+    "gsi-6.json": {
+      "url": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E6%A1%9C%E7%94%BA1%E4%B8%81%E7%9B%AE4-10",
+      "fetchedAt": "2026-12-06T11:20:54+09:00"
+    },
+    "gsi-7.json": {
+      "url": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E5%A4%A7%E6%89%8B%E7%94%BA6-14",
+      "fetchedAt": "2026-12-06T11:20:55+09:00"
+    },
+    "gsi-8.json": {
+      "url": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E7%B7%8F%E6%9B%B2%E8%BC%AA3%E4%B8%81%E7%9B%AE9-1",
+      "fetchedAt": "2026-12-06T11:20:57+09:00"
+    },
+    "gsi-9.json": {
+      "url": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E7%B7%8F%E6%9B%B2%E8%BC%AA3%E4%B8%81%E7%9B%AE8-6",
+      "fetchedAt": "2026-12-06T11:20:58+09:00"
+    },
+    "gsi-10.json": {
+      "url": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E7%B7%8F%E6%9B%B2%E8%BC%AA3%E4%B8%81%E7%9B%AE5-5",
+      "fetchedAt": "2026-12-06T11:21:00+09:00"
+    },
+    "gsi-11.json": {
+      "url": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E7%B7%8F%E6%9B%B2%E8%BC%AA3%E4%B8%81%E7%9B%AE4-1",
+      "fetchedAt": "2026-12-06T11:21:01+09:00"
+    },
+    "gsi-13.json": {
+      "url": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E4%B8%AD%E5%A4%AE%E9%80%9A%E3%82%8A1%E4%B8%81%E7%9B%AE",
+      "fetchedAt": "2026-12-06T11:21:04+09:00"
+    },
+    "gsi-15.json": {
+      "url": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E5%8D%83%E7%9F%B3%E7%94%BA1%E4%B8%81%E7%9B%AE",
+      "fetchedAt": "2026-12-06T11:21:07+09:00"
+    },
+    "gsi-underpass.json": {
+      "url": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E9%A7%85",
+      "fetchedAt": "2026-12-06T11:21:31+09:00"
+    },
+    "gsi-grand.json": {
+      "url": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E7%B7%8F%E6%9B%B2%E8%BC%AA3-6-15",
+      "fetchedAt": "2026-12-06T11:34:27+09:00"
+    },
+    "gsi-castle.json": {
+      "url": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E6%9C%AC%E4%B8%B8%EF%BC%91%E7%95%AA%EF%BC%96%EF%BC%92%E5%8F%B7",
+      "fetchedAt": "2026-12-06T11:34:29+09:00"
+    },
+    "gsi-gym.json": {
+      "url": "https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%AF%8C%E5%B1%B1%E5%B8%82%E6%B9%8A%E5%85%A5%E8%88%B9%E7%94%BA12-1",
+      "fetchedAt": "2026-12-06T11:38:57+09:00"
+    }
+  },
+  "calibration": {
+    "north": {
+      "controlPoints": [
+        {
+          "osmNodeId": 1332808415,
+          "mapXPixel": 1916.92,
+          "mapYPixel": 1306.75,
+          "longitude": 137.216202,
+          "latitude": 36.7068306
+        },
+        {
+          "osmNodeId": 912968852,
+          "mapXPixel": 1405.08,
+          "mapYPixel": 1678.2,
+          "longitude": 137.2134761,
+          "latitude": 36.7051453
+        },
+        {
+          "osmNodeId": 4894347543,
+          "mapXPixel": 1753.13,
+          "mapYPixel": 1796.66,
+          "longitude": 137.2153024,
+          "latitude": 36.7046388
+        },
+        {
+          "osmNodeId": 5436775803,
+          "mapXPixel": 1157.94,
+          "mapYPixel": 2078.9,
+          "longitude": 137.2121544,
+          "latitude": 36.7034209
+        },
+        {
+          "osmNodeId": 927749729,
+          "mapXPixel": 1517.69,
+          "mapYPixel": 2248.54,
+          "longitude": 137.21414,
+          "latitude": 36.7026309
+        },
+        {
+          "osmNodeId": 1400111702,
+          "mapXPixel": 1203.27,
+          "mapYPixel": 2767.69,
+          "longitude": 137.2124086,
+          "latitude": 36.7004833
+        },
+        {
+          "osmNodeId": 1334416623,
+          "mapXPixel": 1856.96,
+          "mapYPixel": 2220.75,
+          "longitude": 137.2159338,
+          "latitude": 36.702865
+        },
+        {
+          "osmNodeId": 5436493803,
+          "mapXPixel": 1301.25,
+          "mapYPixel": 1521.73,
+          "longitude": 137.2129347,
+          "latitude": 36.7058256
+        },
+        {
+          "osmNodeId": 1334416698,
+          "mapXPixel": 1212.05,
+          "mapYPixel": 1580.22,
+          "longitude": 137.212449,
+          "latitude": 36.7055691
+        },
+        {
+          "osmNodeId": 1334416696,
+          "mapXPixel": 1261.77,
+          "mapYPixel": 1666.5,
+          "longitude": 137.212745,
+          "latitude": 36.7051963
+        },
+        {
+          "osmNodeId": 1334416664,
+          "mapXPixel": 1064.35,
+          "mapYPixel": 1891.71,
+          "longitude": 137.2116558,
+          "latitude": 36.7041975
+        }
+      ],
+      "affineCoefficients": [
+        [
+          5.348462326446943e-06,
+          7.102248041723245e-08
+        ],
+        [
+          2.4320274125910194e-08,
+          -4.313647373037357e-06
+        ],
+        [
+          137.20592648545306,
+          36.712293904677765
+        ]
+      ],
+      "controlResidualRmsMeters": 3.9,
+      "controlResidualMaxMeters": 8.8
+    },
+    "south": {
+      "controlPoints": [
+        {
+          "osmNodeId": 5181700370,
+          "mapXPixel": 1008.08,
+          "mapYPixel": 5410.72,
+          "longitude": 137.2113837,
+          "latitude": 36.689043
+        },
+        {
+          "osmNodeId": 2978476482,
+          "mapXPixel": 1441.28,
+          "mapYPixel": 5441.12,
+          "longitude": 137.2137714,
+          "latitude": 36.6889319
+        },
+        {
+          "osmNodeId": 2978476473,
+          "mapXPixel": 1800.0,
+          "mapYPixel": 5471.52,
+          "longitude": 137.2155838,
+          "latitude": 36.6888124
+        },
+        {
+          "osmNodeId": 1333491216,
+          "mapXPixel": 1807.6,
+          "mapYPixel": 5641.76,
+          "longitude": 137.2156213,
+          "latitude": 36.6880806
+        },
+        {
+          "osmNodeId": 1333491204,
+          "mapXPixel": 1606.96,
+          "mapYPixel": 5641.76,
+          "longitude": 137.2146965,
+          "latitude": 36.688054
+        },
+        {
+          "osmNodeId": 1333491207,
+          "mapXPixel": 1448.88,
+          "mapYPixel": 5643.28,
+          "longitude": 137.2137222,
+          "latitude": 36.6880484
+        },
+        {
+          "osmNodeId": 1333491208,
+          "mapXPixel": 1304.48,
+          "mapYPixel": 5644.8,
+          "longitude": 137.2129733,
+          "latitude": 36.6880553
+        },
+        {
+          "osmNodeId": 1333386018,
+          "mapXPixel": 2067.52,
+          "mapYPixel": 5307.36,
+          "longitude": 137.2170896,
+          "latitude": 36.68949
+        },
+        {
+          "osmNodeId": 1333386027,
+          "mapXPixel": 2362.4,
+          "mapYPixel": 5302.8,
+          "longitude": 137.2186574,
+          "latitude": 36.6895211
+        },
+        {
+          "osmNodeId": 1333386186,
+          "mapXPixel": 2062.96,
+          "mapYPixel": 5164.48,
+          "longitude": 137.2170528,
+          "latitude": 36.6901182
+        },
+        {
+          "osmNodeId": 1333386207,
+          "mapXPixel": 2360.88,
+          "mapYPixel": 5161.44,
+          "longitude": 137.2186204,
+          "latitude": 36.6901231
+        },
+        {
+          "osmNodeId": 1333491546,
+          "mapXPixel": 1462.56,
+          "mapYPixel": 5169.04,
+          "longitude": 137.213834,
+          "latitude": 36.6900812
+        },
+        {
+          "osmNodeId": 1333386045,
+          "mapXPixel": 2651.2,
+          "mapYPixel": 5296.72,
+          "longitude": 137.2201913,
+          "latitude": 36.6895647
+        },
+        {
+          "osmNodeId": 1333386352,
+          "mapXPixel": 2467.28,
+          "mapYPixel": 4994.24,
+          "longitude": 137.2191838,
+          "latitude": 36.6908498
+        },
+        {
+          "osmNodeId": 1333386346,
+          "mapXPixel": 2184.56,
+          "mapYPixel": 4998.8,
+          "longitude": 137.2176756,
+          "latitude": 36.6908458
+        }
+      ],
+      "affineCoefficients": [
+        [
+          5.345180427958544e-06,
+          1.489512608351583e-08
+        ],
+        [
+          5.008027984333413e-09,
+          -4.282471471134807e-06
+        ],
+        [
+          137.2059862737895,
+          36.71220272266232
+        ]
+      ],
+      "controlResidualRmsMeters": 3.5,
+      "controlResidualMaxMeters": 8.3
+    }
+  },
+  "cameras": [
+    {
+      "location_id": "01",
+      "location_type": "camera",
+      "display_name": "親水広場",
+      "db_name": "親水広場",
+      "cam_js_name": "親水広場",
+      "area_id": "1",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 465,
+      "dp_y": 367,
+      "crs": "EPSG:4326",
+      "longitude": 137.21536,
+      "latitude": 36.706435,
+      "data_classification": "estimated",
+      "coordinatePrecision": "landmark_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.208,36.698,137.219,36.707",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:39+09:00",
+      "coordinateBasisNote": "公式マーカーは市総合体育館の東側、牛島運河北側の歩行路内。体育館と運河の位置で照合。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-gym.json",
+        "city.html"
+      ]
+    },
+    {
+      "location_id": "02",
+      "location_type": "camera",
+      "display_name": "アーバンプレイス前",
+      "db_name": "アーバンプレイス前",
+      "cam_js_name": "アーバンプレイス前",
+      "area_id": "1",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 413,
+      "dp_y": 554,
+      "crs": "EPSG:4326",
+      "longitude": 137.214326,
+      "latitude": 36.703373,
+      "data_classification": "estimated",
+      "coordinatePrecision": "building_front_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.208,36.698,137.219,36.707",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:39+09:00",
+      "coordinateBasisNote": "アーバンプレイス／オーバード・ホール東側、牛島港線沿いの建物前面。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-0.json"
+      ]
+    },
+    {
+      "location_id": "03",
+      "location_type": "camera",
+      "display_name": "富山駅北口(西側)",
+      "db_name": "富山駅北口(西側)",
+      "cam_js_name": "富山駅北口（西側）",
+      "area_id": "1",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 377,
+      "dp_y": 588,
+      "crs": "EPSG:4326",
+      "longitude": 137.213601,
+      "latitude": 36.702809,
+      "data_classification": "estimated",
+      "coordinatePrecision": "station_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.208,36.698,137.219,36.707",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:39+09:00",
+      "coordinateBasisNote": "北口駅前広場の西側。駅北口交差点から交番側へ向かう区間。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-underpass.json"
+      ]
+    },
+    {
+      "location_id": "04",
+      "location_type": "camera",
+      "display_name": "富山駅北口(中央)",
+      "db_name": "富山駅北口(中央)",
+      "cam_js_name": "富山駅北口（中央）",
+      "area_id": "1",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 381,
+      "dp_y": 616,
+      "crs": "EPSG:4326",
+      "longitude": 137.213685,
+      "latitude": 36.702353,
+      "data_classification": "estimated",
+      "coordinatePrecision": "station_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.208,36.698,137.219,36.707",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:39+09:00",
+      "coordinateBasisNote": "北口駅前広場の中央付近。北口交差点から駅舎への出入口側。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-underpass.json"
+      ]
+    },
+    {
+      "location_id": "05",
+      "location_type": "camera",
+      "display_name": "富山駅北口(東側)",
+      "db_name": "富山駅北口(東側)",
+      "cam_js_name": "富山駅北口（東側）",
+      "area_id": "1",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 415,
+      "dp_y": 642,
+      "crs": "EPSG:4326",
+      "longitude": 137.214375,
+      "latitude": 36.701938,
+      "data_classification": "estimated",
+      "coordinatePrecision": "station_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.208,36.698,137.219,36.707",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:39+09:00",
+      "coordinateBasisNote": "北口駅前広場の東側。北口ロータリーと線路北側の間。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-underpass.json"
+      ]
+    },
+    {
+      "location_id": "06",
+      "location_type": "camera",
+      "display_name": "富山駅構内(南側)",
+      "db_name": "富山駅構内(南側)",
+      "cam_js_name": "富山駅構内（南側）",
+      "area_id": "1",
+      "camera_count": 1,
+      "schema_variant": "station_4way_10",
+      "supports_attributes": false,
+      "direction_breakdown_type": "cardinal_4way",
+      "dp_x": 350,
+      "dp_y": 667,
+      "crs": "EPSG:4326",
+      "longitude": 137.213063,
+      "latitude": 36.701513,
+      "data_classification": "estimated",
+      "coordinatePrecision": "station_concourse_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.208,36.698,137.219,36.707",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:39+09:00",
+      "coordinateBasisNote": "南北自由通路の南側、駅南口に寄った公式マーカー。屋内通路の代表点。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-underpass.json"
+      ]
+    },
+    {
+      "location_id": "07",
+      "location_type": "camera",
+      "display_name": "富山駅構内(南北自由通路)",
+      "db_name": "富山駅構内(南北自由通路)",
+      "cam_js_name": "富山駅構内（南北自由通路東西交差エリア）",
+      "area_id": "1",
+      "camera_count": 1,
+      "schema_variant": "station_4way_10",
+      "supports_attributes": false,
+      "direction_breakdown_type": "cardinal_4way",
+      "dp_x": 357,
+      "dp_y": 641,
+      "crs": "EPSG:4326",
+      "longitude": 137.213202,
+      "latitude": 36.701939,
+      "data_classification": "estimated",
+      "coordinatePrecision": "station_concourse_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.208,36.698,137.219,36.707",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:39+09:00",
+      "coordinateBasisNote": "南北自由通路東西交差付近。公式マーカーと #6 の駅代表点、GTFS 富山駅電停を照合。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-underpass.json"
+      ]
+    },
+    {
+      "location_id": "08",
+      "location_type": "camera",
+      "display_name": "富山駅地下道南口",
+      "db_name": "富山駅地下道南口",
+      "cam_js_name": "富山駅地下道南口",
+      "area_id": "1",
+      "camera_count": 2,
+      "schema_variant": "underpass_6part_22",
+      "supports_attributes": true,
+      "direction_breakdown_type": "underpass_6part",
+      "dp_x": 388,
+      "dp_y": 699,
+      "crs": "EPSG:4326",
+      "longitude": 137.213834,
+      "latitude": 36.701002,
+      "data_classification": "estimated",
+      "coordinatePrecision": "station_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.208,36.698,137.219,36.707",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:39+09:00",
+      "coordinateBasisNote": "駅東側にある地下道南口の公式マーカー。公開地図の富山駅地下道と照合し、地下の高さは付与しない。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-underpass.json"
+      ]
+    },
+    {
+      "location_id": "09",
+      "location_type": "camera",
+      "display_name": "富山駅南口ロータリー西側(マルート前)",
+      "db_name": "富山駅南口ロータリー西側(マルート前)",
+      "cam_js_name": "富山駅南口ロータリー西側(マルート前)",
+      "area_id": "1",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 322,
+      "dp_y": 675,
+      "crs": "EPSG:4326",
+      "longitude": 137.212498,
+      "latitude": 36.701375,
+      "data_classification": "estimated",
+      "coordinatePrecision": "building_front_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.208,36.698,137.219,36.707",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:39+09:00",
+      "coordinateBasisNote": "南口ロータリー西側、マルートの東側前面。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-1.json"
+      ]
+    },
+    {
+      "location_id": "10",
+      "location_type": "camera",
+      "display_name": "富山駅南口ロータリー西側(ロータリー横)",
+      "db_name": "富山駅南口ロータリー西側(ロータリー横)",
+      "cam_js_name": "富山駅南口ロータリー西側(ロータリー横)",
+      "area_id": "1",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 332,
+      "dp_y": 697,
+      "crs": "EPSG:4326",
+      "longitude": 137.212702,
+      "latitude": 36.701019,
+      "data_classification": "estimated",
+      "coordinatePrecision": "station_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.208,36.698,137.219,36.707",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:39+09:00",
+      "coordinateBasisNote": "南口ロータリー西縁、南北の軌道が通る区間のロータリー横。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-underpass.json"
+      ]
+    },
+    {
+      "location_id": "11",
+      "location_type": "camera",
+      "display_name": "マリエ富山西側",
+      "db_name": "マリエ富山西側",
+      "cam_js_name": "マリエ富山西側",
+      "area_id": "1",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 385,
+      "dp_y": 728,
+      "crs": "EPSG:4326",
+      "longitude": 137.213776,
+      "latitude": 36.700528,
+      "data_classification": "estimated",
+      "coordinatePrecision": "building_front_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.208,36.698,137.219,36.707",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:39+09:00",
+      "coordinateBasisNote": "マリエとやまの西側前面。駅前東交差点とロータリー東側で照合。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-4.json"
+      ]
+    },
+    {
+      "location_id": "12",
+      "location_type": "camera",
+      "display_name": "CICビル東側",
+      "db_name": "CICビル東側",
+      "cam_js_name": "CICビル東側",
+      "area_id": "1",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 329,
+      "dp_y": 749,
+      "crs": "EPSG:4326",
+      "longitude": 137.212646,
+      "latitude": 36.700171,
+      "data_classification": "estimated",
+      "coordinatePrecision": "building_front_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.208,36.698,137.219,36.707",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:39+09:00",
+      "coordinateBasisNote": "CiC 東側、富山駅前中央交差点の南側。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-5.json"
+      ]
+    },
+    {
+      "location_id": "13",
+      "location_type": "camera",
+      "display_name": "パティオさくら前",
+      "db_name": "パティオさくら前",
+      "cam_js_name": "パティオさくら前",
+      "area_id": "1",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 372,
+      "dp_y": 767,
+      "crs": "EPSG:4326",
+      "longitude": 137.213517,
+      "latitude": 36.699889,
+      "data_classification": "estimated",
+      "coordinatePrecision": "building_front_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.208,36.698,137.219,36.707",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:39+09:00",
+      "coordinateBasisNote": "電鉄富山駅・エスタ前の南側、パティオさくら前面。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-6.json"
+      ]
+    },
+    {
+      "location_id": "14",
+      "location_type": "camera",
+      "display_name": "市民プラザ前（東西歩道前）",
+      "db_name": "市民プラザ前（東西歩道前）",
+      "cam_js_name": "市民プラザ前（東西歩道前）",
+      "area_id": "2",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 257,
+      "dp_y": 1344,
+      "crs": "EPSG:4326",
+      "longitude": 137.211204,
+      "latitude": 36.690464,
+      "data_classification": "estimated",
+      "coordinatePrecision": "building_front_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.209,36.687,137.222,36.694",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:44+09:00",
+      "coordinateBasisNote": "市民プラザ東側歩道。市民プラザの施設案内・住所と大手モールを照合。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-7.json",
+        "gsi-castle.json"
+      ]
+    },
+    {
+      "location_id": "15",
+      "location_type": "camera",
+      "display_name": "NPC駐車場前",
+      "db_name": "NPC駐車場前",
+      "cam_js_name": "NPC駐車場前",
+      "area_id": "2",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 283,
+      "dp_y": 1360,
+      "crs": "EPSG:4326",
+      "longitude": 137.211729,
+      "latitude": 36.690206,
+      "data_classification": "estimated",
+      "coordinatePrecision": "approximate_street_block",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.209,36.687,137.222,36.694",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:44+09:00",
+      "coordinateBasisNote": "旧駐車場前の公式マーカーを市民プラザ東隣の街区で照合。現行図の施設名とは区別。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-7.json"
+      ]
+    },
+    {
+      "location_id": "16",
+      "location_type": "camera",
+      "display_name": "ユウタウン総曲輪駐車場入口前",
+      "db_name": "ユウタウン総曲輪駐車場入口前",
+      "cam_js_name": "ユウタウン総曲輪駐車場入口前 (東側)",
+      "area_id": "2",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 284,
+      "dp_y": 1384,
+      "crs": "EPSG:4326",
+      "longitude": 137.21175,
+      "latitude": 36.689818,
+      "data_classification": "estimated",
+      "coordinatePrecision": "building_front_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.209,36.687,137.222,36.694",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:44+09:00",
+      "coordinateBasisNote": "ユウタウン総曲輪の駐車場入口側。大手モール側から城址大通りへ抜ける街区で照合。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-8.json"
+      ]
+    },
+    {
+      "location_id": "17",
+      "location_type": "camera",
+      "display_name": "総曲輪フェリオ北西側",
+      "db_name": "総曲輪フェリオ北西側",
+      "cam_js_name": "総曲輪フェリオ北西側",
+      "area_id": "2",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 345,
+      "dp_y": 1390,
+      "crs": "EPSG:4326",
+      "longitude": 137.212982,
+      "latitude": 36.689724,
+      "data_classification": "estimated",
+      "coordinatePrecision": "building_front_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.209,36.687,137.222,36.694",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:44+09:00",
+      "coordinateBasisNote": "総曲輪フェリオの北西側、総曲輪通り沿い。GTFS 電停と #6 の会場住所点を照合。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-9.json",
+        "gsi-grand.json"
+      ]
+    },
+    {
+      "location_id": "18",
+      "location_type": "camera",
+      "display_name": "エルサカエ前",
+      "db_name": "エルサカエ前",
+      "cam_js_name": "エルサカエ前",
+      "area_id": "2",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 385,
+      "dp_y": 1393,
+      "crs": "EPSG:4326",
+      "longitude": 137.213791,
+      "latitude": 36.689678,
+      "data_classification": "estimated",
+      "coordinatePrecision": "approximate_street_block",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.209,36.687,137.222,36.694",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:44+09:00",
+      "coordinateBasisNote": "総曲輪通りのフェリオ北東側に続く店舗街区。店舗入口自体は照合範囲外。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-9.json"
+      ]
+    },
+    {
+      "location_id": "19",
+      "location_type": "camera",
+      "display_name": "SOGAWA BASE（旧富山西武）南側",
+      "db_name": "SOGAWA BASE（旧富山西武）南側",
+      "cam_js_name": "SOGAWA BASE（旧富山西武）南側",
+      "area_id": "2",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 454,
+      "dp_y": 1400,
+      "crs": "EPSG:4326",
+      "longitude": 137.215185,
+      "latitude": 36.689568,
+      "data_classification": "estimated",
+      "coordinatePrecision": "building_front_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.209,36.687,137.222,36.694",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:44+09:00",
+      "coordinateBasisNote": "SOGAWA BASE の南側、総曲輪通り沿いで西町交差軸の西。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-10.json"
+      ]
+    },
+    {
+      "location_id": "20",
+      "location_type": "camera",
+      "display_name": "中央通り西口",
+      "db_name": "中央通り西口",
+      "cam_js_name": "中央通り西口",
+      "area_id": "2",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 499,
+      "dp_y": 1404,
+      "crs": "EPSG:4326",
+      "longitude": 137.216094,
+      "latitude": 36.689506,
+      "data_classification": "estimated",
+      "coordinatePrecision": "landmark_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.209,36.687,137.222,36.694",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:44+09:00",
+      "coordinateBasisNote": "中央通り西口。西町の南北軌道を越えた東側のアーケード入口。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-13.json"
+      ]
+    },
+    {
+      "location_id": "21",
+      "location_type": "camera",
+      "display_name": "北陸銀行本店北側",
+      "db_name": "北陸銀行本店北側",
+      "cam_js_name": "北陸銀行本店北側",
+      "area_id": "2",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 559,
+      "dp_y": 1402,
+      "crs": "EPSG:4326",
+      "longitude": 137.217306,
+      "latitude": 36.689542,
+      "data_classification": "estimated",
+      "coordinatePrecision": "building_front_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.209,36.687,137.222,36.694",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:44+09:00",
+      "coordinateBasisNote": "北陸銀行本店の北側、中央通りのアーケード沿い。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-13.json"
+      ]
+    },
+    {
+      "location_id": "22",
+      "location_type": "camera",
+      "display_name": "旧P.O.BOX前",
+      "db_name": "旧P.O.BOX前",
+      "cam_js_name": "旧P.O.BOX前",
+      "area_id": "2",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 649,
+      "dp_y": 1401,
+      "crs": "EPSG:4326",
+      "longitude": 137.219124,
+      "latitude": 36.689563,
+      "data_classification": "estimated",
+      "coordinatePrecision": "approximate_street_block",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.209,36.687,137.222,36.694",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:44+09:00",
+      "coordinateBasisNote": "旧店舗前の公式マーカーを中央通りの東側街区に対応付け。旧店舗境界は対象外。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-13.json"
+      ]
+    },
+    {
+      "location_id": "23",
+      "location_type": "camera",
+      "display_name": "マツイ電器店前",
+      "db_name": "マツイ電器店前",
+      "cam_js_name": "マツイ電器店前",
+      "area_id": "2",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 462,
+      "dp_y": 1431,
+      "crs": "EPSG:4326",
+      "longitude": 137.215347,
+      "latitude": 36.689067,
+      "data_classification": "estimated",
+      "coordinatePrecision": "approximate_street_block",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.209,36.687,137.222,36.694",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:44+09:00",
+      "coordinateBasisNote": "総曲輪通り南側、西町の南北軌道の西側街区。公式マーカーを街区で照合。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-10.json"
+      ]
+    },
+    {
+      "location_id": "24",
+      "location_type": "camera",
+      "display_name": "旧メンズトゥモローパートⅡ前",
+      "db_name": "旧メンズトゥモローパートⅡ前",
+      "cam_js_name": "旧メンズトゥモローパートⅡ前",
+      "area_id": "2",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 495,
+      "dp_y": 1431,
+      "crs": "EPSG:4326",
+      "longitude": 137.216013,
+      "latitude": 36.689069,
+      "data_classification": "estimated",
+      "coordinatePrecision": "approximate_street_block",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.209,36.687,137.222,36.694",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:44+09:00",
+      "coordinateBasisNote": "中央通り南側、西町の南北軌道の東側街区。旧店舗前の表示位置を街区で照合。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-13.json"
+      ]
+    },
+    {
+      "location_id": "25",
+      "location_type": "camera",
+      "display_name": "インフェイズ前",
+      "db_name": "インフェイズ前",
+      "cam_js_name": "インフェイズ前",
+      "area_id": "2",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 382,
+      "dp_y": 1427,
+      "crs": "EPSG:4326",
+      "longitude": 137.213731,
+      "latitude": 36.689127,
+      "data_classification": "estimated",
+      "coordinatePrecision": "building_front_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.209,36.687,137.222,36.694",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:44+09:00",
+      "coordinateBasisNote": "総曲輪フェリオの東側、堤町通り北側街区。公式図の店舗名表示と照合。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-9.json"
+      ]
+    },
+    {
+      "location_id": "26",
+      "location_type": "camera",
+      "display_name": "千石町通り商店街北側入口",
+      "db_name": "千石町通り商店街北側入口",
+      "cam_js_name": "千石町通り商店街北側入口",
+      "area_id": "2",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 272,
+      "dp_y": 1439,
+      "crs": "EPSG:4326",
+      "longitude": 137.211509,
+      "latitude": 36.688927,
+      "data_classification": "estimated",
+      "coordinatePrecision": "landmark_reference",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.209,36.687,137.222,36.694",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:44+09:00",
+      "coordinateBasisNote": "千石町通り商店街北口。大手モールの南で軌道が東へ曲がる交差点の南東側。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-15.json"
+      ]
+    },
+    {
+      "location_id": "27",
+      "location_type": "camera",
+      "display_name": "まちなかミニ工房前",
+      "db_name": "まちなかミニ工房前",
+      "cam_js_name": "まちなかミニ工房前",
+      "area_id": "2",
+      "camera_count": 2,
+      "schema_variant": "standard_16",
+      "supports_attributes": true,
+      "direction_breakdown_type": "none",
+      "dp_x": 488,
+      "dp_y": 1470,
+      "crs": "EPSG:4326",
+      "longitude": 137.215873,
+      "latitude": 36.688437,
+      "data_classification": "estimated",
+      "coordinatePrecision": "approximate_street_block",
+      "coordinateSourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=137.209,36.687,137.222,36.694",
+      "coordinateSourceFetchedAt": "2026-12-06T11:20:44+09:00",
+      "coordinateBasisNote": "西町電停付近、南北軌道東側の街区。施設入口の位置は照合範囲外。",
+      "supportingSourceIds": [
+        "cam.js",
+        "official.webp",
+        "gsi-13.json"
+      ]
+    }
+  ],
+  "validationReferences": [
+    {
+      "cameraId": "07",
+      "referenceName": "富山駅",
+      "longitude": 137.212899949192,
+      "latitude": 36.701609951035,
+      "source": "GTFS stop 3001-C15_01",
+      "distanceMeters": 45.4
+    },
+    {
+      "cameraId": "17",
+      "referenceName": "グランドプラザ前",
+      "longitude": 137.213441101292,
+      "latitude": 36.6889220444305,
+      "source": "GTFS stop 3002-C25_01",
+      "distanceMeters": 98.1
+    },
+    {
+      "cameraId": "14",
+      "referenceName": "大手モール",
+      "longitude": 137.211364910816,
+      "latitude": 36.6895970444305,
+      "source": "GTFS stop 3002-C24_01",
+      "distanceMeters": 97.5
+    },
+    {
+      "cameraId": "07",
+      "referenceName": "富山駅南北自由通路",
+      "longitude": 137.213071,
+      "latitude": 36.70125,
+      "source": "EVT_20250323_WEEKEND",
+      "distanceMeters": 77.5
+    },
+    {
+      "cameraId": "17",
+      "referenceName": "グランドプラザ",
+      "longitude": 137.214615,
+      "latitude": 36.689072,
+      "source": "EVT_20260613_SKILL_SHOW",
+      "distanceMeters": 162.7
+    },
+    {
+      "cameraId": "14",
+      "referenceName": "富山城址公園・城址大通り及びその周辺",
+      "longitude": 137.21228,
+      "latitude": 36.692028,
+      "source": "EVT_20260926_TOYAMA_FESTIVAL",
+      "distanceMeters": 198.6
+    },
+    {
+      "cameraId": "14",
+      "referenceName": "富山市民プラザ（住所代表点）",
+      "longitude": 137.211365,
+      "latitude": 36.690559,
+      "source": "gsi-7.json",
+      "distanceMeters": 17.8
+    },
+    {
+      "cameraId": "17",
+      "referenceName": "グランドプラザ（OSM 面中心）",
+      "longitude": 137.21373768,
+      "latitude": 36.68935184,
+      "source": "OSM way 220014128",
+      "distanceMeters": 79.1
+    }
+  ]
+}

@@ -18,7 +18,7 @@
 
 - **Microsoft Fabric** は都市データの統合・分析を担います。OneLake Lakehouse で原本、正規化済みデータ、集計・結合結果を管理します。
 - **AWS** はアプリと分析 API の実行・配信を担います。S3 は必要に応じて配信スナップショットを保持します。
-- **ローカル** では合成 fixture とアダプターで開発を進め、AWS 連携は AWS 公式 AWS Emulator で検証します。
+- **ローカル** では匿名合成入力から DuckDB / Parquet スナップショットを生成し、Fabric と同じ 12 テーブルをアダプター経由で扱います。AWS 連携は AWS 公式 AWS Emulator で検証します。 [データ契約と実行手順](docs/data-contract.md)
 
 開発は仕様と受入条件から始め、実装、ローカル実行、自動テスト、修正、PR の順に進めます。アプリの最初の目標は、合成 fixture の人流 1 件を API 経由で地図（MapLibre GL JS）に表示し、E2E テストで確かめることです。人流と GTFS・地図・建物データの調査結果は、データ契約と地図実装に引き継ぎます。 [人流データ調査 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) · [GTFS・地図データ調査 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9)
 
@@ -26,4 +26,4 @@
 
 ## 設計とデータ利用
 
-責務の境界、確定した方針、技術候補、データ契約、未確認事項を ADR に記録しています。既存のまちナビ（machinavi）は主催者に流用可否を確認するまで参考資料として扱います。実データはソースごとに利用条件を確認し、加工・公開・再配布できる範囲を記録します。 [ADR 0001](docs/adr/0001-project-foundation.md) · [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md) · [地図プロトタイプ](docs/map-prototype.html) · [HANDOFF.md](HANDOFF.md)
+責務の境界、確定した方針、技術候補、データ契約、未確認事項を ADR に記録しています。既存のまちナビ（machinavi）は主催者に流用可否を確認するまで参考資料として扱います。実データはソースごとに利用条件を確認し、加工・公開・再配布できる範囲を記録します。 [ADR 0001](docs/adr/0001-project-foundation.md) · [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md) · [ADR 0003](docs/adr/0003-data-contract-and-local-adapter.md) · [27 地点の参照座標](data/reference/README.md) · [地図プロトタイプ](docs/map-prototype.html) · [HANDOFF.md](HANDOFF.md)

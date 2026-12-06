@@ -1,0 +1,6 @@
+{
+  "station_id": "SYN_MET_01",
+  "primary_source_id": "weather-primary",
+  "auxiliary_date_jst": "2026-05-04",
+  "auxiliary_station_id": "SYN_MET_AUX"
+}
