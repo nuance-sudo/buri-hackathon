@@ -6,3 +6,4 @@ __pycache__/
 tools/loop/node_modules/
 /node_modules/
 /dist/
+/plans/
