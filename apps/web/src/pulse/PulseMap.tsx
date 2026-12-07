@@ -4,16 +4,16 @@ import type { ExpressionSpecification, GeoJSONSource, LayerSpecification } from 
 import { Protocol } from "pmtiles";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
-import type { Location, MeshProfileItem, ParkingFacility } from "../../../../src/contracts/models.js";
+import type { Location, ParkingFacility } from "../../../../src/contracts/models.js";
 import { diffColor, fmt, observationLabel, observationState, rateLabel, shortName, signed, volumeColor } from "./analysis.js";
 import { BASEMAPS, mapStyle, photoPaint } from "./basemaps.js";
 import type { Basemap } from "./basemaps.js";
-import { mapCamera, meshRing, metersRing } from "./geometry.js";
+import type { DayEventEntry } from "./Calendar.js";
+import { mapCamera, metersRing } from "./geometry.js";
 import type { Position } from "./geometry.js";
 import { Icon } from "./ui.js";
 
 export type Mode = "pulse" | "heat" | "difference" | "columns";
-export type MeshMetric = "populationTotal" | "populationDeltaR3R7" | "socialChangeNet";
 export type Sample = { site: Location; value: number | null; change: { delta: number | null; rate: number | null } };
 
 const empty = { type: "FeatureCollection", features: [] } as const;
@@ -30,9 +30,10 @@ const positive: ExpressionSpecification = ["==", ["get", "status"], "positive"];
 const missing: ExpressionSpecification = ["==", ["get", "status"], "missing"];
 const zeroOrMissing: ExpressionSpecification = ["!", positive];
 
+// Well-spaced Toyama landmarks stay prioritized so visible badges stay stable across hours.
+const STABLE_PRIORITY: readonly string[] = ["07", "09", "01", "12", "14", "17", "19", "22", "26", "05"];
+
 const overlays: LayerSpecification[] = [
-  { id: "mesh-fill", type: "fill", source: "mesh", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.62 } },
-  { id: "mesh-outline", type: "line", source: "mesh", paint: { "line-color": "#52767d", "line-width": 0.65 } },
   { id: "radius-fill", type: "fill", source: "radius", paint: { "fill-color": "#82ecd0", "fill-opacity": 0.10 } },
   { id: "radius-line", type: "line", source: "radius", paint: {
     "line-color": "#94f4d9", "line-width": 2, "line-dasharray": [4, 2],
@@ -45,7 +46,6 @@ const overlays: LayerSpecification[] = [
   { id: "flow-columns", type: "fill-extrusion", source: "columns", paint: {
     "fill-extrusion-color": ["get", "color"], "fill-extrusion-height": ["get", "height"], "fill-extrusion-opacity": 0.92,
   } },
-  // Prototype-faithful WebGL 3-layer pulse (glow + animated ring + core)
   { id: "pulse-glow", type: "circle", source: "pulse-sites", filter: ["all", ["==", ["get", "mode"], "pulse"], positive], paint: {
     "circle-radius": ["+", ["get", "ringRadius"], 7],
     "circle-color": ["get", "color"],
@@ -92,6 +92,7 @@ const overlays: LayerSpecification[] = [
 ];
 
 const CLICK_LAYERS = ["pulse-core", "pulse-ring", "diff-sites", "heat-sites", "flow-columns", "columns-ground"];
+const PARKING_SCOPE_NOTE = "富山市営4施設の利用実績。民間駐車場や全来街者数は含まない。";
 
 maplibre.setWorkerUrl(workerUrl);
 
@@ -115,15 +116,15 @@ interface Props {
   primary?: Location;
   comparisonId?: string;
   radius?: 250 | 500;
-  mesh?: readonly MeshProfileItem[];
-  meshMetric: MeshMetric;
   parking?: readonly ParkingFacility[];
+  activeEvents?: readonly DayEventEntry[];
+  focusPoint?: { longitude: number; latitude: number; key: number };
   selectSite: (id: string) => void;
   synthetic: boolean;
 }
 
 type MarkerItem = {
-  sample: Sample;
+  site: Location;
   marker: maplibre.Marker;
   button: HTMLButtonElement;
   label: HTMLSpanElement;
@@ -135,31 +136,43 @@ function intersects(a: Box, b: Box) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
-function placeLabels(map: maplibre.Map, items: MarkerItem[]) {
+function stablePriority(id: string, primaryId?: string, comparisonId?: string): number {
+  if (id === primaryId) return 1000;
+  if (id === comparisonId) return 900;
+  const idx = STABLE_PRIORITY.indexOf(id);
+  return idx >= 0 ? 500 - idx : 100;
+}
+
+function placeLabels(map: maplibre.Map, items: MarkerItem[], primaryId?: string, comparisonId?: string) {
   const { clientWidth, clientHeight } = map.getContainer();
+  if (!clientWidth || !clientHeight) return;
+  const ordered = [...items].sort((a, b) =>
+    stablePriority(b.site.locationId, primaryId, comparisonId) - stablePriority(a.site.locationId, primaryId, comparisonId) ||
+    a.site.locationId.localeCompare(b.site.locationId),
+  );
   const reserved: Box[] = [
-    { x: 0, y: 0, w: 205, h: 58 }, { x: clientWidth - 55, y: 0, w: 55, h: 106 },
+    { x: 0, y: 0, w: 205, h: 58 },
+    { x: clientWidth - 55, y: 0, w: 55, h: 106 },
     { x: 0, y: clientHeight - 25, w: clientWidth, h: 25 },
   ];
-  const positions = items.map((item) => map.project(position(item.sample.site)));
+  const positions = ordered.map((item) => map.project(position(item.site)));
   for (const { x, y } of positions) reserved.push({ x: x - 8, y: y - 8, w: 16, h: 16 });
-  items.forEach(({ button, label }, index) => {
+  const fixedDistance = 16;
+  ordered.forEach(({ label }, index) => {
     const { x, y } = positions[index];
-    const w = label.offsetWidth + 4;
-    const h = label.offsetHeight + 4;
-    const distance = Math.max(12, Number(button.dataset.distance) || 14);
+    // Use fixed conservative width floor so numeric digit changes never flip label side.
+    const w = Math.max(label.offsetWidth, 118) + 6;
+    const h = Math.max(label.offsetHeight, 24) + 4;
     const offsets = [
-      [distance, -h / 2],
-      [-distance - w, -h / 2],
-      [-w / 2, -h - distance],
-      [-w / 2, distance],
-      [distance, -h - 4],
-      [-distance - w, 4],
+      [fixedDistance, -h / 2],
+      [-fixedDistance - w, -h / 2],
+      [-w / 2, -h - fixedDistance],
+      [-w / 2, fixedDistance],
     ];
     const chosen = offsets.find(([dx, dy]) => {
       const box = { x: x + dx, y: y + dy, w, h };
-      return box.x >= 5 && box.y >= 5 && box.x + w <= clientWidth - 5 &&
-        box.y + h <= clientHeight - 5 && !reserved.some((other) => intersects(box, other));
+      return box.x >= 6 && box.y >= 6 && box.x + w <= clientWidth - 6 &&
+        box.y + h <= clientHeight - 6 && !reserved.some((other) => intersects(box, other));
     });
     label.dataset.hidden = String(!chosen);
     if (chosen) {
@@ -169,15 +182,9 @@ function placeLabels(map: maplibre.Map, items: MarkerItem[]) {
   });
 }
 
-function meshColor(value: number | null, metric: MeshMetric, max: number) {
-  if (value === null) return "#5e6575";
-  if (metric !== "populationTotal" && value < 0) return `hsl(16 73% ${32 + 33 * Math.sqrt(-value / max)}%)`;
-  return `hsl(166 62% ${22 + 47 * Math.sqrt(value / max)}%)`;
-}
-
 export function PulseMap(props: Props) {
   const { sites, samples, mode, tilted, reduced, maxValue, basemap, setBasemap, primary,
-    comparisonId, radius, mesh, meshMetric, parking, selectSite, synthetic } = props;
+    comparisonId, radius, parking, activeEvents, focusPoint, selectSite, synthetic } = props;
   const host = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<maplibre.Map>();
   const [ready, setReady] = useState(false);
@@ -185,8 +192,8 @@ export function PulseMap(props: Props) {
   const [fallback, setFallback] = useState(false);
   const [mapError, setMapError] = useState("");
   const camera = useMemo(() => mapCamera(sites), [sites]);
-  const status = useRef({ basemap, selectSite, setBasemap });
-  status.current = { basemap, selectSite, setBasemap };
+  const status = useRef({ basemap, selectSite, setBasemap, primaryId: primary?.locationId, comparisonId });
+  status.current = { basemap, selectSite, setBasemap, primaryId: primary?.locationId, comparisonId };
 
   function fit(target: maplibre.Map) {
     if (!camera.bounds) return;
@@ -236,8 +243,8 @@ export function PulseMap(props: Props) {
   useEffect(() => {
     if (!map) return;
     function install() {
-      if (!map || map.getSource("mesh")) return;
-      for (const name of ["mesh", "radius", "heat", "columns", "pulse-sites"]) {
+      if (!map || map.getSource("radius")) return;
+      for (const name of ["radius", "heat", "columns", "pulse-sites"]) {
         map.addSource(name, { type: "geojson", data: { ...empty, features: [] } });
       }
       for (const layer of overlays) map.addLayer(layer);
@@ -249,7 +256,6 @@ export function PulseMap(props: Props) {
     return () => { map.off("style.load", install); };
   }, [map, basemap, camera]);
 
-  // Smooth WebGL pulse-ring stroke animation (matches docs/map-prototype.html)
   useEffect(() => {
     if (!map || !ready) return;
     if (reduced || mode !== "pulse") {
@@ -287,6 +293,11 @@ export function PulseMap(props: Props) {
   useEffect(() => {
     if (map) map.easeTo({ pitch: tilted ? 48 : 0, duration: reduced ? 0 : 350 });
   }, [map, tilted, reduced]);
+
+  useEffect(() => {
+    if (!map || !focusPoint) return;
+    map.easeTo({ center: [focusPoint.longitude, focusPoint.latitude], zoom: Math.max(map.getZoom(), 15.2), duration: reduced ? 0 : 450 });
+  }, [map, focusPoint, reduced]);
 
   useEffect(() => {
     if (!map || !ready) return;
@@ -327,14 +338,11 @@ export function PulseMap(props: Props) {
 
   useEffect(() => {
     if (!map || !ready) return;
-    const maximum = Math.max(1, ...(mesh ?? []).map((cell) => Math.abs(cell[meshMetric] ?? 0)));
-    const cells = (mesh ?? []).map((cell) => polygon(meshRing(cell.centerLongitude, cell.centerLatitude),
-      { color: meshColor(cell[meshMetric], meshMetric, maximum) }));
-    (map.getSource("mesh") as GeoJSONSource | undefined)?.setData(collection(cells));
     const range = primary && radius ? [polygon(metersRing(position(primary), radius), {})] : [];
     (map.getSource("radius") as GeoJSONSource | undefined)?.setData(collection(range));
-  }, [map, ready, primary, radius, mesh, meshMetric]);
+  }, [map, ready, primary, radius]);
 
+  // Municipal parking P pins on the map
   useEffect(() => {
     if (!map) return;
     const markers = (parking ?? []).map((facility) => {
@@ -344,12 +352,62 @@ export function PulseMap(props: Props) {
       pin.textContent = "P";
       pin.setAttribute("aria-label", `市営駐車場 ${facility.name}`);
       const details = document.createElement("div");
-      details.textContent = `${facility.name} · 収容 ${fmt(facility.capacity, "台")} · 年間利用 ${fmt(facility.annualUsage, "台")}`;
+      details.className = "map-popup-card";
+      const title = document.createElement("strong");
+      title.textContent = `${facility.name} 市営駐車場`;
+      const stats = document.createElement("p");
+      stats.textContent = `収容 ${fmt(facility.capacity, "台")} · 年間利用 ${fmt(facility.annualUsage, "台")}（R6 決算）`;
+      const note = document.createElement("small");
+      note.textContent = PARKING_SCOPE_NOTE;
+      details.append(title, stats, note);
       return new maplibre.Marker({ element: pin }).setLngLat(position(facility))
         .setPopup(new maplibre.Popup({ offset: 16 }).setDOMContent(details)).addTo(map);
     });
     return () => { markers.forEach((marker) => marker.remove()); };
   }, [map, parking]);
+
+  // Active event venue pins on the map
+  useEffect(() => {
+    if (!map) return;
+    const byVenue = new Map<string, { venue: Location; entries: DayEventEntry[] }>();
+    for (const entry of activeEvents ?? []) {
+      if (!entry.venue) continue;
+      const existing = byVenue.get(entry.venue.locationId);
+      if (existing) existing.entries.push(entry);
+      else byVenue.set(entry.venue.locationId, { venue: entry.venue, entries: [entry] });
+    }
+    const markers = [...byVenue.values()].map(({ venue, entries }) => {
+      const pin = document.createElement("button");
+      pin.type = "button";
+      pin.className = "venue-pin";
+      pin.dataset.venue = venue.locationId;
+      pin.setAttribute("aria-label", `イベント開催地 ${venue.displayName}`);
+      const badge = document.createElement("span");
+      badge.className = "venue-badge";
+      badge.textContent = `★ ${venue.displayName}`;
+      pin.append(badge);
+
+      const details = document.createElement("div");
+      details.className = "map-popup-card";
+      const heading = document.createElement("strong");
+      heading.textContent = `開催地: ${venue.displayName}`;
+      details.append(heading);
+      for (const { event, session } of entries) {
+        const line = document.createElement("p");
+        const start = session.startTimeJst?.slice(0, 5);
+        const end = session.endTimeJst?.slice(0, 5);
+        const time = start && end ? `${start}–${end}` : start ? `${start}〜` : "時刻枠未記載";
+        line.textContent = `${event.eventName}（${time}）`;
+        details.append(line);
+      }
+      const note = document.createElement("small");
+      note.textContent = `${venue.coordinateBasisNote}（${venue.coordinatePrecision}）`;
+      details.append(note);
+      return new maplibre.Marker({ element: pin, anchor: "bottom", offset: [0, -16] }).setLngLat(position(venue))
+        .setPopup(new maplibre.Popup({ offset: 18 }).setDOMContent(details)).addTo(map);
+    });
+    return () => { markers.forEach((marker) => marker.remove()); };
+  }, [map, activeEvents]);
 
   const markerItems = useRef<MarkerItem[]>([]);
   useEffect(() => {
@@ -370,10 +428,10 @@ export function PulseMap(props: Props) {
       button.append(focusRing, label);
       button.onclick = (event) => { event.stopPropagation(); status.current.selectSite(site.locationId); };
       const marker = new maplibre.Marker({ element: button }).setLngLat(position(site)).addTo(map);
-      return { marker, button, label, reading, sample: { site, value: null, change: { delta: null, rate: null } } };
+      return { site, marker, button, label, reading };
     });
     markerItems.current = items;
-    const layout = () => placeLabels(map, items);
+    const layout = () => placeLabels(map, items, status.current.primaryId, status.current.comparisonId);
     map.on("move", layout);
     map.on("resize", layout);
     return () => {
@@ -384,35 +442,37 @@ export function PulseMap(props: Props) {
     };
   }, [map, sites]);
 
+  // Update text and colors on hourly change WITHOUT reshuffling label positions
   useEffect(() => {
     if (!map) return;
     const items = markerItems.current;
     const data = new Map(samples.map((sample) => [sample.site.locationId, sample]));
-    const rank = (item: MarkerItem) => item.sample.site.locationId === primary?.locationId ? 3 :
-      item.sample.site.locationId === comparisonId ? 2 : 1;
     for (const item of items) {
-      const { button, reading } = item;
-      item.sample = data.get(item.sample.site.locationId) ?? item.sample;
-      const { site, value, change } = item.sample;
+      const { button, reading, site } = item;
+      const sample = data.get(site.locationId);
+      const value = sample?.value ?? null;
+      const change = sample?.change ?? { delta: null, rate: null };
       const state = observationState(value);
       const readingText = mode === "difference"
         ? `${signed(change.delta)} · ${rateLabel(change)}`
         : observationLabel(value);
       const color = mode === "difference" ? diffColor(change.delta, change.rate) : volumeColor(value, maxValue);
-      const ratio = value === null || value <= 0 ? 0 : Math.min(1, value / Math.max(1, maxValue));
-      const ringRadius = 6 + ratio * 12;
+      const rank = site.locationId === primary?.locationId ? 3 : site.locationId === comparisonId ? 2 : 1;
       button.style.setProperty("--site-color", color);
       button.dataset.state = mode === "difference" ? observationState(change.delta === null ? null : Math.abs(change.delta)) : state;
       button.dataset.change = change.delta === null ? "missing" : change.delta < 0 ? "down" : "up";
-      button.dataset.focus = rank(item) === 3 ? "primary" : rank(item) === 2 ? "comparison" : "";
-      button.dataset.distance = String(mode === "pulse" && state === "positive" ? Math.round(ringRadius + 7) : 13);
-      button.style.zIndex = String(rank(item));
+      button.dataset.focus = rank === 3 ? "primary" : rank === 2 ? "comparison" : "";
+      button.style.zIndex = String(rank);
       reading.textContent = readingText;
       button.setAttribute("aria-label", `${site.displayName} ${readingText}`);
     }
-    items.sort((a, b) => rank(b) - rank(a) || (b.sample.value ?? -1) - (a.sample.value ?? -1));
-    placeLabels(map, items);
-  }, [map, samples, mode, maxValue, primary, comparisonId, ready]);
+  }, [map, samples, mode, maxValue, primary, comparisonId]);
+
+  // Re-run label collision placement ONLY on stable structural changes (NOT hourly value ticks)
+  useEffect(() => {
+    if (!map || !ready) return;
+    placeLabels(map, markerItems.current, primary?.locationId, comparisonId);
+  }, [map, ready, sites, mode, primary?.locationId, comparisonId]);
 
   const base = BASEMAPS[basemap];
   return <section className="map-frame" aria-label="観測地点の地図" data-mode={mode} data-motion={reduced ? "reduce" : "full"}

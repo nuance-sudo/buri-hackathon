@@ -12,6 +12,7 @@
 | `GET /pedestrian-profiles` | `locationId`、`calendarDayType=weekday\|weekend_holiday`、`coreHoursOnly=true\|false` | `AnalyticsResult<PedestrianProfile>` |
 | `GET /pedestrian-dates` | `locationId`、`dateFrom`、`dateTo` | `AnalyticsResult<PedestrianDateSummary>` |
 | `GET /weather-hourly` | `dateFrom`、`dateTo`、`stationId`、`includeAuxiliary=true\|false` | `AnalyticsResult<WeatherHour>` |
+| `GET /events` | `dateFrom`、`dateTo` | `AnalyticsResult<Event>` |
 | `GET /location-context` | `locationId`、`radiusM=250\|500` | `AnalyticsResult<LocationContextItem>`。駐車場参照点を同梱した版では `parkingFacilities` も返す |
 | `GET /mesh-profiles` | `statReferenceDate`、`minLon`、`maxLon`、`minLat`、`maxLat` | `AnalyticsResult<MeshProfileItem>` |
 

@@ -38,11 +38,18 @@ test("draws MapLibre offline and updates time, missing states, profiles, viewpoi
   await expect(frame).toHaveAttribute("data-basemap", "offline-grid");
   await expect(frame).toHaveAttribute("data-motion", "reduce");
   await expect(frame.locator("[data-location]")).toHaveCount(3);
+  // Selected date 2026-05-04 shows Synthetic Event 1 in the calendar summary & its venue pin on the map
+  await expect(page.getByText("Synthetic Event 1")).toBeVisible();
+  await expect(page.locator('[data-venue="SYN_VEN_01"]')).toBeVisible();
+  // Labels stay in the same anchored position when scrubbing the hour slider
+  const labelBefore = await frame.locator('[data-location="SYN_CAM_01"] .site-label').evaluate((el) => el.style.translate);
   await page.screenshot({ path: info.outputPath("pulse-map.png") });
 
   const time = page.getByRole("slider", { name: "時間帯" });
   await time.press("ArrowRight");
   await expect(time).toHaveValue("11");
+  const labelAfter = await frame.locator('[data-location="SYN_CAM_01"] .site-label').evaluate((el) => el.style.translate);
+  expect(labelAfter).toBe(labelBefore);
   await expect(frame.locator('[data-location="SYN_CAM_02"]')).toHaveAttribute("data-state", "zero");
   const calDay = page.locator('.calendar-grid button.calendar-date[data-date="2026-05-03"]');
   await expect(calDay).toBeVisible();
@@ -81,10 +88,8 @@ test("opens camera context, compares radii and places, and toggles the extension
   const drawer = page.getByRole("complementary", { name: "地点詳細" });
   await expect(drawer.getByText(/^被覆率 68%（/)).toBeVisible();
   await expect(drawer.getByRole("img", { name: "R3〜R7 の按分人口推移" })).toBeVisible();
-  await expect(drawer.getByText("区間内実測", { exact: true })).toBeVisible();
-  await expect(drawer.getByText("富山市営4施設の利用実績。民間駐車場や全来街者数は含まない。")).toBeVisible();
   await expect(drawer.getByText("道路総延長")).toBeVisible();
-  await expect(drawer.locator(".census-bars i")).toHaveCount(12);
+  await expect(drawer.getByText("車アクセス＆市営駐車場")).toHaveCount(0);
   await drawer.getByRole("button", { name: "500m", exact: true }).click();
   await expect(drawer.getByText(/^被覆率 77%（/)).toBeVisible();
   await page.screenshot({ path: info.outputPath("pulse-context.png") });
@@ -105,6 +110,14 @@ test("opens camera context, compares radii and places, and toggles the extension
   await expect(frame).toHaveAttribute("data-ring", "off");
   await ringToggle.check();
   await expect(frame).toHaveAttribute("data-ring", "on");
+  // Municipal parking P pins sit directly on the map and show the R6 scope note in their popup
+  const parkPin = page.getByRole("button", { name: "市営駐車場 Synthetic Parking 01" });
+  await expect(parkPin).toBeVisible();
+  await parkPin.click();
+  await expect(page.getByText("富山市営4施設の利用実績。民間駐車場や全来街者数は含まない。")).toBeVisible();
+  const parkToggle = page.getByRole("checkbox", { name: /市営駐車場/ });
+  await parkToggle.uncheck();
+  await expect(parkPin).toHaveCount(0);
   expect(traffic).toEqual({ external: [], console: [], httpErrors: [] });
 });
 

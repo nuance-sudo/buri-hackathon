@@ -2,7 +2,7 @@ import { CRS, TIMEZONE } from "../contracts/constants.js";
 import { ApiError, toApiError } from "./errors.js";
 import type { ErrorResponse } from "./errors.js";
 import type { AnalyticsRequest, AnalyticsResponse, AnalyticsService, HealthResponse } from "./types.js";
-import { contextFilter, locationFilter, meshFilter, pedestrianDateFilter, pedestrianFilter, profileFilter, validateHealthQuery, weatherFilter } from "./validation.js";
+import { contextFilter, eventFilter, locationFilter, meshFilter, pedestrianDateFilter, pedestrianFilter, profileFilter, validateHealthQuery, weatherFilter } from "./validation.js";
 
 import type { AnalyticsRepository } from "../adapters/ports.js";
 
@@ -13,6 +13,7 @@ const routes: Record<string, (query: URLSearchParams) => Read> = {
   "/pedestrian-profiles": (query) => { const filter = profileFilter(query); return (repo) => repo.getPedestrianHourlyProfile(filter); },
   "/pedestrian-dates": (query) => { const filter = pedestrianDateFilter(query); return (repo) => repo.listPedestrianDates(filter); },
   "/weather-hourly": (query) => { const filter = weatherFilter(query); return (repo) => repo.getWeatherHourly(filter); },
+  "/events": (query) => { const filter = eventFilter(query); return (repo) => repo.listEvents(filter); },
   "/location-context": (query) => { const filter = contextFilter(query); return (repo) => repo.getLocationContext(filter); },
   "/mesh-profiles": (query) => { const filter = meshFilter(query); return (repo) => repo.getMeshProfiles(filter); },
 };

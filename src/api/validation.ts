@@ -84,6 +84,11 @@ export function weatherFilter(query: URLSearchParams): WeatherFilter {
   return { ...dateRange(query), stationId: nonEmpty(query, "stationId"), includeAuxiliary: flag(query, "includeAuxiliary") };
 }
 
+export function eventFilter(query: URLSearchParams): DateRange {
+  validateFields(query, ["dateFrom", "dateTo"]);
+  return dateRange(query);
+}
+
 export function contextFilter(query: URLSearchParams): ContextFilter {
   validateFields(query, ["locationId", "radiusM"]);
   const radius = query.get("radiusM");

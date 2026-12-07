@@ -9,7 +9,9 @@ import { loadLocalExtensions } from "../adapters/local-extensions.js";
 import { populateMarts } from "../adapters/marts.js";
 import { FABRIC_MANIFEST, LOCAL_MANIFEST, connect, copyParquet, select, sqlString, writeJson } from "../adapters/storage.js";
 import type { Row } from "../adapters/storage.js";
-import type { SnapshotManifest } from "../adapters/ports.js";
+import type { AnalyticsRepository, DateRange, LocationFilter, SnapshotManifest } from "../adapters/ports.js";
+import type { AnalyticsResult, Event, Location } from "../contracts/models.js";
+import { CoordinatePrecision, DataClassification, EventTimePrecision, LocationType } from "../contracts/enums.js";
 import { CORE_HOURS, CRS, GOVERNANCE_NOTES, SCHEMA_VERSION, TIMEZONE, hourStart } from "../contracts/constants.js";
 import { TABLES, TYPE_MAPPINGS } from "../contracts/schemas.js";
 import { startLocalServer } from "./local-server.js";
@@ -127,6 +129,97 @@ async function prototypeSnapshot(html: string, output: string) {
   });
 }
 
+type PrototypeEvent = {
+  name: string;
+  shortLabel?: string;
+  timePrecision: string;
+  sourceUrl: string;
+  sourceFetchedAt: string;
+  note: string;
+  nearbyCameraIds: string[];
+  sessions: { dateJst: string; startTimeJst: string | null; endTimeJst: string | null }[];
+  venue: { name: string; longitude: number; latitude: number; coordinatePrecision: string; note: string };
+};
+
+function prototypeEvents(html: string): { events: Event[]; venues: Location[] } {
+  const { data } = prototypeJson<PrototypeEvent[]>(html, "calendar-events");
+  const venues: Location[] = [];
+  const events: Event[] = data.map((entry, idx) => {
+    const id = `PROTO_EVT_${String(idx + 1).padStart(2, "0")}`;
+    const venueId = `${id}_VENUE`;
+    venues.push({
+      locationId: venueId,
+      locationType: LocationType.EVENT_VENUE,
+      displayName: entry.venue.name,
+      areaId: "toyama",
+      crs: CRS,
+      longitude: entry.venue.longitude,
+      latitude: entry.venue.latitude,
+      coordinatePrecision: entry.venue.coordinatePrecision as CoordinatePrecision,
+      coordinateBasisNote: entry.venue.note,
+      cameraCount: null,
+      schemaVariant: null,
+      supportsAttributes: null,
+      directionBreakdownType: null,
+      dataClassification: DataClassification.ESTIMATED,
+      sourceId: "prototype-events",
+      datasetVersion: "map-prototype-2026",
+      fetchedAtJst: entry.sourceFetchedAt,
+    });
+    return {
+      eventId: id,
+      eventName: entry.name,
+      timePrecision: entry.timePrecision as EventTimePrecision,
+      venueLocationId: venueId,
+      nearbyCameraIds: entry.nearbyCameraIds,
+      dataClassification: DataClassification.SCHEDULED,
+      sourceUrl: entry.sourceUrl,
+      sourceFetchedAtJst: entry.sourceFetchedAt,
+      sourceId: "prototype-events",
+      datasetVersion: "map-prototype-2026",
+      notes: entry.note,
+      sessions: entry.sessions.map((s) => ({
+        dateJst: s.dateJst,
+        startTimeJst: s.startTimeJst,
+        endTimeJst: s.endTimeJst,
+        timePrecision: entry.timePrecision as EventTimePrecision,
+        baselineDateJst: null,
+        comparisonCameraId: entry.nearbyCameraIds[0] ?? null,
+        comparisonWindowStartJst: s.startTimeJst,
+        comparisonWindowEndJst: s.endTimeJst,
+      })),
+    };
+  });
+  return { events, venues };
+}
+
+function withPrototypeEvents(base: AnalyticsRepository, html: string): AnalyticsRepository {
+  const extra = prototypeEvents(html);
+  const proxy = Object.create(base) as AnalyticsRepository;
+  proxy.listEvents = async (filter: DateRange = {}): Promise<AnalyticsResult<Event>> => {
+    const original = await base.listEvents(filter);
+    const existingNames = new Set(original.items.map((item) => item.eventName));
+    const added = extra.events
+      .filter((item) => !existingNames.has(item.eventName))
+      .map((item) => ({
+        ...item,
+        sessions: item.sessions.filter((s) =>
+          (!filter.dateFrom || s.dateJst >= filter.dateFrom) && (!filter.dateTo || s.dateJst <= filter.dateTo)),
+      }))
+      .filter((item) => item.sessions.length > 0);
+    return { ...original, items: [...original.items, ...added] };
+  };
+  proxy.listLocations = async (filter: LocationFilter = {}): Promise<AnalyticsResult<Location>> => {
+    const original = await base.listLocations(filter);
+    if (filter.locationType && filter.locationType !== LocationType.EVENT_VENUE) return original;
+    if (filter.areaId && filter.areaId !== "toyama") return original;
+    const existingIds = new Set(original.items.map((item) => item.locationId));
+    const added = extra.venues.filter((venue) => !existingIds.has(venue.locationId));
+    return { ...original, items: [...original.items, ...added] };
+  };
+  return proxy;
+}
+
 const { values } = parseArgs({ options: {
   port: { type: "string", default: "4174" },
   "from-prototype": { type: "boolean" },
@@ -146,22 +239,23 @@ const extensions = await loadLocalExtensions({
   "urban-gold": existsSync(urbanGold) ? urbanGold : undefined,
   "parking-reference": "data/reference/toyama_municipal_parking_r6.json",
 });
+const prototypeHtml = existsSync("docs/map-prototype.html") ? readFileSync("docs/map-prototype.html", "utf8") : "";
 let directory = fabric;
 if (!fromFabric) {
-  const html = readFileSync("docs/map-prototype.html", "utf8");
-  const version = createHash("sha256").update(html).digest("hex").slice(0, 12);
+  const version = createHash("sha256").update(prototypeHtml).digest("hex").slice(0, 12);
   directory = join(preview, version);
-  await prototypeSnapshot(html, directory);
+  await prototypeSnapshot(prototypeHtml, directory);
   console.log(`プロトタイプの収録データを使用 · ${directory}`);
 }
-const repository = fromFabric ? new FabricLakehouseSnapshotAdapter(directory, extensions)
+const baseRepository = fromFabric ? new FabricLakehouseSnapshotAdapter(directory, extensions)
   : new DuckDBParquetAdapter(directory, LOCAL_MANIFEST, extensions);
+const repository = prototypeHtml ? withPrototypeEvents(baseRepository, prototypeHtml) : baseRepository;
 const { server, origin } = await startLocalServer({
   sourceMode: "local-duckdb",
   provider: { async getRepository() { return { version: fromFabric ? "toyama-fabric" : "toyama-prototype", repository }; } },
   logError: (error) => console.error(error),
 }, { port, webRoot: resolve("apps/web/dist") });
 console.log(origin);
-const close = () => server.close(() => { void repository.close(); });
+const close = () => server.close(() => { void baseRepository.close(); });
 process.once("SIGTERM", close);
 process.once("SIGINT", close);

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { apiUrl } from "../apps/web/src/api/url.js";
 import {
-  averageSlots, compactDayTotal, compareLocations, diffColor, difference, observationState, rateLabel, slotAt,
-  sourceLines, volumeColor, waveform,
+  averageSlots, compactDayTotal, compareLocations, diffColor, difference, observationState, rateLabel, shortEventLabel,
+  slotAt, sourceLines, volumeColor, waveform,
 } from "../apps/web/src/pulse/analysis.js";
 import { initialBasemap, mapStyle } from "../apps/web/src/pulse/basemaps.js";
 import { mapCamera, meshRing } from "../apps/web/src/pulse/geometry.js";
@@ -73,5 +73,7 @@ describe("PULSE presentation", () => {
     expect(compactDayTotal(null)).toBe("欠測");
     expect(compactDayTotal(45)).toBe("45");
     expect(compactDayTotal(124600)).toBe("12.5万");
+    expect(shortEventLabel("第72回全日本チンドンコンクール")).toBe("チンドン");
+    expect(shortEventLabel("超絶！ザ・スゴ技ショー VOL80")).toBe("スゴ技シ");
   });
 });

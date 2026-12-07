@@ -51,11 +51,6 @@ function Profile({ site, contexts, samples, radius, hour, available }: {
   const min = Math.min(...present);
   const max = Math.max(...present);
   const y = (value: number) => 35 - ((value - min) / Math.max(1, max - min)) * 27;
-  const hourly: (number | null)[] = urban?.censusNearestHourlyJson ? JSON.parse(urban.censusNearestHourlyJson).slice(7, 19) : [];
-  const peak = Math.max(1, ...hourly.map((value) => value ?? 0));
-  const observationStatus = {
-    r3_local_observed: "区間内実測", r3_observed_elsewhere: "別区間転用", not_r3_observed: "推定・非観測",
-  } as const;
   const categories = urban ? [
     ["飲食", urban.poiFoodDrinkCount, "#6bd8c4"], ["小売", urban.poiRetailCount, "#8ebafa"],
     ["公共文化", urban.poiPublicCultureCount, "#e0b483"],
@@ -97,7 +92,7 @@ function Profile({ site, contexts, samples, radius, hour, available }: {
       </figure>
       <p className="subnote">商業徒歩圏 {percent(mesh.commercialWalkCoverageRatio)} · 公共施設圏 {percent(mesh.publicFacilityCoverageRatio)}。公表範囲に基づく被覆率の下限。</p>
     </Card>}
-    {urban && <>
+    {urban && (
       <Card title="にぎわいと歩きやすさ" note={`Overture ${urban.overtureRelease}`}>
         <div className="context-kpis"><div><small>Overture POI</small><strong>{fmt(urban.poiTotalCount, " 件")}</strong></div>
           <div><small>歩行者系道路比率</small><strong>{percent(urban.roadPedestrianRatio)}</strong></div></div>
@@ -108,37 +103,7 @@ function Profile({ site, contexts, samples, radius, hour, available }: {
         <dl className="compact-grid">{field("道路総延長", fmt(urban.roadTotalLengthM, " m"))}
           {field("道路密度", fmt(urban.roadDensityKmPerKm2, " km/km²"))}</dl>
       </Card>
-      <Card title="車アクセス＆市営駐車場" note="2021年度センサス / R6 決算">
-        <div className="card-subheading"><h4>最寄り道路交通センサス</h4>
-          <span className="badge" data-status={urban.censusNearestVolumeStatus}>
-            {urban.censusNearestVolumeStatus ? observationStatus[urban.censusNearestVolumeStatus] : "公表値欠測"}
-          </span></div>
-        <dl className="compact-grid">
-          {field("参照点まで", fmt(urban.censusNearestDistanceM, " m"))}
-          {field("区間番号", urban.censusNearestSectionId ?? "—")}
-          {field("24h 交通量", fmt(urban.censusNearestVolume24h, " 台"))}
-          {field("12h 交通量", fmt(urban.censusNearestVolume12h, " 台"))}
-          {field("混雑度", fmt(urban.censusNearestCongestionRatio))}
-          {field("観測時間", fmt(urban.censusNearestObservationHours, " 時間"))}
-          {field("車線", fmt(urban.censusNearestLanes, " 車線"))}
-          {field("路面電車の軌道", urban.censusNearestHasTramTrack == null ? "—" : urban.censusNearestHasTramTrack ? "あり" : "なし")}
-        </dl>
-        <figure className="census-chart"><figcaption>7〜18 時の昼間交通量（2021年度）</figcaption>
-          {hourly.length ? <div className="census-bars">{hourly.map((value, index) => <div key={index}>
-            <i data-missing={value === null} style={{ height: `${value == null ? 18 : Math.max(2, value / peak * 100)}%` }}
-              title={`${index + 7} 時台 · ${value == null ? "欠測" : fmt(value, " 台")}`} /><span>{index + 7}</span>
-          </div>)}</div> : <p className="subnote">時間帯別の公表値なし</p>}
-        </figure>
-        <div className="card-subheading"><h4>富山市営駐車場</h4></div>
-        <dl className="compact-grid">
-          {field("圏内施設", fmt(urban.municipalParkingCount, " 施設"))}
-          {field("収容台数", fmt(urban.municipalParkingCapacity, " 台"))}
-          {field("年間利用", fmt(urban.municipalParkingAnnualUsage, " 台"))}
-          {field("最寄りまで", fmt(urban.municipalParkingNearestDistanceM, " m"))}
-        </dl>
-        <p className="subnote">{urban.municipalParkingScopeNote}</p>
-      </Card>
-    </>}
+    )}
   </>;
 }
 

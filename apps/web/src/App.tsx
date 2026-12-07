@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type {
-  AnalyticsResult, Location, LocationContextResult, PedestrianCount, PedestrianDateSummary,
+  AnalyticsResult, Event, Location, LocationContextResult, PedestrianCount, PedestrianDateSummary,
   PedestrianProfile, WeatherHour,
 } from "../../../src/contracts/models.js";
 import { useApi } from "./api/client.js";
@@ -10,6 +10,7 @@ import type { Basemap } from "./pulse/basemaps.js";
 import { Drawer } from "./pulse/Drawer.js";
 import type { Tab } from "./pulse/Drawer.js";
 import { Calendar } from "./pulse/Calendar.js";
+import type { DayEventEntry } from "./pulse/Calendar.js";
 import { PulseMap } from "./pulse/PulseMap.js";
 import type { Mode } from "./pulse/PulseMap.js";
 import { Timeline } from "./pulse/Timeline.js";
@@ -43,10 +44,16 @@ export function App() {
   const [tab, setTab] = useState<Tab>("context");
   const [radius, setRadius] = useState<250 | 500>(250);
   const [showRange, setShowRange] = useState(false);
+  const [showParking, setShowParking] = useState(true);
+  const [focusPoint, setFocusPoint] = useState<{ longitude: number; latitude: number; key: number }>();
 
   const locations = useApi<AnalyticsResult<Location>>("locations", { locationType: "camera" });
+  const venueLocations = useApi<AnalyticsResult<Location>>("locations", { locationType: "event_venue" });
+  const eventsApi = useApi<AnalyticsResult<Event>>("events");
   const dates = useApi<AnalyticsResult<PedestrianDateSummary>>("pedestrian-dates");
   const sites = locations?.result?.items ?? emptySites;
+  const venues = venueLocations?.result?.items ?? emptySites;
+  const eventList = eventsApi?.result?.items ?? [];
   const dayList = dates?.result?.items ?? [];
   const date = dateChoice || dayList.find((entry) => entry.observedDateJst === fixedDate)?.observedDateJst ||
     dayList.find((entry) => entry.observedDateJst === "2026-06-13" && entry.validLocationCount)?.observedDateJst ||
@@ -90,7 +97,20 @@ export function App() {
   const synthetic = classification === "synthetic_fixture";
   const classNames = (typeof classification === "string" ? [classification] : classification ?? []).map((type) => classes[type] ?? type);
   const basemap = mapChoice ?? initialBasemap(params.get("basemap"), import.meta.env.VITE_DEFAULT_BASEMAP, synthetic);
-  const answers = [locations, dates, counts, baseline, profiles, weather, context, rows];
+  const activeEvents = useMemo<DayEventEntry[]>(() => {
+    if (dayMode !== "date" || !date) return [];
+    const venueById = new Map(venues.map((v) => [v.locationId, v]));
+    const out: DayEventEntry[] = [];
+    for (const event of eventList) {
+      const venue = venueById.get(event.venueLocationId);
+      for (const session of event.sessions) {
+        if (session.dateJst === date) out.push({ event, session, venue });
+      }
+    }
+    return out;
+  }, [dayMode, date, eventList, venues]);
+
+  const answers = [locations, venueLocations, eventsApi, dates, counts, baseline, profiles, weather, context, rows];
   const errors = [...new Set(answers.flatMap((answer) => answer?.error ? [answer.error] : []))];
   const sources = uniqueSources(answers.flatMap((answer) => answer?.result?.provenance ?? []));
   const notes = [...new Set(answers.flatMap((answer) => answer?.result?.notes ?? []))];
@@ -102,6 +122,7 @@ export function App() {
   const temperature = readWeather("air_temperature_c")?.value;
   const weatherIcon = /雨|雪|みぞれ/.test(label) ? "rain" : /晴|日照/.test(label) ? "sun" : "cloud";
   const openSite = (id: string) => { setPrimary(id); setShowRange(true); setDrawer(true); };
+  const focusVenue = (venue: Location) => setFocusPoint({ longitude: venue.longitude, latitude: venue.latitude, key: Date.now() });
 
   useEffect(() => {
     if (!playing) return;
@@ -152,7 +173,8 @@ export function App() {
               <Segment<DayMode> label="集計方法" options={dayModes} value={dayMode} choose={setDayMode} />
               {dayMode === "date" && (
                 <>
-                  <Calendar days={dayList} selectedDate={date} baselineDate={baselineDate} onSelect={(picked) => setDateChoice(picked)} />
+                  <Calendar days={dayList} events={eventList} venues={venues} selectedDate={date} baselineDate={baselineDate}
+                    onSelect={(picked) => setDateChoice(picked)} onFocusVenue={focusVenue} />
                   <label>比較基準日<select aria-label="比較基準日" value={baselineDate} onChange={(event) => setBaselineChoice(event.target.value)}>
                     {[...dayList].reverse().map((day) => <option key={day.observedDateJst} value={day.observedDateJst}>
                       {day.observedDateJst}（{day.dayOfWeekJa}）</option>)}
@@ -197,12 +219,18 @@ export function App() {
             <label><input type="checkbox" checked={showRange} onChange={(event) => setShowRange(event.target.checked)} />選択地点の集計圏リング</label>
             <Segment<250 | 500> label="リングの半径" value={radius} options={[[250, "250m"], [500, "500m"]]} choose={(value) => { setRadius(value); setShowRange(true); }} />
           </div>
+          {!!context?.result?.parkingFacilities?.length && (
+            <div className="ring-row parking-row">
+              <label><input type="checkbox" checked={showParking} onChange={(event) => setShowParking(event.target.checked)} />市営駐車場 (P) · R6 4施設</label>
+            </div>
+          )}
         </section>
       </aside>
       {locations?.result && sites.length ? <PulseMap sites={sites} samples={samples} mode={mode} tilted={view === "tilted"}
         reduced={reducedMotion} maxValue={maxValue} basemap={basemap} setBasemap={setMapChoice} primary={drawer || showRange ? primary : undefined}
         comparisonId={drawer && tab === "compare" ? other?.locationId : undefined} radius={showRange ? radius : undefined}
-        meshMetric="populationTotal" selectSite={openSite} synthetic={synthetic} /> :
+        parking={showParking ? context?.result?.parkingFacilities : undefined} activeEvents={activeEvents} focusPoint={focusPoint}
+        selectSite={openSite} synthetic={synthetic} /> :
         <section className="map-frame map-empty" aria-label="観測地点の地図">{locations?.result ? "観測地点はありません。" : "観測地点を取得中…"}</section>}
       <Timeline sites={sites} slots={slots} weather={weather?.result?.items} hour={hour} first={first} setHour={setHour}
         setFirst={(value) => { setFirst(value); setHour((current) => Math.max(current, value)); }} playing={playing} setPlaying={setPlaying} />

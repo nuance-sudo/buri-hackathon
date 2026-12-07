@@ -126,8 +126,6 @@ const metrics = [
   ["社会増減", " 人", (item?: LocationContextItem) => item?.mesh?.socialChangeNetWeightedSum],
   ["Overture POI", " 件", (item?: LocationContextItem) => item?.urban?.poiTotalCount],
   ["歩行者系道路比", "%", (item?: LocationContextItem) => item?.urban?.roadPedestrianRatio == null ? null : item.urban.roadPedestrianRatio * 100],
-  ["市営駐車場", " 施設", (item?: LocationContextItem) => item?.urban?.municipalParkingCount],
-  ["最寄りセンサス 24h", " 台", (item?: LocationContextItem) => item?.urban?.censusNearestVolume24h],
 ] as const;
 
 export function compareLocations(primary: Slot, baseline: Slot, left?: LocationContextItem, right?: LocationContextItem) {
@@ -147,6 +145,16 @@ export function uniqueSources(sources: readonly Provenance[]): Provenance[] {
   return [...new Map(sources.map((source) => [
     JSON.stringify([source.sourceId, source.datasetVersion, source.sourceName]), source,
   ])).values()];
+}
+
+export function shortEventLabel(name: string): string {
+  const cleaned = name
+    .replace(/^第\d+回\s*/, "")
+    .replace(/^全日本/, "")
+    .replace(/^超絶！ザ・/, "")
+    .replace(/\s+VOL\d+$/i, "")
+    .trim();
+  return [...cleaned].slice(0, 4).join("");
 }
 
 export function shortName(site: Location) {

@@ -196,10 +196,12 @@ def check_api(client, tls, step, outputs, snapshots):
             and days["items"][2]["isNationalHoliday"], "Daily summary lost zero, missing, or calendar fields.")
     weather, _ = get("/weather-hourly", query={"dateFrom": "2026-05-04", "dateTo": "2026-05-04"})
     require(weather["items"] and all(row["isPrimarySource"] for row in weather["items"]), "Expected primary weather.")
+    events, _ = get("/events", query={"dateFrom": "2026-05-04", "dateTo": "2026-05-04"})
+    require(len(events["items"]) == 1 and events["items"][0]["eventId"] == "SYN_EVT_01", "Expected synthetic event.")
     for path, query in [
         ("/pedestrian-profiles", {"calendarDayType": "holiday"}), ("/pedestrian-dates", {"dateFrom": "2026-02-30"}),
-        ("/weather-hourly", {"includeAuxiliary": "yes"}), ("/location-context", {"radiusM": "100"}),
-        ("/mesh-profiles", [("minLon", "1"), ("minLon", "2")]),
+        ("/weather-hourly", {"includeAuxiliary": "yes"}), ("/events", {"dateFrom": "2026-05-05", "dateTo": "2026-05-04"}),
+        ("/location-context", {"radiusM": "100"}), ("/mesh-profiles", [("minLon", "1"), ("minLon", "2")]),
     ]:
         error(path, 400, "INVALID_QUERY_PARAMETER", query)
         error(path, 405, "METHOD_NOT_ALLOWED", method="POST")

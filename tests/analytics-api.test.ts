@@ -163,6 +163,8 @@ describe("analytics router", () => {
     ["/pedestrian-counts", "coreHoursOnly=TRUE", "coreHoursOnly"],
     ["/pedestrian-counts", "coreHoursOnly=0", "coreHoursOnly"],
     ["/pedestrian-counts", "unknown=1", "unknown"],
+    ["/events", "dateFrom=2026-05-05&dateTo=2026-05-04", "dateTo"],
+    ["/events", "unknown=1", "unknown"],
   ])("rejects invalid query %s?%s before opening the snapshot", async (path, query, field) => {
     provider.getRepository.mockClear();
     const response = await request(path, query);
