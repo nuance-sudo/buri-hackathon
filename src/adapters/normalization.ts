@@ -18,7 +18,7 @@ export type { SourceIdentity };
 type CsvRecord = Record<string, string>;
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
-function csvRows(path: string, encoding: "utf8" | "cp932"): string[][] {
+export function csvRows(path: string, encoding: "utf8" | "cp932"): string[][] {
   const bytes = readFileSync(path);
   const input = encoding === "cp932"
     ? iconv.decode(bytes, encoding)

@@ -19,7 +19,11 @@
     "mesh-plus:fetch": "node dist/static-features/cli.js fetch",
     "mesh-plus:contracts": "node dist/static-features/cli.js contracts",
     "mesh-plus:build": "node dist/static-features/cli.js build",
-    "mesh-plus:verify": "node dist/static-features/cli.js verify"
+    "mesh-plus:verify": "node dist/static-features/cli.js verify",
+    "urban-structure:fetch": "node dist/static-features/urban-structure/cli.js fetch",
+    "urban-structure:contracts": "node dist/static-features/urban-structure/cli.js contracts",
+    "urban-structure:build": "node dist/static-features/urban-structure/cli.js build",
+    "urban-structure:verify": "node dist/static-features/urban-structure/cli.js verify"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1185.0",

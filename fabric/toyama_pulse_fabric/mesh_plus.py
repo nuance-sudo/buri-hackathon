@@ -155,12 +155,15 @@ def circle_rectangle_area(west, south, east, north, radius):
                       - disk_primitive(east, south, radius) + disk_primitive(west, south, radius)))
 
 
-def circle_meshes(lon, lat, radius):
+def meters_per_degree(lat):
     a, e2 = 6_378_137, 0.0066943799901413165
     radians, phi = math.pi / 180, math.radians(lat)
     scale = math.sqrt(1 - e2 * math.sin(phi)**2)
-    xscale = radians * a * math.cos(phi) / scale
-    yscale = radians * a * (1 - e2) / scale**3
+    return radians * a * math.cos(phi) / scale, radians * a * (1 - e2) / scale**3
+
+
+def circle_meshes(lon, lat, radius):
+    xscale, yscale = meters_per_degree(lat)
     mesh_area = xscale / COLS * (yscale / ROWS)
     for col in range(math.floor((lon - radius / xscale) * COLS), math.floor((lon + radius / xscale) * COLS) + 1):
         west, east = (col / COLS - lon) * xscale, ((col + 1) / COLS - lon) * xscale

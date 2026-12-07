@@ -3,15 +3,15 @@ import { checkRow } from "../adapters/row-contract.js";
 import { connect, readJson, select, sqlString, writeJson } from "../adapters/storage.js";
 import type { Row } from "../adapters/storage.js";
 import { provenanceKey } from "../adapters/table-repository.js";
-import { RADII_M, STATIC_FEATURE_TABLES } from "../contracts/static-features.js";
+import { RADII_M, MESH_FEATURE_TABLES } from "../contracts/static-features.js";
 import type { ReferenceLocation } from "./features.js";
 import { circleMeshes, metersPerDegree } from "./geometry.js";
 
-function primaryKey(row: Row, fields: readonly string[]) {
+export function primaryKey(row: Row, fields: readonly string[]) {
   return JSON.stringify(fields.map((field) => row[field]));
 }
 
-function compare(expected: Map<string, Row>, candidate: Row[], fields: readonly string[]) {
+export function compareFeatureRows(expected: Map<string, Row>, candidate: Row[], fields: readonly string[]) {
   if (candidate.length !== expected.size) throw new Error("Unexpected row count");
   let maxError = 0;
   const keys = new Set<string>();
@@ -87,7 +87,7 @@ export async function verifyReal(root: string, cameraMaster: string) {
   const output: Record<string, Row[]> = {};
   const { db, close } = await connect([gold]);
   try {
-    for (const table of Object.values(STATIC_FEATURE_TABLES)) {
+    for (const table of Object.values(MESH_FEATURE_TABLES)) {
       const name = table.name;
       const rows = readJson<Row[]>(join(gold, `${name}.json`));
       const indexed = new Map<string, Row>();
@@ -105,8 +105,8 @@ export async function verifyReal(root: string, cameraMaster: string) {
       const python = readJson<Row[]>(join(root, "python", `${name}.json`));
       const parquet = await select(db, `SELECT * FROM read_parquet(${sqlString(join(gold, `${name}.parquet`))})`);
       reports.push({ table: name, rows: rows.length, duplicate_keys: 0,
-        python_max_abs_error: compare(indexed, python, table.primaryKey),
-        parquet_max_abs_error: compare(indexed, parquet, table.primaryKey) });
+        python_max_abs_error: compareFeatureRows(indexed, python, table.primaryKey),
+        parquet_max_abs_error: compareFeatureRows(indexed, parquet, table.primaryKey) });
       output[name] = rows;
     }
   } finally {
@@ -118,7 +118,7 @@ export async function verifyReal(root: string, cameraMaster: string) {
   if (cameras.length !== 27 || features.length !== cameras.length * dates.size * RADII_M.length) {
     throw new Error("Unexpected real coverage dimensions");
   }
-  const keys = new Set(features.map((row) => primaryKey(row, STATIC_FEATURE_TABLES.gold_location_mesh_features.primaryKey)));
+  const keys = new Set(features.map((row) => primaryKey(row, MESH_FEATURE_TABLES.gold_location_mesh_features.primaryKey)));
   for (const date of dates) {
     for (const camera of cameras) {
       for (const radius of RADII_M) {

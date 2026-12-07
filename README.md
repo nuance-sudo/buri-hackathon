@@ -103,6 +103,7 @@ Local First の開発では、合成 fixture から DuckDB / Parquet で同じ�
 | 完了済み（#7〜#8） | Lakehouse データ契約、ローカル Adapter、27 地点の参照座標、Fabric ETL の実装と合成入力による Stage 1 の出力照合 |
 | 実装済み（#9） | 分析 API、S3 の版付き配信、React 一覧と Stage 1・2 の検証。 [API 契約](docs/api-contract.md) |
 | 実装・ローカル検証済み（#32） | MESH＋の 250 m メッシュから 27 地点の準静的特徴量を生成し、学習・推論の発行時点で利用できる統計版を選ぶ。 [調査・結合結果](docs/data-mesh-plus.md) · [ADR 0006](docs/adr/0006-static-mesh-population-features.md) |
+| 実装・ローカル検証済み（#33） | 店舗・道路・道路交通センサス・市営駐車場を 27 地点の 250 m／500 m 圏に結合し、発行時点で使える版を選ぶ。 [データ台帳・集計結果](docs/data-urban-structure.md) |
 | 完了済み（#39） | 気象庁の実測を公式 obsdl CSV に統一し、降雪と多段ヘッダーに対応 |
 | 今後の実装（#10〜#11） | MapLibre GL JS 基盤と PULSE、TRAM |
 | 今後の実装（#12〜#13） | 都市分析 AI エージェントと Generative UI、RIPPLE |
