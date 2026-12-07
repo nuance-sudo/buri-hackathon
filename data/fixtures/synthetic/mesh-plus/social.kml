@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+    <Placemark>
+      <description><![CDATA[Soc: positive<br>S_21_24: :13(人)<br>]]></description>
+      <Polygon><outerBoundaryIs><LinearRing><coordinates>141.003125000,40.002083333,0 141.006250000,40.002083333,0 141.006250000,40.004166667,0 141.003125000,40.004166667,0 141.003125000,40.002083333,0</coordinates></LinearRing></outerBoundaryIs></Polygon>
+    </Placemark>
+    <Placemark>
+      <description>S_21_24_Z: :7(人)</description>
+      <Polygon><outerBoundaryIs><LinearRing><coordinates>141.006250000,40.002083333,0 141.009375000,40.002083333,0 141.009375000,40.004166667,0 141.006250000,40.004166667,0 141.006250000,40.002083333,0</coordinates></LinearRing></outerBoundaryIs></Polygon>
+    </Placemark>
+</Document></kml>

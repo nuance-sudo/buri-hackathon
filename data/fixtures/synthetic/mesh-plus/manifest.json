@@ -1,0 +1,50 @@
+{
+  "source_id": "anonymous-mesh-fixture",
+  "dataset_version": "synthetic-v1",
+  "data_classification": "synthetic_fixture",
+  "fetched_at_jst": "2025-09-01T00:00:01+09:00",
+  "population": [
+    {
+      "file": "r3.kml",
+      "stat_year_label": "R3",
+      "stat_reference_date": "2021-06-30",
+      "published_at_jst": "2021-08-01T10:00:00+09:00",
+      "valid_from_date": "2021-06-30",
+      "valid_until_date": null
+    },
+    {
+      "file": "r7.kml",
+      "stat_year_label": "R7",
+      "stat_reference_date": "2025-06-30",
+      "published_at_jst": "2025-09-01T00:00:00.000002+09:00",
+      "valid_from_date": "2025-06-30",
+      "valid_until_date": null
+    }
+  ],
+  "auxiliary": [
+    {
+      "file": "social.kml",
+      "kind": "social_change",
+      "stat_reference_date": "2024-06-30",
+      "published_at_jst": "2024-08-01T10:00:00+09:00"
+    },
+    {
+      "file": "walk.kml",
+      "kind": "commercial_walk",
+      "stat_reference_date": "2023-06-30",
+      "published_at_jst": "2023-08-01T10:00:00+09:00"
+    },
+    {
+      "file": "market.kml",
+      "kind": "commercial_market",
+      "stat_reference_date": "2023-06-30",
+      "published_at_jst": "2023-08-01T10:00:00+09:00"
+    },
+    {
+      "file": "public.kml",
+      "kind": "public_facility",
+      "stat_reference_date": "2023-06-30",
+      "published_at_jst": "2023-08-01T10:00:00+09:00"
+    }
+  ]
+}

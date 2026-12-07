@@ -1,0 +1,98 @@
+{
+  "source_id": "toyama-city-mesh-plus",
+  "dataset_version": "mesh-plus-2026-04-30.static-features-v1",
+  "data_classification": "estimated",
+  "archives": {
+    "r3_r7toyamacity_jinkobunpu.zip": {
+      "sha256": "1a0ebd1a81615ded9fe040b9c29a067fb48336c94668de5c6a78dbe755e18db7",
+      "url": "https://www.city.toyama.lg.jp/_res/projects/default_project/_page_/001/014/857/r3_r7toyamacity_jinkobunpu.zip"
+    },
+    "syakaizougen_2021_2024.zip": {
+      "sha256": "3de0309826006ae41deddb35dc1faa8151a3d3f612e3a7e82d50938902cfe5f6",
+      "url": "https://www.city.toyama.lg.jp/_res/projects/default_project/_page_/001/014/857/syakaizougen_2021_2024.zip"
+    },
+    "01_r5syogyo_keniki.zip": {
+      "sha256": "61056613bedae3232712ae93cc24c0d44fff7392fe2d55eeb57d38b615dd1b27",
+      "url": "https://www.city.toyama.lg.jp/_res/projects/default_project/_page_/001/014/857/01_r5syogyo_keniki.zip"
+    },
+    "01_r5kokyo_keniki.zip": {
+      "sha256": "397505a0101c5c08921ee0ff5ee7af4043ab5d0c4a3b51972589f205d02e09ef",
+      "url": "https://www.city.toyama.lg.jp/_res/projects/default_project/_page_/001/014/857/01_r5kokyo_keniki.zip"
+    }
+  },
+  "population": [
+    {
+      "file": "r3_r7toyamacity_jinkobunpu.zip",
+      "member_suffix": "r3toyamacity_jinkobunpu.kml",
+      "stat_year_label": "R3",
+      "stat_reference_date": "2021-06-30",
+      "published_at_jst": "2026-05-01T00:00:00+09:00",
+      "valid_from_date": "2021-06-30",
+      "valid_until_date": null
+    },
+    {
+      "file": "r3_r7toyamacity_jinkobunpu.zip",
+      "member_suffix": "r4toyamacity_jinkobunpu.kml",
+      "stat_year_label": "R4",
+      "stat_reference_date": "2022-06-30",
+      "published_at_jst": "2026-05-01T00:00:00+09:00",
+      "valid_from_date": "2022-06-30",
+      "valid_until_date": null
+    },
+    {
+      "file": "r3_r7toyamacity_jinkobunpu.zip",
+      "member_suffix": "r5toyamacity_jinkobunpu.kml",
+      "stat_year_label": "R5",
+      "stat_reference_date": "2023-06-30",
+      "published_at_jst": "2026-05-01T00:00:00+09:00",
+      "valid_from_date": "2023-06-30",
+      "valid_until_date": null
+    },
+    {
+      "file": "r3_r7toyamacity_jinkobunpu.zip",
+      "member_suffix": "r6toyamacity_jinkobunpu.kml",
+      "stat_year_label": "R6",
+      "stat_reference_date": "2024-06-30",
+      "published_at_jst": "2026-05-01T00:00:00+09:00",
+      "valid_from_date": "2024-06-30",
+      "valid_until_date": null
+    },
+    {
+      "file": "r3_r7toyamacity_jinkobunpu.zip",
+      "member_suffix": "r7toyamacity_jinkobunpu.kml",
+      "stat_year_label": "R7",
+      "stat_reference_date": "2025-06-30",
+      "published_at_jst": "2026-05-01T00:00:00+09:00",
+      "valid_from_date": "2025-06-30",
+      "valid_until_date": null
+    }
+  ],
+  "auxiliary": [
+    {
+      "file": "syakaizougen_2021_2024.zip",
+      "kind": "social_change",
+      "stat_reference_date": "2024-06-30",
+      "published_at_jst": "2026-05-01T00:00:00+09:00"
+    },
+    {
+      "file": "01_r5syogyo_keniki.zip",
+      "kind": "commercial_walk",
+      "stat_reference_date": "2023-06-30",
+      "published_at_jst": "2026-05-01T00:00:00+09:00",
+      "member_suffix": "tohoken.kml"
+    },
+    {
+      "file": "01_r5syogyo_keniki.zip",
+      "kind": "commercial_market",
+      "stat_reference_date": "2023-06-30",
+      "published_at_jst": "2026-05-01T00:00:00+09:00",
+      "member_suffix": "syoken.kml"
+    },
+    {
+      "file": "01_r5kokyo_keniki.zip",
+      "kind": "public_facility",
+      "stat_reference_date": "2023-06-30",
+      "published_at_jst": "2026-05-01T00:00:00+09:00"
+    }
+  ]
+}

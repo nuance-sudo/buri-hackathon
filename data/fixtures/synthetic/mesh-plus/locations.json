@@ -1,0 +1,23 @@
+{
+  "crs": "EPSG:4326",
+  "cameras": [
+    {
+      "location_id": "synthetic-center",
+      "longitude": 141.00625,
+      "latitude": 40.00416666666667,
+      "coordinatePrecision": "synthetic_reference"
+    },
+    {
+      "location_id": "synthetic-offset",
+      "longitude": 141.009375,
+      "latitude": 40.00625,
+      "coordinatePrecision": "synthetic_reference"
+    },
+    {
+      "location_id": "synthetic-outside",
+      "longitude": 141.1,
+      "latitude": 40.1,
+      "coordinatePrecision": "synthetic_reference"
+    }
+  ]
+}

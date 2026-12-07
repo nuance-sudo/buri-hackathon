@@ -25,7 +25,8 @@ export const TYPE_MAPPINGS = {
 export type LogicalType = keyof typeof TYPE_MAPPINGS;
 interface Constraints {
   nullable?: boolean;
-  enum?: Readonly<Record<string, string>>;
+  enum?: Readonly<Record<string, string | number>>;
+  pattern?: string;
   minimum?: number;
   maximum?: number;
   constant?: string;
@@ -45,7 +46,7 @@ export interface TableContract {
   allowedClassifications: readonly DataClassification[];
 }
 
-function column(name: string, description: string, logicalType: LogicalType = "string",
+export function column(name: string, description: string, logicalType: LogicalType = "string",
                 constraints: Constraints = {}): Column {
   return { name, description, logicalType, nullable: false, ...constraints };
 }
@@ -80,6 +81,7 @@ function columnJsonSchema(column: Column) {
   if (column.logicalType === "timestamp_jst") schema.pattern = String.raw`\+09:00$`;
   if (column.logicalType === "time_jst") schema.pattern = "^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$";
   if (column.logicalType === "string_list") schema.items = { type: "string" };
+  if (column.pattern !== undefined) schema.pattern = column.pattern;
   if (column.enum) schema.enum = Object.values(column.enum);
   if (column.minimum !== undefined) schema.minimum = column.minimum;
   if (column.maximum !== undefined) schema.maximum = column.maximum;
@@ -87,8 +89,8 @@ function columnJsonSchema(column: Column) {
   return column.nullable ? { anyOf: [schema, { type: "null" }] } : schema;
 }
 
-export function jsonSchema(tableName: string) {
-  const table = getContract(tableName);
+export function jsonSchema(input: string | TableContract) {
+  const table = typeof input === "string" ? getContract(input) : input;
   return {
     $schema: "https://json-schema.org/draft/2020-12/schema",
     title: table.name,
@@ -105,14 +107,15 @@ export function jsonSchema(tableName: string) {
     "x-allowed-classifications": table.allowedClassifications,
     "x-core-hours": CORE_HOURS,
     "x-governance-notes": GOVERNANCE_NOTES,
-    ...(tableName === "fact_pedestrian_hourly" ? { "x-pedestrian-labels": PEDESTRIAN_LABELS } : {}),
+    ...(table.name === "fact_pedestrian_hourly" ? { "x-pedestrian-labels": PEDESTRIAN_LABELS } : {}),
   };
 }
 
-export function sparkSchema(tableName: string) {
+export function sparkSchema(input: string | TableContract) {
+  const table = typeof input === "string" ? getContract(input) : input;
   return {
     type: "struct",
-    fields: getContract(tableName).columns.map((column) => {
+    fields: table.columns.map((column) => {
       const sparkType = TYPE_MAPPINGS[column.logicalType].spark;
       return {
         name: column.name,
