@@ -45,7 +45,10 @@ test("draws MapLibre offline and updates time, missing states, profiles, viewpoi
   await expect(time).toHaveValue("11");
   await expect(frame.locator('[data-location="SYN_CAM_02"]')).toHaveAttribute("data-state", "zero");
   await page.locator(".date-card summary").click();
-  await page.getByLabel("観測日", { exact: true }).selectOption("2026-05-03");
+  const calDay = page.locator('.calendar-grid button.calendar-date[data-date="2026-05-03"]');
+  await expect(calDay).toBeVisible();
+  await calDay.click();
+  await expect(calDay).toHaveAttribute("aria-pressed", "true");
   await expect(frame.locator('[data-location="SYN_CAM_01"]')).toHaveAttribute("data-state", "zero");
   await expect(frame.locator('[data-location="SYN_CAM_02"]')).toHaveAttribute("data-state", "missing");
   await expect(frame.getByRole("button", { name: "Synthetic CAM 01 0 (実測)", exact: true })).toBeVisible();

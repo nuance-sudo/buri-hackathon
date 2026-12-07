@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as maplibre from "maplibre-gl";
-import type { GeoJSONSource, LayerSpecification } from "maplibre-gl";
+import type { ExpressionSpecification, GeoJSONSource, LayerSpecification } from "maplibre-gl";
 import { Protocol } from "pmtiles";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import type { Location, MeshProfileItem, ParkingFacility } from "../../../../src/contracts/models.js";
-import { areaColor, fmt, observationLabel, observationState, rateLabel, shortName, signed } from "./analysis.js";
+import { diffColor, fmt, observationLabel, observationState, rateLabel, shortName, signed, volumeColor } from "./analysis.js";
 import { BASEMAPS, mapStyle, photoPaint } from "./basemaps.js";
 import type { Basemap } from "./basemaps.js";
 import { mapCamera, meshRing, metersRing } from "./geometry.js";
@@ -26,8 +26,12 @@ const polygon = (coordinates: Position[], properties: object) => ({
 });
 const position = (site: { longitude: number; latitude: number }): Position => [site.longitude, site.latitude];
 
+const positive: ExpressionSpecification = ["==", ["get", "status"], "positive"];
+const missing: ExpressionSpecification = ["==", ["get", "status"], "missing"];
+const zeroOrMissing: ExpressionSpecification = ["!", positive];
+
 const overlays: LayerSpecification[] = [
-  { id: "mesh-fill", type: "fill", source: "mesh", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.65 } },
+  { id: "mesh-fill", type: "fill", source: "mesh", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.62 } },
   { id: "mesh-outline", type: "line", source: "mesh", paint: { "line-color": "#52767d", "line-width": 0.65 } },
   { id: "radius-fill", type: "fill", source: "radius", paint: { "fill-color": "#82ecd0", "fill-opacity": 0.10 } },
   { id: "radius-line", type: "line", source: "radius", paint: {
@@ -39,9 +43,55 @@ const overlays: LayerSpecification[] = [
       0.15, "#1b5485", 0.38, "#2fbec5", 0.68, "#f1d78f", 1, "#ff906b"],
   } },
   { id: "flow-columns", type: "fill-extrusion", source: "columns", paint: {
-    "fill-extrusion-color": ["get", "color"], "fill-extrusion-height": ["get", "height"], "fill-extrusion-opacity": 0.88,
+    "fill-extrusion-color": ["get", "color"], "fill-extrusion-height": ["get", "height"], "fill-extrusion-opacity": 0.92,
+  } },
+  // Prototype-faithful WebGL 3-layer pulse (glow + animated ring + core)
+  { id: "pulse-glow", type: "circle", source: "pulse-sites", filter: ["all", ["==", ["get", "mode"], "pulse"], positive], paint: {
+    "circle-radius": ["+", ["get", "ringRadius"], 7],
+    "circle-color": ["get", "color"],
+    "circle-blur": 0.8,
+    "circle-opacity": 0.45,
+  } },
+  { id: "pulse-ring", type: "circle", source: "pulse-sites", filter: ["all", ["==", ["get", "mode"], "pulse"], positive], paint: {
+    "circle-radius": ["get", "ringRadius"],
+    "circle-opacity": 0,
+    "circle-stroke-color": ["get", "color"],
+    "circle-stroke-width": 1.5,
+    "circle-stroke-opacity": 0.78,
+    "circle-stroke-width-transition": { duration: 0 },
+    "circle-stroke-opacity-transition": { duration: 0 },
+  } },
+  { id: "pulse-core", type: "circle", source: "pulse-sites", filter: ["==", ["get", "mode"], "pulse"], paint: {
+    "circle-radius": ["case", positive, ["get", "coreRadius"], 5],
+    "circle-color": ["get", "color"],
+    "circle-opacity": ["case", missing, 0, 0.98],
+    "circle-stroke-width": ["case", positive, 1.2, 2],
+    "circle-stroke-color": ["case", missing, "#b4bec6", "#132630"],
+  } },
+  { id: "heat-sites", type: "circle", source: "pulse-sites", filter: ["==", ["get", "mode"], "heat"], paint: {
+    "circle-radius": ["case", positive, 3.2, 5],
+    "circle-color": ["case", positive, "#d9f1ee", "#4c81f2"],
+    "circle-opacity": ["case", missing, 0, 1],
+    "circle-stroke-width": ["case", positive, 1, 2],
+    "circle-stroke-color": ["case", missing, "#b4bec6", "#132630"],
+  } },
+  { id: "diff-sites", type: "circle", source: "pulse-sites", filter: ["==", ["get", "mode"], "difference"], paint: {
+    "circle-radius": ["case", ["==", ["get", "diffStatus"], "missing"], 5, ["get", "diffRadius"]],
+    "circle-color": ["get", "diffColor"],
+    "circle-opacity": ["case", ["==", ["get", "diffStatus"], "missing"], 0, 0.94],
+    "circle-stroke-width": 1.6,
+    "circle-stroke-color": ["case", ["==", ["get", "diffStatus"], "missing"], "#b4bec6", "#132630"],
+  } },
+  { id: "columns-ground", type: "circle", source: "pulse-sites", filter: ["all", ["==", ["get", "mode"], "columns"], zeroOrMissing], paint: {
+    "circle-radius": 5,
+    "circle-color": "#4c81f2",
+    "circle-opacity": ["case", missing, 0, 1],
+    "circle-stroke-width": 2,
+    "circle-stroke-color": ["case", missing, "#b4bec6", "#132630"],
   } },
 ];
+
+const CLICK_LAYERS = ["pulse-core", "pulse-ring", "diff-sites", "heat-sites", "flow-columns", "columns-ground"];
 
 maplibre.setWorkerUrl(workerUrl);
 
@@ -92,13 +142,20 @@ function placeLabels(map: maplibre.Map, items: MarkerItem[]) {
     { x: 0, y: clientHeight - 25, w: clientWidth, h: 25 },
   ];
   const positions = items.map((item) => map.project(position(item.sample.site)));
-  for (const { x, y } of positions) reserved.push({ x: x - 7, y: y - 7, w: 14, h: 14 });
+  for (const { x, y } of positions) reserved.push({ x: x - 8, y: y - 8, w: 16, h: 16 });
   items.forEach(({ button, label }, index) => {
     const { x, y } = positions[index];
     const w = label.offsetWidth + 4;
     const h = label.offsetHeight + 4;
-    const distance = Math.max(14, Number(button.dataset.distance) || 0);
-    const offsets = [[distance, -h / 2], [-distance - w, -h / 2], [-w / 2, -h - distance], [-w / 2, distance]];
+    const distance = Math.max(12, Number(button.dataset.distance) || 14);
+    const offsets = [
+      [distance, -h / 2],
+      [-distance - w, -h / 2],
+      [-w / 2, -h - distance],
+      [-w / 2, distance],
+      [distance, -h - 4],
+      [-distance - w, 4],
+    ];
     const chosen = offsets.find(([dx, dy]) => {
       const box = { x: x + dx, y: y + dy, w, h };
       return box.x >= 5 && box.y >= 5 && box.x + w <= clientWidth - 5 &&
@@ -167,9 +224,9 @@ export function PulseMap(props: Props) {
       }
     });
     instance.on("click", (event) => {
-      const layers = ["flow-columns", "flow-heat"].filter((layer) => instance.getLayer(layer));
+      const layers = CLICK_LAYERS.filter((layer) => instance.getLayer(layer));
       if (!layers.length) return;
-      const hit = instance.queryRenderedFeatures(event.point, { layers }).find((feature) => feature.properties.id);
+      const hit = instance.queryRenderedFeatures(event.point, { layers }).find((feature) => feature.properties?.id);
       if (hit) status.current.selectSite(String(hit.properties.id));
     });
     setMap(instance);
@@ -180,7 +237,7 @@ export function PulseMap(props: Props) {
     if (!map) return;
     function install() {
       if (!map || map.getSource("mesh")) return;
-      for (const name of ["mesh", "radius", "heat", "columns"]) {
+      for (const name of ["mesh", "radius", "heat", "columns", "pulse-sites"]) {
         map.addSource(name, { type: "geojson", data: { ...empty, features: [] } });
       }
       for (const layer of overlays) map.addLayer(layer);
@@ -191,6 +248,32 @@ export function PulseMap(props: Props) {
     map.setStyle(mapStyle(basemap, camera.center, true), { diff: false });
     return () => { map.off("style.load", install); };
   }, [map, basemap, camera]);
+
+  // Smooth WebGL pulse-ring stroke animation (matches docs/map-prototype.html)
+  useEffect(() => {
+    if (!map || !ready) return;
+    if (reduced || mode !== "pulse") {
+      if (map.getLayer("pulse-ring")) {
+        map.setPaintProperty("pulse-ring", "circle-stroke-width", 1.5);
+        map.setPaintProperty("pulse-ring", "circle-stroke-opacity", 0.78);
+      }
+      return;
+    }
+    let frame = 0;
+    let last = -Infinity;
+    const tick = (now: number) => {
+      if (now - last >= 42 && map.getLayer("pulse-ring")) {
+        const phase = (now % 2100) / 2100;
+        const wave = (1 - Math.cos(phase * 2 * Math.PI)) / 2;
+        map.setPaintProperty("pulse-ring", "circle-stroke-width", 1.15 + 3 * wave);
+        map.setPaintProperty("pulse-ring", "circle-stroke-opacity", 0.85 - 0.50 * wave);
+        last = now;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [map, ready, reduced, mode]);
 
   useEffect(() => {
     if (!ready || !map) return;
@@ -207,17 +290,38 @@ export function PulseMap(props: Props) {
 
   useEffect(() => {
     if (!map || !ready) return;
-    const features = samples.flatMap(({ site, value }) => {
+    const sitePoints = samples.map(({ site, value, change }) => {
+      const status = observationState(value);
+      const ratio = value === null || value <= 0 ? 0 : Math.min(1, value / Math.max(1, maxValue));
+      const ringRadius = 6 + ratio * 12;
+      const coreRadius = 3.5 + ratio * 4.5;
+      const absRatePct = change.rate === null ? 40 : Math.min(120, Math.abs(change.rate) * 100);
+      const diffRadius = 5 + (absRatePct / 120) * 7;
+      const diffStatus = observationState(change.delta === null ? null : Math.abs(change.delta));
+      return point(position(site), {
+        id: site.locationId,
+        mode,
+        status,
+        color: volumeColor(value, maxValue),
+        ringRadius,
+        coreRadius,
+        diffStatus,
+        diffColor: diffColor(change.delta, change.rate),
+        diffRadius,
+      });
+    });
+    (map.getSource("pulse-sites") as GeoJSONSource | undefined)?.setData(collection(sitePoints));
+
+    const positiveFeatures = samples.flatMap(({ site, value }) => {
       if (value === null || value <= 0) return [];
-      const color = areaColor(site.areaId);
-      const weight = Math.sqrt(value / maxValue);
-      return [{ site, color, weight }];
+      const ratio = Math.min(1, value / Math.max(1, maxValue));
+      return [{ site, color: volumeColor(value, maxValue), weight: Math.sqrt(ratio), ratio }];
     });
     (map.getSource("heat") as GeoJSONSource | undefined)?.setData(collection(mode === "heat"
-      ? features.map(({ site, weight }) => point(position(site), { weight })) : []));
+      ? positiveFeatures.map(({ site, weight }) => point(position(site), { weight })) : []));
     (map.getSource("columns") as GeoJSONSource | undefined)?.setData(collection(mode === "columns"
-      ? features.map(({ site, weight, color }) => polygon(metersRing(position(site), 7 + weight * 6, 8), {
-        id: site.locationId, color, height: 20 + 155 * weight,
+      ? positiveFeatures.map(({ site, ratio, color }) => polygon(metersRing(position(site), 14, 8), {
+        id: site.locationId, color, height: 18 + 185 * ratio,
       })) : []));
   }, [map, ready, samples, mode, maxValue]);
 
@@ -254,22 +358,16 @@ export function PulseMap(props: Props) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "map-point";
-      button.style.setProperty("--site-color", areaColor(site.areaId));
       button.dataset.location = site.locationId;
-      const rings = document.createElement("span");
-      rings.className = "rings";
-      rings.setAttribute("aria-hidden", "true");
-      for (const name of ["outer", "middle", "inner", "core"]) {
-        const ring = document.createElement("i");
-        ring.className = name;
-        rings.append(ring);
-      }
+      const focusRing = document.createElement("span");
+      focusRing.className = "focus-ring";
+      focusRing.setAttribute("aria-hidden", "true");
       const label = document.createElement("span");
       label.className = "site-label";
       label.append(document.createTextNode(shortName(site)));
       const reading = document.createElement("b");
       label.append(reading);
-      button.append(rings, label);
+      button.append(focusRing, label);
       button.onclick = (event) => { event.stopPropagation(); status.current.selectSite(site.locationId); };
       const marker = new maplibre.Marker({ element: button }).setLngLat(position(site)).addTo(map);
       return { marker, button, label, reading, sample: { site, value: null, change: { delta: null, rate: null } } };
@@ -300,12 +398,14 @@ export function PulseMap(props: Props) {
       const readingText = mode === "difference"
         ? `${signed(change.delta)} · ${rateLabel(change)}`
         : observationLabel(value);
-      const size = 16 + Math.sqrt((value ?? 0) / maxValue) * 78;
+      const color = mode === "difference" ? diffColor(change.delta, change.rate) : volumeColor(value, maxValue);
+      const ratio = value === null || value <= 0 ? 0 : Math.min(1, value / Math.max(1, maxValue));
+      const ringRadius = 6 + ratio * 12;
+      button.style.setProperty("--site-color", color);
       button.dataset.state = mode === "difference" ? observationState(change.delta === null ? null : Math.abs(change.delta)) : state;
       button.dataset.change = change.delta === null ? "missing" : change.delta < 0 ? "down" : "up";
       button.dataset.focus = rank(item) === 3 ? "primary" : rank(item) === 2 ? "comparison" : "";
-      button.dataset.distance = String(mode === "pulse" && state === "positive" ? size * 0.45 + 5 : 15);
-      button.style.setProperty("--pulse-size", `${size}px`);
+      button.dataset.distance = String(mode === "pulse" && state === "positive" ? Math.round(ringRadius + 7) : 13);
       button.style.zIndex = String(rank(item));
       reading.textContent = readingText;
       button.setAttribute("aria-label", `${site.displayName} ${readingText}`);

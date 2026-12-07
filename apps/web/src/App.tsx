@@ -9,6 +9,7 @@ import { initialBasemap } from "./pulse/basemaps.js";
 import type { Basemap } from "./pulse/basemaps.js";
 import { Drawer } from "./pulse/Drawer.js";
 import type { Tab } from "./pulse/Drawer.js";
+import { Calendar } from "./pulse/Calendar.js";
 import { PulseMap } from "./pulse/PulseMap.js";
 import type { MeshMetric, Mode } from "./pulse/PulseMap.js";
 import { Timeline } from "./pulse/Timeline.js";
@@ -156,15 +157,15 @@ export function App() {
             </summary>
             <div className="date-options">
               <Segment<DayMode> label="集計方法" options={dayModes} value={dayMode} choose={setDayMode} />
-              <label>観測日<select aria-label="観測日" value={date} onChange={(event) => setDateChoice(event.target.value)}>
-                {[...dayList].reverse().map((day) => <option key={day.observedDateJst} value={day.observedDateJst}>
-                  {day.observedDateJst}（{day.dayOfWeekJa}{day.isNationalHoliday ? "・祝" : ""}）{day.totalPassingCount === null ? " 欠測" : ""}
-                </option>)}
-              </select></label>
-              <label>比較基準日<select aria-label="比較基準日" value={baselineDate} onChange={(event) => setBaselineChoice(event.target.value)}>
-                {[...dayList].reverse().map((day) => <option key={day.observedDateJst} value={day.observedDateJst}>
-                  {day.observedDateJst}（{day.dayOfWeekJa}）</option>)}
-              </select></label>
+              {dayMode === "date" && (
+                <>
+                  <Calendar days={dayList} selectedDate={date} baselineDate={baselineDate} onSelect={(picked) => setDateChoice(picked)} />
+                  <label>比較基準日<select aria-label="比較基準日" value={baselineDate} onChange={(event) => setBaselineChoice(event.target.value)}>
+                    {[...dayList].reverse().map((day) => <option key={day.observedDateJst} value={day.observedDateJst}>
+                      {day.observedDateJst}（{day.dayOfWeekJa}）</option>)}
+                  </select></label>
+                </>
+              )}
             </div>
           </details>
         </section>
@@ -184,6 +185,14 @@ export function App() {
           <h2>凡例</h2>
           <div><i className="legend-pulse"><Icon name="pulse" /></i><b>{modes.find(([id]) => id === mode)?.[1]}</b>
             <span>{mode === "difference" ? "比較基準との差" : `0–${fmt(maxValue)} 人 / 時`}</span></div>
+          <div className={`legend-ramp ${mode === "difference" ? "diff" : ""}`} aria-hidden="true">
+            <div className="ramp-bar" />
+            <div className="ramp-scale">
+              {mode === "difference"
+                ? <><span>減少</span><span>±10%</span><span>+55%</span><span>+120%+</span></>
+                : <><span>0</span><span>{fmt(Math.round(maxValue * 0.35))}</span><span>{fmt(maxValue)}+</span></>}
+            </div>
+          </div>
           <div><i className="legend-zero" /><b>実測 0</b><span>計測値がゼロ</span></div>
           <div><i className="legend-missing" /><b>未計測（null）</b><span>計測値なし</span></div>
           {mode === "heat" && <p>正の通過量を定点の熱量で表示。地点間は非補間。</p>}

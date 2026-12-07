@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { apiUrl } from "../apps/web/src/api/url.js";
 import {
-  averageSlots, compareLocations, difference, observationState, rateLabel, slotAt, sourceLines, waveform,
+  averageSlots, compactDayTotal, compareLocations, diffColor, difference, observationState, rateLabel, slotAt,
+  sourceLines, volumeColor, waveform,
 } from "../apps/web/src/pulse/analysis.js";
 import { initialBasemap, mapStyle } from "../apps/web/src/pulse/basemaps.js";
 import { mapCamera, meshRing } from "../apps/web/src/pulse/geometry.js";
@@ -60,5 +61,17 @@ describe("PULSE presentation", () => {
     const source = { sourceName: " Example ", attributionText: "Example" } as Provenance;
     expect(sourceLines(source)).toEqual(["Example"]);
     expect(sourceLines({ ...source, attributionText: "Processed for display" })).toEqual(["Example", "Processed for display"]);
+  });
+
+  it("maps intensity colors, diff colors, and compact calendar totals matching the prototype", () => {
+    expect(volumeColor(null, 2000)).toBe("#9da6ad");
+    expect(volumeColor(0, 2000)).toBe("#4c81f2");
+    expect(volumeColor(2000, 2000)).toBe("#ff5459");
+    expect(diffColor(null, null)).toBe("#9da6ad");
+    expect(diffColor(10, null)).toBe("#ff9b52");
+    expect(diffColor(0, 0)).toBe("#e6e9ed");
+    expect(compactDayTotal(null)).toBe("欠測");
+    expect(compactDayTotal(45)).toBe("45");
+    expect(compactDayTotal(124600)).toBe("12.5万");
   });
 });

@@ -10,6 +10,54 @@ export const hourLabel = (hour: number) => String(hour).padStart(2, "0") + ":00"
 export const areaName = (area: string) => ({ "1": "駅エリア", "2": "総曲輪エリア" }[area] ?? area);
 export const areaColor = (area: string) => area === "1" || area === "SYN_A" ? "#69def0" : "#ffa487";
 
+const VOLUME_STOPS: readonly [number, [number, number, number]][] = [
+  [0, [0x4c, 0x81, 0xf2]],
+  [0.125, [0x27, 0xdc, 0xe5]],
+  [0.35, [0xf4, 0xe5, 0x6b]],
+  [0.625, [0xff, 0x9b, 0x52]],
+  [1, [0xff, 0x54, 0x59]],
+];
+
+function mixHex(stops: readonly [number, [number, number, number]][], t: number): string {
+  const clamped = Math.max(stops[0][0], Math.min(stops[stops.length - 1][0], t));
+  for (let i = 0; i < stops.length - 1; i++) {
+    const [a, ca] = stops[i];
+    const [b, cb] = stops[i + 1];
+    if (clamped <= b) {
+      const k = b === a ? 0 : (clamped - a) / (b - a);
+      const rgb = ca.map((v, idx) => Math.round(v + (cb[idx] - v) * k));
+      return "#" + rgb.map((v) => v.toString(16).padStart(2, "0")).join("");
+    }
+  }
+  return "#ff5459";
+}
+
+export function volumeColor(value: number | null, maxValue: number): string {
+  if (value === null) return "#9da6ad";
+  if (value <= 0) return "#4c81f2";
+  return mixHex(VOLUME_STOPS, value / Math.max(1, maxValue));
+}
+
+const DIFF_STOPS: readonly [number, [number, number, number]][] = [
+  [-1, [0x4c, 0x81, 0xf2]],
+  [-0.1, [0xe6, 0xe9, 0xed]],
+  [0.1, [0xe6, 0xe9, 0xed]],
+  [0.55, [0xff, 0x9b, 0x52]],
+  [1.2, [0xff, 0x54, 0x59]],
+];
+
+export function diffColor(delta: number | null, rate: number | null): string {
+  if (delta === null) return "#9da6ad";
+  if (rate === null) return delta > 0 ? "#ff9b52" : delta < 0 ? "#4c81f2" : "#e6e9ed";
+  return mixHex(DIFF_STOPS, rate);
+}
+
+export function compactDayTotal(total: number | null): string {
+  if (total === null) return "欠測";
+  if (total >= 10000) return `${(total / 10000).toFixed(1)}万`;
+  return number.format(total);
+}
+
 export function observationState(value: number | null) {
   return value === null ? "missing" : value === 0 ? "zero" : "positive";
 }
