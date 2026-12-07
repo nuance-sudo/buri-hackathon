@@ -1,8 +1,8 @@
 # TOYAMA PULSE — 開発セッション引き継ぎ
 
-最終更新: 2026-12-06\
+最終更新: 2026-12-07\
 対象リポジトリ: https://github.com/nuance-sudo/buri-hackathon  
-状態: 企画・開発契約、検証ハーネス（Stage 1・Stage 2）、人流調査（#4）、GTFS・地図・建物調査（#5）と地図の採用方針を文書化済み。#6 で実イベント 3 件と比較対象 8 日を照合し、#7 でデータ契約、Adapter、27 地点の参照座標を整備した。#8 で Fabric 用 ETL と Stage 1 の独立パリティを実装した。#9 で AWS 分析 API、版付き S3 配信、React 一覧を接続した。次は #10 の地図と #14 の実環境統合。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md)
+状態: 企画・開発契約、検証ハーネス（Stage 1・Stage 2）、人流調査（#4）、GTFS・地図・建物調査（#5）と地図の採用方針を文書化済み。#6 で実イベント 3 件と比較対象 8 日を照合し、#7 でデータ契約、Adapter、27 地点の参照座標を整備した。#8 で Fabric 用 ETL と Stage 1 の独立パリティを実装した。#9 で AWS 分析 API、版付き S3 配信、React 一覧を接続した。#39 で実測気象を obsdl に統一した。次は #10 の地図、#14 の実環境統合、#30 の気象整備と #26〜#28 の予測実験。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md)
 
 | Issue | 現状と証跡 |
 | --- | --- |
@@ -15,6 +15,7 @@
 | [#7](https://github.com/nuance-sudo/buri-hackathon/issues/7) | Silver 8・Gold 4 テーブルのレジストリ、ビルダー、DuckDB / Fabric Adapter、契約エクスポートとパリティ CLI を TypeScript に統一した。Fabric 形式の独立出力は #8 の Stage 1 で照合済み。 [データ契約](docs/data-contract.md) · [ADR 0003](docs/adr/0003-data-contract-and-local-adapter.md) · [参照座標](data/reference/README.md) |
 | [#8](https://github.com/nuance-sudo/buri-hackathon/issues/8) | Bronze 取得台帳、Silver 8・Gold 4 テーブル、Notebook 4 本、Data Factory 定義、Parquet・GeoJSON 3 層を実装。合成入力の 2 回実行で重複 0、既存 Adapter とのパリティ 4 項目で差分 0。実 Fabric は #14 に引き継ぐ。 [実行手順](docs/fabric-pipeline.md) |
 | [#9](https://github.com/nuance-sudo/buri-hackathon/issues/9) | 分析 API、全 12 テーブルの JSON 配信、再配備なしの版切替、React 一覧を実装。Stage 2 の対象を TypeScript CDK の分析 API スタックに移行した。 [API 契約](docs/api-contract.md) · [ADR 0004](docs/adr/0004-analytics-api-and-s3-snapshot.md) |
+| [#39](https://github.com/nuance-sudo/buri-hackathon/issues/39) | 気象庁の `etrn` 由来データを除外し、8 日分の公式 obsdl CSV 原本と取得証跡に差し替えた。日照の夜間表記差 82 セルを確認し、イベント比較の集計値は一致した。Silver に降雪を追加し、2 行・3 行ヘッダーの数値形式に対応した。 [ADR 0005](docs/adr/0005-weather-obsdl-unification.md) · [日別原本](data/samples/toyama-events-weather/README.md) |
 
 ## 1. 企画の決定事項
 
@@ -105,3 +106,5 @@ Local First × AWS Native × Loop Engineering。
 ## 6. 再開用の指示
 
 地図の採用方針は ADR 0002 で確定済み。最新の Issue 状態を確認し、#8 の Fabric 実行手順と #9 の API 契約を参照する。#10 では分析 API を使い、MapLibre GL JS 上で地点・中核時間・品質・出典を表示する。#12 では Strands Agents TypeScript SDK のツールに同じ Repository を渡す。#13 では気象条件とサンプル数を表示し、#14 では実 Fabric の独立出力を `npm run parity` で照合する。#5 には調査と採用方針の証跡を反映し、#10 は既存 Issue の MapLibre GL JS とオフライン E2E の方針に沿って実装する。#11 の実装には共用軌道とダイヤ密度グローの方針を引き継ぐ。データ調査では、取得・加工・公開・再配布の条件をソースごとに記録する。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md) · [#6](https://github.com/nuance-sudo/buri-hackathon/issues/6) · [#7](https://github.com/nuance-sudo/buri-hackathon/issues/7) · [#5](https://github.com/nuance-sudo/buri-hackathon/issues/5) · [#10](https://github.com/nuance-sudo/buri-hackathon/issues/10) · [#11](https://github.com/nuance-sudo/buri-hackathon/issues/11)
+
+#30 は [ADR 0005 の実測データの引き渡し](docs/adr/0005-weather-obsdl-unification.md#実測データの引き渡し) に従い、`format: "obsdl"` の時別原本と取得メタデータを版付きで保存する。#26 は実測と予報を区別し、予測発行時点で取得済みの版で特徴量を組む。#27 と #28 には同じ観測時刻・品質・版を渡し、将来時点の実測は予測後の照合に使う。旧試行成果物の隔離と配備確認は ADR 0005 の手順を参照する。 [#30](https://github.com/nuance-sudo/buri-hackathon/issues/30) · [#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) · [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) · [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28)

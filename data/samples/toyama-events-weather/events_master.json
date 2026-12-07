@@ -61,10 +61,34 @@
                   "sha256": "2f7304565fb0e1b3d87fe5e4db82b62ec3a27130cfee34796ee393a04cf994c6"
                 },
                 "station": {
-                  "url": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2025&month=03&day=23&view=",
-                  "fetchedAt": "2026-12-06T08:15:27+09:00",
+                  "url": "https://www.data.jma.go.jp/risk/obsdl/show/table",
+                  "fetchedAt": "2026-12-07T19:07:42+09:00",
                   "httpStatus": 200,
-                  "sha256": "a80c9428959c50e33561fac0eab563e984e0d86deea144c942988f48a08b8af3"
+                  "sha256": "c20269a5ed53c9b37aea6ee65d8ee99daaaef8072edb4f8dd61a164da0f45f2d",
+                  "bytes": 2933,
+                  "stationId": "47607",
+                  "stationName": "富山",
+                  "encoding": "cp932",
+                  "form": {
+                    "stationNumList": "[\"s47607\"]",
+                    "aggrgPeriod": "9",
+                    "elementNumList": "[[\"201\", \"\"], [\"101\", \"\"], [\"401\", \"\"], [\"503\", \"\"], [\"501\", \"\"], [\"605\", \"\"], [\"301\", \"\"], [\"703\", \"\"]]",
+                    "interAnnualType": "1",
+                    "ymdList": "[\"2025\", \"2025\", \"3\", \"3\", \"23\", \"23\"]",
+                    "option": "{\"list\": [\"obs\"], \"nyear\": 0}",
+                    "downloadFlag": "true",
+                    "rmkFlag": "1",
+                    "disconnectFlag": "1",
+                    "youbiFlag": "0",
+                    "fukenFlag": "0",
+                    "kijiFlag": "0",
+                    "csvFlag": "1",
+                    "jikantaiFlag": "0",
+                    "jikantaiList": "[]",
+                    "ymdLiteral": "1"
+                  },
+                  "objectPath": "jma_obsdl_20250323.csv",
+                  "format": "obsdl"
                 },
                 "auxiliary": {
                   "url": "https://toyama-ai.com/toyama_aicamera/csv/weather/2025/03/weather_20250323.csv",
@@ -105,10 +129,34 @@
                   "sha256": "4f47c765d9b5e8312517bdd545f31cfe8e47a58b0f3b13f78494f7ed821ca87a"
                 },
                 "station": {
-                  "url": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2025&month=03&day=16&view=",
-                  "fetchedAt": "2026-12-06T08:15:35+09:00",
+                  "url": "https://www.data.jma.go.jp/risk/obsdl/show/table",
+                  "fetchedAt": "2026-12-07T19:07:45+09:00",
                   "httpStatus": 200,
-                  "sha256": "0a6d23e0d7c9fc15b5d5ca589e011f7ee6a265d14a55f9c72353dd371e433761"
+                  "sha256": "04a86a69c960dbd4ac529af76e288c239ea3b2884bafa7bc5f72d200971d56c4",
+                  "bytes": 2995,
+                  "stationId": "47607",
+                  "stationName": "富山",
+                  "encoding": "cp932",
+                  "form": {
+                    "stationNumList": "[\"s47607\"]",
+                    "aggrgPeriod": "9",
+                    "elementNumList": "[[\"201\", \"\"], [\"101\", \"\"], [\"401\", \"\"], [\"503\", \"\"], [\"501\", \"\"], [\"605\", \"\"], [\"301\", \"\"], [\"703\", \"\"]]",
+                    "interAnnualType": "1",
+                    "ymdList": "[\"2025\", \"2025\", \"3\", \"3\", \"16\", \"16\"]",
+                    "option": "{\"list\": [\"obs\"], \"nyear\": 0}",
+                    "downloadFlag": "true",
+                    "rmkFlag": "1",
+                    "disconnectFlag": "1",
+                    "youbiFlag": "0",
+                    "fukenFlag": "0",
+                    "kijiFlag": "0",
+                    "csvFlag": "1",
+                    "jikantaiFlag": "0",
+                    "jikantaiList": "[]",
+                    "ymdLiteral": "1"
+                  },
+                  "objectPath": "jma_obsdl_20250316.csv",
+                  "format": "obsdl"
                 },
                 "auxiliary": {
                   "url": "https://toyama-ai.com/toyama_aicamera/csv/weather/2025/03/weather_20250316.csv",
@@ -201,10 +249,34 @@
                   "sha256": "8b611447db88715d73db846220100e9c95b7a3a30015ae66603e54a25efe722a"
                 },
                 "station": {
-                  "url": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=6&day=13&view=",
-                  "fetchedAt": "2026-12-06T08:15:06+09:00",
+                  "url": "https://www.data.jma.go.jp/risk/obsdl/show/table",
+                  "fetchedAt": "2026-12-07T19:07:48+09:00",
                   "httpStatus": 200,
-                  "sha256": "6de97afcc58942734ff3c8ae6fce772c7027ad2ee4efa6423bb4a40114adee99"
+                  "sha256": "fafc534aa646371e1e2740cb2046cbd72e304f1791c4f7b224ffbcb535f40fc4",
+                  "bytes": 2849,
+                  "stationId": "47607",
+                  "stationName": "富山",
+                  "encoding": "cp932",
+                  "form": {
+                    "stationNumList": "[\"s47607\"]",
+                    "aggrgPeriod": "9",
+                    "elementNumList": "[[\"201\", \"\"], [\"101\", \"\"], [\"401\", \"\"], [\"503\", \"\"], [\"501\", \"\"], [\"605\", \"\"], [\"301\", \"\"], [\"703\", \"\"]]",
+                    "interAnnualType": "1",
+                    "ymdList": "[\"2026\", \"2026\", \"6\", \"6\", \"13\", \"13\"]",
+                    "option": "{\"list\": [\"obs\"], \"nyear\": 0}",
+                    "downloadFlag": "true",
+                    "rmkFlag": "1",
+                    "disconnectFlag": "1",
+                    "youbiFlag": "0",
+                    "fukenFlag": "0",
+                    "kijiFlag": "0",
+                    "csvFlag": "1",
+                    "jikantaiFlag": "0",
+                    "jikantaiList": "[]",
+                    "ymdLiteral": "1"
+                  },
+                  "objectPath": "jma_obsdl_20260613.csv",
+                  "format": "obsdl"
                 },
                 "auxiliary": {
                   "url": "https://toyama-ai.com/toyama_aicamera/csv/weather/2026/06/weather_20260613.csv",
@@ -245,10 +317,34 @@
                   "sha256": "b2ba7af0efffe87481842bef2815e20f2f4dbe6ec86c567adf073ce8fb2cbe6f"
                 },
                 "station": {
-                  "url": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=6&day=6&view=",
-                  "fetchedAt": "2026-12-06T08:15:08+09:00",
+                  "url": "https://www.data.jma.go.jp/risk/obsdl/show/table",
+                  "fetchedAt": "2026-12-07T19:07:52+09:00",
                   "httpStatus": 200,
-                  "sha256": "8a53f937cf8995a53ce68d42157d762361538b11bfd65efc019098418a1dd499"
+                  "sha256": "90f172ebbf9cc532950418f71016f32e5bd1d81a6f0f796ab089e2fc6f7813a2",
+                  "bytes": 2836,
+                  "stationId": "47607",
+                  "stationName": "富山",
+                  "encoding": "cp932",
+                  "form": {
+                    "stationNumList": "[\"s47607\"]",
+                    "aggrgPeriod": "9",
+                    "elementNumList": "[[\"201\", \"\"], [\"101\", \"\"], [\"401\", \"\"], [\"503\", \"\"], [\"501\", \"\"], [\"605\", \"\"], [\"301\", \"\"], [\"703\", \"\"]]",
+                    "interAnnualType": "1",
+                    "ymdList": "[\"2026\", \"2026\", \"6\", \"6\", \"6\", \"6\"]",
+                    "option": "{\"list\": [\"obs\"], \"nyear\": 0}",
+                    "downloadFlag": "true",
+                    "rmkFlag": "1",
+                    "disconnectFlag": "1",
+                    "youbiFlag": "0",
+                    "fukenFlag": "0",
+                    "kijiFlag": "0",
+                    "csvFlag": "1",
+                    "jikantaiFlag": "0",
+                    "jikantaiList": "[]",
+                    "ymdLiteral": "1"
+                  },
+                  "objectPath": "jma_obsdl_20260606.csv",
+                  "format": "obsdl"
                 },
                 "auxiliary": {
                   "url": "https://toyama-ai.com/toyama_aicamera/csv/weather/2026/06/weather_20260606.csv",
@@ -341,10 +437,34 @@
                   "sha256": "5cd1ccee8a60990f095f43c7fcf361e07a0da768e7e9a004c81208f2230b17d8"
                 },
                 "station": {
-                  "url": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=26&view=",
-                  "fetchedAt": "2026-12-06T08:15:44+09:00",
+                  "url": "https://www.data.jma.go.jp/risk/obsdl/show/table",
+                  "fetchedAt": "2026-12-07T19:07:55+09:00",
                   "httpStatus": 200,
-                  "sha256": "9f3e5c1fd2a0055b85e62d7caa7ad7836c34064c667b9d7ddb45991fab1efd13"
+                  "sha256": "9c1e5ac2093da4bcd65f3a1765f2746b7274326a4b375a423bc2539a0c4d7b35",
+                  "bytes": 2865,
+                  "stationId": "47607",
+                  "stationName": "富山",
+                  "encoding": "cp932",
+                  "form": {
+                    "stationNumList": "[\"s47607\"]",
+                    "aggrgPeriod": "9",
+                    "elementNumList": "[[\"201\", \"\"], [\"101\", \"\"], [\"401\", \"\"], [\"503\", \"\"], [\"501\", \"\"], [\"605\", \"\"], [\"301\", \"\"], [\"703\", \"\"]]",
+                    "interAnnualType": "1",
+                    "ymdList": "[\"2026\", \"2026\", \"9\", \"9\", \"26\", \"26\"]",
+                    "option": "{\"list\": [\"obs\"], \"nyear\": 0}",
+                    "downloadFlag": "true",
+                    "rmkFlag": "1",
+                    "disconnectFlag": "1",
+                    "youbiFlag": "0",
+                    "fukenFlag": "0",
+                    "kijiFlag": "0",
+                    "csvFlag": "1",
+                    "jikantaiFlag": "0",
+                    "jikantaiList": "[]",
+                    "ymdLiteral": "1"
+                  },
+                  "objectPath": "jma_obsdl_20260926.csv",
+                  "format": "obsdl"
                 },
                 "auxiliary": {
                   "url": "https://toyama-ai.com/toyama_aicamera/csv/weather/2026/09/weather_20260926.csv",
@@ -385,10 +505,34 @@
                   "sha256": "63283efc01470ee245dc54e80fc1081c856706f45ab1cd9d900ff85acfa82a9d"
                 },
                 "station": {
-                  "url": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=19&view=",
-                  "fetchedAt": "2026-12-06T08:15:52+09:00",
+                  "url": "https://www.data.jma.go.jp/risk/obsdl/show/table",
+                  "fetchedAt": "2026-12-07T19:07:58+09:00",
                   "httpStatus": 200,
-                  "sha256": "61ce15eae1dbbe5ccb0e6d98920169621b486de8983090bcf471b73cc56e5427"
+                  "sha256": "26ee03bda2eb7df0a45eb644dc5ffa365af65c9eebd5148126e51177d4bbb6b1",
+                  "bytes": 2854,
+                  "stationId": "47607",
+                  "stationName": "富山",
+                  "encoding": "cp932",
+                  "form": {
+                    "stationNumList": "[\"s47607\"]",
+                    "aggrgPeriod": "9",
+                    "elementNumList": "[[\"201\", \"\"], [\"101\", \"\"], [\"401\", \"\"], [\"503\", \"\"], [\"501\", \"\"], [\"605\", \"\"], [\"301\", \"\"], [\"703\", \"\"]]",
+                    "interAnnualType": "1",
+                    "ymdList": "[\"2026\", \"2026\", \"9\", \"9\", \"19\", \"19\"]",
+                    "option": "{\"list\": [\"obs\"], \"nyear\": 0}",
+                    "downloadFlag": "true",
+                    "rmkFlag": "1",
+                    "disconnectFlag": "1",
+                    "youbiFlag": "0",
+                    "fukenFlag": "0",
+                    "kijiFlag": "0",
+                    "csvFlag": "1",
+                    "jikantaiFlag": "0",
+                    "jikantaiList": "[]",
+                    "ymdLiteral": "1"
+                  },
+                  "objectPath": "jma_obsdl_20260919.csv",
+                  "format": "obsdl"
                 },
                 "auxiliary": {
                   "url": "https://toyama-ai.com/toyama_aicamera/csv/weather/2026/09/weather_20260919.csv",
@@ -439,10 +583,34 @@
                   "sha256": "e39375209655a20bfe7afc38c47c553906ee218f63d2fe67b849eef1661d38e1"
                 },
                 "station": {
-                  "url": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=27&view=",
-                  "fetchedAt": "2026-12-06T08:16:01+09:00",
+                  "url": "https://www.data.jma.go.jp/risk/obsdl/show/table",
+                  "fetchedAt": "2026-12-07T19:08:01+09:00",
                   "httpStatus": 200,
-                  "sha256": "dee498691ec0b898c7700cbd8cb63c3069210ae209bca9e8c823382c567d6cfd"
+                  "sha256": "fdcddce070d4996aea6f15f234f37acce5bd752692352ebfd524bb492bea6bc7",
+                  "bytes": 2864,
+                  "stationId": "47607",
+                  "stationName": "富山",
+                  "encoding": "cp932",
+                  "form": {
+                    "stationNumList": "[\"s47607\"]",
+                    "aggrgPeriod": "9",
+                    "elementNumList": "[[\"201\", \"\"], [\"101\", \"\"], [\"401\", \"\"], [\"503\", \"\"], [\"501\", \"\"], [\"605\", \"\"], [\"301\", \"\"], [\"703\", \"\"]]",
+                    "interAnnualType": "1",
+                    "ymdList": "[\"2026\", \"2026\", \"9\", \"9\", \"27\", \"27\"]",
+                    "option": "{\"list\": [\"obs\"], \"nyear\": 0}",
+                    "downloadFlag": "true",
+                    "rmkFlag": "1",
+                    "disconnectFlag": "1",
+                    "youbiFlag": "0",
+                    "fukenFlag": "0",
+                    "kijiFlag": "0",
+                    "csvFlag": "1",
+                    "jikantaiFlag": "0",
+                    "jikantaiList": "[]",
+                    "ymdLiteral": "1"
+                  },
+                  "objectPath": "jma_obsdl_20260927.csv",
+                  "format": "obsdl"
                 },
                 "auxiliary": {
                   "url": "https://toyama-ai.com/toyama_aicamera/csv/weather/2026/09/weather_20260927.csv",
@@ -483,10 +651,34 @@
                   "sha256": "102afaea0e4082b4bc5a0c86b4a93bfdcff53b0283472e62319a684b04da849f"
                 },
                 "station": {
-                  "url": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=20&view=",
-                  "fetchedAt": "2026-12-06T08:16:09+09:00",
+                  "url": "https://www.data.jma.go.jp/risk/obsdl/show/table",
+                  "fetchedAt": "2026-12-07T19:08:03+09:00",
                   "httpStatus": 200,
-                  "sha256": "3262320683496c81ed470824e3c4dc304488b3de2486c8111d1036980b1f4e71"
+                  "sha256": "3a64b4e696a0c3dbdf5e5aba118dc111b37ce9db17607028c3fbbdb78eb4944d",
+                  "bytes": 2885,
+                  "stationId": "47607",
+                  "stationName": "富山",
+                  "encoding": "cp932",
+                  "form": {
+                    "stationNumList": "[\"s47607\"]",
+                    "aggrgPeriod": "9",
+                    "elementNumList": "[[\"201\", \"\"], [\"101\", \"\"], [\"401\", \"\"], [\"503\", \"\"], [\"501\", \"\"], [\"605\", \"\"], [\"301\", \"\"], [\"703\", \"\"]]",
+                    "interAnnualType": "1",
+                    "ymdList": "[\"2026\", \"2026\", \"9\", \"9\", \"20\", \"20\"]",
+                    "option": "{\"list\": [\"obs\"], \"nyear\": 0}",
+                    "downloadFlag": "true",
+                    "rmkFlag": "1",
+                    "disconnectFlag": "1",
+                    "youbiFlag": "0",
+                    "fukenFlag": "0",
+                    "kijiFlag": "0",
+                    "csvFlag": "1",
+                    "jikantaiFlag": "0",
+                    "jikantaiList": "[]",
+                    "ymdLiteral": "1"
+                  },
+                  "objectPath": "jma_obsdl_20260920.csv",
+                  "format": "obsdl"
                 },
                 "auxiliary": {
                   "url": "https://toyama-ai.com/toyama_aicamera/csv/weather/2026/09/weather_20260920.csv",

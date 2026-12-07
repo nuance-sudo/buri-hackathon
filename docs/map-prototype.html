@@ -375,7 +375,7 @@
             </dl>
             <p class="hint" id="weather-period"></p>
             <p class="weather-overview" id="weather-overview"></p>
-            <a class="hint" id="weather-link">気象庁の時別表</a>
+            <a class="hint" id="weather-link">気象庁の過去の気象データ・ダウンロード</a>
           </div>
           <div class="date-actions">
             <button type="button" id="show-baseline">基準日を表示</button>
@@ -675,7 +675,7 @@
   "3003-C26_01": [[1,2,6,6,4,4,4,4,4,4,4,4,5,5,4,3,3,2,1],[1,2,3,4,4,4,4,4,4,4,4,4,4,4,4,4,2,2,1]]
 }
 </script>
-<!-- #6 イベントマスタから表示項目・会場・基準日・気象庁の日別 URL を抽出。 -->
+<!-- #6 イベントマスタから表示項目・会場・基準日を抽出。 -->
 <script type="application/json" id="calendar-events">
 [
   {
@@ -810,11 +810,7 @@
         "dateJst": "2026-06-06",
         "cameraId": "17",
         "windowStartJst": "11:00",
-        "windowEndJst": "16:00",
-        "stationUrls": {
-          "2026-06-13": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=6&day=13&view=",
-          "2026-06-06": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=6&day=6&view="
-        }
+        "windowEndJst": "16:00"
       }
     ]
   },
@@ -945,22 +941,14 @@
         "dateJst": "2026-09-19",
         "cameraId": "14",
         "windowStartJst": "10:00",
-        "windowEndJst": "21:00",
-        "stationUrls": {
-          "2026-09-26": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=26&view=",
-          "2026-09-19": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=19&view="
-        }
+        "windowEndJst": "21:00"
       },
       {
         "eventDateJst": "2026-09-27",
         "dateJst": "2026-09-20",
         "cameraId": "14",
         "windowStartJst": "10:00",
-        "windowEndJst": "21:00",
-        "stationUrls": {
-          "2026-09-27": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=27&view=",
-          "2026-09-20": "https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=2026&month=09&day=20&view="
-        }
+        "windowEndJst": "21:00"
       }
     ]
   },
@@ -3654,8 +3642,7 @@
     byId('weather-sunshine').textContent = weatherValue(sunshine, ' h');
     const rainNote = rain === '0.0' ? ' · 0.5 mm 未満を含む' : '';
     byId('weather-period').textContent = `降水・日照 ${timeLabel()}–${String(end).padStart(2, '0')}:00（気象庁 ${end} 時欄）${rainNote}`;
-    const [year, month, day] = date.split('-').map(Number);
-    byId('weather-link').href = `https://www.data.jma.go.jp/stats/etrn/view/hourly_s1.php?prec_no=55&block_no=47607&year=${year}&month=${month}&day=${day}&view=`;
+    byId('weather-link').href = 'https://www.data.jma.go.jp/risk/obsdl/';
   }
 
   function selectDate(date, focusCalendar = false) {

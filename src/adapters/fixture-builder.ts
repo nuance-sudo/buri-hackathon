@@ -57,7 +57,8 @@ function silverRows(root: string): { rows: Record<string, Row[]>; generation: Ge
   const sources = readJson<Record<string, SourceInfo>>(join(root, "sources.json"));
   const calendar = readJson<{ dates: string[]; national_holidays: string[] }>(join(root, "calendar.json"));
   const weather = readJson<{
-    station_id: string; primary_source_id: string; auxiliary_station_id: string; auxiliary_date_jst: string;
+    station_id: string; station_name?: string; primary_source_id: string;
+    auxiliary_station_id: string; auxiliary_date_jst: string;
   }>(join(root, "weather/config.json"));
   const catalog = readJson<{ feeds: { uid: string; source_id: string; directory: string }[] }>(
     join(root, "transit/catalog.json"),
@@ -104,7 +105,8 @@ function silverRows(root: string): { rows: Record<string, Row[]>; generation: Ge
     return parsePedestrian(receipt.http_status === 200 ? join(root, receipt.path) : null,
       parseDate(receipt.date_jst), location, provenance.passages);
   });
-  const primary = primaryWeather(join(root, "weather/primary.csv"), weather.station_id, provenance[weather.primary_source_id]);
+  const primary = primaryWeather(join(root, "weather/primary.csv"), weather.station_id,
+    provenance[weather.primary_source_id], weather.station_name);
   const auxiliary = auxiliaryWeather(join(root, "weather/auxiliary.csv"), weather.auxiliary_station_id,
     parseDate(weather.auxiliary_date_jst), provenance["weather-auxiliary"]);
   const feeds = catalog.feeds.map((entry) => Feed.read(join(root, "transit", entry.directory),

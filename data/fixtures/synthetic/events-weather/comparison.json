@@ -91,6 +91,12 @@
       "hourJst": 10,
       "precipitationMm": 0.0,
       "sunshineHours": 0.1
+    },
+    {
+      "dateJst": "2001-02-17",
+      "hourJst": 11,
+      "precipitationMm": null,
+      "sunshineHours": null
     }
   ]
 }

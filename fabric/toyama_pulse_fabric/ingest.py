@@ -22,7 +22,7 @@ GTFS = "https://api.gtfs-data.jp/v2"
 GTFS_FEED = f"{GTFS}/organizations/chitetsu/feeds/chitetsushinaidensha"
 JMA = "https://www.data.jma.go.jp"
 OBS_DL = f"{JMA}/risk/obsdl/show/table"
-OBS_FORMATS = {"obsdl": "cp932", "etrn": "utf-8"}
+OBS_FORMATS = {"obsdl": "cp932"}
 INVENTORY_NOTE = "Hash of sorted input paths and SHA-256 digests; null denotes a missing original."
 
 
@@ -209,7 +209,7 @@ def ingest_fixture(source, collector_root, contracts):
     config = read_json(source / "weather/config.json")
     primary = config["primary_source_id"]
     put(primary, "weather/config.json")
-    put(primary, "weather/primary.csv")
+    put(primary, "weather/primary.csv", OBS_FORMATS["obsdl"])
     # The v1 fixture includes a synthetic stand-in for the unverified feed.
     put("weather-auxiliary", "weather/config.json")
     put("weather-auxiliary", "weather/auxiliary.csv", "cp932")
@@ -231,7 +231,8 @@ def ingest_fixture(source, collector_root, contracts):
             put(feed["source_id"], path)
     return collector.complete(dict(
         source_format="anonymous-text-fixture", pedestrian=pedestrian, feeds=feeds,
-        weather=[dict(source_id=primary, path="weather/primary.csv", format="etrn"),
+        weather=[dict(source_id=primary, path="weather/primary.csv", format="obsdl",
+                      station_name=config.get("station_name")),
                  dict(source_id="weather-auxiliary", path="weather/auxiliary.csv", format="auxiliary",
                       date_jst=config["auxiliary_date_jst"], station_id=config["auxiliary_station_id"])],
         primary_weather_source_id=primary, primary_weather_station_id=config["station_id"],
@@ -260,6 +261,10 @@ def daily_url(day, camera):
 def ingest_real(config_path, collector_root, contracts, *, include_auxiliary=False, client=None):
     config_path = Path(config_path)
     config = read_json(config_path)
+    for entry in config["weather"]:
+        kind = entry["format"]
+        if kind != "obsdl":
+            raise ValueError(f"Unsupported weather format {kind!r}; only 'obsdl' is accepted")
     version = config["dataset_version"]
     sources = {}
 
@@ -328,11 +333,9 @@ def ingest_real(config_path, collector_root, contracts, *, include_auxiliary=Fal
         encoding = OBS_FORMATS[kind]
         path = f"weather/{segment(entry['id'])}.csv"
         form = entry.get("form")
-        url = entry.get("url") or (OBS_DL if kind == "obsdl" else None)
-        if not url:
-            raise ValueError("Supply the publication URL for the etrn extraction")
+        url = entry.get("url") or OBS_DL
         file = child(config_path.parent, entry["path"]) if "path" in entry else None
-        if kind == "obsdl" and file is None and not form:
+        if file is None and not form:
             raise ValueError("Supply the JMA obsdl POST form or a downloaded original")
         result = collector.add("weather-primary", path, url=url, file=file, encoding=encoding,
                                options=dict(format=kind, form=form, station_name=entry.get("station_name")), form=form)

@@ -103,7 +103,8 @@ describe("Lakehouse contracts", () => {
       if (entry.isDirectory()) continue;
       expect(entry.isFile()).toBe(true);
       const path = join(entry.parentPath, entry.name);
-      const cp932 = entry.name.endsWith(".csv") && (path.includes("/pedestrian/") || entry.name === "auxiliary.csv");
+      const cp932 = entry.name.endsWith(".csv") &&
+        (path.includes("/pedestrian/") || ["primary.csv", "auxiliary.csv"].includes(entry.name));
       const content = iconv.decode(readFileSync(path), cp932 ? "cp932" : "utf8");
       expect(content).not.toMatch(real);
       expect(entry.name).not.toMatch(real);
