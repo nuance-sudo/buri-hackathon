@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type {
-  AnalyticsResult, Location, LocationContextResult, MeshProfileItem, PedestrianCount, PedestrianDateSummary,
+  AnalyticsResult, Location, LocationContextResult, PedestrianCount, PedestrianDateSummary,
   PedestrianProfile, WeatherHour,
 } from "../../../src/contracts/models.js";
 import { useApi } from "./api/client.js";
@@ -11,7 +11,7 @@ import { Drawer } from "./pulse/Drawer.js";
 import type { Tab } from "./pulse/Drawer.js";
 import { Calendar } from "./pulse/Calendar.js";
 import { PulseMap } from "./pulse/PulseMap.js";
-import type { MeshMetric, Mode } from "./pulse/PulseMap.js";
+import type { Mode } from "./pulse/PulseMap.js";
 import { Timeline } from "./pulse/Timeline.js";
 import { Icon, Segment } from "./pulse/ui.js";
 
@@ -23,9 +23,6 @@ const emptySites: readonly Location[] = [];
 const dayModes = [["date", "日付実測"], ["weekday", "平日平均"], ["weekend_holiday", "土日祝平均"]] as const;
 type DayMode = typeof dayModes[number][0];
 const modes = [["pulse", "パルス波紋"], ["heat", "ヒートマップ"], ["difference", "差分ピン"], ["columns", "3D 柱"]] as const;
-const meshMetrics: readonly [MeshMetric, string][] = [
-  ["populationTotal", "R7 人口"], ["populationDeltaR3R7", "R3→R7 増減"], ["socialChangeNet", "社会増減"],
-];
 const classes: Record<string, string> = { observed: "実測", estimated: "推定", synthetic_fixture: "合成" };
 const unavailable = "このスナップショットには準静的都市特徴量が含まれていません";
 const sameDay = (date: string) => ({ dateFrom: date, dateTo: date });
@@ -46,9 +43,6 @@ export function App() {
   const [tab, setTab] = useState<Tab>("context");
   const [radius, setRadius] = useState<250 | 500>(250);
   const [showRange, setShowRange] = useState(false);
-  const [showParking, setShowParking] = useState(false);
-  const [showMesh, setShowMesh] = useState(false);
-  const [meshMetric, setMeshMetric] = useState<MeshMetric>("populationTotal");
 
   const locations = useApi<AnalyticsResult<Location>>("locations", { locationType: "camera" });
   const dates = useApi<AnalyticsResult<PedestrianDateSummary>>("pedestrian-dates");
@@ -71,7 +65,6 @@ export function App() {
   const profiles = useApi<AnalyticsResult<PedestrianProfile>>("pedestrian-profiles", { coreHoursOnly: false }, dayMode !== "date");
   const weather = useApi<AnalyticsResult<WeatherHour>>("weather-hourly", sameDay(date), Boolean(date) && dayMode === "date");
   const context = useApi<LocationContextResult>("location-context", { radiusM: radius }, Boolean(sites.length));
-  const mesh = useApi<AnalyticsResult<MeshProfileItem>>("mesh-profiles", {}, showMesh);
   const rows = useApi<AnalyticsResult<PedestrianCount>>("pedestrian-counts", { locationId: primary?.locationId, hourJst: hour },
     Boolean(primary) && drawer && tab === "details");
 
@@ -97,7 +90,7 @@ export function App() {
   const synthetic = classification === "synthetic_fixture";
   const classNames = (typeof classification === "string" ? [classification] : classification ?? []).map((type) => classes[type] ?? type);
   const basemap = mapChoice ?? initialBasemap(params.get("basemap"), import.meta.env.VITE_DEFAULT_BASEMAP, synthetic);
-  const answers = [locations, dates, counts, baseline, profiles, weather, context, mesh, rows];
+  const answers = [locations, dates, counts, baseline, profiles, weather, context, rows];
   const errors = [...new Set(answers.flatMap((answer) => answer?.error ? [answer.error] : []))];
   const sources = uniqueSources(answers.flatMap((answer) => answer?.result?.provenance ?? []));
   const notes = [...new Set(answers.flatMap((answer) => answer?.result?.notes ?? []))];
@@ -108,7 +101,7 @@ export function App() {
     ((rain ?? 0) > 0 ? "雨" : (readWeather("sunshine_hours")?.value ?? 0) > 0 ? "日照あり" : "—");
   const temperature = readWeather("air_temperature_c")?.value;
   const weatherIcon = /雨|雪|みぞれ/.test(label) ? "rain" : /晴|日照/.test(label) ? "sun" : "cloud";
-  const openSite = (id: string) => { setPrimary(id); setDrawer(true); };
+  const openSite = (id: string) => { setPrimary(id); setShowRange(true); setDrawer(true); };
 
   useEffect(() => {
     if (!playing) return;
@@ -142,7 +135,7 @@ export function App() {
         <section className="sidebar-title"><h1>人流の鼓動を可視化</h1><p>観測地点ごとの通行量を時間帯で比較</p></section>
         <section>
           <div className="section-heading"><h2>日付と天候</h2><span>{hour} 時台</span></div>
-          <details className="date-card">
+          <details className="date-card" open>
             <summary>
               <div className="date-line"><Icon name="calendar" />
                 <strong>{dayMode === "date" ? date || "観測日を取得中…" : dayModes.find(([key]) => key === dayMode)?.[1]}</strong>
@@ -199,26 +192,17 @@ export function App() {
           {mode === "difference" && <p>{dayMode === "date" ? `${date} − ${baselineDate}` : "土日祝平均 − 平日平均"}。基準 0 の増減率は未定義。欠測時は算出不可。観測差分から因果効果は推定できません。</p>}
           {mode === "columns" && <p>通過量を柱の高さに反映。斜め表示で比較できます。</p>}
         </section>
-        <section className="context-controls"><details>
-          <summary><Icon name="layers" />都市データ重ね表示 <Icon name="chevron" /></summary>
-          <div className="overlay-controls">
-            <label><input type="checkbox" checked={showMesh} onChange={(event) => setShowMesh(event.target.checked)} />250m 人口メッシュ面</label>
-            {showMesh && <><Segment label="メッシュの指標" value={meshMetric} options={meshMetrics} choose={setMeshMetric} />
-              <p><i className="mesh-known" />掲載値 {meshMetric === "populationTotal" ? "薄色ほど多い" : "緑＝増加、橙＝減少"}
-                <br /><i className="mesh-missing" />秘匿・未掲載
-                {mesh?.result?.items.length === 0 && <><br />{mesh.result.notes[0]}</>}</p></>}
+        <section className="context-controls">
+          <div className="ring-row">
             <label><input type="checkbox" checked={showRange} onChange={(event) => setShowRange(event.target.checked)} />選択地点の集計圏リング</label>
-            {showRange && <Segment<250 | 500> label="リングの半径" value={radius} options={[[250, "250m"], [500, "500m"]]} choose={setRadius} />}
-            {!!context?.result?.parkingFacilities?.length && <label><input type="checkbox" checked={showParking}
-              onChange={(event) => setShowParking(event.target.checked)} />市営駐車場 4 施設 (P)</label>}
+            <Segment<250 | 500> label="リングの半径" value={radius} options={[[250, "250m"], [500, "500m"]]} choose={(value) => { setRadius(value); setShowRange(true); }} />
           </div>
-        </details></section>
+        </section>
       </aside>
       {locations?.result && sites.length ? <PulseMap sites={sites} samples={samples} mode={mode} tilted={view === "tilted"}
         reduced={reducedMotion} maxValue={maxValue} basemap={basemap} setBasemap={setMapChoice} primary={drawer || showRange ? primary : undefined}
         comparisonId={drawer && tab === "compare" ? other?.locationId : undefined} radius={showRange ? radius : undefined}
-        mesh={showMesh ? mesh?.result?.items : undefined} meshMetric={meshMetric}
-        parking={showParking ? context?.result?.parkingFacilities : undefined} selectSite={openSite} synthetic={synthetic} /> :
+        meshMetric="populationTotal" selectSite={openSite} synthetic={synthetic} /> :
         <section className="map-frame map-empty" aria-label="観測地点の地図">{locations?.result ? "観測地点はありません。" : "観測地点を取得中…"}</section>}
       <Timeline sites={sites} slots={slots} weather={weather?.result?.items} hour={hour} first={first} setHour={setHour}
         setFirst={(value) => { setFirst(value); setHour((current) => Math.max(current, value)); }} playing={playing} setPlaying={setPlaying} />

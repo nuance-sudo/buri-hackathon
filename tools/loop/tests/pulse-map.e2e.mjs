@@ -44,7 +44,6 @@ test("draws MapLibre offline and updates time, missing states, profiles, viewpoi
   await time.press("ArrowRight");
   await expect(time).toHaveValue("11");
   await expect(frame.locator('[data-location="SYN_CAM_02"]')).toHaveAttribute("data-state", "zero");
-  await page.locator(".date-card summary").click();
   const calDay = page.locator('.calendar-grid button.calendar-date[data-date="2026-05-03"]');
   await expect(calDay).toBeVisible();
   await calDay.click();
@@ -98,17 +97,14 @@ test("opens camera context, compares radii and places, and toggles the extension
   await expect(page.locator('[data-location="SYN_CAM_02"]')).toHaveAttribute("data-focus", "comparison");
   await drawer.getByRole("button", { name: "詳細を閉じる" }).click();
 
-  await page.getByText("都市データ重ね表示", { exact: true }).click();
-  const meshToggle = page.getByRole("checkbox", { name: "250m 人口メッシュ面" });
   const frame = page.locator("[data-map-ready]");
-  await meshToggle.check();
-  await expect(frame).toHaveAttribute("data-mesh", "on");
-  await page.getByRole("button", { name: "社会増減", exact: true }).click();
-  await meshToggle.uncheck();
-  await expect(frame).toHaveAttribute("data-mesh", "off");
-  await page.getByRole("checkbox", { name: "選択地点の集計圏リング" }).check();
-  await page.getByRole("checkbox", { name: "市営駐車場 4 施設 (P)" }).check();
-  await expect(page.getByRole("button", { name: "市営駐車場 Synthetic Parking 01" })).toBeVisible();
+  await expect(frame).toHaveAttribute("data-ring", "on");
+  const ringToggle = page.getByRole("checkbox", { name: "選択地点の集計圏リング" });
+  await expect(ringToggle).toBeChecked();
+  await ringToggle.uncheck();
+  await expect(frame).toHaveAttribute("data-ring", "off");
+  await ringToggle.check();
+  await expect(frame).toHaveAttribute("data-ring", "on");
   expect(traffic).toEqual({ external: [], console: [], httpErrors: [] });
 });
 

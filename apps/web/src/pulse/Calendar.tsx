@@ -14,7 +14,6 @@ interface Props {
 export function Calendar({ days, selectedDate, baselineDate, onSelect }: Props) {
   const byDate = useMemo(() => new Map(days.map((day) => [day.observedDateJst, day])), [days]);
   const months = useMemo(() => [...new Set(days.map((day) => day.observedDateJst.slice(0, 7)))].sort(), [days]);
-  const multiYear = useMemo(() => new Set(months.map((month) => month.slice(0, 4))).size > 1, [months]);
   const selectedMonth = selectedDate.slice(0, 7);
   const [month, setMonth] = useState(selectedMonth || months.at(-1) || "");
 
@@ -24,6 +23,7 @@ export function Calendar({ days, selectedDate, baselineDate, onSelect }: Props) 
   }, [selectedMonth, months]);
 
   if (!month) return null;
+  const monthIndex = months.indexOf(month);
   const [yearNum, monthNum] = month.split("-").map(Number);
   const firstWeekday = new Date(Date.UTC(yearNum, monthNum - 1, 1)).getUTCDay();
   const daysInMonth = new Date(Date.UTC(yearNum, monthNum, 0)).getUTCDate();
@@ -31,16 +31,36 @@ export function Calendar({ days, selectedDate, baselineDate, onSelect }: Props) 
 
   return (
     <div className="calendar-picker">
-      <div className="calendar-months" role="group" aria-label="表示する月">
-        {months.map((item) => {
-          const [y, m] = item.split("-");
-          const label = multiYear ? `${y}/${Number(m)}月` : `${Number(m)}月`;
-          return (
-            <button key={item} type="button" aria-pressed={item === month} onClick={() => setMonth(item)}>
-              {label}
-            </button>
-          );
-        })}
+      <div className="calendar-nav">
+        <button
+          type="button"
+          className="cal-step"
+          aria-label="前の月"
+          disabled={monthIndex <= 0}
+          onClick={() => monthIndex > 0 && setMonth(months[monthIndex - 1])}
+        >
+          ‹
+        </button>
+        <select
+          className="cal-month-select"
+          aria-label="表示する月"
+          value={month}
+          onChange={(event) => setMonth(event.target.value)}
+        >
+          {months.map((item) => {
+            const [y, m] = item.split("-");
+            return <option key={item} value={item}>{y}年 {Number(m)}月</option>;
+          })}
+        </select>
+        <button
+          type="button"
+          className="cal-step"
+          aria-label="次の月"
+          disabled={monthIndex < 0 || monthIndex >= months.length - 1}
+          onClick={() => monthIndex >= 0 && monthIndex < months.length - 1 && setMonth(months[monthIndex + 1])}
+        >
+          ›
+        </button>
       </div>
       <div className="calendar-grid" role="group" aria-label={`${yearNum}年${monthNum}月の観測日`}>
         {WEEKDAYS.map((weekday, idx) => (
@@ -95,7 +115,7 @@ export function Calendar({ days, selectedDate, baselineDate, onSelect }: Props) 
       </div>
       <p className="calendar-key">
         <span><b className="sel-key">■</b> 選択日</span>
-        <span><b className="base-key">┄</b> 比較基準日</span>
+        <span><b className="base-key">┄</b> 基準日</span>
         <span>下段: 全地点日計</span>
       </p>
     </div>

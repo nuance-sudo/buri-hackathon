@@ -416,7 +416,7 @@ export function PulseMap(props: Props) {
 
   const base = BASEMAPS[basemap];
   return <section className="map-frame" aria-label="観測地点の地図" data-mode={mode} data-motion={reduced ? "reduce" : "full"}
-    data-map-ready={ready ? "true" : "false"} data-basemap={basemap} data-mesh={mesh?.length ? "on" : "off"}>
+    data-map-ready={ready ? "true" : "false"} data-basemap={basemap} data-ring={primary && radius ? "on" : "off"}>
     <div className="map-canvas" ref={host} />
     <details className="basemap-menu">
       <summary><Icon name="layers" />{synthetic ? "観測地点マップ" : "富山市中心市街地"}</summary>
