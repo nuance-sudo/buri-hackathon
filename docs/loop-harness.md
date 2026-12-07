@@ -38,7 +38,7 @@ make down
 | pytest | 未投入時の HTTP 503、固定の JST 時刻と合成データの返却 |
 | `tsc --noEmit` と TypeScript ビルド | 実装とテストの型、Node.js 用 ESM CLI と PULSEのビルド |
 | Vitest | ハーネスの人流表示、#7 の契約・Adapter・Fabric パリティ・参照座標、分析 API と S3 スナップショットの版切替・検証 |
-| Playwright | 固定カメラ・固定時刻・1280×720 の MapLibre オフライン地図で描画、時間帯・平日休日・表示モード・半径切替、都市特徴量、地点比較を確認。明細表の品質・出典と 503、模擬 SageMaker プロキシ経由の配信も検証する。外部リクエストは阻止し、試みがあれば失敗させる |
+| Playwright | 固定カメラ・固定時刻・1280×720 の MapLibre オフライン地図で WebGL 3 層パルス描画、時間帯スライダー（ラベル位置固定）、カレンダー・イベント開催地ピン、平日休日・表示モード・250m/500m 集計圏リング、都市特徴量、地点比較を確認。明細表の品質・出典と 503、模擬 SageMaker プロキシ経由の配信も検証する。外部リクエストは阻止し、試みがあれば失敗させる |
 
 実行ごとの成果物は `.artifacts/loop/` 配下に残ります。 `exit-codes.json` にハーネスと各テストの終了コード、各 `.log` に標準出力と標準エラー、正常時は `fixture.png`、`vertical-slice.png`、`pulse-map.png`、`pulse-context.png`、`pulse-proxy.png`、ブラウザー起動後の失敗時にはスクリーンショットとトレースが残ります。依存未導入など、ブラウザーを起動できない失敗ではログと終了コードだけが残ります。`make logs` で直近の通常実行、故意に失敗させた実行、手動起動のログを表示できます。
 
@@ -60,7 +60,7 @@ npm run preview:toyama
 
 ローカルの `.artifacts/real-2026-full/fabric-v2/` を優先します。見つからない場合は地図プロトタイプの 27 地点・日別人流・気象から、内容ハッシュ別の `.artifacts/preview/` にプレビュー用 Parquet を生成します。この経路が収録している人流と気象は 05〜23 時です。 `-- --from-prototype` を指定すると、Fabric 出力があっても収録データを確認できます。
 
-人口・施設圏域は `.artifacts/issue-32/gold/`、都市構造は `.artifacts/issue-33/gold/` の生成済み JSON を参照します。駐車場のピンは収録済みの市営 4 施設参照点です。実データの統合結果はローカルで表示します。実データプレビューの既定は調光した空中写真で、地図左上から PMTiles ダーク、淡色地図、経緯度グリッドに切り替えられます。 [地図プロトタイプ](map-prototype.html) · [駐車場参照点](../data/reference/toyama_municipal_parking_r6.json)
+人口・施設圏域は `.artifacts/issue-32/gold/`、都市構造は `.artifacts/issue-33/gold/` の生成済み JSON を参照し、2026 年 19 件の公式イベントと開催地座標は地図プロトタイプから読み込みます。選択地点の 250m／500m 集計圏リングと右側ドロワーで居住人口の 5 年推移・Overture POI／歩行者系道路を比較でき、実データプレビューの既定は調光した空中写真です（地図左上から PMTiles ダーク、淡色地図、経緯度グリッドに切替可能）。 [地図プロトタイプ](map-prototype.html) · [MESH＋調査](data-mesh-plus.md) · [都市構造台帳](data-urban-structure.md)
 
 ## Stage 2 を手元で再現する
 

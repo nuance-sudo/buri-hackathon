@@ -22,6 +22,7 @@
 
 - 日別一覧は人流 fact に行がある日を JST 日付順に返します。曜日・国民の祝日・日区分は `dim_datetime_jst` から取得し、日内で一つでも有効な時刻のある地点を `validLocationCount`、全観測枠が欠測の地点を `allMissingLocationCount` に数えます。 `totalPassingCount` は有効値の合計で、有効地点が 0 件なら `null` です。
 - 曜日別プロファイルは元の Gold と同じ曜日・時刻粒度です。UI が平日、土日祝それぞれの合計を有効サンプル数で割り、曜日間の件数差を反映します。気象は既定で主ソースのみを返し、`includeAuxiliary=true` で補助ソースも対象にします。
+- イベント一覧（`GET /events`）は `dim_event` と `dim_event_session` から対象期間のイベントと日別開催枠を返します。開催地座標は `venueLocationId` で `GET /locations?locationType=event_venue` と結び付けます。
 - 地点別都市プロファイルは地点 ID・半径で結合します。 `mesh` と `urban` は各ソースの最新統計日、`populationSeries` は使える統計日を昇順で返します。片方だけ搭載する版では、他方の最新値は `null` です。 `parkingFacilities` は市営駐車場の施設参照点と R6 決算値です。
 - メッシュは指定統計日、または収録済みの最新統計日を対象にします。範囲は中心座標に対する経度 −180〜180、緯度 −90〜90 の包含条件です。上下限の一方だけでも指定できます。大きなデータの既定表示は観測地点を囲む範囲に絞ります。秘匿・未掲載の値は `null` を保持します。 [MESH＋の出典と加工](data-mesh-plus.md) · [都市構造の出典と利用条件](data-urban-structure.md)
 
