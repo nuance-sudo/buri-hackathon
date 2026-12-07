@@ -92,6 +92,58 @@ def valid_cell(value, logical, spec):
     )
 
 
+JST_CLOCK_PATTERN = "^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"
+
+
+def load_table_contract(path, name, mappings):
+    root = Path(path)
+    schema = read_json(root / f"{name}.schema.json")
+    spark = read_json(root / f"{name}.spark.json")
+    properties = schema["properties"]
+    fields = spark["fields"]
+    key = schema["x-primary-key"]
+    if (
+        schema["title"] != name or schema["type"] != "object"
+        or schema["additionalProperties"] is not False or spark["type"] != "struct"
+        or list(properties) != schema["required"] or list(properties) != [f["name"] for f in fields]
+        or not key or len(key) != len(set(key)) or not set(key) <= properties.keys()
+    ):
+        raise ValueError(f"{name}: inconsistent contract fields or natural key")
+    columns = []
+    for field in fields:
+        column = field["name"]
+        spec = properties[column]
+        nullable = "anyOf" in spec
+        if nullable:
+            spec, null_spec = spec["anyOf"]
+            if null_spec != {"type": "null"}:
+                raise ValueError(f"{name}.{column}: invalid nullable definition")
+        if nullable is not field["nullable"] or (nullable and column in key):
+            raise ValueError(f"{name}.{column}: invalid nullability")
+        spark_type = field["type"]
+        if spark_type == {"type": "array", "elementType": "string", "containsNull": False}:
+            spark_type = "array<string>"
+            if spec["items"] != {"type": "string"}:
+                raise ValueError(f"{name}.{column}: invalid list elements")
+        matches = [
+            (logical, mapping) for logical, mapping in mappings.items()
+            if mapping["spark"] == spark_type and mapping["jsonType"] == spec["type"]
+            and (mapping.get("jsonFormat") == spec.get("format")
+                 or (logical == "time_jst" and spec.get("pattern") == JST_CLOCK_PATTERN))
+            and (logical != "string" or spec.get("pattern") != JST_CLOCK_PATTERN)
+        ]
+        if len(matches) != 1 or ("enum" in spec and (
+            not spec["enum"] or len(set(spec["enum"])) != len(spec["enum"])
+            or not all(valid_cell(item, matches[0][0], spec) for item in spec["enum"])
+        )):
+            raise ValueError(f"{name}.{column}: inconsistent type or enum")
+        logical, mapping = matches[0]
+        columns.append(dict(name=column, logical_type=logical, duckdb_type=mapping["duckdb"],
+                            parquet_physical_type=mapping["parquet"], fabric_spark_type=spark_type,
+                            nullable=nullable, description=spec["description"]))
+    return Contract(name, schema, spark, columns)
+
+
 class Contracts:
     def __init__(self, path):
         root = Path(path)
@@ -102,51 +154,7 @@ class Contracts:
         if schemas != structs:
             raise ValueError("JSON and Spark contract table sets differ")
         for name in sorted(schemas):
-            schema = read_json(root / f"{name}.schema.json")
-            spark = read_json(root / f"{name}.spark.json")
-            properties = schema["properties"]
-            fields = spark["fields"]
-            key = schema["x-primary-key"]
-            if (
-                schema["title"] != name or schema["type"] != "object"
-                or schema["additionalProperties"] is not False or spark["type"] != "struct"
-                or list(properties) != schema["required"] or list(properties) != [f["name"] for f in fields]
-                or not key or len(key) != len(set(key)) or not set(key) <= properties.keys()
-            ):
-                raise ValueError(f"{name}: inconsistent contract fields or natural key")
-            columns = []
-            for field in fields:
-                column = field["name"]
-                spec = properties[column]
-                nullable = "anyOf" in spec
-                if nullable:
-                    spec, null_spec = spec["anyOf"]
-                    if null_spec != {"type": "null"}:
-                        raise ValueError(f"{name}.{column}: invalid nullable definition")
-                if nullable is not field["nullable"] or (nullable and column in key):
-                    raise ValueError(f"{name}.{column}: invalid nullability")
-                spark_type = field["type"]
-                if spark_type == {"type": "array", "elementType": "string", "containsNull": False}:
-                    spark_type = "array<string>"
-                    if spec["items"] != {"type": "string"}:
-                        raise ValueError(f"{name}.{column}: invalid list elements")
-                matches = [
-                    (logical, mapping) for logical, mapping in mappings.items()
-                    if mapping["spark"] == spark_type and mapping["jsonType"] == spec["type"]
-                    and (mapping.get("jsonFormat") == spec.get("format")
-                         or (logical == "time_jst" and "pattern" in spec))
-                    and (logical != "string" or "pattern" not in spec)
-                ]
-                if len(matches) != 1 or ("enum" in spec and (
-                    not spec["enum"] or len(set(spec["enum"])) != len(spec["enum"])
-                    or not all(isinstance(item, str) for item in spec["enum"])
-                )):
-                    raise ValueError(f"{name}.{column}: inconsistent type or enum")
-                logical, mapping = matches[0]
-                columns.append(dict(name=column, logical_type=logical, duckdb_type=mapping["duckdb"],
-                                    parquet_physical_type=mapping["parquet"], fabric_spark_type=spark_type,
-                                    nullable=nullable, description=spec["description"]))
-            self.tables[name] = Contract(name, schema, spark, columns)
+            self.tables[name] = load_table_contract(root, name, mappings)
         if (
             {layer: len(self.layer(layer)) for layer in ("bronze", "silver", "gold")}
             != {"bronze": 1, "silver": 8, "gold": 4} or len(self.tables) != 13

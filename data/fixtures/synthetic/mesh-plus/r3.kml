@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+    <Placemark>
+      <description>人口密度_R3: :10～20人/ha&lt;br&gt;P_1: :120&lt;br&gt;</description>
+      <Polygon><outerBoundaryIs><LinearRing><coordinates>141.003125000,40.002083333,0 141.006250000,40.002083333,0 141.006250000,40.004166667,0 141.003125000,40.004166667,0 141.003125000,40.002083333,0</coordinates></LinearRing></outerBoundaryIs></Polygon>
+    </Placemark>
+    <Placemark>
+      <description>人口密度_R3: :10～20人/ha&lt;br&gt;P_1: :25&lt;br&gt;</description>
+      <Polygon><outerBoundaryIs><LinearRing><coordinates>141.006250000,40.002083333,0 141.009375000,40.002083333,0 141.009375000,40.004166667,0 141.006250000,40.004166667,0 141.006250000,40.002083333,0</coordinates></LinearRing></outerBoundaryIs></Polygon>
+    </Placemark>
+    <Placemark>
+      <description>人口密度_R3: :10～20人/ha&lt;br&gt;P_1: :秘匿&lt;br&gt;</description>
+      <Polygon><outerBoundaryIs><LinearRing><coordinates>141.003125000,40.004166667,0 141.006250000,40.004166667,0 141.006250000,40.006250000,0 141.003125000,40.006250000,0 141.003125000,40.004166667,0</coordinates></LinearRing></outerBoundaryIs></Polygon>
+    </Placemark>
+    <Placemark>
+      <description>人口密度_R3: :10～20人/ha&lt;br&gt;P_1: :80&lt;br&gt;</description>
+      <Polygon><outerBoundaryIs><LinearRing><coordinates>141.006250000,40.004166667,0 141.009375000,40.004166667,0 141.009375000,40.006250000,0 141.006250000,40.006250000,0 141.006250000,40.004166667,0</coordinates></LinearRing></outerBoundaryIs></Polygon>
+    </Placemark>
+    <Placemark><description>Display label only</description><Point><coordinates>141,40,0</coordinates></Point></Placemark>
+</Document></kml>

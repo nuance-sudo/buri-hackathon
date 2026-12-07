@@ -44,6 +44,9 @@ export function checkRow(table: TableContract, row: Row, provenance: ReadonlyMap
       require(Object.values(column.enum).some((member) => member === value), "Invalid enumerated value", name,
         name === "data_classification" ? GOVERNANCE : VALUES);
     }
+    if (column.pattern !== undefined) {
+      require(typeof value === "string" && new RegExp(column.pattern).test(value), "Pattern mismatch", name);
+    }
     if (column.constant !== undefined) require(value === column.constant, "Contract constant differs", name, GOVERNANCE);
     if (column.minimum !== undefined) require(typeof value === "number" && value >= column.minimum, "Value below minimum", name);
     if (column.maximum !== undefined) require(typeof value === "number" && value <= column.maximum, "Value above maximum", name);

@@ -1,9 +1,13 @@
 from contextlib import contextmanager
 from http.client import HTTPConnection
 import json
+from pathlib import Path
+import sys
 import threading
 
-from server import FixtureServer, seed
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
+from tools.loop.server import FixtureServer, seed
 
 
 @contextmanager

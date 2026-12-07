@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+    <Placemark>
+      <description>membership: :true</description>
+      <Polygon><outerBoundaryIs><LinearRing><coordinates>141.006250000,40.002083333,0 141.009375000,40.002083333,0 141.009375000,40.004166667,0 141.006250000,40.004166667,0 141.006250000,40.002083333,0</coordinates></LinearRing></outerBoundaryIs></Polygon>
+    </Placemark>
+    <Placemark>
+      <description>membership: :true</description>
+      <Polygon><outerBoundaryIs><LinearRing><coordinates>141.006250000,40.004166667,0 141.009375000,40.004166667,0 141.009375000,40.006250000,0 141.006250000,40.006250000,0 141.006250000,40.004166667,0</coordinates></LinearRing></outerBoundaryIs></Polygon>
+    </Placemark>
+</Document></kml>
