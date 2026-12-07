@@ -1,0 +1,73 @@
+import type { Location, WeatherHour } from "../../../../src/contracts/models.js";
+import { areaColor, areaName, fmt, hourLabel, totalAt, waveform } from "./analysis.js";
+import { Icon, Segment } from "./ui.js";
+
+const x = (hour: number, first: number) => 49 + (hour - first) * 826 / (23 - first);
+const ticks = [0, 3, 5, 8, 12, 15, 18, 21, 23];
+
+export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst, playing, setPlaying }: {
+  sites: readonly Location[]; slots: Parameters<typeof totalAt>[1]; weather?: readonly WeatherHour[];
+  hour: number; first: 0 | 5; setHour: (hour: number) => void; setFirst: (hour: 0 | 5) => void;
+  playing: boolean; setPlaying: (playing: boolean) => void;
+}) {
+  const hours = Array.from({ length: 24 - first }, (_, index) => index + first);
+  const areas = [...new Set(sites.map((site) => site.areaId))].map((area) => {
+    const members = sites.filter((site) => site.areaId === area);
+    return { area, color: areaColor(area), values: hours.map((hour) => totalAt(members, slots, hour).value) };
+  });
+  const rain = new Map(weather?.filter((reading) => reading.metricKey === "precipitation_mm")
+    .map((reading) => [reading.hourJst, reading.value]));
+  const maxRain = Math.max(1, ...hours.map((hour) => rain.get(hour) ?? 0));
+  const rawMax = Math.max(1, ...areas.flatMap(({ values }) => values.map((value) => value ?? 0)));
+  const unit = Math.pow(10, Math.floor(Math.log10(rawMax)));
+  const ceiling = Math.ceil(rawMax / unit) * unit;
+  const y = (value: number) => 98 - (value / ceiling) * 65;
+  const currentX = x(hour, first);
+  return <section className="timeline" aria-label="時間帯別の推移">
+    <div className="timeline-main">
+      <header><h2>時間帯別の推移</h2><div className="timeline-legend">
+        {areas.map(({ area, color }) => <span key={area}><i style={{ background: color }} />{areaName(area)}人流</span>)}
+        <span><i className="rain-key" />降水量（別尺度）</span>
+      </div></header>
+      <svg viewBox="0 0 900 124" preserveAspectRatio="none" className="wave" role="img" aria-label="エリア別の時間帯別人流と降水量">
+        {[0, ceiling / 2, ceiling].map((value) => <g key={value}>
+          <line x1="49" x2="875" y1={y(value)} y2={y(value)} className="wave-grid" />
+          <text x="41" y={y(value) + 4} textAnchor="end">{fmt(value)}</text>
+        </g>)}
+        {ticks.filter((tick) => tick >= first).map((tick) => <g key={tick}>
+          <line x1={x(tick, first)} x2={x(tick, first)} y1="33" y2="98" className="wave-tick" />
+          <text x={x(tick, first)} y="115" textAnchor="middle">{hourLabel(tick)}</text>
+        </g>)}
+        {hours.map((hour) => {
+          const value = rain.get(hour);
+          if (value == null || value <= 0) return null;
+          const height = value / maxRain * 59;
+          return <rect key={hour} x={x(hour, first) - 4.5} y={98 - height} width="9" height={height} rx="2" fill="#8199bd" opacity=".55">
+            <title>{hourLabel(hour)} 降水 {fmt(value, " mm")}</title>
+          </rect>;
+        })}
+        {areas.map(({ area, color, values }) => <g key={area}>
+          <path d={waveform(values, (index) => x(first + index, first), y)} fill="none" stroke={color} strokeWidth="2.2" />
+          {values.map((value, index) => value !== null && (index + first === hour ||
+            (values[index - 1] == null && values[index + 1] == null)) &&
+            <circle key={index} cx={x(first + index, first)} cy={y(value)} r="3.8" fill={color} stroke="#10232a" />)}
+        </g>)}
+        <line x1={currentX} x2={currentX} y1="22" y2="98" className="wave-cursor" />
+        <rect className="time-pill" x={currentX - 40} y="2" width="80" height="21" rx="6" />
+        <text className="time-text" x={currentX} y="17" textAnchor="middle">{hourLabel(hour)} JST</text>
+      </svg>
+      <div className="time-controls">
+        <button type="button" className="icon-button" aria-label={playing ? "停止" : "再生"} onClick={() => setPlaying(!playing)}>
+          <Icon name={playing ? "pause" : "play"} /></button>
+        <input className="time-slider" type="range" min={first} max={23} step={1} value={hour}
+          aria-label="時間帯" aria-valuetext={`${hour} 時台 JST`} onChange={(event) => setHour(Number(event.target.value))} />
+        <Segment<0 | 5> label="時間帯の範囲" options={[[5, "05–23時"], [0, "00–23時"]]} value={first} choose={setFirst} />
+      </div>
+    </div>
+    <div className="gauges" aria-label="選択時刻の集計">
+      {areas.map(({ area, color, values }) => <div key={area}><span>{areaName(area)}合計<small>延べ通過</small></span>
+        <strong style={{ color }}>{fmt(values[hour - first])}</strong></div>)}
+      <div><span>欠測地点<small>選択時刻</small></span><strong>{totalAt(sites, slots, hour).missing}<small> 地点</small></strong></div>
+    </div>
+  </section>;
+}

@@ -1,0 +1,136 @@
+import { createServer, request } from "node:http";
+import { expect, test } from "@playwright/test";
+
+const upstream = new URL(process.env.LOOP_ANALYTICS_URL);
+if (upstream.protocol !== "http:" || upstream.hostname !== "127.0.0.1") {
+  throw new Error("Run Playwright via make verify (loopback analytics origin required).");
+}
+
+const query = "?basemap=offline-grid&date=2026-05-04&hour=10&motion=reduce";
+test.use({ serviceWorkers: "block", viewport: { width: 1280, height: 720 } });
+
+async function track(page, origin) {
+  const state = { external: [], console: [], httpErrors: [] };
+  page.on("console", (entry) => { if (entry.type() === "error") state.console.push(entry.text()); });
+  page.on("pageerror", (error) => state.console.push(error.message));
+  page.on("response", (response) => {
+    if (response.status() >= 400) state.httpErrors.push(`${response.status()} ${response.url()}`);
+  });
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin) return route.continue();
+    state.external.push(url.href);
+    return route.abort();
+  });
+  return state;
+}
+
+async function open(page, target = upstream.href) {
+  await page.goto(target + query);
+  await expect(page.locator('[data-map-ready="true"] canvas.maplibregl-canvas')).toBeVisible();
+  await expect(page.getByRole("button", { name: "Synthetic CAM 01 15", exact: true })).toBeVisible();
+}
+
+test("draws MapLibre offline and updates time, missing states, profiles, viewpoints and all four modes", async ({ page }, info) => {
+  const traffic = await track(page, upstream.origin);
+  await open(page);
+  const frame = page.getByRole("region", { name: "観測地点の地図" });
+  await expect(frame).toHaveAttribute("data-basemap", "offline-grid");
+  await expect(frame).toHaveAttribute("data-motion", "reduce");
+  await expect(frame.locator("[data-location]")).toHaveCount(3);
+  await page.screenshot({ path: info.outputPath("pulse-map.png") });
+
+  const time = page.getByRole("slider", { name: "時間帯" });
+  await time.press("ArrowRight");
+  await expect(time).toHaveValue("11");
+  await expect(frame.locator('[data-location="SYN_CAM_02"]')).toHaveAttribute("data-state", "zero");
+  await page.locator(".date-card summary").click();
+  await page.getByLabel("観測日", { exact: true }).selectOption("2026-05-03");
+  await expect(frame.locator('[data-location="SYN_CAM_01"]')).toHaveAttribute("data-state", "zero");
+  await expect(frame.locator('[data-location="SYN_CAM_02"]')).toHaveAttribute("data-state", "missing");
+  await expect(frame.getByRole("button", { name: "Synthetic CAM 01 0 (実測)", exact: true })).toBeVisible();
+  await expect(frame.getByRole("button", { name: "Synthetic CAM 02 未計測", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "平日平均" }).click();
+  await expect(page.locator(".date-line strong")).toHaveText("平日平均");
+  await page.getByRole("button", { name: "土日祝平均" }).click();
+  await expect(page.locator(".date-line strong")).toHaveText("土日祝平均");
+  await page.locator(".date-card summary").click();
+  for (const [mode, label] of [["heat", "ヒートマップ"], ["difference", "差分ピン"], ["columns", "3D 柱"], ["pulse", "パルス波紋"]]) {
+    await page.getByRole("button", { name: label, exact: true }).click();
+    await expect(frame).toHaveAttribute("data-mode", mode);
+    if (mode === "heat") await expect(page.getByText(/地点間は非補間/)).toBeVisible();
+    if (mode === "difference") await expect(page.getByText(/土日祝平均 − 平日平均/)).toBeVisible();
+  }
+  for (const view of ["2D", "2.5D"]) {
+    const button = page.getByRole("button", { name: view, exact: true });
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+  }
+  await page.getByRole("button", { name: "00–23時" }).click();
+  await expect(time).toHaveAttribute("min", "0");
+  expect(traffic).toEqual({ external: [], console: [], httpErrors: [] });
+});
+
+test("opens camera context, compares radii and places, and toggles the extensions", async ({ page }, info) => {
+  const traffic = await track(page, upstream.origin);
+  await open(page);
+  await page.getByRole("button", { name: "Synthetic CAM 01 15", exact: true }).click();
+  const drawer = page.getByRole("complementary", { name: "地点詳細" });
+  await expect(drawer.getByText(/^被覆率 68%（/)).toBeVisible();
+  await expect(drawer.getByRole("img", { name: "R3〜R7 の按分人口推移" })).toBeVisible();
+  await expect(drawer.getByText("区間内実測", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("富山市営4施設の利用実績。民間駐車場や全来街者数は含まない。")).toBeVisible();
+  await expect(drawer.getByText("道路総延長")).toBeVisible();
+  await expect(drawer.locator(".census-bars i")).toHaveCount(12);
+  await drawer.getByRole("button", { name: "500m", exact: true }).click();
+  await expect(drawer.getByText(/^被覆率 77%（/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath("pulse-context.png") });
+  await drawer.getByRole("tab", { name: "2 地点比較" }).click();
+  await expect(drawer.getByText(/差分 -3 人/)).toBeVisible();
+  await expect(drawer.getByText("Overture POI", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-location="SYN_CAM_03"]')).toHaveAttribute("data-focus", "comparison");
+  await drawer.getByLabel("比較地点").selectOption("SYN_CAM_02");
+  await expect(drawer.getByText(/差分 \+3 人/)).toBeVisible();
+  await expect(page.locator('[data-location="SYN_CAM_02"]')).toHaveAttribute("data-focus", "comparison");
+  await drawer.getByRole("button", { name: "詳細を閉じる" }).click();
+
+  await page.getByText("都市データ重ね表示", { exact: true }).click();
+  const meshToggle = page.getByRole("checkbox", { name: "250m 人口メッシュ面" });
+  const frame = page.locator("[data-map-ready]");
+  await meshToggle.check();
+  await expect(frame).toHaveAttribute("data-mesh", "on");
+  await page.getByRole("button", { name: "社会増減", exact: true }).click();
+  await meshToggle.uncheck();
+  await expect(frame).toHaveAttribute("data-mesh", "off");
+  await page.getByRole("checkbox", { name: "選択地点の集計圏リング" }).check();
+  await page.getByRole("checkbox", { name: "市営駐車場 4 施設 (P)" }).check();
+  await expect(page.getByRole("button", { name: "市営駐車場 Synthetic Parking 01" })).toBeVisible();
+  expect(traffic).toEqual({ external: [], console: [], httpErrors: [] });
+});
+
+test("loads every local asset and API via a SageMaker proxy prefix", async ({ page }, info) => {
+  const prefix = "/jupyterlab/default/proxy/4174/";
+  const proxy = createServer((incoming, response) => {
+    const url = incoming.url ?? "";
+    if (!url.startsWith(prefix)) { response.writeHead(404).end(); return; }
+    const forwarded = request(upstream, {
+      path: "/" + url.slice(prefix.length), method: incoming.method, headers: { ...incoming.headers, host: upstream.host },
+    }, (result) => { response.writeHead(result.statusCode, result.headers); result.pipe(response); });
+    forwarded.on("error", () => { response.writeHead(502).end(); });
+    incoming.pipe(forwarded);
+  });
+  await new Promise((ready, reject) => { proxy.once("error", reject); proxy.listen(0, "127.0.0.1", ready); });
+  const origin = `http://127.0.0.1:${proxy.address().port}`;
+  try {
+    const traffic = await track(page, origin);
+    await open(page, origin + prefix);
+    await page.getByRole("button", { name: "都市プロファイル／詳細を開く" }).click();
+    await expect(page.getByText("R3〜R7 5 年推移")).toBeVisible();
+    await page.screenshot({ path: info.outputPath("pulse-proxy.png") });
+    expect(traffic).toEqual({ external: [], console: [], httpErrors: [] });
+  } finally {
+    proxy.closeAllConnections();
+    await new Promise((resolve) => proxy.close(resolve));
+  }
+});

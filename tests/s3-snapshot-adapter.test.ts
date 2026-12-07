@@ -64,7 +64,9 @@ beforeAll(async () => {
   const changed = join(directory, "changed-parquet");
   await buildFixture(changed, source);
   v2 = join(directory, "v2");
-  await exportDeliverySnapshot(changed, v2, { version: "v2", publishedAtJst: "2026-05-07T09:00:00+09:00" });
+  await exportDeliverySnapshot(changed, v2, { version: "v2", publishedAtJst: "2026-05-07T09:00:00+09:00",
+    extensions: { extensions: "data/fixtures/synthetic/lakehouse-extensions" },
+  });
 }, 60_000);
 
 afterAll(async () => {
@@ -82,6 +84,7 @@ const queries: ((repository: AnalyticsRepository) => Promise<unknown>)[] = [
   (repo) => repo.getPedestrianCounts({ hourJst: 0, coreHoursOnly: true }),
   (repo) => repo.getPedestrianCounts({ hourJst: 0, coreHoursOnly: false }),
   (repo) => repo.getPedestrianHourlyProfile(),
+  (repo) => repo.listPedestrianDates(),
   (repo) => repo.getTransitStopHourly("2026-05-04"),
   (repo) => repo.getTransitStopHourly("2025-01-01"),
   (repo) => repo.getWeatherHourly({ includeAuxiliary: true }),
@@ -220,4 +223,51 @@ it("maps SDK NoSuchKey and HTTP 404 to snapshot unavailability", async () => {
   send.mockRejectedValueOnce({ name: "NoSuchKey" }).mockRejectedValueOnce({ $metadata: { httpStatusCode: 404 } });
   await expect(store.getObject(POINTER_KEY)).rejects.toBeInstanceOf(SnapshotUnavailableError);
   await expect(store.getObject(POINTER_KEY)).rejects.toBeInstanceOf(SnapshotUnavailableError);
+});
+
+it("serves the five PULSE routes and switches from 12 tables to an extended snapshot", async () => {
+  const store = new MemoryStore();
+  await store.publish(v1);
+  const provider = new S3SnapshotRepositoryProvider(store);
+  const get = (path: string, query = "") => handleAnalyticsRequest({ method: "GET", path, query: new URLSearchParams(query) },
+    { provider, sourceMode: "s3" });
+  const contextRoutes = ["/location-context", "/mesh-profiles"];
+  for (const path of contextRoutes) {
+    const response = await get(path);
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["x-snapshot-version"]).toBe("v1");
+    expect(JSON.parse(response.body)).toMatchObject({ items: [], notes: [expect.stringContaining("準静的都市特徴量")] });
+  }
+  await store.publish(v2);
+  const manifest: DeliveryManifest = JSON.parse(store.objects.get(manifestKey("v2"))!.toString());
+  expect(Object.keys(manifest.tables)).toHaveLength(12);
+  expect(Object.keys(manifest.extensionTables!)).toHaveLength(3);
+  for (const path of ["/pedestrian-profiles", "/pedestrian-dates", "/weather-hourly", ...contextRoutes]) {
+    const response = await get(path);
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["x-snapshot-version"]).toBe("v2");
+    expect(JSON.parse(response.body).items.length).toBeGreaterThan(0);
+  }
+});
+
+it.each(["digest", "row count", "contract", "unknown table"] as const)("rejects an invalid extension %s", async (failure) => {
+  const store = new MemoryStore();
+  await store.publish(v2);
+  const key = manifestKey("v2");
+  const manifest: DeliveryManifest = JSON.parse(store.objects.get(key)!.toString());
+  const entry = manifest.extensionTables!.gold_mesh_profile;
+  if (failure === "row count") entry.rowCount++;
+  if (failure === "digest") entry.sha256 = "1".repeat(64);
+  if (failure === "unknown table") manifest.extensionTables!.extra = entry;
+  if (failure === "contract") {
+    const rows = JSON.parse(store.objects.get(entry.key)!.toString());
+    rows[0].population_total = -1;
+    const bytes = encode(rows);
+    entry.sha256 = digest(bytes);
+    store.objects.set(entry.key, bytes);
+  }
+  store.objects.set(key, encode(manifest));
+  const result = await health(new S3SnapshotRepositoryProvider(store));
+  expect(result.statusCode).toBe(500);
+  expect(JSON.parse(result.body).error.code).toBe("SNAPSHOT_INTEGRITY_ERROR");
 });

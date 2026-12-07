@@ -1,11 +1,12 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import type { ExtensionData } from "./extensions.js";
 import { DuckDBParquetAdapter } from "./duckdb-local.js";
 import { FABRIC_MANIFEST } from "./storage.js";
 
 export class FabricLakehouseSnapshotAdapter extends DuckDBParquetAdapter {
-  constructor(directory: string) {
-    super(directory, FABRIC_MANIFEST);
+  constructor(directory: string, extensions?: ExtensionData) {
+    super(directory, FABRIC_MANIFEST, extensions);
   }
 
   protected override files(): Map<string, string[]> {

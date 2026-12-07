@@ -133,6 +133,8 @@ def api_request(endpoint, tls, method, path, status, query=None):
             raise SystemExit(f"Expected HTTP {status}, got {response.status}")
         require(response.getheader("content-type") == "application/json; charset=utf-8",
                 "Expected a JSON response.")
+        if status == 405:
+            require(response.getheader("allow") == "GET", "Missing Allow: GET.")
         require(response.getheader("cache-control") == "no-store", "Missing no-store.")
         require(response.getheader("access-control-allow-origin") == "http://127.0.0.1:4174",
                 "Missing configured CORS origin.")
@@ -175,8 +177,32 @@ def check_api(client, tls, step, outputs, snapshots):
     expected_name = "Synthetic CAM 01" if version == "v1" else "Synthetic CAM 01 v2"
     require(body["items"][0]["displayName"] == expected_name, "Expected the published display name.")
     print(f"Snapshot {version}: {expected_name}")
+    context, header = get("/location-context", query={"locationId": "SYN_CAM_01", "radiusM": "500"})
+    require(header == version and len(context["items"]) == 1 and len(context["items"][0]["populationSeries"]) == 5
+            and context["items"][0]["urban"]["censusNearestVolumeStatus"] == "r3_local_observed"
+            and context["parkingFacilities"][0]["id"] == "SYN_PARK_01", "Invalid urban context.")
+    meshes, header = get("/mesh-profiles")
+    values = [row["populationTotal"] for row in meshes["items"]]
+    require(header == version and None in values and (0 if version == "v1" else 7) in values,
+            "Expected the mesh data from the selected snapshot version.")
     if version == "v2":
         return
+
+    profiles, _ = get("/pedestrian-profiles", query={"locationId": "SYN_CAM_01", "calendarDayType": "weekday"})
+    require(profiles["items"] and all(row["calendarDayType"] == "weekday" for row in profiles["items"]),
+            "Incorrect weekday profiles.")
+    days, _ = get("/pedestrian-dates", query={"locationId": "SYN_CAM_01", "dateFrom": "2026-05-02", "dateTo": "2026-05-04"})
+    require(days["items"][0]["totalPassingCount"] is None and days["items"][1]["totalPassingCount"] == 0
+            and days["items"][2]["isNationalHoliday"], "Daily summary lost zero, missing, or calendar fields.")
+    weather, _ = get("/weather-hourly", query={"dateFrom": "2026-05-04", "dateTo": "2026-05-04"})
+    require(weather["items"] and all(row["isPrimarySource"] for row in weather["items"]), "Expected primary weather.")
+    for path, query in [
+        ("/pedestrian-profiles", {"calendarDayType": "holiday"}), ("/pedestrian-dates", {"dateFrom": "2026-02-30"}),
+        ("/weather-hourly", {"includeAuxiliary": "yes"}), ("/location-context", {"radiusM": "100"}),
+        ("/mesh-profiles", [("minLon", "1"), ("minLon", "2")]),
+    ]:
+        error(path, 400, "INVALID_QUERY_PARAMETER", query)
+        error(path, 405, "METHOD_NOT_ALLOWED", method="POST")
 
     body, header = get("/pedestrian-counts", query={
         "locationId": "SYN_CAM_01", "dateFrom": "2026-05-02", "dateTo": "2026-05-04", "hourJst": "10",

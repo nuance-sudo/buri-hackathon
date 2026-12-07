@@ -1,150 +1,223 @@
-import { useEffect, useState } from "react";
-import type { ErrorResponse } from "../../../src/api/errors.js";
-import type { AnalyticsResult, Location, PedestrianCount, Provenance } from "../../../src/contracts/models.js";
+import { useEffect, useMemo, useState } from "react";
+import type {
+  AnalyticsResult, Location, LocationContextResult, MeshProfileItem, PedestrianCount, PedestrianDateSummary,
+  PedestrianProfile, WeatherHour,
+} from "../../../src/contracts/models.js";
+import { useApi } from "./api/client.js";
+import { averageSlots, difference, fmt, measuredSlots, slotAt, uniqueSources } from "./pulse/analysis.js";
+import { initialBasemap } from "./pulse/basemaps.js";
+import type { Basemap } from "./pulse/basemaps.js";
+import { Drawer } from "./pulse/Drawer.js";
+import type { Tab } from "./pulse/Drawer.js";
+import { PulseMap } from "./pulse/PulseMap.js";
+import type { MeshMetric, Mode } from "./pulse/PulseMap.js";
+import { Timeline } from "./pulse/Timeline.js";
+import { Icon, Segment } from "./pulse/ui.js";
 
-const API_ORIGIN = import.meta.env.VITE_API_ORIGIN?.replace(/\/$/, "") ?? "";
-const FROM = "2026-05-02";
-const TO = "2026-05-04";
-const HOUR = 10;
-const EXAMPLE_LOCATION = "SYN_CAM_01";
-
-async function get<T>(path: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(API_ORIGIN + path, { signal });
-  const payload: T | ErrorResponse = await response.json();
-  if (!response.ok) {
-    const error = (payload as ErrorResponse).error;
-    throw new Error(error ? `${error.code} · ${error.message}` : `HTTP ${response.status}`);
-  }
-  return payload as T;
-}
-
-function message(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function classification(value: AnalyticsResult<unknown>["dataClassification"]) {
-  return typeof value === "string" ? value : value.join(" / ");
-}
-
-function Sources({ items }: { items: Provenance[] }) {
-  if (!items.length) return null;
-  return (
-    <section className="sources" aria-labelledby="sources">
-      <h2 id="sources">出典</h2>
-      <ul>
-        {items.map((item) => (
-          <li key={JSON.stringify([item.sourceId, item.datasetVersion])}>
-            <strong>{item.sourceName}</strong>
-            <span>版 {item.datasetVersion} · 取得 <time dateTime={item.fetchedAtJst}>{item.fetchedAtJst}</time></span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
+const params = new URLSearchParams(location.search);
+const fixedDate = params.get("date");
+const fixedHour = /^([0-9]|1[0-9]|2[0-3])$/.test(params.get("hour") ?? "") ? Number(params.get("hour")) : 12;
+const reducedMotion = params.get("motion") === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+const emptySites: readonly Location[] = [];
+const dayModes = [["date", "日付実測"], ["weekday", "平日平均"], ["weekend_holiday", "土日祝平均"]] as const;
+type DayMode = typeof dayModes[number][0];
+const modes = [["pulse", "パルス波紋"], ["heat", "ヒートマップ"], ["difference", "差分ピン"], ["columns", "3D 柱"]] as const;
+const meshMetrics: readonly [MeshMetric, string][] = [
+  ["populationTotal", "R7 人口"], ["populationDeltaR3R7", "R3→R7 増減"], ["socialChangeNet", "社会増減"],
+];
+const classes: Record<string, string> = { observed: "実測", estimated: "推定", synthetic_fixture: "合成" };
+const unavailable = "このスナップショットには準静的都市特徴量が含まれていません";
+const sameDay = (date: string) => ({ dateFrom: date, dateTo: date });
 
 export function App() {
-  const [locations, setLocations] = useState<AnalyticsResult<Location>>();
-  const [locationId, setLocationId] = useState(EXAMPLE_LOCATION);
-  const [locationsError, setLocationsError] = useState<string>();
-  const [observation, setObservation] = useState<{ locationId: string; result?: AnalyticsResult<PedestrianCount>; error?: string }>();
-  const data = observation?.locationId === locationId ? observation : undefined;
+  const [mode, setMode] = useState<Mode>("pulse");
+  const [dayMode, setDayMode] = useState<DayMode>("date");
+  const [hour, setHour] = useState(fixedHour);
+  const [first, setFirst] = useState<0 | 5>(fixedHour < 5 ? 0 : 5);
+  const [playing, setPlaying] = useState(false);
+  const [view, setView] = useState<"flat" | "tilted">("tilted");
+  const [mapChoice, setMapChoice] = useState<Basemap>();
+  const [dateChoice, setDateChoice] = useState("");
+  const [baselineChoice, setBaselineChoice] = useState("");
+  const [primaryId, setPrimary] = useState("");
+  const [otherId, setOther] = useState("");
+  const [drawer, setDrawer] = useState(false);
+  const [tab, setTab] = useState<Tab>("context");
+  const [radius, setRadius] = useState<250 | 500>(250);
+  const [showRange, setShowRange] = useState(false);
+  const [showParking, setShowParking] = useState(false);
+  const [showMesh, setShowMesh] = useState(false);
+  const [meshMetric, setMeshMetric] = useState<MeshMetric>("populationTotal");
+
+  const locations = useApi<AnalyticsResult<Location>>("locations", { locationType: "camera" });
+  const dates = useApi<AnalyticsResult<PedestrianDateSummary>>("pedestrian-dates");
+  const sites = locations?.result?.items ?? emptySites;
+  const dayList = dates?.result?.items ?? [];
+  const date = dateChoice || dayList.find((entry) => entry.observedDateJst === fixedDate)?.observedDateJst ||
+    dayList.find((entry) => entry.observedDateJst === "2026-06-13" && entry.validLocationCount)?.observedDateJst ||
+    [...dayList].reverse().find((entry) => entry.validLocationCount)?.observedDateJst || dayList.at(-1)?.observedDateJst || "";
+  const selectedDay = dayList.find((day) => day.observedDateJst === date);
+  const baselineDate = baselineChoice || [...dayList].reverse().find((entry) => entry.observedDateJst < date &&
+    entry.calendarDayType === selectedDay?.calendarDayType && entry.validLocationCount)?.observedDateJst ||
+    [...dayList].reverse().find((entry) => entry.observedDateJst !== date && entry.validLocationCount)?.observedDateJst || date;
+  const primary = sites.find((site) => site.locationId === primaryId) ?? sites.find((site) => site.locationId === "09") ?? sites[0];
+  const other = sites.find((site) => site.locationId === otherId && site !== primary) ??
+    sites.find((site) => site.areaId !== primary?.areaId) ?? sites.find((site) => site !== primary);
+
+  const counts = useApi<AnalyticsResult<PedestrianCount>>("pedestrian-counts", sameDay(date), Boolean(date) && dayMode === "date");
+  const baseline = useApi<AnalyticsResult<PedestrianCount>>("pedestrian-counts", sameDay(baselineDate),
+    Boolean(baselineDate) && mode === "difference" && dayMode === "date" && baselineDate !== date);
+  const profiles = useApi<AnalyticsResult<PedestrianProfile>>("pedestrian-profiles", { coreHoursOnly: false }, dayMode !== "date");
+  const weather = useApi<AnalyticsResult<WeatherHour>>("weather-hourly", sameDay(date), Boolean(date) && dayMode === "date");
+  const context = useApi<LocationContextResult>("location-context", { radiusM: radius }, Boolean(sites.length));
+  const mesh = useApi<AnalyticsResult<MeshProfileItem>>("mesh-profiles", {}, showMesh);
+  const rows = useApi<AnalyticsResult<PedestrianCount>>("pedestrian-counts", { locationId: primary?.locationId, hourJst: hour },
+    Boolean(primary) && drawer && tab === "details");
+
+  const [slots, comparisonSlots, holidaySlots] = useMemo(() => {
+    if (dayMode === "date") {
+      const current = measuredSlots(counts?.result?.items ?? []);
+      return [current, baselineDate === date ? current : measuredSlots(baseline?.result?.items ?? []), current];
+    }
+    const weekdays = averageSlots(profiles?.result?.items ?? [], "weekday");
+    const holidays = averageSlots(profiles?.result?.items ?? [], "weekend_holiday");
+    return [dayMode === "weekday" ? weekdays : holidays, weekdays, holidays];
+  }, [dayMode, counts?.result, baseline?.result, profiles?.result, baselineDate, date]);
+
+  const samples = useMemo(() => sites.map((site) => ({
+    site, value: slotAt(slots, site, hour).value,
+    change: difference(slotAt(holidaySlots, site, hour).value, slotAt(comparisonSlots, site, hour).value),
+  })), [sites, slots, hour, comparisonSlots, holidaySlots]);
+
+  const maximum = Math.max(1, ...samples.map(({ value }) => value ?? 0));
+  const maxValue = Math.ceil(maximum / Math.pow(10, Math.floor(Math.log10(maximum)))) * Math.pow(10, Math.floor(Math.log10(maximum)));
+  const classification = counts?.result?.dataClassification ?? profiles?.result?.dataClassification ??
+    dates?.result?.dataClassification ?? locations?.result?.dataClassification;
+  const synthetic = classification === "synthetic_fixture";
+  const classNames = (typeof classification === "string" ? [classification] : classification ?? []).map((type) => classes[type] ?? type);
+  const basemap = mapChoice ?? initialBasemap(params.get("basemap"), import.meta.env.VITE_DEFAULT_BASEMAP, synthetic);
+  const answers = [locations, dates, counts, baseline, profiles, weather, context, mesh, rows];
+  const errors = [...new Set(answers.flatMap((answer) => answer?.error ? [answer.error] : []))];
+  const sources = uniqueSources(answers.flatMap((answer) => answer?.result?.provenance ?? []));
+  const notes = [...new Set(answers.flatMap((answer) => answer?.result?.notes ?? []))];
+  const hourlyWeather = weather?.result?.items?.filter((reading) => reading.hourJst === hour) ?? [];
+  const readWeather = (key: string) => hourlyWeather.find((reading) => reading.metricKey === key);
+  const rain = readWeather("precipitation_mm")?.value;
+  const label = readWeather("weather_label")?.rawValue ??
+    ((rain ?? 0) > 0 ? "雨" : (readWeather("sunshine_hours")?.value ?? 0) > 0 ? "日照あり" : "—");
+  const temperature = readWeather("air_temperature_c")?.value;
+  const weatherIcon = /雨|雪|みぞれ/.test(label) ? "rain" : /晴|日照/.test(label) ? "sun" : "cloud";
+  const openSite = (id: string) => { setPrimary(id); setDrawer(true); };
 
   useEffect(() => {
-    const controller = new AbortController();
-    get<AnalyticsResult<Location>>("/locations?locationType=camera", controller.signal).then((result) => {
-      setLocations(result);
-      setLocationId((current) => result.items.some((item) => item.locationId === current)
-        ? current : result.items[0]?.locationId ?? "");
-    }).catch((error: unknown) => {
-      if (!controller.signal.aborted) setLocationsError(message(error));
-    });
-    return () => controller.abort();
-  }, []);
+    if (!playing) return;
+    const timer = window.setInterval(() => setHour((current) => current === 23 ? first : current + 1), 850);
+    return () => window.clearInterval(timer);
+  }, [playing, first]);
 
   useEffect(() => {
-    if (!locationId) return;
-    const controller = new AbortController();
-    const query = new URLSearchParams({ locationId, dateFrom: FROM, dateTo: TO, hourJst: String(HOUR) });
-    get<AnalyticsResult<PedestrianCount>>(`/pedestrian-counts?${query}`, controller.signal).then((result) => {
-      if (!controller.signal.aborted) setObservation({ locationId, result });
-    }).catch((error: unknown) => {
-      if (!controller.signal.aborted) setObservation({ locationId, error: message(error) });
-    });
-    return () => controller.abort();
-  }, [locationId]);
+    if (!drawer) return;
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setDrawer(false); };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [drawer]);
 
-  const location = locations?.items.find((item) => item.locationId === locationId);
-  const provenance = new Map(
-    [...(locations?.provenance ?? []), ...(data?.result?.provenance ?? [])]
-      .map((item) => [JSON.stringify([item.sourceId, item.datasetVersion]), item]),
-  );
-  const metadata = data?.result ?? locations;
-  return (
-    <>
-      <header className="site-header">
-        <div className="frame brand">TOYAMA <span>PULSE</span></div>
-      </header>
-      <main className="frame">
-        <div className="page-heading">
-          <div>
-            <h1>人流観測</h1>
-            <p>{FROM} ～ {TO} · {HOUR}:00–{HOUR + 1}:00 JST</p>
+  return <>
+    <header className="topbar">
+      <div className="brand-mark" aria-hidden="true"><i /><i /><i /></div>
+      <div className="brand"><strong>TOYAMA PULSE</strong><span>富山駅 – 総曲輪・西町</span></div>
+      <div className="section-name"><b>PULSE</b> 人流</div>
+      <div className="header-actions">
+        <button type="button" className="detail-toggle" aria-expanded={drawer} disabled={!primary}
+          onClick={() => { if (!drawer) setTab("context"); setDrawer(!drawer); }}>
+          <Icon name="layers" />{drawer ? "詳細を閉じる" : "都市プロファイル／詳細を開く"}</button>
+        {!!classNames.length && <span className="classification" aria-label="データ区分" title={String(classification)}>
+          <i />{classNames.join(" / ")}</span>}
+      </div>
+    </header>
+    {errors.map((error) => <p key={error} className="api-error" role="alert">{error}</p>)}
+    <main className="workspace">
+      <aside className="sidebar" aria-label="地図の表示設定">
+        <section className="sidebar-title"><h1>人流の鼓動を可視化</h1><p>観測地点ごとの通行量を時間帯で比較</p></section>
+        <section>
+          <div className="section-heading"><h2>日付と天候</h2><span>{hour} 時台</span></div>
+          <details className="date-card">
+            <summary>
+              <div className="date-line"><Icon name="calendar" />
+                <strong>{dayMode === "date" ? date || "観測日を取得中…" : dayModes.find(([key]) => key === dayMode)?.[1]}</strong>
+                {dayMode === "date" && selectedDay && <span>（{selectedDay.dayOfWeekJa}{selectedDay.isNationalHoliday ? "・祝" : ""}）</span>}
+                <Icon name="chevron" />
+              </div>
+              <div className="weather-line"><span className={`weather-icon ${weatherIcon}`}><Icon name={weatherIcon} /></span>
+                {dayMode === "date" ? <><span>{label}</span><b>{fmt(temperature, "℃")}</b>
+                  <span className="rain-reading">降水 {rain == null ? "—" : `${rain.toFixed(1)} mm`}</span></> :
+                  <span>対象日の時間帯別平均</span>}
+              </div>
+            </summary>
+            <div className="date-options">
+              <Segment<DayMode> label="集計方法" options={dayModes} value={dayMode} choose={setDayMode} />
+              <label>観測日<select aria-label="観測日" value={date} onChange={(event) => setDateChoice(event.target.value)}>
+                {[...dayList].reverse().map((day) => <option key={day.observedDateJst} value={day.observedDateJst}>
+                  {day.observedDateJst}（{day.dayOfWeekJa}{day.isNationalHoliday ? "・祝" : ""}）{day.totalPassingCount === null ? " 欠測" : ""}
+                </option>)}
+              </select></label>
+              <label>比較基準日<select aria-label="比較基準日" value={baselineDate} onChange={(event) => setBaselineChoice(event.target.value)}>
+                {[...dayList].reverse().map((day) => <option key={day.observedDateJst} value={day.observedDateJst}>
+                  {day.observedDateJst}（{day.dayOfWeekJa}）</option>)}
+              </select></label>
+            </div>
+          </details>
+        </section>
+        <section>
+          <h2>表示モード</h2>
+          <div className="mode-grid" role="group" aria-label="表示モード">
+            {modes.map(([id, name]) => <button key={id} type="button" aria-pressed={mode === id} onClick={() => {
+              setMode(id);
+              if (id === "columns") setView("tilted");
+            }}><Icon name={id} />{name}</button>)}
           </div>
-          {metadata && <span className="classification" aria-label="データ区分">{classification(metadata.dataClassification)}</span>}
-        </div>
-        <div className="panels">
-          <section className="panel location" aria-labelledby="location-heading">
-            <h2 id="location-heading">観測地点</h2>
-            <label htmlFor="location">カメラ地点</label>
-            <select id="location" value={location?.locationId ?? ""} disabled={!locations?.items.length}
-              onChange={(event) => {
-                setObservation(undefined);
-                setLocationId(event.target.value);
-              }}>
-              {!locations?.items.length && <option value="">地点データなし</option>}
-              {locations?.items.map((item) => <option key={item.locationId} value={item.locationId}>{item.displayName}</option>)}
-            </select>
-            {locationsError && <p role="alert" className="error">{locationsError}</p>}
-            {location && (
-              <dl className="location-details">
-                <div><dt>エリア</dt><dd>{location.areaId ?? "—"}</dd></div>
-                <div><dt>経度</dt><dd>{location.longitude ?? "—"}</dd></div>
-                <div><dt>緯度</dt><dd>{location.latitude ?? "—"}</dd></div>
-                <div><dt>座標精度</dt><dd>{location.coordinatePrecision}</dd></div>
-                <div><dt>座標参照系</dt><dd>{metadata?.crs}</dd></div>
-              </dl>
-            )}
-          </section>
-          <section className="panel counts" aria-labelledby="counts-heading">
-            <h2 id="counts-heading">延べ通過カウント</h2>
-            {data?.error && <p role="alert" className="error">{data.error}</p>}
-            {locationId && !data && <p role="status">観測データを取得中…</p>}
-            {data?.result && (
-              <>
-                <table>
-                  <thead><tr><th scope="col">観測日</th><th scope="col">通過数</th><th scope="col">品質フラグ</th></tr></thead>
-                  <tbody>
-                    {data.result.items.map((item) => (
-                      <tr key={item.observedAtJst}>
-                        <th scope="row"><time dateTime={item.observedDateJst}>{item.observedDateJst}</time></th>
-                        <td className={item.passingCount === null ? "missing" : "value"}>
-                          {item.passingCount === null ? "未計測" : `${item.passingCount} 人`}
-                        </td>
-                        <td className="quality">{item.qualityFlag}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {data.result.items.length === 0 && <p>条件に一致する観測枠がありません。</p>}
-                {data.result.notes.map((note) => <p className="note" key={note}>{note}</p>)}
-              </>
-            )}
-          </section>
-        </div>
-        <Sources items={[...provenance.values()]} />
-        {metadata && <p className="timezone">観測時刻のタイムゾーン <span>{metadata.timezone}</span></p>}
-      </main>
-    </>
-  );
+          <div className="view-row"><h2>視点</h2>
+            <Segment<"flat" | "tilted"> label="地図の視点" value={view} options={[["flat", "2D"], ["tilted", "2.5D"]]} choose={setView} />
+          </div>
+        </section>
+        <section className="legend">
+          <h2>凡例</h2>
+          <div><i className="legend-pulse"><Icon name="pulse" /></i><b>{modes.find(([id]) => id === mode)?.[1]}</b>
+            <span>{mode === "difference" ? "比較基準との差" : `0–${fmt(maxValue)} 人 / 時`}</span></div>
+          <div><i className="legend-zero" /><b>実測 0</b><span>計測値がゼロ</span></div>
+          <div><i className="legend-missing" /><b>未計測（null）</b><span>計測値なし</span></div>
+          {mode === "heat" && <p>正の通過量を定点の熱量で表示。地点間は非補間。</p>}
+          {mode === "difference" && <p>{dayMode === "date" ? `${date} − ${baselineDate}` : "土日祝平均 − 平日平均"}。基準 0 の増減率は未定義。欠測時は算出不可。観測差分から因果効果は推定できません。</p>}
+          {mode === "columns" && <p>通過量を柱の高さに反映。斜め表示で比較できます。</p>}
+        </section>
+        <section className="context-controls"><details>
+          <summary><Icon name="layers" />都市データ重ね表示 <Icon name="chevron" /></summary>
+          <div className="overlay-controls">
+            <label><input type="checkbox" checked={showMesh} onChange={(event) => setShowMesh(event.target.checked)} />250m 人口メッシュ面</label>
+            {showMesh && <><Segment label="メッシュの指標" value={meshMetric} options={meshMetrics} choose={setMeshMetric} />
+              <p><i className="mesh-known" />掲載値 {meshMetric === "populationTotal" ? "薄色ほど多い" : "緑＝増加、橙＝減少"}
+                <br /><i className="mesh-missing" />秘匿・未掲載
+                {mesh?.result?.items.length === 0 && <><br />{mesh.result.notes[0]}</>}</p></>}
+            <label><input type="checkbox" checked={showRange} onChange={(event) => setShowRange(event.target.checked)} />選択地点の集計圏リング</label>
+            {showRange && <Segment<250 | 500> label="リングの半径" value={radius} options={[[250, "250m"], [500, "500m"]]} choose={setRadius} />}
+            {!!context?.result?.parkingFacilities?.length && <label><input type="checkbox" checked={showParking}
+              onChange={(event) => setShowParking(event.target.checked)} />市営駐車場 4 施設 (P)</label>}
+          </div>
+        </details></section>
+      </aside>
+      {locations?.result && sites.length ? <PulseMap sites={sites} samples={samples} mode={mode} tilted={view === "tilted"}
+        reduced={reducedMotion} maxValue={maxValue} basemap={basemap} setBasemap={setMapChoice} primary={drawer || showRange ? primary : undefined}
+        comparisonId={drawer && tab === "compare" ? other?.locationId : undefined} radius={showRange ? radius : undefined}
+        mesh={showMesh ? mesh?.result?.items : undefined} meshMetric={meshMetric}
+        parking={showParking ? context?.result?.parkingFacilities : undefined} selectSite={openSite} synthetic={synthetic} /> :
+        <section className="map-frame map-empty" aria-label="観測地点の地図">{locations?.result ? "観測地点はありません。" : "観測地点を取得中…"}</section>}
+      <Timeline sites={sites} slots={slots} weather={weather?.result?.items} hour={hour} first={first} setHour={setHour}
+        setFirst={(value) => { setFirst(value); setHour((current) => Math.max(current, value)); }} playing={playing} setPlaying={setPlaying} />
+      {drawer && primary && <Drawer tab={tab} chooseTab={setTab} close={() => setDrawer(false)} site={primary} other={other} sites={sites}
+        choose={setPrimary} chooseOther={setOther} radius={radius} setRadius={setRadius} contexts={context?.result?.items}
+        contextsAvailable={!context?.result?.notes.includes(unavailable)} primarySlot={slotAt(slots, primary, hour)}
+        otherSlot={other ? slotAt(slots, other, hour) : { value: null, quality: "" }} samples={samples} hour={hour}
+        rows={rows?.result} sources={sources} notes={notes} basemap={basemap} />}
+    </main>
+  </>;
 }

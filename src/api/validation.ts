@@ -1,4 +1,4 @@
-import type { LocationFilter, PedestrianFilter } from "../adapters/ports.js";
+import type { ContextFilter, DateRange, LocationFilter, MeshFilter, PedestrianDateFilter, PedestrianFilter, ProfileFilter, WeatherFilter } from "../adapters/ports.js";
 import { isIsoDate } from "../contracts/dates.js";
 import { LocationType } from "../contracts/enums.js";
 import { ApiError } from "./errors.js";
@@ -45,15 +45,68 @@ export function locationFilter(query: URLSearchParams): LocationFilter {
 export function pedestrianFilter(query: URLSearchParams): PedestrianFilter {
   validateFields(query, ["locationId", "dateFrom", "dateTo", "hourJst", "coreHoursOnly"]);
   const locationId = nonEmpty(query, "locationId");
+  const range = dateRange(query);
+  const hour = query.get("hourJst");
+  if (hour !== null && !/^(?:[0-9]|1[0-9]|2[0-3])$/.test(hour)) invalid("hourJst", "Expected an integer from 0 to 23.");
+  return { locationId, ...range, hourJst: hour === null ? undefined : Number(hour), coreHoursOnly: flag(query, "coreHoursOnly") };
+}
+
+function flag(query: URLSearchParams, field: string): boolean | undefined {
+  const value = query.get(field);
+  if (value === null) return undefined;
+  if (value !== "true" && value !== "false") invalid(field, "Expected true or false.");
+  return value === "true";
+}
+
+function dateRange(query: URLSearchParams): DateRange {
   const dateFrom = date(query, "dateFrom");
   const dateTo = date(query, "dateTo");
   if (dateFrom && dateTo && dateFrom > dateTo) invalid("dateTo", "Must be on or after dateFrom.");
-  const hour = query.get("hourJst");
-  if (hour !== null && !/^(?:[0-9]|1[0-9]|2[0-3])$/.test(hour)) invalid("hourJst", "Expected an integer from 0 to 23.");
-  const coreHours = query.get("coreHoursOnly");
-  if (coreHours !== null && coreHours !== "true" && coreHours !== "false") {
-    invalid("coreHoursOnly", "Expected true or false.");
+  return { dateFrom, dateTo };
+}
+
+export function profileFilter(query: URLSearchParams): ProfileFilter {
+  validateFields(query, ["locationId", "calendarDayType", "coreHoursOnly"]);
+  const calendarDayType = query.get("calendarDayType") ?? undefined;
+  if (calendarDayType !== undefined && calendarDayType !== "weekday" && calendarDayType !== "weekend_holiday") {
+    invalid("calendarDayType", "Expected weekday or weekend_holiday.");
   }
-  return { locationId, dateFrom, dateTo, hourJst: hour === null ? undefined : Number(hour),
-    coreHoursOnly: coreHours === null ? undefined : coreHours === "true" };
+  return { locationId: nonEmpty(query, "locationId"), calendarDayType, coreHoursOnly: flag(query, "coreHoursOnly") };
+}
+
+export function pedestrianDateFilter(query: URLSearchParams): PedestrianDateFilter {
+  validateFields(query, ["locationId", "dateFrom", "dateTo"]);
+  return { locationId: nonEmpty(query, "locationId"), ...dateRange(query) };
+}
+
+export function weatherFilter(query: URLSearchParams): WeatherFilter {
+  validateFields(query, ["dateFrom", "dateTo", "stationId", "includeAuxiliary"]);
+  return { ...dateRange(query), stationId: nonEmpty(query, "stationId"), includeAuxiliary: flag(query, "includeAuxiliary") };
+}
+
+export function contextFilter(query: URLSearchParams): ContextFilter {
+  validateFields(query, ["locationId", "radiusM"]);
+  const radius = query.get("radiusM");
+  if (radius !== null && radius !== "250" && radius !== "500") invalid("radiusM", "Expected 250 or 500.");
+  return { locationId: nonEmpty(query, "locationId"), radiusM: radius === "250" ? 250 : radius === "500" ? 500 : undefined };
+}
+
+function coordinate(query: URLSearchParams, field: string, max: number): number | undefined {
+  const value = query.get(field);
+  if (value === null) return undefined;
+  if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) || Math.abs(Number(value)) > max) {
+    invalid(field, `Expected a number from ${-max} to ${max}.`);
+  }
+  return Number(value);
+}
+
+export function meshFilter(query: URLSearchParams): MeshFilter {
+  validateFields(query, ["statReferenceDate", "minLon", "maxLon", "minLat", "maxLat"]);
+  const minLon = coordinate(query, "minLon", 180);
+  const maxLon = coordinate(query, "maxLon", 180);
+  const minLat = coordinate(query, "minLat", 90);
+  const maxLat = coordinate(query, "maxLat", 90);
+  if (minLon !== undefined && maxLon !== undefined && minLon > maxLon) invalid("maxLon", "Must be at least minLon.");
+  if (minLat !== undefined && maxLat !== undefined && minLat > maxLat) invalid("maxLat", "Must be at least minLat.");
+  return { statReferenceDate: date(query, "statReferenceDate"), minLon, maxLon, minLat, maxLat };
 }

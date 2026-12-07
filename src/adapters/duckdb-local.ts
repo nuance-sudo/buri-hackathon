@@ -1,6 +1,9 @@
 import { readdirSync, realpathSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
+import { DataClassification } from "../contracts/enums.js";
+import { SnapshotIntegrityError } from "./snapshot-errors.js";
+import type { ExtensionData } from "./extensions.js";
 import { TABLES } from "../contracts/schemas.js";
 import type { PartDescription, ParquetNode, SnapshotManifest, TableDescriptions } from "./ports.js";
 import { LOCAL_MANIFEST, connect, readJson, select, sha256 } from "./storage.js";
@@ -19,11 +22,17 @@ export class DuckDBParquetAdapter extends TableAnalyticsRepository {
   private pending = Promise.resolve();
   private closed = false;
 
-  constructor(directory: string, manifestFile = LOCAL_MANIFEST) {
+  constructor(directory: string, manifestFile = LOCAL_MANIFEST, extensions?: ExtensionData) {
     const root = realpathSync(directory);
     const manifest = readJson<SnapshotManifest>(join(root, manifestFile));
     const { tables: _tables, ...metadata } = manifest;
-    super(metadata);
+    if (metadata.data_classification === DataClassification.SYNTHETIC_FIXTURE &&
+        (Object.values(extensions?.tables ?? {}).some((rows) =>
+          rows.some((row) => row.data_classification !== DataClassification.SYNTHETIC_FIXTURE)) ||
+          extensions?.parkingFacilities?.some((facility) => facility.coordinatePrecision !== "synthetic_reference"))) {
+      throw new SnapshotIntegrityError("Synthetic snapshot contains non-synthetic extension data");
+    }
+    super(metadata, extensions);
     this.directory = root;
     this.manifest = manifest;
   }
@@ -94,7 +103,7 @@ export class DuckDBParquetAdapter extends TableAnalyticsRepository {
     });
   }
 
-  protected override async selectRows(table: string, filters: Filter[] = [], orderBy?: readonly string[]): Promise<Row[]> {
+  protected override async selectRows(table: string, filters: Filter[] = [], orderBy?: readonly string[], columns?: readonly string[]): Promise<Row[]> {
     if (!Object.hasOwn(TABLES, table)) throw new Error(`Unknown analytical table: ${table}`);
     const files = this.files().get(table);
     if (!files?.length) throw new Error(`Snapshot table ${table} has no Parquet parts`);
@@ -107,7 +116,7 @@ export class DuckDBParquetAdapter extends TableAnalyticsRepository {
     }
     const where = predicates.length ? " WHERE " + predicates.join(" AND ") : "";
     const order = (orderBy ?? TABLES[table].primaryKey).join(", ");
-    return this.withDatabase((db) => select(db, `SELECT * FROM read_parquet(?)${where} ORDER BY ${order}`, params));
+    return this.withDatabase((db) => select(db, `SELECT ${columns?.join(", ") ?? "*"} FROM read_parquet(?)${where} ORDER BY ${order}`, params));
   }
 
 }

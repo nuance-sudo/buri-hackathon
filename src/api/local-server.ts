@@ -6,6 +6,8 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { CRS, SCHEMA_VERSION, TIMEZONE } from "../contracts/constants.js";
+import { extensionArgs, loadLocalExtensions } from "../adapters/local-extensions.js";
+import { FabricLakehouseSnapshotAdapter } from "../adapters/fabric-snapshot.js";
 import { DuckDBParquetAdapter } from "../adapters/duckdb-local.js";
 import { FileSnapshotObjectStore } from "../adapters/local-snapshot-store.js";
 import { S3SnapshotRepositoryProvider } from "../adapters/s3-snapshot.js";
@@ -16,11 +18,16 @@ import type { AnalyticsService } from "./types.js";
 const CONTENT_TYPES: Record<string, string> = {
   html: "text/html; charset=utf-8",
   js: "text/javascript; charset=utf-8",
+  mjs: "text/javascript; charset=utf-8",
   css: "text/css; charset=utf-8",
+  svg: "image/svg+xml",
+  png: "image/png",
+  woff2: "font/woff2",
+  json: "application/json; charset=utf-8",
 };
 
 async function serveAsset(path: string, root: string, response: ServerResponse): Promise<boolean> {
-  if (path !== "/" && !/^\/assets\/[A-Za-z0-9_-]+\.(?:js|css)$/.test(path)) return false;
+  if (path !== "/" && !/^\/assets\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|css|svg|png|woff2|json)$/.test(path)) return false;
   const file = path === "/" ? "index.html" : path.slice(1);
   try {
     const target = await realpath(resolve(root, file));
@@ -69,23 +76,26 @@ export async function startLocalServer(service: AnalyticsService, options: { por
 
 async function main() {
   const { values } = parseArgs({ options: {
+    ...extensionArgs,
     source: { type: "string" }, format: { type: "string", default: "duckdb" },
     version: { type: "string", default: "local" },
     port: { type: "string", default: "4174" }, web: { type: "string" },
   } });
   const { source, format, version, port, web } = values;
-  if (!source || (format !== "duckdb" && format !== "delivery")) {
-    throw new Error("Usage: npm run api:local -- --source DIR [--format duckdb|delivery] [--port PORT] [--web DIR]");
+  if (!source || (format !== "duckdb" && format !== "delivery" && format !== "fabric")) {
+    throw new Error("Usage: npm run api:local -- --source DIR [--format duckdb|fabric|delivery] [--port PORT] [--web DIR]");
   }
   if (!/^[0-9]+$/.test(port!) || Number(port) > 65535) throw new Error("Port must be an integer from 0 to 65535");
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(version!)) throw new Error("Invalid local snapshot version");
+  const extensions = format === "delivery" ? undefined : await loadLocalExtensions(values);
   let repository: DuckDBParquetAdapter | undefined;
   const provider = format === "delivery"
     ? new S3SnapshotRepositoryProvider(new FileSnapshotObjectStore(source))
     : {
       async getRepository() {
         try {
-          repository ??= new DuckDBParquetAdapter(source);
+          repository ??= format === "fabric" ? new FabricLakehouseSnapshotAdapter(source, extensions)
+            : new DuckDBParquetAdapter(source, undefined, extensions);
           const { timezone, crs, schema_version } = repository.snapshotMetadata;
           if (timezone !== TIMEZONE || crs !== CRS || schema_version !== SCHEMA_VERSION) {
             throw new SnapshotIntegrityError("Local snapshot metadata differs from the data contract");

@@ -2,9 +2,21 @@ import { CRS, TIMEZONE } from "../contracts/constants.js";
 import { ApiError, toApiError } from "./errors.js";
 import type { ErrorResponse } from "./errors.js";
 import type { AnalyticsRequest, AnalyticsResponse, AnalyticsService, HealthResponse } from "./types.js";
-import { locationFilter, pedestrianFilter, validateHealthQuery } from "./validation.js";
+import { contextFilter, locationFilter, meshFilter, pedestrianDateFilter, pedestrianFilter, profileFilter, validateHealthQuery, weatherFilter } from "./validation.js";
 
-export const ANALYTICS_PATHS: readonly string[] = ["/health", "/locations", "/pedestrian-counts"];
+import type { AnalyticsRepository } from "../adapters/ports.js";
+
+type Read = (repository: AnalyticsRepository) => Promise<unknown>;
+const routes: Record<string, (query: URLSearchParams) => Read> = {
+  "/locations": (query) => { const filter = locationFilter(query); return (repo) => repo.listLocations(filter); },
+  "/pedestrian-counts": (query) => { const filter = pedestrianFilter(query); return (repo) => repo.getPedestrianCounts(filter); },
+  "/pedestrian-profiles": (query) => { const filter = profileFilter(query); return (repo) => repo.getPedestrianHourlyProfile(filter); },
+  "/pedestrian-dates": (query) => { const filter = pedestrianDateFilter(query); return (repo) => repo.listPedestrianDates(filter); },
+  "/weather-hourly": (query) => { const filter = weatherFilter(query); return (repo) => repo.getWeatherHourly(filter); },
+  "/location-context": (query) => { const filter = contextFilter(query); return (repo) => repo.getLocationContext(filter); },
+  "/mesh-profiles": (query) => { const filter = meshFilter(query); return (repo) => repo.getMeshProfiles(filter); },
+};
+export const ANALYTICS_PATHS: readonly string[] = ["/health", ...Object.keys(routes)];
 
 export async function handleAnalyticsRequest(
   request: AnalyticsRequest, service: AnalyticsService,
@@ -24,15 +36,12 @@ export async function handleAnalyticsRequest(
     if (!ANALYTICS_PATHS.includes(path)) throw new ApiError("NOT_FOUND", "The requested path does not exist.");
     if (method !== "GET") throw new ApiError("METHOD_NOT_ALLOWED", "This path supports GET.");
 
-    const locations = path === "/locations" ? locationFilter(query) : undefined;
-    const pedestrian = path === "/pedestrian-counts" ? pedestrianFilter(query) : undefined;
-    if (path === "/health") validateHealthQuery(query);
+    const read = routes[path]?.(query);
+    if (!read) validateHealthQuery(query);
     const { version, repository } = await service.provider.getRepository();
-    const result = locations ? await repository.listLocations(locations)
-      : pedestrian ? await repository.getPedestrianCounts(pedestrian)
-        : {
-          status: "ok", snapshotVersion: version, sourceMode: service.sourceMode, timezone: TIMEZONE, crs: CRS,
-        } satisfies HealthResponse;
+    const result = read ? await read(repository) : {
+      status: "ok", snapshotVersion: version, sourceMode: service.sourceMode, timezone: TIMEZONE, crs: CRS,
+    } satisfies HealthResponse;
     const body = JSON.stringify(result);
     return { statusCode: 200, headers: { ...headers, "x-snapshot-version": version }, body };
   } catch (cause) {

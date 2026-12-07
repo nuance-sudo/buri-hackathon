@@ -1,9 +1,13 @@
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join, dirname, resolve } from "node:path";
 import { isJstTimestamp } from "../contracts/dates.js";
+import { STATIC_FEATURE_TABLES } from "../contracts/static-features.js";
+import type { StaticFeatureTable } from "../contracts/static-features.js";
+import { loadLocalExtensions } from "./local-extensions.js";
+import type { ExtensionOptions } from "./local-extensions.js";
 import { TABLES } from "../contracts/schemas.js";
 import {
-  DELIVERY_FORMAT, DELIVERY_TABLES, DeliverySnapshotAdapter, POINTER_KEY, digest, manifestKey, tableKey,
+  DELIVERY_FORMAT, DELIVERY_TABLES, DeliverySnapshotAdapter, POINTER_KEY, digest, manifestKey, parkingKey, tableKey,
 } from "./delivery-repository.js";
 import type { DeliveryManifest, SnapshotPointer } from "./delivery-repository.js";
 import { DuckDBParquetAdapter } from "./duckdb-local.js";
@@ -18,6 +22,7 @@ export interface DeliveryExportOptions {
   version: string;
   publishedAtJst: string;
   format?: "duckdb" | "fabric" | "auto";
+  extensions?: ExtensionOptions;
 }
 
 async function sourceAdapter(directory: string, format: DeliveryExportOptions["format"]) {
@@ -36,7 +41,7 @@ async function sourceAdapter(directory: string, format: DeliveryExportOptions["f
 }
 
 function encodeRows(rows: readonly Row[], name: string): string {
-  const columns = TABLES[name].columns;
+  const columns = (TABLES[name] ?? STATIC_FEATURE_TABLES[name as StaticFeatureTable]).columns;
   const records = rows.map((row) => {
     if (Object.keys(row).length !== columns.length) throw new Error(`Invalid columns for ${name}`);
     const fields = columns.map(({ name: field }) => {
@@ -53,7 +58,7 @@ function encodeRows(rows: readonly Row[], name: string): string {
 }
 
 export async function exportDeliverySnapshot(
-  sourceDir: string, outputDir: string, { version, publishedAtJst, format }: DeliveryExportOptions,
+  sourceDir: string, outputDir: string, { version, publishedAtJst, format, extensions }: DeliveryExportOptions,
 ): Promise<SnapshotPointer> {
   const pointer = { version, manifestKey: manifestKey(version), publishedAtJst };
   if (!isJstTimestamp(publishedAtJst)) throw new Error("Publication timestamp must be an ISO timestamp in JST");
@@ -89,10 +94,23 @@ export async function exportDeliverySnapshot(
         const key = tableKey(version, name);
         tables[name] = { key, rowCount: rows.length, sha256: await writeObject(key, encodeRows(rows, name)) };
       }
+      const extensionTables: NonNullable<DeliveryManifest["extensionTables"]> = {};
+      const extras = await loadLocalExtensions(extensions ?? {});
+      for (const [name, rows] of Object.entries(extras.tables)) {
+        const key = tableKey(version, name);
+        extensionTables[name] = { key, rowCount: rows.length, sha256: await writeObject(key, encodeRows(rows, name)) };
+      }
+      const parking = extras.parkingFacilities;
+      const parkingReference = parking && {
+        key: parkingKey(version), rowCount: parking.length,
+        sha256: await writeObject(parkingKey(version), JSON.stringify(parking) + "\n"),
+      };
       await writeObject(pointer.manifestKey, JSON.stringify({
         format: DELIVERY_FORMAT, schemaVersion: metadata.schema_version, snapshotVersion: version,
         timezone: metadata.timezone, crs: metadata.crs, dataClassification: metadata.data_classification,
         notes: metadata.notes, generation: metadata.generation, tables,
+        ...(Object.keys(extensionTables).length ? { extensionTables } : {}),
+        ...(parkingReference ? { parkingReference } : {}),
       }) + "\n");
       await DeliverySnapshotAdapter.load(new FileSnapshotObjectStore(stage), version);
       await writeObject(POINTER_KEY, JSON.stringify(pointer) + "\n");
