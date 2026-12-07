@@ -44,7 +44,6 @@ export function App() {
   const [tab, setTab] = useState<Tab>("context");
   const [radius, setRadius] = useState<250 | 500>(250);
   const [showRange, setShowRange] = useState(false);
-  const [showParking, setShowParking] = useState(true);
   const [focusPoint, setFocusPoint] = useState<{ longitude: number; latitude: number; key: number }>();
 
   const locations = useApi<AnalyticsResult<Location>>("locations", { locationType: "camera" });
@@ -219,18 +218,12 @@ export function App() {
             <label><input type="checkbox" checked={showRange} onChange={(event) => setShowRange(event.target.checked)} />選択地点の集計圏リング</label>
             <Segment<250 | 500> label="リングの半径" value={radius} options={[[250, "250m"], [500, "500m"]]} choose={(value) => { setRadius(value); setShowRange(true); }} />
           </div>
-          {!!context?.result?.parkingFacilities?.length && (
-            <div className="ring-row parking-row">
-              <label><input type="checkbox" checked={showParking} onChange={(event) => setShowParking(event.target.checked)} />市営駐車場 (P) · R6 4施設</label>
-            </div>
-          )}
         </section>
       </aside>
       {locations?.result && sites.length ? <PulseMap sites={sites} samples={samples} mode={mode} tilted={view === "tilted"}
         reduced={reducedMotion} maxValue={maxValue} basemap={basemap} setBasemap={setMapChoice} primary={drawer || showRange ? primary : undefined}
         comparisonId={drawer && tab === "compare" ? other?.locationId : undefined} radius={showRange ? radius : undefined}
-        parking={showParking ? context?.result?.parkingFacilities : undefined} activeEvents={activeEvents} focusPoint={focusPoint}
-        selectSite={openSite} synthetic={synthetic} /> :
+        activeEvents={activeEvents} focusPoint={focusPoint} selectSite={openSite} synthetic={synthetic} /> :
         <section className="map-frame map-empty" aria-label="観測地点の地図">{locations?.result ? "観測地点はありません。" : "観測地点を取得中…"}</section>}
       <Timeline sites={sites} slots={slots} weather={weather?.result?.items} hour={hour} first={first} setHour={setHour}
         setFirst={(value) => { setFirst(value); setHour((current) => Math.max(current, value)); }} playing={playing} setPlaying={setPlaying} />

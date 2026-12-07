@@ -4,8 +4,8 @@ import type { ExpressionSpecification, GeoJSONSource, LayerSpecification } from 
 import { Protocol } from "pmtiles";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
-import type { Location, ParkingFacility } from "../../../../src/contracts/models.js";
-import { diffColor, fmt, observationLabel, observationState, rateLabel, shortName, signed, volumeColor } from "./analysis.js";
+import type { Location } from "../../../../src/contracts/models.js";
+import { diffColor, observationLabel, observationState, rateLabel, shortName, signed, volumeColor } from "./analysis.js";
 import { BASEMAPS, mapStyle, photoPaint } from "./basemaps.js";
 import type { Basemap } from "./basemaps.js";
 import type { DayEventEntry } from "./Calendar.js";
@@ -92,7 +92,6 @@ const overlays: LayerSpecification[] = [
 ];
 
 const CLICK_LAYERS = ["pulse-core", "pulse-ring", "diff-sites", "heat-sites", "flow-columns", "columns-ground"];
-const PARKING_SCOPE_NOTE = "富山市営4施設の利用実績。民間駐車場や全来街者数は含まない。";
 
 maplibre.setWorkerUrl(workerUrl);
 
@@ -116,7 +115,6 @@ interface Props {
   primary?: Location;
   comparisonId?: string;
   radius?: 250 | 500;
-  parking?: readonly ParkingFacility[];
   activeEvents?: readonly DayEventEntry[];
   focusPoint?: { longitude: number; latitude: number; key: number };
   selectSite: (id: string) => void;
@@ -184,7 +182,7 @@ function placeLabels(map: maplibre.Map, items: MarkerItem[], primaryId?: string,
 
 export function PulseMap(props: Props) {
   const { sites, samples, mode, tilted, reduced, maxValue, basemap, setBasemap, primary,
-    comparisonId, radius, parking, activeEvents, focusPoint, selectSite, synthetic } = props;
+    comparisonId, radius, activeEvents, focusPoint, selectSite, synthetic } = props;
   const host = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<maplibre.Map>();
   const [ready, setReady] = useState(false);
@@ -341,30 +339,6 @@ export function PulseMap(props: Props) {
     const range = primary && radius ? [polygon(metersRing(position(primary), radius), {})] : [];
     (map.getSource("radius") as GeoJSONSource | undefined)?.setData(collection(range));
   }, [map, ready, primary, radius]);
-
-  // Municipal parking P pins on the map
-  useEffect(() => {
-    if (!map) return;
-    const markers = (parking ?? []).map((facility) => {
-      const pin = document.createElement("button");
-      pin.type = "button";
-      pin.className = "parking-pin";
-      pin.textContent = "P";
-      pin.setAttribute("aria-label", `市営駐車場 ${facility.name}`);
-      const details = document.createElement("div");
-      details.className = "map-popup-card";
-      const title = document.createElement("strong");
-      title.textContent = `${facility.name} 市営駐車場`;
-      const stats = document.createElement("p");
-      stats.textContent = `収容 ${fmt(facility.capacity, "台")} · 年間利用 ${fmt(facility.annualUsage, "台")}（R6 決算）`;
-      const note = document.createElement("small");
-      note.textContent = PARKING_SCOPE_NOTE;
-      details.append(title, stats, note);
-      return new maplibre.Marker({ element: pin }).setLngLat(position(facility))
-        .setPopup(new maplibre.Popup({ offset: 16 }).setDOMContent(details)).addTo(map);
-    });
-    return () => { markers.forEach((marker) => marker.remove()); };
-  }, [map, parking]);
 
   // Active event venue pins on the map
   useEffect(() => {

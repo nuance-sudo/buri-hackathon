@@ -110,14 +110,6 @@ test("opens camera context, compares radii and places, and toggles the extension
   await expect(frame).toHaveAttribute("data-ring", "off");
   await ringToggle.check();
   await expect(frame).toHaveAttribute("data-ring", "on");
-  // Municipal parking P pins sit directly on the map and show the R6 scope note in their popup
-  const parkPin = page.getByRole("button", { name: "市営駐車場 Synthetic Parking 01" });
-  await expect(parkPin).toBeVisible();
-  await parkPin.click();
-  await expect(page.getByText("富山市営4施設の利用実績。民間駐車場や全来街者数は含まない。")).toBeVisible();
-  const parkToggle = page.getByRole("checkbox", { name: /市営駐車場/ });
-  await parkToggle.uncheck();
-  await expect(parkPin).toHaveCount(0);
   expect(traffic).toEqual({ external: [], console: [], httpErrors: [] });
 });
 

@@ -151,7 +151,6 @@ button.calendar-date[data-missing] .day-total { color: #95a4ad; }
 .legend-missing { border: 1.5px dashed #abbfc8; background: #9ab4be20; }
 .legend p { margin-top: 6px; line-height: 1.55; }
 .ring-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.ring-row + .parking-row { margin-top: 8px; padding-top: 8px; border-top: 1px solid #223842; }
 .ring-row label { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 650; color: #c7dde6; }
 .ring-row .segment button { padding: 4px 8px; font-size: .72rem; }
 .map-frame { position: relative; overflow: hidden; min-height: 345px; isolation: isolate; }
@@ -192,10 +191,6 @@ button.calendar-date[data-missing] .day-total { color: #95a4ad; }
 .site-label[data-hidden="true"] { visibility: hidden; }
 .map-point:hover .site-label[data-hidden="true"], .map-point:focus-visible .site-label[data-hidden="true"] { visibility: visible; translate: 16px -50% !important; }
 .map-point[data-state="missing"] .site-label { border-style: dashed; }
-.parking-pin {
-  border-radius: 6px; border: 1.5px solid #90b8ff; background: #1d3c6e; color: #eef5ff;
-  font-weight: 800; font-size: .75rem; padding: 2px 6px; box-shadow: 0 2px 10px #061324aa;
-}
 .venue-pin {
   appearance: none; border: 0; background: transparent; padding: 0; z-index: 3;
 }
