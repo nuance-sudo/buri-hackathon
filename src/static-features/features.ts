@@ -70,7 +70,7 @@ export function filterAsOf<T extends Version>(versions: readonly T[], asOfAtJst:
 }
 
 type LocationVersion = Version & { location_id: string; radius_m: RadiusM };
-export function joinStaticFeaturesAsOf<
+export function selectLocationVersionsAsOf<
   T extends { location_id: string; as_of_at_jst: string }, F extends LocationVersion,
 >(targets: readonly T[], features: readonly F[], radiusM: RadiusM) {
   if (!RADII_M.includes(radiusM)) throw new Error(`Unsupported radius: ${radiusM}`);
@@ -87,10 +87,14 @@ export function joinStaticFeaturesAsOf<
       throw new Error("Duplicate location/radius/statistical date");
     }
   }
-  return targets.map((target) => ({
-    ...target,
-    mesh_features: filterAsOf(byId.get(target.location_id) ?? [], target.as_of_at_jst)[0] ?? null,
-  }));
+  return targets.map((target) => filterAsOf(byId.get(target.location_id) ?? [], target.as_of_at_jst)[0] ?? null);
+}
+
+export function joinStaticFeaturesAsOf<
+  T extends { location_id: string; as_of_at_jst: string }, F extends LocationVersion,
+>(targets: readonly T[], features: readonly F[], radiusM: RadiusM) {
+  const selected = selectLocationVersionsAsOf(targets, features, radiusM);
+  return targets.map((target, i) => ({ ...target, mesh_features: selected[i] }));
 }
 
 function validateVersions(manifest: Manifest) {

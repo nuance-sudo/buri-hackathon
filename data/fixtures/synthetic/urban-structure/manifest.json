@@ -1,0 +1,17 @@
+{
+  "stat_reference_date": "2025-01-01",
+  "published_at_jst": "2025-02-01T00:00:00.000002+09:00",
+  "valid_from_date": "2025-01-01",
+  "valid_until_date": null,
+  "data_classification": "synthetic_fixture",
+  "source_id": "synthetic-urban",
+  "dataset_version": "fiction-v1",
+  "fetched_at_jst": "2025-02-02T00:00:00+09:00",
+  "overture_release": "fiction-v1",
+  "source_versions": {
+    "places": "fiction-v1",
+    "transportation": "fiction-v1",
+    "road_census": "fiction",
+    "municipal_parking": "fiction"
+  }
+}

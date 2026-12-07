@@ -1,0 +1,33 @@
+{
+  "crs": "EPSG:4326",
+  "facilities": [
+    {
+      "id": "lot-1",
+      "longitude": 0.00044915764205976066,
+      "latitude": 0.0,
+      "capacity": 10,
+      "annualUsage": 1000
+    },
+    {
+      "id": "lot-2",
+      "longitude": -0.002694945852358564,
+      "latitude": 0.0,
+      "capacity": 20,
+      "annualUsage": 2000
+    },
+    {
+      "id": "lot-3",
+      "longitude": 0.00377292419330199,
+      "latitude": 0.0,
+      "capacity": 30,
+      "annualUsage": 3000
+    },
+    {
+      "id": "lot-4",
+      "longitude": 0.008533995199135454,
+      "latitude": 0.0,
+      "capacity": 40,
+      "annualUsage": 4000
+    }
+  ]
+}

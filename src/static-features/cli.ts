@@ -3,13 +3,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, w
 import { dirname, join, resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import { connect, copyParquet, readJson, sha256, sqlString, writeJson } from "../adapters/storage.js";
-import type { Row } from "../adapters/storage.js";
-import { jsonSchema, sparkSchema, TYPE_MAPPINGS } from "../contracts/schemas.js";
-import { STATIC_FEATURE_TABLES } from "../contracts/static-features.js";
-import type { StaticFeatureTable } from "../contracts/static-features.js";
+import { readJson, sha256, writeJson } from "../adapters/storage.js";
+import { MESH_FEATURE_TABLES } from "../contracts/static-features.js";
+import type { MeshFeatureTable } from "../contracts/static-features.js";
 import { buildStaticFeatures } from "./features.js";
 import { verifyReal } from "./verification.js";
+import { exportFeatureContracts, writeFeatureParquet } from "./storage.js";
 import type { ReferenceLocation } from "./features.js";
 
 const ARTIFACTS = ".artifacts/issue-32";
@@ -17,7 +16,7 @@ const BRONZE = join(ARTIFACTS, "bronze");
 const REAL_MANIFEST = "src/static-features/toyama-mesh-plus.json";
 const CAMERA_MASTER = "data/reference/toyama_ai_camera_locations.json";
 const USER_AGENT = "TOYAMA-PULSE/issue-32 (official open-data ZIP download; github.com/nuance-sudo/buri-hackathon)";
-const TABLE_NAMES = Object.keys(STATIC_FEATURE_TABLES) as StaticFeatureTable[];
+const TABLE_NAMES = Object.keys(MESH_FEATURE_TABLES) as MeshFeatureTable[];
 
 interface Receipt {
   file: string;
@@ -60,35 +59,6 @@ async function fetchArchives() {
     console.log(`Downloaded ZIP: ${file} ${digest}`);
   }
   writeJson(ledger, receipts);
-}
-
-function exportContracts(output: string) {
-  mkdirSync(output, { recursive: true });
-  for (const table of Object.values(STATIC_FEATURE_TABLES)) {
-    writeJson(join(output, `${table.name}.schema.json`), jsonSchema(table));
-    writeJson(join(output, `${table.name}.spark.json`), sparkSchema(table));
-  }
-  writeJson(join(output, "type-mappings.json"), TYPE_MAPPINGS);
-}
-
-async function writeParquet(name: StaticFeatureTable, rows: Row[], output: string) {
-  const table = STATIC_FEATURE_TABLES[name];
-  const { db, close } = await connect([output]);
-  try {
-    const columns = table.columns.map((column) => ({
-      ...column, duckdb: TYPE_MAPPINGS[column.logicalType].duckdb,
-    }));
-    const file = join(output, `${name}.json`);
-    writeJson(file, rows);
-    const ddl = columns.map(({ name, duckdb, nullable }) => `${name} ${duckdb}${nullable ? "" : " NOT NULL"}`);
-    const types = columns.map(({ name, duckdb }) => `${name}: ${sqlString(duckdb)}`);
-    const key = table.primaryKey.join(", ");
-    await db.run(`CREATE TABLE ${name} (${ddl.join(", ")}, PRIMARY KEY (${key}))`);
-    await db.run(`INSERT INTO ${name} SELECT * FROM read_json(${sqlString(file)}, format='array', columns={${types.join(", ")}})`);
-    await copyParquet(db, `SELECT * FROM ${name} ORDER BY ${key}`, join(output, `${name}.parquet`));
-  } finally {
-    close();
-  }
 }
 
 function summarize(data: ReturnType<typeof buildStaticFeatures>) {
@@ -143,7 +113,7 @@ async function build(output: string, manifest: string, input: string, reference:
   mkdirSync(dirname(target), { recursive: true });
   const temp = mkdtempSync(join(dirname(target), ".mesh-plus-"));
   try {
-    for (const name of TABLE_NAMES) await writeParquet(name, data[name], temp);
+    for (const name of TABLE_NAMES) await writeFeatureParquet(MESH_FEATURE_TABLES[name], data[name], temp);
     writeJson(join(temp, "coverage-summary.json"), summarize(data));
     try {
       renameSync(temp, target);
@@ -168,7 +138,7 @@ try {
     args, options: { output: { type: "string" }, fixture: { type: "string" } },
   });
   if (command === "fetch" && !output && !fixture) await fetchArchives();
-  else if (command === "contracts" && output && !fixture) exportContracts(output);
+  else if (command === "contracts" && output && !fixture) exportFeatureContracts(output, Object.values(MESH_FEATURE_TABLES));
   else if (command === "build" && fixture && output) {
     await build(output, join(fixture, "manifest.json"), fixture, join(fixture, "locations.json"), true);
   } else if (command === "build" && !fixture && !output) {

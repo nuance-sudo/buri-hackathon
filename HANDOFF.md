@@ -21,6 +21,10 @@
 
 MESH＋公式 ZIP 4 件を取得し、R3〜R7 の 27 地点×250 m／500 m を TypeScript と Fabric 用 Python で実装・ローカル照合済み。既存の発行時刻と地点 ID から使える版を選べる。年齢構成は e-Stat を補完候補として記録し、#27 E の精度比較と Fabric 実環境は後続で扱う。 [調査・27 地点の結果](docs/data-mesh-plus.md) · [ADR 0006](docs/adr/0006-static-mesh-population-features.md)
 
+## #33 準静的な都市構造特徴量
+
+Overture の公開 GeoParquet、2021 年度道路交通センサス、令和 6 年度の市営駐車場利用実績を 27 地点に結合した。TypeScript／Fabric 用 Python／ローカル PySpark で 54 行を照合済み。#27 Model E には発行時刻で版を選ぶ左結合を提供した。予測改善の比較と OneLake 接続は後続で扱う。 [利用条件・カバレッジ・再現手順](docs/data-urban-structure.md) · [ADR 0007](docs/adr/0007-urban-structure-static-features.md)
+
 ## 1. 企画の決定事項
 
 **TOYAMA PULSE（仮称）— 人の動きから、街を読み解く。**

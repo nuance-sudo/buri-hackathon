@@ -1,0 +1,131 @@
+{
+  "crs": "EPSG:4326",
+  "surveyYear": 2021,
+  "municipalityCode": "16201",
+  "sourceUrl": "https://www.mlit.go.jp/road/census/r3/data/csv/kasyo16.csv",
+  "sectionMapUrl": "https://www.hrr.mlit.go.jp/toyama/common/old/jyutai/pdf/toyama_2.pdf#page=1",
+  "coordinateAttribution": "出典 国土地理院（地理院地図・標準地図）、国土交通省。TOYAMA PULSE が公表区間の接続路線・観測地名と地図を照合し参照点を付与。",
+  "method": "視認できる道路と公表表の接続路線・区間長・観測地名を照合した中心地区間の代表点。観測機器の位置や区間全体を表す線形データを提供するものではない。",
+  "sections": [
+    {
+      "id": "16300410220",
+      "longitude": 137.21177,
+      "latitude": 36.6841,
+      "coordinatePrecision": "approximate_street_block",
+      "coordinateSourceUrl": "https://maps.gsi.go.jp/#16/36.68410/137.21177/&base=std&ls=std&disp=1",
+      "coordinateSourceFetchedAt": "2026-12-07T21:07:00+09:00",
+      "observed": true,
+      "basis": "国道41号の花園町二丁目付近。基本表にある観測地名を地理院地図の町名と国道に照合した街区代表点。"
+    },
+    {
+      "id": "16300410230",
+      "longitude": 137.21426,
+      "latitude": 36.69182,
+      "coordinatePrecision": "approximate_street_block",
+      "coordinateSourceUrl": "https://maps.gsi.go.jp/#16/36.69182/137.21426/&base=std&ls=std&disp=1",
+      "coordinateSourceFetchedAt": "2026-12-07T21:07:00+09:00",
+      "observed": false,
+      "basis": "国道41号の城址公園前（県道44号）から荒町側の接続点まで、約0.3 kmの区間代表点。観測値は双代町から転用。"
+    },
+    {
+      "id": "16300410240",
+      "longitude": 137.21842,
+      "latitude": 36.69205,
+      "coordinatePrecision": "approximate_street_block",
+      "coordinateSourceUrl": "https://maps.gsi.go.jp/#16/36.69205/137.21842/&base=std&ls=std&disp=1",
+      "coordinateSourceFetchedAt": "2026-12-07T21:07:00+09:00",
+      "observed": false,
+      "basis": "荒町側接続点と北新町（県道30号）の間、国道41号上の区間代表点。観測値は双代町から転用。"
+    },
+    {
+      "id": "16300410250",
+      "longitude": 137.22379,
+      "latitude": 36.69258,
+      "coordinatePrecision": "approximate_street_block",
+      "coordinateSourceUrl": "https://maps.gsi.go.jp/#16/36.69258/137.22379/&base=std&ls=std&disp=1",
+      "coordinateSourceFetchedAt": "2026-12-07T21:07:00+09:00",
+      "observed": false,
+      "basis": "北新町（県道30号）から稲荷町側（県道172号）の間、国道41号上の区間代表点。観測値は双代町から転用。"
+    },
+    {
+      "id": "16400060010",
+      "longitude": 137.21572,
+      "latitude": 36.69019,
+      "coordinatePrecision": "approximate_street_block",
+      "coordinateSourceUrl": "https://maps.gsi.go.jp/#16/36.69019/137.21572/&base=std&ls=std&disp=1",
+      "coordinateSourceFetchedAt": "2026-12-07T21:07:00+09:00",
+      "observed": false,
+      "basis": "荒町側の国道41号接続点から堤町通り（県道43号接続側）までの南北道路上の区間代表点。"
+    },
+    {
+      "id": "16400060020",
+      "longitude": 137.21882,
+      "latitude": 36.68894,
+      "coordinatePrecision": "approximate_street_block",
+      "coordinateSourceUrl": "https://maps.gsi.go.jp/#16/36.68894/137.21882/&base=std&ls=std&disp=1",
+      "coordinateSourceFetchedAt": "2026-12-07T21:07:00+09:00",
+      "observed": false,
+      "basis": "堤町通りの県道43号接続点から市道大泉線側に向かう県道6号上の区間代表点。"
+    },
+    {
+      "id": "16400220010",
+      "longitude": 137.21602,
+      "latitude": 36.69569,
+      "coordinatePrecision": "approximate_street_block",
+      "coordinateSourceUrl": "https://maps.gsi.go.jp/#16/36.69569/137.21602/&base=std&ls=std&disp=1",
+      "coordinateSourceFetchedAt": "2026-12-07T21:07:00+09:00",
+      "observed": false,
+      "basis": "富山駅南東側〜荒町の富山停車場線。地理院地図の電気ビル前停留場付近の道路上に区間代表点を置いた。"
+    },
+    {
+      "id": "16400300060",
+      "longitude": 137.22055,
+      "latitude": 36.69624,
+      "coordinatePrecision": "approximate_street_block",
+      "coordinateSourceUrl": "https://maps.gsi.go.jp/#16/36.69624/137.22055/&base=std&ls=std&disp=1",
+      "coordinateSourceFetchedAt": "2026-12-07T21:07:00+09:00",
+      "observed": false,
+      "basis": "県道30号の北新町（国道41号）より北、千歳町の道路上の区間代表点。"
+    },
+    {
+      "id": "16400430010",
+      "longitude": 137.21576,
+      "latitude": 36.68582,
+      "coordinatePrecision": "approximate_street_block",
+      "coordinateSourceUrl": "https://maps.gsi.go.jp/#16/36.68582/137.21576/&base=std&ls=std&disp=1",
+      "coordinateSourceFetchedAt": "2026-12-07T21:07:00+09:00",
+      "observed": false,
+      "basis": "堤町通り側（県道6号）から県道179号側に向かう富山上滝立山線の南田町付近の区間代表点。"
+    },
+    {
+      "id": "16400440010",
+      "longitude": 137.20984,
+      "latitude": 36.69206,
+      "coordinatePrecision": "approximate_street_block",
+      "coordinateSourceUrl": "https://maps.gsi.go.jp/#16/36.69206/137.20984/&base=std&ls=std&disp=1",
+      "coordinateSourceFetchedAt": "2026-12-07T21:07:00+09:00",
+      "observed": false,
+      "basis": "県道44号の城址公園前から諏訪川原（県道208号）の間、丸の内の道路上の区間代表点。観測値は安野屋交差点から転用。"
+    },
+    {
+      "id": "16400440020",
+      "longitude": 137.20366,
+      "latitude": 36.69263,
+      "coordinatePrecision": "approximate_street_block",
+      "coordinateSourceUrl": "https://maps.gsi.go.jp/#16/36.69263/137.20366/&base=std&ls=std&disp=1",
+      "coordinateSourceFetchedAt": "2026-12-07T21:07:00+09:00",
+      "observed": true,
+      "basis": "県道44号の安野屋交差点付近。基本表の観測地名を地方整備局の交差点位置図と地理院地図で照合。"
+    },
+    {
+      "id": "16602080060",
+      "longitude": 137.20731,
+      "latitude": 36.69225,
+      "coordinatePrecision": "approximate_street_block",
+      "coordinateSourceUrl": "https://maps.gsi.go.jp/#16/36.69225/137.20731/&base=std&ls=std&disp=1",
+      "coordinateSourceFetchedAt": "2026-12-07T21:07:00+09:00",
+      "observed": true,
+      "basis": "県道208号と県道44号の接続点にあたる諏訪川原交差点付近。基本表の観測地名と道路接続を照合。"
+    }
+  ]
+}
