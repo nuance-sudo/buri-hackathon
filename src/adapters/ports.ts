@@ -1,6 +1,7 @@
 import type { DataClassification, LocationType } from "../contracts/enums.js";
 import type {
-  AnalyticsResult, Event, Location, PedestrianCount, PedestrianProfile, Provenance,
+  AnalyticsResult, CalendarDayType, Event, Location, LocationContextResult, MeshProfileItem,
+  PedestrianCount, PedestrianDateSummary, PedestrianProfile, Provenance,
   RippleComparison, TransitHour, TramAccess, WeatherHour,
 } from "../contracts/models.js";
 import type { columnMetadata } from "../contracts/schemas.js";
@@ -11,8 +12,17 @@ export interface DateRange {
   dateTo?: string;
 }
 export interface LocationFilter { locationType?: LocationType; areaId?: string }
-export interface ProfileFilter { locationId?: string; coreHoursOnly?: boolean }
-export interface PedestrianFilter extends DateRange, ProfileFilter { hourJst?: number }
+export interface ProfileFilter { locationId?: string; coreHoursOnly?: boolean; calendarDayType?: CalendarDayType }
+export interface PedestrianDateFilter extends DateRange { locationId?: string }
+export interface PedestrianFilter extends PedestrianDateFilter, ProfileFilter { hourJst?: number }
+export interface ContextFilter { locationId?: string; radiusM?: 250 | 500 }
+export interface MeshFilter {
+  statReferenceDate?: string;
+  minLon?: number;
+  maxLon?: number;
+  minLat?: number;
+  maxLat?: number;
+}
 export interface WeatherFilter extends DateRange { stationId?: string; includeAuxiliary?: boolean }
 export interface AccessFilter { cameraLocationId?: string; maxDistanceMeters?: number }
 export interface RippleFilter { requireWeatherMatch?: boolean }
@@ -23,6 +33,9 @@ export interface AnalyticsRepository {
   listLocations(filter?: LocationFilter): Promise<AnalyticsResult<Location>>;
   getPedestrianCounts(filter?: PedestrianFilter): Promise<AnalyticsResult<PedestrianCount>>;
   getPedestrianHourlyProfile(filter?: ProfileFilter): Promise<AnalyticsResult<PedestrianProfile>>;
+  listPedestrianDates(filter?: PedestrianDateFilter): Promise<AnalyticsResult<PedestrianDateSummary>>;
+  getLocationContext(filter?: ContextFilter): Promise<LocationContextResult>;
+  getMeshProfiles(filter?: MeshFilter): Promise<AnalyticsResult<MeshProfileItem>>;
   getTransitStopHourly(targetDateJst: string, stopId?: string): Promise<AnalyticsResult<TransitHour>>;
   getWeatherHourly(filter?: WeatherFilter): Promise<AnalyticsResult<WeatherHour>>;
   listEvents(filter?: DateRange): Promise<AnalyticsResult<Event>>;

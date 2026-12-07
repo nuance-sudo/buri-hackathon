@@ -15,6 +15,7 @@
     "contract:export": "node dist/contracts/export-cli.js",
     "build:lambda": "node dist/api/build-lambda.js",
     "snapshot:export": "node dist/adapters/delivery-snapshot-cli.js",
+    "preview:toyama": "npm run build && npm --prefix apps/web run build && node dist/api/preview-toyama.js",
     "api:local": "node dist/api/local-server.js",
     "mesh-plus:fetch": "node dist/static-features/cli.js fetch",
     "mesh-plus:contracts": "node dist/static-features/cli.js contracts",

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { unzipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DuckDBParquetAdapter } from "../src/adapters/duckdb-local.js";
+import { loadLocalExtensions } from "../src/adapters/local-extensions.js";
 import { buildFixture } from "../src/adapters/fixture-builder.js";
 import { SnapshotIntegrityError, SnapshotUnavailableError } from "../src/adapters/snapshot-errors.js";
 import { buildLambda } from "../src/api/build-lambda.js";
@@ -16,6 +17,7 @@ import { LocationType } from "../src/contracts/enums.js";
 
 let directory: string;
 let repository: DuckDBParquetAdapter;
+let extended: DuckDBParquetAdapter;
 const provider = { getRepository: vi.fn(async () => ({ version: "local-v1", repository })) };
 const service: AnalyticsService = { provider, sourceMode: "local-duckdb", allowedOrigin: "http://127.0.0.1:4174" };
 
@@ -28,10 +30,13 @@ beforeAll(async () => {
   const fixture = join(directory, "parquet");
   await buildFixture(fixture);
   repository = new DuckDBParquetAdapter(fixture);
+  extended = new DuckDBParquetAdapter(fixture, undefined, await loadLocalExtensions({
+    extensions: "data/fixtures/synthetic/lakehouse-extensions",
+  }));
 });
 
 afterAll(async () => {
-  await repository?.close();
+  await Promise.all([repository?.close(), extended?.close()]);
   await rm(directory, { recursive: true, force: true });
 });
 
@@ -65,6 +70,70 @@ describe("analytics router", () => {
     expect(data.notes[0]).toContain("延べ通過カウント");
   });
 
+  it("serves profiles, daily rollups and primary or auxiliary weather", async () => {
+    const read = async (path: string, query: string) => {
+      const response = await request(path, query);
+      expect(response.statusCode).toBe(200);
+      return JSON.parse(response.body);
+    };
+    const profiles = await read("/pedestrian-profiles", "locationId=SYN_CAM_01&calendarDayType=weekend_holiday&coreHoursOnly=false");
+    expect(profiles.items).toEqual(expect.arrayContaining([expect.objectContaining({ hourJst: 0 })]));
+    expect(profiles.items.every((row: { calendarDayType: string }) => row.calendarDayType === "weekend_holiday")).toBe(true);
+    const days = await read("/pedestrian-dates", "locationId=SYN_CAM_01&dateFrom=2026-05-02&dateTo=2026-05-04");
+    expect(days.items).toMatchObject([
+      { observedDateJst: "2026-05-02", dayOfWeekJa: "土", validLocationCount: 0, allMissingLocationCount: 1, totalPassingCount: null },
+      { observedDateJst: "2026-05-03", validLocationCount: 1, allMissingLocationCount: 0, totalPassingCount: 0 },
+      { observedDateJst: "2026-05-04", isNationalHoliday: true, calendarDayType: "weekend_holiday", validLocationCount: 1 },
+    ]);
+    const weather = await read("/weather-hourly", "dateFrom=2026-05-04&dateTo=2026-05-04&stationId=SYN_MET_01");
+    expect(weather.items).toContainEqual(expect.objectContaining({ isPrimarySource: true, stationId: "SYN_MET_01" }));
+    const auxiliary = await read("/weather-hourly", "stationId=SYN_MET_AUX&includeAuxiliary=true");
+    expect(auxiliary.items).toContainEqual(expect.objectContaining({ stationId: "SYN_MET_AUX", isPrimarySource: false }));
+    expect((await read("/weather-hourly", "stationId=SYN_MET_AUX")).items).toEqual([]);
+  });
+
+  it("joins extended data by camera and radius, and returns mesh cells by version and bounds", async () => {
+    const analytics: AnalyticsService = { ...service, provider: {
+      async getRepository() { return { version: "extended", repository: extended }; },
+    } };
+    const context = await request("/location-context", "locationId=SYN_CAM_01&radiusM=500", "GET", analytics);
+    expect(context.statusCode).toBe(200);
+    const { items, parkingFacilities, provenance } = JSON.parse(context.body);
+    expect(items).toMatchObject([{ locationId: "SYN_CAM_01", radiusM: 500,
+      mesh: { statReferenceDate: "2025-06-30" }, urban: { censusNearestVolumeStatus: "r3_local_observed", municipalParkingCount: 2 },
+    }]);
+    expect(items[0].populationSeries).toHaveLength(5);
+    expect(provenance).not.toHaveLength(0);
+    expect(parkingFacilities[0].id).toBe("SYN_PARK_01");
+    const mesh = await request("/mesh-profiles", "statReferenceDate=2021-06-30&minLon=12.343&maxLon=12.345&maxLat=-23.45", "GET", analytics);
+    expect(mesh.statusCode).toBe(200);
+    expect(JSON.parse(mesh.body).items).toMatchObject([{ populationTotal: null, statYearLabel: "R3" }]);
+    for (const path of ["/location-context", "/mesh-profiles"]) {
+      const legacy = await request(path);
+      expect(legacy.statusCode).toBe(200);
+      expect(JSON.parse(legacy.body)).toMatchObject({ items: [], notes: [expect.stringContaining("準静的都市特徴量")] });
+    }
+  });
+
+  it.each([
+    ["/pedestrian-profiles", "calendarDayType=holiday"],
+    ["/pedestrian-dates", "dateFrom=2026-05-06&dateTo=2026-05-04"],
+    ["/weather-hourly", "includeAuxiliary=1"],
+    ["/location-context", "radiusM=250.0"],
+    ["/mesh-profiles", "minLon=181"],
+    ["/mesh-profiles", "minLat=0&maxLat=-1"],
+    ["/mesh-profiles", "statReferenceDate=2026-02-30"],
+  ])("validates filters and methods for %s", async (path, query) => {
+    for (const invalid of [query, "unknown=1", "locationId=x&locationId=y"]) {
+      const response = await request(path, invalid);
+      expect(response.statusCode).toBe(400);
+      expect(JSON.parse(response.body).error.code).toBe("INVALID_QUERY_PARAMETER");
+    }
+    const method = await request(path, "", "POST");
+    expect(method.statusCode).toBe(405);
+    expect(method.headers.allow).toBe("GET");
+  });
+
   it("accepts leap days, hour endpoints, false, and empty results", async () => {
     for (const query of ["dateFrom=2028-02-29&dateTo=2028-02-29&hourJst=0", "locationId=missing&hourJst=23&coreHoursOnly=false"]) {
       const response = await request("/pedestrian-counts", query);
@@ -94,6 +163,8 @@ describe("analytics router", () => {
     ["/pedestrian-counts", "coreHoursOnly=TRUE", "coreHoursOnly"],
     ["/pedestrian-counts", "coreHoursOnly=0", "coreHoursOnly"],
     ["/pedestrian-counts", "unknown=1", "unknown"],
+    ["/events", "dateFrom=2026-05-05&dateTo=2026-05-04", "dateTo"],
+    ["/events", "unknown=1", "unknown"],
   ])("rejects invalid query %s?%s before opening the snapshot", async (path, query, field) => {
     provider.getRepository.mockClear();
     const response = await request(path, query);
@@ -159,6 +230,8 @@ describe("HTTP entry points", () => {
     await mkdir(join(webRoot, "assets"), { recursive: true });
     await writeFile(join(webRoot, "index.html"), "<h1>Toyama</h1>");
     await writeFile(join(webRoot, "assets", "main.js"), "console.log('Toyama');");
+    await writeFile(join(webRoot, "assets", "map.worker-05.mjs"), "self.onmessage = null");
+    await writeFile(join(webRoot, "assets", "style.test.json"), "{}");
     await writeFile(join(directory, "outside.js"), "not-public");
     await symlink(join(directory, "outside.js"), join(webRoot, "assets", "escape.js"));
     const { server, origin } = await startLocalServer(service, { webRoot });
@@ -166,6 +239,8 @@ describe("HTTP entry points", () => {
       expect(origin).toMatch(/^http:\/\/127\.0\.0\.1:/);
       expect(await (await fetch(origin)).text()).toContain("<h1>Toyama</h1>");
       expect((await fetch(origin + "/assets/main.js")).headers.get("content-type")).toContain("text/javascript");
+      expect((await fetch(origin + "/assets/map.worker-05.mjs")).status).toBe(200);
+      expect((await fetch(origin + "/assets/style.test.json")).headers.get("content-type")).toContain("application/json");
       expect((await fetch(origin + "/health")).headers.get("x-snapshot-version")).toBe("local-v1");
       expect((await fetch(origin + "/locations?areaId=A&areaId=A")).status).toBe(400);
       for (const path of ["/assets/escape.js", "/assets/../outside.js", "/assets/%2e%2e%2foutside.js"]) {

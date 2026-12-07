@@ -91,6 +91,125 @@ export interface PedestrianProfile {
   readonly dataClassification: DataClassification;
 }
 
+export interface PedestrianDateSummary {
+  readonly observedDateJst: string;
+  readonly dayOfWeekIso: number;
+  readonly dayOfWeekJa: string;
+  readonly isWeekend: boolean;
+  readonly isNationalHoliday: boolean;
+  readonly calendarDayType: CalendarDayType;
+  readonly validLocationCount: number;
+  readonly allMissingLocationCount: number;
+  readonly totalPassingCount: number | null;
+  readonly dataClassification: DataClassification;
+}
+
+interface StaticFeatureVersion extends SourcedRow {
+  readonly statReferenceDate: string;
+  readonly publishedAtJst: string;
+  readonly validFromDate: string;
+  readonly validUntilDate: string | null;
+  readonly crs: typeof CRS;
+}
+
+export interface MeshProfileItem extends StaticFeatureVersion {
+  readonly meshCode250m: string;
+  readonly centerLongitude: number;
+  readonly centerLatitude: number;
+  readonly statYearLabel: string;
+  readonly populationTotal: number | null;
+  readonly populationDensityBand: string | null;
+  readonly populationDeltaR3R7: number | null;
+  readonly socialChangeNet: number | null;
+  readonly commercialWalkFlag: boolean | null;
+  readonly commercialMarketFlag: boolean | null;
+  readonly publicFacilityFlag: boolean | null;
+}
+
+export interface LocationMeshFeature extends StaticFeatureVersion {
+  readonly locationId: string;
+  readonly radiusM: 250 | 500;
+  readonly allocationMethod: string;
+  readonly coordinatePrecision: CoordinatePrecision;
+  readonly intersectingMeshCount: number;
+  readonly validMeshCount: number;
+  readonly missingMeshCount: number;
+  readonly coverageRatio: number;
+  readonly populationWeightedSum: number | null;
+  readonly populationDensityPerKm2: number | null;
+  readonly populationDeltaR3R7WeightedSum: number | null;
+  readonly populationDeltaCoverageRatio: number | null;
+  readonly socialChangeNetWeightedSum: number | null;
+  readonly socialChangeCoverageRatio: number | null;
+  readonly commercialWalkCoverageRatio: number | null;
+  readonly commercialMarketCoverageRatio: number | null;
+  readonly publicFacilityCoverageRatio: number | null;
+}
+
+export interface LocationUrbanStructure extends StaticFeatureVersion {
+  readonly locationId: string;
+  readonly radiusM: 250 | 500;
+  readonly coordinatePrecision: CoordinatePrecision;
+  readonly overtureRelease: string;
+  readonly poiTotalCount: number;
+  readonly poiFoodDrinkCount: number;
+  readonly poiRetailCount: number;
+  readonly poiPublicCultureCount: number;
+  readonly poiDeduplicatedCount: number;
+  readonly roadTotalLengthM: number;
+  readonly roadDensityKmPerKm2: number;
+  readonly roadPedestrianLengthM: number;
+  readonly roadPedestrianRatio: number | null;
+  readonly roadLengthByClassJson: string;
+  readonly censusSurveyYear: number;
+  readonly censusMatchedSectionCount: number;
+  readonly censusObservedSectionCount: number;
+  readonly censusNearestSectionId: string | null;
+  readonly censusNearestDistanceM: number | null;
+  readonly censusNearestObserved: boolean | null;
+  readonly censusNearestVolumeStatus: "r3_local_observed" | "r3_observed_elsewhere" | "not_r3_observed" | null;
+  readonly censusNearestObservationHours: number | null;
+  readonly censusNearestVolume12h: number | null;
+  readonly censusNearestVolume24h: number | null;
+  readonly censusNearestCongestionRatio: number | null;
+  readonly censusNearestLanes: number | null;
+  readonly censusNearestRoadWidthM: number | null;
+  readonly censusNearestSidewalkWidthM: number | null;
+  readonly censusNearestHasTramTrack: boolean | null;
+  readonly censusNearestPeakHourJst: number | null;
+  readonly censusNearestPeakHourVolume: number | null;
+  readonly censusNearestHourlyJson: string | null;
+  readonly municipalParkingCount: number;
+  readonly municipalParkingCapacity: number;
+  readonly municipalParkingAnnualUsage: number;
+  readonly municipalParkingNearestDistanceM: number | null;
+  readonly municipalParkingScopeNote: string;
+  readonly sourceVersionsJson: string;
+}
+
+export interface LocationContextItem {
+  readonly locationId: string;
+  readonly radiusM: 250 | 500;
+  readonly mesh: LocationMeshFeature | null;
+  readonly populationSeries: readonly LocationMeshFeature[];
+  readonly urban: LocationUrbanStructure | null;
+  readonly dataClassification: DataClassification;
+}
+
+export interface ParkingFacility {
+  readonly id: string;
+  readonly name: string;
+  readonly longitude: number;
+  readonly latitude: number;
+  readonly coordinatePrecision: CoordinatePrecision;
+  readonly capacity: number;
+  readonly annualUsage: number;
+}
+
+export interface LocationContextResult extends AnalyticsResult<LocationContextItem> {
+  readonly parkingFacilities?: readonly ParkingFacility[];
+}
+
 export interface TransitHour extends SourcedRow {
   readonly stopId: string;
   readonly serviceDateJst: string;

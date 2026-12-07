@@ -1,0 +1,471 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as maplibre from "maplibre-gl";
+import type { ExpressionSpecification, GeoJSONSource, LayerSpecification } from "maplibre-gl";
+import { Protocol } from "pmtiles";
+import "maplibre-gl/dist/maplibre-gl.css";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import type { Location } from "../../../../src/contracts/models.js";
+import { diffColor, observationLabel, observationState, rateLabel, shortName, signed, volumeColor } from "./analysis.js";
+import { BASEMAPS, mapStyle, photoPaint } from "./basemaps.js";
+import type { Basemap } from "./basemaps.js";
+import type { DayEventEntry } from "./Calendar.js";
+import { mapCamera, metersRing } from "./geometry.js";
+import type { Position } from "./geometry.js";
+import { Icon } from "./ui.js";
+
+export type Mode = "pulse" | "heat" | "difference" | "columns";
+export type Sample = { site: Location; value: number | null; change: { delta: number | null; rate: number | null } };
+
+const empty = { type: "FeatureCollection", features: [] } as const;
+const collection = (features: object[]) => ({ type: "FeatureCollection", features }) as Parameters<GeoJSONSource["setData"]>[0];
+const point = (coordinates: Position, properties: object) => ({
+  type: "Feature", geometry: { type: "Point", coordinates }, properties,
+});
+const polygon = (coordinates: Position[], properties: object) => ({
+  type: "Feature", geometry: { type: "Polygon", coordinates: [coordinates] }, properties,
+});
+const position = (site: { longitude: number; latitude: number }): Position => [site.longitude, site.latitude];
+
+const positive: ExpressionSpecification = ["==", ["get", "status"], "positive"];
+const missing: ExpressionSpecification = ["==", ["get", "status"], "missing"];
+const zeroOrMissing: ExpressionSpecification = ["!", positive];
+
+// Well-spaced Toyama landmarks stay prioritized so visible badges stay stable across hours.
+const STABLE_PRIORITY: readonly string[] = ["07", "09", "01", "12", "14", "17", "19", "22", "26", "05"];
+
+const overlays: LayerSpecification[] = [
+  { id: "radius-fill", type: "fill", source: "radius", paint: { "fill-color": "#82ecd0", "fill-opacity": 0.10 } },
+  { id: "radius-line", type: "line", source: "radius", paint: {
+    "line-color": "#94f4d9", "line-width": 2, "line-dasharray": [4, 2],
+  } },
+  { id: "flow-heat", type: "heatmap", source: "heat", paint: {
+    "heatmap-weight": ["get", "weight"], "heatmap-radius": 42, "heatmap-intensity": 1.35, "heatmap-opacity": 0.90,
+    "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(0,0,0,0)",
+      0.15, "#1b5485", 0.38, "#2fbec5", 0.68, "#f1d78f", 1, "#ff906b"],
+  } },
+  { id: "flow-columns", type: "fill-extrusion", source: "columns", paint: {
+    "fill-extrusion-color": ["get", "color"], "fill-extrusion-height": ["get", "height"], "fill-extrusion-opacity": 0.92,
+  } },
+  { id: "pulse-glow", type: "circle", source: "pulse-sites", filter: ["all", ["==", ["get", "mode"], "pulse"], positive], paint: {
+    "circle-radius": ["+", ["get", "ringRadius"], 7],
+    "circle-color": ["get", "color"],
+    "circle-blur": 0.8,
+    "circle-opacity": 0.45,
+  } },
+  { id: "pulse-ring", type: "circle", source: "pulse-sites", filter: ["all", ["==", ["get", "mode"], "pulse"], positive], paint: {
+    "circle-radius": ["get", "ringRadius"],
+    "circle-opacity": 0,
+    "circle-stroke-color": ["get", "color"],
+    "circle-stroke-width": 1.5,
+    "circle-stroke-opacity": 0.78,
+    "circle-stroke-width-transition": { duration: 0 },
+    "circle-stroke-opacity-transition": { duration: 0 },
+  } },
+  { id: "pulse-core", type: "circle", source: "pulse-sites", filter: ["==", ["get", "mode"], "pulse"], paint: {
+    "circle-radius": ["case", positive, ["get", "coreRadius"], 5],
+    "circle-color": ["get", "color"],
+    "circle-opacity": ["case", missing, 0, 0.98],
+    "circle-stroke-width": ["case", positive, 1.2, 2],
+    "circle-stroke-color": ["case", missing, "#b4bec6", "#132630"],
+  } },
+  { id: "heat-sites", type: "circle", source: "pulse-sites", filter: ["==", ["get", "mode"], "heat"], paint: {
+    "circle-radius": ["case", positive, 3.2, 5],
+    "circle-color": ["case", positive, "#d9f1ee", "#4c81f2"],
+    "circle-opacity": ["case", missing, 0, 1],
+    "circle-stroke-width": ["case", positive, 1, 2],
+    "circle-stroke-color": ["case", missing, "#b4bec6", "#132630"],
+  } },
+  { id: "diff-sites", type: "circle", source: "pulse-sites", filter: ["==", ["get", "mode"], "difference"], paint: {
+    "circle-radius": ["case", ["==", ["get", "diffStatus"], "missing"], 5, ["get", "diffRadius"]],
+    "circle-color": ["get", "diffColor"],
+    "circle-opacity": ["case", ["==", ["get", "diffStatus"], "missing"], 0, 0.94],
+    "circle-stroke-width": 1.6,
+    "circle-stroke-color": ["case", ["==", ["get", "diffStatus"], "missing"], "#b4bec6", "#132630"],
+  } },
+  { id: "columns-ground", type: "circle", source: "pulse-sites", filter: ["all", ["==", ["get", "mode"], "columns"], zeroOrMissing], paint: {
+    "circle-radius": 5,
+    "circle-color": "#4c81f2",
+    "circle-opacity": ["case", missing, 0, 1],
+    "circle-stroke-width": 2,
+    "circle-stroke-color": ["case", missing, "#b4bec6", "#132630"],
+  } },
+];
+
+const CLICK_LAYERS = ["pulse-core", "pulse-ring", "diff-sites", "heat-sites", "flow-columns", "columns-ground"];
+
+maplibre.setWorkerUrl(workerUrl);
+
+let protocolRegistered = false;
+function registerPmtiles() {
+  if (protocolRegistered) return;
+  const protocol = new Protocol();
+  maplibre.addProtocol("pmtiles", protocol.tile);
+  protocolRegistered = true;
+}
+
+interface Props {
+  sites: readonly Location[];
+  samples: readonly Sample[];
+  mode: Mode;
+  tilted: boolean;
+  reduced: boolean;
+  maxValue: number;
+  basemap: Basemap;
+  setBasemap: (value: Basemap) => void;
+  primary?: Location;
+  comparisonId?: string;
+  radius?: 250 | 500;
+  activeEvents?: readonly DayEventEntry[];
+  focusPoint?: { longitude: number; latitude: number; key: number };
+  selectSite: (id: string) => void;
+  synthetic: boolean;
+}
+
+type MarkerItem = {
+  site: Location;
+  marker: maplibre.Marker;
+  button: HTMLButtonElement;
+  label: HTMLSpanElement;
+  reading: HTMLElement;
+};
+type Box = { x: number; y: number; w: number; h: number };
+
+function intersects(a: Box, b: Box) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function stablePriority(id: string, primaryId?: string, comparisonId?: string): number {
+  if (id === primaryId) return 1000;
+  if (id === comparisonId) return 900;
+  const idx = STABLE_PRIORITY.indexOf(id);
+  return idx >= 0 ? 500 - idx : 100;
+}
+
+function placeLabels(map: maplibre.Map, items: MarkerItem[], primaryId?: string, comparisonId?: string) {
+  const { clientWidth, clientHeight } = map.getContainer();
+  if (!clientWidth || !clientHeight) return;
+  const ordered = [...items].sort((a, b) =>
+    stablePriority(b.site.locationId, primaryId, comparisonId) - stablePriority(a.site.locationId, primaryId, comparisonId) ||
+    a.site.locationId.localeCompare(b.site.locationId),
+  );
+  const reserved: Box[] = [
+    { x: 0, y: 0, w: 205, h: 58 },
+    { x: clientWidth - 55, y: 0, w: 55, h: 106 },
+    { x: 0, y: clientHeight - 25, w: clientWidth, h: 25 },
+  ];
+  const positions = ordered.map((item) => map.project(position(item.site)));
+  for (const { x, y } of positions) reserved.push({ x: x - 8, y: y - 8, w: 16, h: 16 });
+  const fixedDistance = 16;
+  ordered.forEach(({ label }, index) => {
+    const { x, y } = positions[index];
+    // Use fixed conservative width floor so numeric digit changes never flip label side.
+    const w = Math.max(label.offsetWidth, 118) + 6;
+    const h = Math.max(label.offsetHeight, 24) + 4;
+    const offsets = [
+      [fixedDistance, -h / 2],
+      [-fixedDistance - w, -h / 2],
+      [-w / 2, -h - fixedDistance],
+      [-w / 2, fixedDistance],
+    ];
+    const chosen = offsets.find(([dx, dy]) => {
+      const box = { x: x + dx, y: y + dy, w, h };
+      return box.x >= 6 && box.y >= 6 && box.x + w <= clientWidth - 6 &&
+        box.y + h <= clientHeight - 6 && !reserved.some((other) => intersects(box, other));
+    });
+    label.dataset.hidden = String(!chosen);
+    if (chosen) {
+      label.style.translate = `${chosen[0] + 2}px ${chosen[1] + 2}px`;
+      reserved.push({ x: x + chosen[0], y: y + chosen[1], w, h });
+    }
+  });
+}
+
+export function PulseMap(props: Props) {
+  const { sites, samples, mode, tilted, reduced, maxValue, basemap, setBasemap, primary,
+    comparisonId, radius, activeEvents, focusPoint, selectSite, synthetic } = props;
+  const host = useRef<HTMLDivElement>(null);
+  const [map, setMap] = useState<maplibre.Map>();
+  const [ready, setReady] = useState(false);
+  const [dim, setDim] = useState(true);
+  const [fallback, setFallback] = useState(false);
+  const [mapError, setMapError] = useState("");
+  const camera = useMemo(() => mapCamera(sites), [sites]);
+  const status = useRef({ basemap, selectSite, setBasemap, primaryId: primary?.locationId, comparisonId });
+  status.current = { basemap, selectSite, setBasemap, primaryId: primary?.locationId, comparisonId };
+
+  function fit(target: maplibre.Map) {
+    if (!camera.bounds) return;
+    target.fitBounds(camera.bounds, {
+      padding: Math.min(92, Math.floor(target.getContainer().clientHeight * 0.21)),
+      bearing: 0, maxZoom: synthetic ? 16.2 : 16, duration: 0,
+    });
+  }
+
+  useEffect(() => {
+    if (!host.current) return;
+    registerPmtiles();
+    let instance: maplibre.Map;
+    try {
+      instance = new maplibre.Map({
+        container: host.current, center: camera.center, zoom: 14.5, pitch: 0, maxPitch: 62,
+        attributionControl: false, fadeDuration: 0, renderWorldCopies: false,
+        canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true, failIfMajorPerformanceCaveat: false },
+      });
+    } catch {
+      setMapError("地図の WebGL 描画を開始できませんでした。");
+      return;
+    }
+    fit(instance);
+    const observer = new ResizeObserver(() => instance.resize());
+    observer.observe(host.current);
+    instance.on("error", (event) => {
+      const active = status.current;
+      if (active.basemap !== "offline-grid" &&
+          (("sourceId" in event && event.sourceId === "gsi") || /fetch|tile|pmtiles|network/i.test(event.error.message))) {
+        setFallback(true);
+        active.setBasemap("offline-grid");
+      } else if (active.basemap === "offline-grid") {
+        setMapError(event.error.message);
+      }
+    });
+    instance.on("click", (event) => {
+      const layers = CLICK_LAYERS.filter((layer) => instance.getLayer(layer));
+      if (!layers.length) return;
+      const hit = instance.queryRenderedFeatures(event.point, { layers }).find((feature) => feature.properties?.id);
+      if (hit) status.current.selectSite(String(hit.properties.id));
+    });
+    setMap(instance);
+    return () => { observer.disconnect(); instance.remove(); };
+  }, [camera]);
+
+  useEffect(() => {
+    if (!map) return;
+    function install() {
+      if (!map || map.getSource("radius")) return;
+      for (const name of ["radius", "heat", "columns", "pulse-sites"]) {
+        map.addSource(name, { type: "geojson", data: { ...empty, features: [] } });
+      }
+      for (const layer of overlays) map.addLayer(layer);
+      map.once("idle", () => setReady(true));
+    }
+    setReady(false);
+    map.on("style.load", install);
+    map.setStyle(mapStyle(basemap, camera.center, true), { diff: false });
+    return () => { map.off("style.load", install); };
+  }, [map, basemap, camera]);
+
+  useEffect(() => {
+    if (!map || !ready) return;
+    if (reduced || mode !== "pulse") {
+      if (map.getLayer("pulse-ring")) {
+        map.setPaintProperty("pulse-ring", "circle-stroke-width", 1.5);
+        map.setPaintProperty("pulse-ring", "circle-stroke-opacity", 0.78);
+      }
+      return;
+    }
+    let frame = 0;
+    let last = -Infinity;
+    const tick = (now: number) => {
+      if (now - last >= 42 && map.getLayer("pulse-ring")) {
+        const phase = (now % 2100) / 2100;
+        const wave = (1 - Math.cos(phase * 2 * Math.PI)) / 2;
+        map.setPaintProperty("pulse-ring", "circle-stroke-width", 1.15 + 3 * wave);
+        map.setPaintProperty("pulse-ring", "circle-stroke-opacity", 0.85 - 0.50 * wave);
+        last = now;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [map, ready, reduced, mode]);
+
+  useEffect(() => {
+    if (!ready || !map) return;
+    if (basemap === "gsi-photo" && map.getLayer("raster")) {
+      for (const name of Object.keys(photoPaint) as (keyof typeof photoPaint)[]) {
+        map.setPaintProperty("raster", name, dim ? photoPaint[name] : name === "raster-brightness-max" ? 1 : 0);
+      }
+    }
+  }, [map, ready, basemap, dim]);
+
+  useEffect(() => {
+    if (map) map.easeTo({ pitch: tilted ? 48 : 0, duration: reduced ? 0 : 350 });
+  }, [map, tilted, reduced]);
+
+  useEffect(() => {
+    if (!map || !focusPoint) return;
+    map.easeTo({ center: [focusPoint.longitude, focusPoint.latitude], zoom: Math.max(map.getZoom(), 15.2), duration: reduced ? 0 : 450 });
+  }, [map, focusPoint, reduced]);
+
+  useEffect(() => {
+    if (!map || !ready) return;
+    const sitePoints = samples.map(({ site, value, change }) => {
+      const status = observationState(value);
+      const ratio = value === null || value <= 0 ? 0 : Math.min(1, value / Math.max(1, maxValue));
+      const ringRadius = 6 + ratio * 12;
+      const coreRadius = 3.5 + ratio * 4.5;
+      const absRatePct = change.rate === null ? 40 : Math.min(120, Math.abs(change.rate) * 100);
+      const diffRadius = 5 + (absRatePct / 120) * 7;
+      const diffStatus = observationState(change.delta === null ? null : Math.abs(change.delta));
+      return point(position(site), {
+        id: site.locationId,
+        mode,
+        status,
+        color: volumeColor(value, maxValue),
+        ringRadius,
+        coreRadius,
+        diffStatus,
+        diffColor: diffColor(change.delta, change.rate),
+        diffRadius,
+      });
+    });
+    (map.getSource("pulse-sites") as GeoJSONSource | undefined)?.setData(collection(sitePoints));
+
+    const positiveFeatures = samples.flatMap(({ site, value }) => {
+      if (value === null || value <= 0) return [];
+      const ratio = Math.min(1, value / Math.max(1, maxValue));
+      return [{ site, color: volumeColor(value, maxValue), weight: Math.sqrt(ratio), ratio }];
+    });
+    (map.getSource("heat") as GeoJSONSource | undefined)?.setData(collection(mode === "heat"
+      ? positiveFeatures.map(({ site, weight }) => point(position(site), { weight })) : []));
+    (map.getSource("columns") as GeoJSONSource | undefined)?.setData(collection(mode === "columns"
+      ? positiveFeatures.map(({ site, ratio, color }) => polygon(metersRing(position(site), 14, 8), {
+        id: site.locationId, color, height: 18 + 185 * ratio,
+      })) : []));
+  }, [map, ready, samples, mode, maxValue]);
+
+  useEffect(() => {
+    if (!map || !ready) return;
+    const range = primary && radius ? [polygon(metersRing(position(primary), radius), {})] : [];
+    (map.getSource("radius") as GeoJSONSource | undefined)?.setData(collection(range));
+  }, [map, ready, primary, radius]);
+
+  // Active event venue pins on the map
+  useEffect(() => {
+    if (!map) return;
+    const byVenue = new Map<string, { venue: Location; entries: DayEventEntry[] }>();
+    for (const entry of activeEvents ?? []) {
+      if (!entry.venue) continue;
+      const existing = byVenue.get(entry.venue.locationId);
+      if (existing) existing.entries.push(entry);
+      else byVenue.set(entry.venue.locationId, { venue: entry.venue, entries: [entry] });
+    }
+    const markers = [...byVenue.values()].map(({ venue, entries }) => {
+      const pin = document.createElement("button");
+      pin.type = "button";
+      pin.className = "venue-pin";
+      pin.dataset.venue = venue.locationId;
+      pin.setAttribute("aria-label", `イベント開催地 ${venue.displayName}`);
+      const badge = document.createElement("span");
+      badge.className = "venue-badge";
+      badge.textContent = `★ ${venue.displayName}`;
+      pin.append(badge);
+
+      const details = document.createElement("div");
+      details.className = "map-popup-card";
+      const heading = document.createElement("strong");
+      heading.textContent = `開催地: ${venue.displayName}`;
+      details.append(heading);
+      for (const { event, session } of entries) {
+        const line = document.createElement("p");
+        const start = session.startTimeJst?.slice(0, 5);
+        const end = session.endTimeJst?.slice(0, 5);
+        const time = start && end ? `${start}–${end}` : start ? `${start}〜` : "時刻枠未記載";
+        line.textContent = `${event.eventName}（${time}）`;
+        details.append(line);
+      }
+      const note = document.createElement("small");
+      note.textContent = `${venue.coordinateBasisNote}（${venue.coordinatePrecision}）`;
+      details.append(note);
+      return new maplibre.Marker({ element: pin, anchor: "bottom", offset: [0, -16] }).setLngLat(position(venue))
+        .setPopup(new maplibre.Popup({ offset: 18 }).setDOMContent(details)).addTo(map);
+    });
+    return () => { markers.forEach((marker) => marker.remove()); };
+  }, [map, activeEvents]);
+
+  const markerItems = useRef<MarkerItem[]>([]);
+  useEffect(() => {
+    if (!map) return;
+    const items = sites.map((site) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "map-point";
+      button.dataset.location = site.locationId;
+      const focusRing = document.createElement("span");
+      focusRing.className = "focus-ring";
+      focusRing.setAttribute("aria-hidden", "true");
+      const label = document.createElement("span");
+      label.className = "site-label";
+      label.append(document.createTextNode(shortName(site)));
+      const reading = document.createElement("b");
+      label.append(reading);
+      button.append(focusRing, label);
+      button.onclick = (event) => { event.stopPropagation(); status.current.selectSite(site.locationId); };
+      const marker = new maplibre.Marker({ element: button }).setLngLat(position(site)).addTo(map);
+      return { site, marker, button, label, reading };
+    });
+    markerItems.current = items;
+    const layout = () => placeLabels(map, items, status.current.primaryId, status.current.comparisonId);
+    map.on("move", layout);
+    map.on("resize", layout);
+    return () => {
+      map.off("move", layout);
+      map.off("resize", layout);
+      items.forEach(({ marker }) => marker.remove());
+      markerItems.current = [];
+    };
+  }, [map, sites]);
+
+  // Update text and colors on hourly change WITHOUT reshuffling label positions
+  useEffect(() => {
+    if (!map) return;
+    const items = markerItems.current;
+    const data = new Map(samples.map((sample) => [sample.site.locationId, sample]));
+    for (const item of items) {
+      const { button, reading, site } = item;
+      const sample = data.get(site.locationId);
+      const value = sample?.value ?? null;
+      const change = sample?.change ?? { delta: null, rate: null };
+      const state = observationState(value);
+      const readingText = mode === "difference"
+        ? `${signed(change.delta)} · ${rateLabel(change)}`
+        : observationLabel(value);
+      const color = mode === "difference" ? diffColor(change.delta, change.rate) : volumeColor(value, maxValue);
+      const rank = site.locationId === primary?.locationId ? 3 : site.locationId === comparisonId ? 2 : 1;
+      button.style.setProperty("--site-color", color);
+      button.dataset.state = mode === "difference" ? observationState(change.delta === null ? null : Math.abs(change.delta)) : state;
+      button.dataset.change = change.delta === null ? "missing" : change.delta < 0 ? "down" : "up";
+      button.dataset.focus = rank === 3 ? "primary" : rank === 2 ? "comparison" : "";
+      button.style.zIndex = String(rank);
+      reading.textContent = readingText;
+      button.setAttribute("aria-label", `${site.displayName} ${readingText}`);
+    }
+  }, [map, samples, mode, maxValue, primary, comparisonId]);
+
+  // Re-run label collision placement ONLY on stable structural changes (NOT hourly value ticks)
+  useEffect(() => {
+    if (!map || !ready) return;
+    placeLabels(map, markerItems.current, primary?.locationId, comparisonId);
+  }, [map, ready, sites, mode, primary?.locationId, comparisonId]);
+
+  const base = BASEMAPS[basemap];
+  return <section className="map-frame" aria-label="観測地点の地図" data-mode={mode} data-motion={reduced ? "reduce" : "full"}
+    data-map-ready={ready ? "true" : "false"} data-basemap={basemap} data-ring={primary && radius ? "on" : "off"}>
+    <div className="map-canvas" ref={host} />
+    <details className="basemap-menu">
+      <summary><Icon name="layers" />{synthetic ? "観測地点マップ" : "富山市中心市街地"}</summary>
+      <div className="basemap-options">
+        {(Object.keys(BASEMAPS) as Basemap[]).map((id) => <button type="button" key={id} aria-pressed={basemap === id}
+          onClick={() => { setMapError(""); setFallback(false); setBasemap(id); }}>{BASEMAPS[id].name}</button>)}
+        {basemap === "gsi-photo" && <label><input type="checkbox" checked={dim} onChange={(event) => setDim(event.target.checked)} />航空写真を調光</label>}
+      </div>
+    </details>
+    <div className="map-navigation">
+      <button type="button" aria-label="北を上に戻す" onClick={() => map?.setBearing(0)}>N<Icon name="north" /></button>
+      <button type="button" aria-label="全地点フィット" onClick={() => map && fit(map)}><Icon name="fit" /></button>
+    </div>
+    <div className="map-credit">{base.url ? <a href={base.url} target="_blank" rel="noreferrer">{base.source}</a> : base.source}</div>
+    {fallback && <p className="map-status" role="status">背景タイルを取得できないため経緯度グリッドを表示しています。</p>}
+    {mapError && <p className="map-status" role="alert">{mapError}</p>}
+  </section>;
+}

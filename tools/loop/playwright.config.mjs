@@ -9,7 +9,7 @@ export default defineConfig({
   testMatch: "*.e2e.mjs",
   workers: 1,
   retries: 0,
-  timeout: 15_000,
+  timeout: 45_000,
   reporter: [["list"], ["json", { outputFile: process.env.LOOP_BROWSER_REPORT }]],
   outputDir: process.env.LOOP_BROWSER_RESULTS,
   use: {
@@ -20,6 +20,9 @@ export default defineConfig({
     locale: "ja-JP",
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
-    launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE },
+    launchOptions: {
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
+      args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    },
   },
 });

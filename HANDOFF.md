@@ -2,7 +2,7 @@
 
 最終更新: 2026-12-07\
 対象リポジトリ: https://github.com/nuance-sudo/buri-hackathon  
-状態: 企画・開発契約、検証ハーネス（Stage 1・Stage 2）、人流調査（#4）、GTFS・地図・建物調査（#5）と地図の採用方針を文書化済み。#6 で実イベント 3 件と比較対象 8 日を照合し、#7 でデータ契約、Adapter、27 地点の参照座標を整備した。#8 で Fabric 用 ETL と Stage 1 の独立パリティを実装した。#9 で AWS 分析 API、版付き S3 配信、React 一覧を接続した。#39 で実測気象を obsdl に統一した。次は #10 の地図、#14 の実環境統合、#30 の気象整備と #26〜#28 の予測実験。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md)
+状態: 企画・開発契約、検証ハーネス（Stage 1・Stage 2）、人流調査（#4）、GTFS・地図・建物調査（#5）と地図の採用方針を文書化済み。#6 で実イベント 3 件と比較対象 8 日を照合し、#7 でデータ契約、Adapter、27 地点の参照座標を整備した。#8 で Fabric 用 ETL と Stage 1 の独立パリティを実装した。#9 で AWS 分析 API、版付き S3 配信、React 一覧を接続した。#39 で実測気象を obsdl に統一した。#10 で PULSE の地図と #32／#33 の都市特徴量を統合した。次は #11 の TRAM、#14 の実環境統合、#30 の気象整備と #26〜#28 の予測実験。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md)
 
 | Issue | 現状と証跡 |
 | --- | --- |
@@ -15,6 +15,7 @@
 | [#7](https://github.com/nuance-sudo/buri-hackathon/issues/7) | Silver 8・Gold 4 テーブルのレジストリ、ビルダー、DuckDB / Fabric Adapter、契約エクスポートとパリティ CLI を TypeScript に統一した。Fabric 形式の独立出力は #8 の Stage 1 で照合済み。 [データ契約](docs/data-contract.md) · [ADR 0003](docs/adr/0003-data-contract-and-local-adapter.md) · [参照座標](data/reference/README.md) |
 | [#8](https://github.com/nuance-sudo/buri-hackathon/issues/8) | Bronze 取得台帳、Silver 8・Gold 4 テーブル、Notebook 4 本、Data Factory 定義、Parquet・GeoJSON 3 層を実装。合成入力の 2 回実行で重複 0、既存 Adapter とのパリティ 4 項目で差分 0。実 Fabric は #14 に引き継ぐ。 [実行手順](docs/fabric-pipeline.md) |
 | [#9](https://github.com/nuance-sudo/buri-hackathon/issues/9) | 分析 API、全 12 テーブルの JSON 配信、再配備なしの版切替、React 一覧を実装。Stage 2 の対象を TypeScript CDK の分析 API スタックに移行した。 [API 契約](docs/api-contract.md) · [ADR 0004](docs/adr/0004-analytics-api-and-s3-snapshot.md) |
+| [#10](https://github.com/nuance-sudo/buri-hackathon/issues/10) | MapLibre WebGL 3 層パルス・4 表示モード、既定展開の月切替カレンダー＆イベント開催地ピン、ラベル位置固定、1:1 推移 HUD、250m/500m 集計圏リング＋右ドロワー（#32 MESH＋・#33 Overture POI/道路・2 地点比較・#9 明細表継承）を統合。分析 API 6 経路追加と任意 `extensionTables` 配信、SageMaker 模擬プロキシ E2E、27 地点ローカルプレビューを整備。 [API 契約](docs/api-contract.md) · [プレビューと検証](docs/loop-harness.md#富山-27-地点をローカルで確認する) |
 | [#39](https://github.com/nuance-sudo/buri-hackathon/issues/39) | 気象庁の `etrn` 由来データを除外し、8 日分の公式 obsdl CSV 原本と取得証跡に差し替えた。日照の夜間表記差 82 セルを確認し、イベント比較の集計値は一致した。Silver に降雪を追加し、2 行・3 行ヘッダーの数値形式に対応した。 [ADR 0005](docs/adr/0005-weather-obsdl-unification.md) · [日別原本](data/samples/toyama-events-weather/README.md) |
 
 ## #32 準静的な人口・施設圏域特徴量
@@ -62,7 +63,7 @@ Local First × AWS Native × Loop Engineering。
 - pytest・Vitest・Playwright で固定 fixture と最小画面を検証する。地図 E2E はカメラ位置・時刻・画面サイズを固定し、ローカル空スタイル、経緯度グリッド GeoJSON、匿名合成 fixture を使う。描画ライブラリもローカル配信し、外部通信はゼロとする。 [ADR 0002](docs/adr/0002-map-rendering-and-visualization.md)
 - エージェント評価は文章一致ではなく、ツール選択・数値と出典・構造化 UI・異常時の処理を検証。
 - ローカル AWS 認証は専用のダミー資格情報・エンドポイントを使い、本番への誤接続を防止。秘密情報を Git に登録しない。
-- 初期の垂直スライスは、合成 fixture → API → React 一覧を E2E で確認する。MapLibre GL JS の地図と時間スライダーは #10 で追加する。
+- 合成 fixture → API → PULSE を E2E で確認する。オフライン地図、明細表、都市プロファイル、模擬 SageMaker プロキシを含む。
 
 ## 4. 登録済み Issue
 

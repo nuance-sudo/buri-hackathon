@@ -27,7 +27,9 @@ async function intercept(page, rejectCounts = false) {
 
 test("renders fixture measurements, provenance, and the selected camera through the live API", async ({ page }, testInfo) => {
   const externalRequests = await intercept(page);
-  await page.goto(origin);
+  await page.goto(origin + "/?basemap=offline-grid&date=2026-05-04&hour=10&motion=reduce");
+  await page.getByRole("button", { name: "都市プロファイル／詳細を開く" }).click();
+  await page.getByRole("tab", { name: "明細表" }).click();
   const selector = page.getByRole("combobox", { name: "カメラ地点" });
   await expect(selector).toHaveValue("SYN_CAM_01");
   await expect(selector.locator("option:checked")).toHaveText("Synthetic CAM 01");
@@ -35,14 +37,17 @@ test("renders fixture measurements, provenance, and the selected camera through 
   await expect(page.getByText("EPSG:4326")).toBeVisible();
   await expect(page.getByText("Asia/Tokyo")).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: "2026-05-02" })).toContainText("未計測");
-  await expect(page.getByText("missing_source_file")).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "2026-05-02" })).toContainText("missing_source_file");
   await expect(page.getByText("0 人", { exact: true })).toBeVisible();
   await expect(page.getByText("all_zero_unannotated")).toBeVisible();
   await expect(page.getByText("15 人", { exact: true })).toBeVisible();
-  await expect(page.getByText("synthetic_fixture")).toBeVisible();
-  await expect(page.getByText("Synthetic passages")).toBeVisible();
+  await expect(page.getByText("synthetic_reference", { exact: true })).toBeVisible();
   await expect(page.getByText("地点で観測した延べ通過カウントです。", { exact: false })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("vertical-slice.png"), fullPage: true });
+  await page.getByRole("tab", { name: "出典・注記" }).click();
+  await expect(page.getByText("Synthetic passages", { exact: true })).toHaveCount(1);
+  await expect(page.getByText(/synthetic_fixture/).first()).toBeVisible();
+  await page.getByRole("tab", { name: "明細表" }).click();
 
   const measurements = page.waitForResponse((response) => {
     const url = new URL(response.url());
@@ -60,12 +65,15 @@ test("renders fixture measurements, provenance, and the selected camera through 
     await expect(row.getByRole("cell").first()).toHaveText(item.passingCount === null ? "未計測" : `${item.passingCount} 人`);
     await expect(row).toContainText(item.qualityFlag);
   }
+  await selector.selectOption("SYN_CAM_03");
+  await expect(page.getByText("device_outage_notice").first()).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "2026-05-05" })).toContainText("未計測");
   expect(externalRequests).toEqual([]);
 });
 
 test("shows the HTTP API error code and message", async ({ page }) => {
   const externalRequests = await intercept(page, true);
-  await page.goto(origin);
+  await page.goto(origin + "/?basemap=offline-grid&date=2026-05-04&hour=10&motion=reduce");
   await expect(page.getByRole("alert")).toHaveText("SNAPSHOT_UNAVAILABLE · The analytics snapshot is temporarily unavailable.");
   expect(externalRequests).toEqual([]);
 });

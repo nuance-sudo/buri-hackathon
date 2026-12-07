@@ -111,7 +111,7 @@ def analytics_server(artifact, fixture, env, codes):
     with log_path.open("w", encoding="utf-8") as log:
         process = subprocess.Popen(
             ["node", "dist/api/local-server.js", "--port", "0", "--source", str(fixture),
-             "--web", str(ROOT / "apps/web/dist")],
+             "--web", str(ROOT / "apps/web/dist"), "--extensions", str(ROOT / "data/fixtures/synthetic/lakehouse-extensions")],
             cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
         )
         try:

@@ -1,0 +1,185 @@
+import { useEffect, useMemo, useState } from "react";
+import type { Event, EventSession, Location, PedestrianDateSummary } from "../../../../src/contracts/models.js";
+import { compactDayTotal, fmt, shortEventLabel } from "./analysis.js";
+
+const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"] as const;
+
+export type DayEventEntry = {
+  event: Event;
+  session: EventSession;
+  venue?: Location;
+};
+
+interface Props {
+  days: readonly PedestrianDateSummary[];
+  events: readonly Event[];
+  venues: readonly Location[];
+  selectedDate: string;
+  baselineDate: string;
+  onSelect: (date: string) => void;
+  onFocusVenue?: (venue: Location) => void;
+}
+
+function formatSessionWindow(session: EventSession): string {
+  const start = session.startTimeJst?.slice(0, 5);
+  const end = session.endTimeJst?.slice(0, 5);
+  if (start && end) return `${start}–${end} JST`;
+  if (start) return `${start}〜 JST`;
+  return "終日 / 時刻枠未記載";
+}
+
+export function Calendar({ days, events, venues, selectedDate, baselineDate, onSelect, onFocusVenue }: Props) {
+  const byDate = useMemo(() => new Map(days.map((day) => [day.observedDateJst, day])), [days]);
+  const venueById = useMemo(() => new Map(venues.map((venue) => [venue.locationId, venue])), [venues]);
+  const eventsByDate = useMemo(() => {
+    const map = new Map<string, DayEventEntry[]>();
+    for (const event of events) {
+      const venue = venueById.get(event.venueLocationId);
+      for (const session of event.sessions) {
+        const list = map.get(session.dateJst) ?? [];
+        list.push({ event, session, venue });
+        map.set(session.dateJst, list);
+      }
+    }
+    return map;
+  }, [events, venueById]);
+
+  const months = useMemo(() => [...new Set(days.map((day) => day.observedDateJst.slice(0, 7)))].sort(), [days]);
+  const selectedMonth = selectedDate.slice(0, 7);
+  const [month, setMonth] = useState(selectedMonth || months.at(-1) || "");
+
+  useEffect(() => {
+    if (selectedMonth && months.includes(selectedMonth)) setMonth(selectedMonth);
+    else if (!months.includes(month) && months.length) setMonth(months.at(-1)!);
+  }, [selectedMonth, months]);
+
+  if (!month) return null;
+  const monthIndex = months.indexOf(month);
+  const [yearNum, monthNum] = month.split("-").map(Number);
+  const firstWeekday = new Date(Date.UTC(yearNum, monthNum - 1, 1)).getUTCDay();
+  const daysInMonth = new Date(Date.UTC(yearNum, monthNum, 0)).getUTCDate();
+  const totalCells = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
+  const selectedEvents = eventsByDate.get(selectedDate) ?? [];
+
+  return (
+    <div className="calendar-picker">
+      <div className="calendar-nav">
+        <button
+          type="button"
+          className="cal-step"
+          aria-label="前の月"
+          disabled={monthIndex <= 0}
+          onClick={() => monthIndex > 0 && setMonth(months[monthIndex - 1])}
+        >
+          ‹
+        </button>
+        <select
+          className="cal-month-select"
+          aria-label="表示する月"
+          value={month}
+          onChange={(event) => setMonth(event.target.value)}
+        >
+          {months.map((item) => {
+            const [y, m] = item.split("-");
+            return <option key={item} value={item}>{y}年 {Number(m)}月</option>;
+          })}
+        </select>
+        <button
+          type="button"
+          className="cal-step"
+          aria-label="次の月"
+          disabled={monthIndex < 0 || monthIndex >= months.length - 1}
+          onClick={() => monthIndex >= 0 && monthIndex < months.length - 1 && setMonth(months[monthIndex + 1])}
+        >
+          ›
+        </button>
+      </div>
+      <div className="calendar-grid" role="group" aria-label={`${yearNum}年${monthNum}月の観測日`}>
+        {WEEKDAYS.map((weekday, idx) => (
+          <span key={weekday} className="calendar-weekday" data-weekend={idx === 0 || idx === 6 ? "" : undefined}>
+            {weekday}
+          </span>
+        ))}
+        {Array.from({ length: totalCells }, (_, idx) => {
+          const day = idx + 1 - firstWeekday;
+          if (day < 1 || day > daysInMonth) return <span key={`pad-${idx}`} />;
+          const key = `${month}-${String(day).padStart(2, "0")}`;
+          const entry = byDate.get(key);
+          const dayEvents = eventsByDate.get(key) ?? [];
+          if (!entry) {
+            return (
+              <span key={key} className="calendar-date calendar-empty">
+                <span className="day-number">{day}</span>
+                <span className="day-event" />
+                <span className="day-total" />
+              </span>
+            );
+          }
+          const totalText = entry.totalPassingCount === null
+            ? "全地点欠測"
+            : `延べ ${fmt(entry.totalPassingCount)} 通過`;
+          const label = [
+            `${key}（${entry.dayOfWeekJa}${entry.isNationalHoliday ? "・祝" : ""}）`,
+            ...dayEvents.map((e) => e.event.eventName),
+            key === baselineDate ? "比較基準日" : "",
+            totalText,
+          ].filter(Boolean).join(" · ");
+          return (
+            <button
+              key={key}
+              type="button"
+              className="calendar-date"
+              data-date={key}
+              data-event={dayEvents.length ? "" : undefined}
+              data-baseline={key === baselineDate ? "" : undefined}
+              data-weekend={entry.isWeekend || entry.isNationalHoliday ? "" : undefined}
+              data-holiday={entry.isNationalHoliday ? "" : undefined}
+              data-missing={entry.totalPassingCount === null ? "" : undefined}
+              aria-pressed={key === selectedDate}
+              aria-label={label}
+              title={label}
+              onClick={() => onSelect(key)}
+            >
+              <span className="day-number">
+                {day}
+                {entry.isNationalHoliday && <i>祝</i>}
+              </span>
+              <span className="day-event">
+                {dayEvents.length > 0 && (
+                  <>
+                    <span className="day-event-name">{shortEventLabel(dayEvents[0].event.eventName)}</span>
+                    {dayEvents.length > 1 && <span className="day-event-more">+{dayEvents.length - 1}</span>}
+                  </>
+                )}
+              </span>
+              <span className="day-total">{compactDayTotal(entry.totalPassingCount)}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="calendar-key">
+        <span><b className="evt-key">催事</b> イベント日</span>
+        <span><b className="sel-key">■</b> 選択日</span>
+        <span><b className="base-key">┄</b> 基準日</span>
+      </p>
+      {selectedEvents.length > 0 && (
+        <div className="event-summary" aria-label="選択日のイベント">
+          {selectedEvents.map(({ event, session, venue }) => (
+            <div key={`${event.eventId}-${session.dateJst}`} className="event-card">
+              <div className="event-name">{event.eventName}</div>
+              <div className="event-meta">
+                <span>{formatSessionWindow(session)}</span>
+                {venue && <span>開催地: <b>{venue.displayName}</b></span>}
+              </div>
+              {venue && onFocusVenue && (
+                <button type="button" className="event-focus-btn" onClick={() => onFocusVenue(venue)}>
+                  開催地を地図で見る
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

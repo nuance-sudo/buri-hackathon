@@ -187,11 +187,18 @@ class Verification:
                 self.command(f"fixture-{version}", [
                     "npm", "run", "fixture:build", "--", "--output", parquet, "--source", source,
                 ], env, timeout=120, cwd=ROOT)
-            for version, published in (("v1", "2026-05-06"), ("v2", "2026-05-07")):
+            extensions = ROOT / "data" / "fixtures" / "synthetic" / "lakehouse-extensions"
+            updated_extensions = workdir / "extensions-v2"
+            shutil.copytree(extensions, updated_extensions)
+            mesh_path = updated_extensions / "gold_mesh_profile.json"
+            mesh = json.loads(mesh_path.read_text(encoding="utf-8"))
+            next(row for row in mesh if row["population_total"] == 0 and row["stat_year_label"] == "R7")["population_total"] = 7
+            mesh_path.write_text(json.dumps(mesh, ensure_ascii=False) + "\n", encoding="utf-8")
+            for version, published, context in (("v1", "2026-05-06", extensions), ("v2", "2026-05-07", updated_extensions)):
                 self.command(f"snapshot-{version}", [
                     "npm", "run", "snapshot:export", "--", "--source", workdir / f"parquet-{version}",
                     "--output", workdir / version, "--version", version,
-                    "--published-at-jst", f"{published}T09:00:00+09:00",
+                    "--published-at-jst", f"{published}T09:00:00+09:00", "--extensions", context,
                 ], env, timeout=120, cwd=ROOT)
             bundle = workdir / "lambda"
             self.command("lambda-bundle", ["npm", "run", "build:lambda", "--", "--output", bundle],

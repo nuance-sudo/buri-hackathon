@@ -10,7 +10,7 @@ AWS 連携の変更は Stage 1、Stage 2 の順に確認し、実環境で確か
 
 ## Stage 1 を手元で再現する
 
-`make up` の画面と `/__loop/fixture` はハーネス専用です。`make verify` は分析 API と React 一覧も起動します。 [分析 API の手動起動](api-contract.md#ローカルで実行)
+`make up` の画面と `/__loop/fixture` はハーネス専用です。`make verify` は分析 API と PULSEも起動します。 [分析 API の手動起動](api-contract.md#ローカルで実行)
 
 Python 3.12（venv と pip を含む）、Node.js 20.19.6 または 24、npm、GNU Make を使います。CI は Node.js 24 を使います。Linux または macOS の POSIX シェルを想定しています。初回の依存取得にはネットワークが必要ですが、テスト実行には AWS/Fabric の認証、外部のデータ・タイルは不要です。Linux で Chromium の OS 依存が不足する場合は、セットアップ後に `tools/loop/node_modules/.bin/playwright install-deps chromium` を実行します。
 
@@ -28,7 +28,7 @@ make down
 - `make seed` は固定の合成 fixture を作業ツリー内の `.loop-state/` に上書きします。アプリ起動前・起動中どちらでも実行できます。未投入のまま起動すると画面に読み込み失敗を出します。
 - `make down` はこの作業ツリーのサービスだけを停止します。`make reset` は停止して fixture を初期値に戻します。画面を再表示する場合は `make up` を実行します。成果物は削除しません。
 - 4173 が使用中なら `LOOP_PORT=4174 make up` で変更できます。起動中にポートを切り替える場合は一度停止してください。
-- `make verify` は一時ディレクトリと空きポートで検証サービスを起動します。合成 Parquet を毎回生成し、分析 API と React 一覧を別の空きポートから同一オリジンで配信します。検証後に両サービスを停止します。`make up` や `make seed` を先に実行する必要はなく、手動起動の状態には触れません。
+- `make verify` は一時ディレクトリと空きポートで検証サービスを起動します。合成 Parquet を毎回生成し、匿名の都市特徴量も同梱して分析 API と PULSEを別の空きポートから同一オリジンで配信します。検証後に両サービスを停止します。`make up` や `make seed` を先に実行する必要はなく、手動起動の状態には触れません。
 - 既存 Chromium を使用する必要がある環境では、実行可能ファイルの絶対パスを `PLAYWRIGHT_CHROMIUM_EXECUTABLE` に設定します。通常は `make setup` が Playwright 指定の Chromium を取得します。
 
 ## 何を検証するか
@@ -36,15 +36,31 @@ make down
 | 手段 | 検証 |
 | --- | --- |
 | pytest | 未投入時の HTTP 503、固定の JST 時刻と合成データの返却 |
-| `tsc --noEmit` と TypeScript ビルド | 実装とテストの型、Node.js 用 ESM CLI と React 一覧のビルド |
+| `tsc --noEmit` と TypeScript ビルド | 実装とテストの型、Node.js 用 ESM CLI と PULSEのビルド |
 | Vitest | ハーネスの人流表示、#7 の契約・Adapter・Fabric パリティ・参照座標、分析 API と S3 スナップショットの版切替・検証 |
-| Playwright | 既存の合成画面と、分析 API から取得した人流・座標・出典の一覧を固定画面サイズで表示。地点切替と API エラー表示を確認する。外部リクエストは阻止し、試みがあればテストを失敗させる |
+| Playwright | 固定カメラ・固定時刻・1280×720 の MapLibre オフライン地図で WebGL 3 層パルス描画、時間帯スライダー（ラベル位置固定）、カレンダー・イベント開催地ピン、平日休日・表示モード・250m/500m 集計圏リング、都市特徴量、地点比較を確認。明細表の品質・出典と 503、模擬 SageMaker プロキシ経由の配信も検証する。外部リクエストは阻止し、試みがあれば失敗させる |
 
-実行ごとの成果物は `.artifacts/loop/` 配下に残ります。 `exit-codes.json` にハーネスと各テストの終了コード、各 `.log` に標準出力と標準エラー、正常時は `fixture.png` と `vertical-slice.png`、ブラウザー起動後の失敗時にはスクリーンショットとトレースが残ります。依存未導入など、ブラウザーを起動できない失敗ではログと終了コードだけが残ります。`make logs` で直近の通常実行、故意に失敗させた実行、手動起動のログを表示できます。
+実行ごとの成果物は `.artifacts/loop/` 配下に残ります。 `exit-codes.json` にハーネスと各テストの終了コード、各 `.log` に標準出力と標準エラー、正常時は `fixture.png`、`vertical-slice.png`、`pulse-map.png`、`pulse-context.png`、`pulse-proxy.png`、ブラウザー起動後の失敗時にはスクリーンショットとトレースが残ります。依存未導入など、ブラウザーを起動できない失敗ではログと終了コードだけが残ります。`make logs` で直近の通常実行、故意に失敗させた実行、手動起動のログを表示できます。
 
-`make verify-check-failure` は合成値 **42** に対して **999** を期待させ、Playwright だけが終了コード 1 になり、pytest・両方の Vitest・型検査・ビルド・分析 API の起動が終了コード 0 になることを照合します。React 一覧の E2E も成功し、一覧の画像と、既存合成画面の失敗画像・トレースを確認します。期待通りに検知できた場合だけこの自己検査は成功します。終了コードの伝播を直接見るには `LOOP_PROBE=1 make verify` を実行してください。このコマンド自体は非ゼロで終了し、fixture やコードは変更されません。
+`make verify-check-failure` は合成値 **42** に対して **999** を期待させ、Playwright だけが終了コード 1 になり、pytest・両方の Vitest・型検査・ビルド・分析 API の起動が終了コード 0 になることを照合します。PULSEの E2E も成功し、一覧の画像と、既存合成画面の失敗画像・トレースを確認します。期待通りに検知できた場合だけこの自己検査は成功します。終了コードの伝播を直接見るには `LOOP_PROBE=1 make verify` を実行してください。このコマンド自体は非ゼロで終了し、fixture やコードは変更されません。
 
 GitHub Actions では同じ Make コマンドを使用します。通常の PR と `main` への push が対象で、Draft PR のジョブはスキップします。失敗時も取得済みの成果物を 7 日間保存します。AWS/Fabric への接続・クラウド認証やシークレットは使用しません。
+
+### SageMaker とオフライン地図
+
+Stage 1 は WebGL の SwiftShader を使い、`?basemap=offline-grid&date=2026-05-04&hour=10&motion=reduce` で描画を固定します。模擬プロキシは `/jupyterlab/default/proxy/4174/` の内側だけを Node サーバーに転送し、プレフィックス外で 404 を返します。PULSE の HTML、バンドル、API が同じプレフィックス配下に収まり、HTTP 400 以上・コンソールエラー・外部通信が 0 件であることを確認します。
+
+### 富山 27 地点をローカルで確認する
+
+依存セットアップ後、ルートから起動します。SageMaker Studio では認証済みのプロキシ URL（例 `/jupyterlab/default/proxy/4174/`）を末尾のスラッシュ付きで開きます。ループバックで直接開く場合は `http://127.0.0.1:4174/` です。
+
+```sh
+npm run preview:toyama
+```
+
+ローカルの `.artifacts/real-2026-full/fabric-v2/` を優先します。見つからない場合は地図プロトタイプの 27 地点・日別人流・気象から、内容ハッシュ別の `.artifacts/preview/` にプレビュー用 Parquet を生成します。この経路が収録している人流と気象は 05〜23 時です。 `-- --from-prototype` を指定すると、Fabric 出力があっても収録データを確認できます。
+
+人口・施設圏域は `.artifacts/issue-32/gold/`、都市構造は `.artifacts/issue-33/gold/` の生成済み JSON を参照し、2026 年 19 件の公式イベントと開催地座標は地図プロトタイプから読み込みます。選択地点の 250m／500m 集計圏リングと右側ドロワーで居住人口の 5 年推移・Overture POI／歩行者系道路を比較でき、実データプレビューの既定は調光した空中写真です（地図左上から PMTiles ダーク、淡色地図、経緯度グリッドに切替可能）。 [地図プロトタイプ](map-prototype.html) · [MESH＋調査](data-mesh-plus.md) · [都市構造台帳](data-urban-structure.md)
 
 ## Stage 2 を手元で再現する
 

@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 import { CRS, SCHEMA_VERSION, TIMEZONE } from "../contracts/constants.js";
 import { isIsoDate, isJstTimestamp } from "../contracts/dates.js";
 import { DataClassification } from "../contracts/enums.js";
+import { EXTENSION_NAMES, validateExtensionRows, validateParking } from "./extensions.js";
+import type { ExtensionData } from "./extensions.js";
+import { STATIC_FEATURE_TABLES } from "../contracts/static-features.js";
+import type { StaticFeatureTable } from "../contracts/static-features.js";
 import { TABLES, columnMetadata } from "../contracts/schemas.js";
 import type { GenerationMetadata, SnapshotMetadata, TableDescriptions } from "./ports.js";
 import { SHA256, checkRow } from "./row-contract.js";
@@ -38,6 +42,8 @@ export interface DeliveryManifest {
   notes: string[];
   generation: GenerationMetadata;
   tables: Record<string, TableEntry>;
+  extensionTables?: Record<string, TableEntry>;
+  parkingReference?: TableEntry;
 }
 
 export interface S3ObjectStore {
@@ -97,6 +103,16 @@ function validateGeneration(value: unknown): asserts value is GenerationMetadata
   "Invalid delivery transit metadata");
 }
 
+function validateEntry(entry: unknown, expectedKey: string): asserts entry is TableEntry {
+  requireValid(record(entry) && entry.key === expectedKey && typeof entry.rowCount === "number" &&
+    Number.isSafeInteger(entry.rowCount) && entry.rowCount >= 0 &&
+    typeof entry.sha256 === "string" && SHA256.test(entry.sha256), `Invalid delivery manifest entry for ${expectedKey}`);
+}
+
+export function parkingKey(version: string): string {
+  return `snapshots/${version}/parking-reference.json`;
+}
+
 function parseManifest(bytes: Uint8Array, key: string, version: string): DeliveryManifest {
   const value = json(bytes, key);
   requireValid(record(value) && value.format === DELIVERY_FORMAT && value.schemaVersion === SCHEMA_VERSION &&
@@ -112,12 +128,15 @@ function parseManifest(bytes: Uint8Array, key: string, version: string): Deliver
   const tables = value.tables;
   requireValid(record(tables) && Object.keys(tables).length === DELIVERY_TABLES.length,
     "Delivery manifest has a different table set");
-  for (const name of DELIVERY_TABLES) {
-    const entry = tables[name];
-    requireValid(record(entry) && entry.key === tableKey(version, name) && typeof entry.rowCount === "number" &&
-      Number.isSafeInteger(entry.rowCount) && entry.rowCount >= 0 &&
-      typeof entry.sha256 === "string" && SHA256.test(entry.sha256), `Invalid delivery manifest entry for ${name}`);
+  for (const name of DELIVERY_TABLES) validateEntry(tables[name], tableKey(version, name));
+  if (value.extensionTables !== undefined) {
+    requireValid(record(value.extensionTables), "Invalid extension table declarations");
+    for (const [name, entry] of Object.entries(value.extensionTables)) {
+      requireValid(EXTENSION_NAMES.includes(name as StaticFeatureTable), `Unknown extension table ${name}`);
+      validateEntry(entry, tableKey(version, name));
+    }
   }
+  if (value.parkingReference !== undefined) validateEntry(value.parkingReference, parkingKey(version));
   return value as unknown as DeliveryManifest;
 }
 
@@ -150,24 +169,38 @@ function matches(row: Row, [column, operator, expected]: Filter): boolean {
 }
 
 export class DeliverySnapshotAdapter extends TableAnalyticsRepository {
-  private constructor(private readonly manifest: DeliveryManifest, private readonly rows: ReadonlyMap<string, Row[]>) {
+  private constructor(private readonly manifest: DeliveryManifest, private readonly rows: ReadonlyMap<string, Row[]>, extensions: ExtensionData) {
     super({
       format: manifest.format, schema_version: manifest.schemaVersion, timezone: manifest.timezone, crs: manifest.crs,
       data_classification: manifest.dataClassification, notes: manifest.notes, generation: manifest.generation,
-    });
+    }, extensions);
   }
 
   static async load(store: S3ObjectStore, version: string): Promise<DeliverySnapshotAdapter> {
     const key = manifestKey(version);
     const manifest = parseManifest(await store.getObject(key), key, version);
-    const tables = new Map(await Promise.all(DELIVERY_TABLES.map(async (name) => {
-      const entry = manifest.tables[name];
+    const readEntry = async (entry: TableEntry, name: string) => {
       const bytes = await store.getObject(entry.key);
       requireValid(digest(bytes) === entry.sha256, `SHA-256 mismatch for ${name}`);
       const rows = json(bytes, entry.key);
       requireValid(Array.isArray(rows) && rows.length === entry.rowCount, `Invalid row count for ${name}`);
-      return [name, rows] as const;
-    })));
+      return rows;
+    };
+    const [tables, extensionRows, parkingFacilities] = await Promise.all([
+      Promise.all(DELIVERY_TABLES.map(async (name) => [name, await readEntry(manifest.tables[name], name)] as const))
+        .then((entries) => new Map(entries)),
+      Promise.all(EXTENSION_NAMES.flatMap((name) => {
+        const entry = manifest.extensionTables?.[name];
+        return entry ? [readEntry(entry, name).then((rows) => [
+          name, validateExtensionRows(name, rows, manifest.dataClassification),
+        ] as const)] : [];
+      })).then(Object.fromEntries),
+      manifest.parkingReference && readEntry(manifest.parkingReference, "parking reference").then(validateParking),
+    ]);
+    if (manifest.dataClassification === DataClassification.SYNTHETIC_FIXTURE) {
+      requireValid(!parkingFacilities?.some((facility) => facility.coordinatePrecision !== "synthetic_reference"),
+        "Synthetic snapshot contains non-synthetic parking data");
+    }
     const provenance = new Map<string, Row>();
     for (const name of DELIVERY_TABLES) {
       const table = TABLES[name];
@@ -187,13 +220,13 @@ export class DeliverySnapshotAdapter extends TableAnalyticsRepository {
     }
     requireValid([...provenance.values()].some((row) => row.source_id === manifest.generation.transit_catalog_source_id),
       "Missing transit catalog provenance");
-    return new DeliverySnapshotAdapter(manifest, tables);
+    return new DeliverySnapshotAdapter(manifest, tables, { tables: extensionRows, parkingFacilities });
   }
 
   async describeTables(): Promise<TableDescriptions> {
-    return Object.fromEntries(DELIVERY_TABLES.map((name) => {
-      const table = TABLES[name];
-      const entry = this.manifest.tables[name];
+    const entries = { ...this.manifest.tables, ...this.manifest.extensionTables };
+    return Object.fromEntries(Object.entries(entries).map(([name, entry]) => {
+      const table = TABLES[name] ?? STATIC_FEATURE_TABLES[name as StaticFeatureTable];
       return [name, { declared: {
         layer: table.layer, primary_key: [...table.primaryKey], columns: table.columns.map(columnMetadata),
         row_count: entry.rowCount, files: { [entry.key]: entry.sha256 },
@@ -201,11 +234,11 @@ export class DeliverySnapshotAdapter extends TableAnalyticsRepository {
     }));
   }
 
-  protected override async selectRows(name: string, filters: Filter[] = [], orderBy?: readonly string[]): Promise<Row[]> {
-    const table = this.rows.get(name);
+  protected override async selectRows(name: string, filters: Filter[] = [], orderBy?: readonly string[], columns?: readonly string[]): Promise<Row[]> {
+    const table = this.rows.get(name) ?? this.extensions.tables[name as StaticFeatureTable];
     if (!table) throw new Error(`Unknown analytical table: ${name}`);
     const rows = table.filter((row) => filters.every((filter) => matches(row, filter)));
     if (orderBy) rows.sort((a, b) => compareRows(a, b, orderBy));
-    return structuredClone(rows);
+    return columns ? rows.map((row) => Object.fromEntries(columns.map((name) => [name, row[name]]))) : structuredClone(rows);
   }
 }

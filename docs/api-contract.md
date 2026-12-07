@@ -9,10 +9,22 @@
 | `GET /health` | 指定なし | `{ status: "ok", snapshotVersion, sourceMode, timezone, crs }` |
 | `GET /locations` | `locationType` は `camera`、`tram_stop`、`event_venue` のいずれか。 `areaId` は空白だけを除く非空文字列 | `AnalyticsResult<Location>` |
 | `GET /pedestrian-counts` | `locationId` は空白だけを除く非空文字列。 `dateFrom` と `dateTo` は実在する `YYYY-MM-DD` で両端を含む。 `hourJst` は先頭ゼロのない整数 0〜23。 `coreHoursOnly` は `true` または `false` | `AnalyticsResult<PedestrianCount>` |
+| `GET /pedestrian-profiles` | `locationId`、`calendarDayType=weekday\|weekend_holiday`、`coreHoursOnly=true\|false` | `AnalyticsResult<PedestrianProfile>` |
+| `GET /pedestrian-dates` | `locationId`、`dateFrom`、`dateTo` | `AnalyticsResult<PedestrianDateSummary>` |
+| `GET /weather-hourly` | `dateFrom`、`dateTo`、`stationId`、`includeAuxiliary=true\|false` | `AnalyticsResult<WeatherHour>` |
+| `GET /events` | `dateFrom`、`dateTo` | `AnalyticsResult<Event>` |
+| `GET /location-context` | `locationId`、`radiusM=250\|500` | `AnalyticsResult<LocationContextItem>`。駐車場参照点を同梱した版では `parkingFacilities` も返す |
+| `GET /mesh-profiles` | `statReferenceDate`、`minLon`、`maxLon`、`minLat`、`maxLat` | `AnalyticsResult<MeshProfileItem>` |
 
-各フィルターは省略できます。 `dateFrom` と `dateTo` の両方がある場合は `dateFrom <= dateTo` が必要です。 `coreHoursOnly=true` は 05〜23 時の中核時間に絞ります。省略または `false` では全時間帯を対象にします。未知キーと同一キーの複数指定は 400 です。Lambda は API Gateway v2 の `rawQueryString` を使い、重複を検出します。 [API Gateway のペイロード仕様](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-lambda.html)
+各フィルターは省略できます。 `dateFrom` と `dateTo` の両方がある場合は `dateFrom <= dateTo` が必要です。 `coreHoursOnly=true` は 05〜23 時の中核時間に絞ります。省略時は人流の実測で全時間帯、曜日別プロファイルで中核時間を返します。明示的な `false` は両経路とも全時間帯です。未知キーと同一キーの複数指定は 400 です。Lambda は API Gateway v2 の `rawQueryString` を使い、重複を検出します。 [API Gateway のペイロード仕様](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-lambda.html)
 
 `AnalyticsResult<T>` は `{ timezone, crs, dataClassification, provenance, notes, items }` です。地点は地点 ID 順、人流は地点 ID・JST 日付・時順です。該当なしは 200 と `items: []` を返します。観測値は `passingCount` に入り、未計測は `null`、計測されたゼロは `0` です。品質フラグ、データ区分、出典、注記も保持します。 `sourceMode` は `local-duckdb`、`local-delivery`、`s3` のいずれかです。 [レスポンス型](../src/contracts/models.ts)
+
+- 日別一覧は人流 fact に行がある日を JST 日付順に返します。曜日・国民の祝日・日区分は `dim_datetime_jst` から取得し、日内で一つでも有効な時刻のある地点を `validLocationCount`、全観測枠が欠測の地点を `allMissingLocationCount` に数えます。 `totalPassingCount` は有効値の合計で、有効地点が 0 件なら `null` です。
+- 曜日別プロファイルは元の Gold と同じ曜日・時刻粒度です。UI が平日、土日祝それぞれの合計を有効サンプル数で割り、曜日間の件数差を反映します。気象は既定で主ソースのみを返し、`includeAuxiliary=true` で補助ソースも対象にします。
+- イベント一覧（`GET /events`）は `dim_event` と `dim_event_session` から対象期間のイベントと日別開催枠を返します。開催地座標は `venueLocationId` で `GET /locations?locationType=event_venue` と結び付けます。
+- 地点別都市プロファイルは地点 ID・半径で結合します。 `mesh` と `urban` は各ソースの最新統計日、`populationSeries` は使える統計日を昇順で返します。片方だけ搭載する版では、他方の最新値は `null` です。 `parkingFacilities` は市営駐車場の施設参照点と R6 決算値です。
+- メッシュは指定統計日、または収録済みの最新統計日を対象にします。範囲は中心座標に対する経度 −180〜180、緯度 −90〜90 の包含条件です。上下限の一方だけでも指定できます。大きなデータの既定表示は観測地点を囲む範囲に絞ります。秘匿・未掲載の値は `null` を保持します。 [MESH＋の出典と加工](data-mesh-plus.md) · [都市構造の出典と利用条件](data-urban-structure.md)
 
 応答には `Content-Type: application/json; charset=utf-8`、`Cache-Control: no-store`、`X-Content-Type-Options: nosniff` を付けます。成功時は `X-Snapshot-Version` を返します。 `ALLOWED_ORIGIN` を設定すると、その値を `Access-Control-Allow-Origin` に使い、`X-Snapshot-Version` をブラウザーから参照可能にします。UI は単純 GET を使います。既知の経路に対する `OPTIONS` は 405 です。
 
@@ -43,6 +55,8 @@ snapshots/
 
 `current.json` は `{ version, manifestKey, publishedAtJst }` です。マニフェストは `format: "toyama-pulse-delivery-json"`、`schemaVersion`、`snapshotVersion`、`timezone`、`crs`、`dataClassification`、`notes`、`generation` と、テーブル名ごとの `tables[name]: { key, rowCount, sha256 }` を保持します。 `generation` は Parquet マニフェストの生成情報で、対象日や GTFS 版の解決に使います。テーブルは列順を固定した snake_case の行の JSON 配列です。SHA-256 は末尾の LF を含む UTF-8 ファイル全体を対象にします。
 
+`tables` は Lakehouse v1.0.0 の 12 テーブルを引き続き保持します。独立した任意フィールド `extensionTables` には `gold_mesh_profile`、`gold_location_mesh_features`、`gold_location_urban_structure` のうち搭載分を宣言します。各宣言の `key` は同じ `tables/` 内を指し、SHA-256・行数・列型・自然主キーを拡張契約で検証します。駐車場の `parkingReference` も任意で、同じ版の `parking-reference.json` の SHA-256 と件数を保持します。拡張宣言のない旧スナップショットでは、都市プロファイルとメッシュの経路は 200、`items: []`、未搭載注記を返します。
+
 公開時は新しい版のオブジェクトをすべて配置してから、最後にポインタを差し替えます。公開済みの版は固定し、ロールバック時は保持している旧版にポインタを戻します。Lambda はリクエストごとにポインタを読み、同じ版の検証済み Repository を再利用します。新しい版は全テーブルの検証が済んでからキャッシュに入ります。
 
 ## ローカルで実行
@@ -52,7 +66,8 @@ make setup
 npm run build
 npm --prefix apps/web run build
 npm run fixture:build -- --output .artifacts/api/parquet
-npm run api:local -- --source .artifacts/api/parquet --web apps/web/dist
+npm run api:local -- --source .artifacts/api/parquet --web apps/web/dist \
+  --extensions data/fixtures/synthetic/lakehouse-extensions
 ```
 
 ブラウザーで `http://127.0.0.1:4174/` を開きます。API はループバックにバインドし、`--port 0` で空きポートを選べます。 `--web` を省略すると API のみを配信します。UI の既定は同一オリジンです。API を別オリジンに置く場合は、UI のビルド時に `VITE_API_ORIGIN` を、CDK の synth 時に `-c allowedOrigin=<UI のオリジン>` を設定します。
@@ -61,9 +76,12 @@ npm run api:local -- --source .artifacts/api/parquet --web apps/web/dist
 
 ```sh
 npm run snapshot:export -- --source .artifacts/api/parquet --output .artifacts/api/delivery \
-  --version v1 --published-at-jst 2026-05-06T09:00:00+09:00
+  --version v1 --published-at-jst 2026-05-06T09:00:00+09:00 \
+  --extensions data/fixtures/synthetic/lakehouse-extensions
 npm run api:local -- --source .artifacts/api/delivery --format delivery --web apps/web/dist
 ```
+
+`snapshot:export` と Parquet モードの `api:local` は、拡張 JSON を一つのディレクトリで指定する `--extensions` と、`--mesh-gold`、`--urban-gold`、`--parking-reference` による個別指定に対応します。個別指定を優先します。 `api:local --format fabric` は Fabric の Parquet を直接参照します。 `--format delivery` は版付きマニフェストの拡張宣言を読みます。 [富山 27 地点のローカルプレビュー](loop-harness.md#富山-27-地点をローカルで確認する)
 
 ## Stage 2 と CDK
 
@@ -73,4 +91,4 @@ make verify-emulator
 make logs-emulator
 ```
 
-Stage 2 は本体の `ToyamaPulseApiStack` を Emulator 内に配備し、未投入 503、v1 の正常系・異常系、v2 の内容とヘッダーを確認します。標準 AWS 向けの synth では、ルートで `npm run build` と `npm run build:lambda` を実行してから、`infra/cdk` の `npm run build` と `npm run synth` を実行します。標準配備は `cdk deploy` のアセット方式を使います。実 AWS の bootstrap・配備と Fabric 連携は #14 で検証します。 [Stage 2 検証](loop-harness.md#stage-2-を手元で再現する) · [実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
+Stage 2 は本体の `ToyamaPulseApiStack` を Emulator 内に配備し、未投入 503、v1 の追加経路を含む正常系・異常系、v2 の地点名・メッシュ値・版ヘッダーを確認します。標準 AWS 向けの synth では、ルートで `npm run build` と `npm run build:lambda` を実行してから、`infra/cdk` の `npm run build` と `npm run synth` を実行します。標準配備は `cdk deploy` のアセット方式を使います。実 AWS の bootstrap・配備と Fabric 連携は #14 で検証します。 [Stage 2 検証](loop-harness.md#stage-2-を手元で再現する) · [実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
