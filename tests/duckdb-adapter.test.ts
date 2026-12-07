@@ -5,7 +5,7 @@ import iconv from "iconv-lite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DuckDBParquetAdapter } from "../src/adapters/duckdb-local.js";
 import { DEFAULT_SOURCE, buildFixture } from "../src/adapters/fixture-builder.js";
-import { eventRows, parsePedestrian } from "../src/adapters/normalization.js";
+import { eventRows, parsePedestrian, primaryWeather } from "../src/adapters/normalization.js";
 import type { RawEvent, SourceIdentity } from "../src/adapters/normalization.js";
 import type { SnapshotManifest } from "../src/adapters/ports.js";
 import { connect, readJson, select, sha256, writeJson } from "../src/adapters/storage.js";
@@ -147,45 +147,76 @@ describe("DuckDB / Parquet repository", () => {
     await expect(repo.getTransitStopHourly("2026-05-12", STOP)).rejects.toThrow("was not materialized");
   });
 
-  it("preserves JMA notation, accumulation slots and isolated auxiliary weather", async () => {
+  it("preserves obsdl quality codes, accumulation slots and isolated auxiliary weather", async () => {
     const { items } = await repo.getWeatherHourly();
     const weather = new Map(items.map((row) => [`${row.observedDateJst}/${row.hourJst}/${row.metricKey}`, row]));
     const get = (hour: number, metric: string, day = DAY) => weather.get(`${day}/${hour}/${metric}`);
     expect(items.every((row) => row.isPrimarySource)).toBe(true);
     expect(get(10, "air_temperature_c")).toMatchObject({ value: 20.1, timeSemantics: "instant_at_hour_start" });
     expect(get(10, "precipitation_mm")).toMatchObject({
-      value: 0, rawValue: "0.0", phenomenonAbsent: null, timeSemantics: "accumulated_hour_slot",
+      value: 0, rawValue: "0.0", phenomenonAbsent: false, qualityFlag: "normal",
+      timeSemantics: "accumulated_hour_slot",
     });
     expect(get(11, "precipitation_mm")).toMatchObject({
-      value: 0, rawValue: "--", phenomenonAbsent: true, qualityFlag: "no_phenomenon", homogeneityNumber: 2,
+      value: 0, rawValue: "0", phenomenonAbsent: true, qualityFlag: "no_phenomenon", homogeneityNumber: 2,
     });
     expect(get(23, "precipitation_mm", "2026-05-03")?.value).toBe(1.2);
+    expect(get(23, "sunshine_hours", "2026-05-03")).toMatchObject({ value: 0, qualityFlag: "no_phenomenon" });
+    expect(get(23, "snowfall_cm", "2026-05-03")).toMatchObject({
+      value: 2, unit: "cm", timeSemantics: "accumulated_hour_slot", homogeneityNumber: 3, phenomenonAbsent: false,
+    });
     expect(get(0, "air_temperature_c")?.value).toBe(15);
+    expect(get(0, "snow_depth_cm")).toMatchObject({ value: 4, timeSemantics: "instant_at_hour_start" });
     expect(get(0, "precipitation_mm")?.value).toBe(0.3);
-    const byRaw = new Map(items.map((row) => [row.rawValue, row]));
-    for (const [raw, qualityFlag] of [["×", "missing"], ["///", "unavailable"], ["#", "suspect"],
-      ["", "unavailable"], ["23.5 #", "suspect"]]) {
-      expect(byRaw.get(raw)).toMatchObject({ value: null, qualityFlag });
-    }
-    expect(byRaw.get("15.1)")).toMatchObject({ value: 15.1, qualityFlag: "quasi_normal" });
-    expect(byRaw.get("1.1]")).toMatchObject({ value: 1.1, qualityFlag: "insufficient" });
+    expect(get(10, "snowfall_cm")).toMatchObject({ value: 0, qualityFlag: "no_phenomenon", phenomenonAbsent: true });
+    expect(get(10, "snow_depth_cm")).toMatchObject({ rawValue: "", value: null, qualityFlag: "missing" });
+    expect(get(5, "air_temperature_c")).toMatchObject({ rawValue: "", value: null, qualityFlag: "unavailable" });
+    expect(get(4, "precipitation_mm")).toMatchObject({ rawValue: "", value: null, qualityFlag: "suspect" });
+    expect(get(15, "air_temperature_c")).toMatchObject({ rawValue: "23.5", value: null, qualityFlag: "suspect" });
+    expect(get(6, "air_temperature_c")).toMatchObject({ rawValue: "15.1", value: 15.1, qualityFlag: "quasi_normal" });
+    expect(get(5, "precipitation_mm")).toMatchObject({ rawValue: "1.1", value: 1.1, qualityFlag: "insufficient" });
     const filter = { dateFrom: DAY, dateTo: DAY, stationId: "SYN_MET_AUX" };
     const aux = (await repo.getWeatherHourly({ ...filter, includeAuxiliary: true })).items;
     expect(aux).toHaveLength(6);
     expect(aux.every((row) => row.qualityFlag === "unverified_auxiliary" && !row.isPrimarySource)).toBe(true);
     expect(aux.find((row) => row.hourJst === 10 && row.metricKey === "snow_depth_cm")?.value).toBe(0);
-    expect(get(10, "snow_depth_cm")?.value).toBeNull();
     expect(iconv.decode(readFileSync(join(DEFAULT_SOURCE, "weather/auxiliary.csv")), "cp932").split("\r\n")[0]).toBe("0,晴,15.2,0.0");
     expect(aux.filter((row) => row.hourJst === 10).map((row) => [row.metricKey, row.rawValue])).toEqual([
       ["air_temperature_c", "21.6"], ["snow_depth_cm", "0.0"], ["weather_label", "晴"],
     ]);
     expect((await repo.getWeatherHourly(filter)).items).toHaveLength(0);
-    const gold = (await repo.readTable("gold_pedestrian_hourly_with_weather")).find(
-      (row) => row.location_id === CAM && row.observed_date_jst === DAY && row.hour_jst === 10,
+    const gold = (await repo.readTable("gold_pedestrian_hourly_with_weather")).filter(
+      (row) => row.location_id === CAM && row.observed_date_jst === DAY,
     );
-    expect(gold).toMatchObject({
+    expect(gold.find((row) => row.hour_jst === 10)).toMatchObject({
       air_temperature_c: 20.1, precipitation_mm: 0, sunshine_hours: 0.4, is_national_holiday: true, day_of_week_iso: 1,
     });
+    expect(gold.find((row) => row.hour_jst === 5)).toMatchObject({ precipitation_mm: null, sunshine_hours: 0.2 });
+  });
+
+  it("reads a three-row obsdl header and skips unknown metrics and sub-items", () => {
+    const station = "SYN_MET_01";
+    const path = join(temp, "weather-with-wind.csv");
+    const lines = iconv.decode(readFileSync(join(DEFAULT_SOURCE, "weather/primary.csv")), "cp932").split("\r\n");
+    const width = lines[3].split(",").length;
+    const subheader = [...Array<string>(width + 2).fill(""), "風向", "風向", "風向", "対象外", "対象外"];
+    const [downloaded, blank, stations, header, detail, ...body] = lines;
+    writeFileSync(path, iconv.encode([
+      downloaded, blank, stations + ("," + station).repeat(7),
+      header + ",風速(m/s),風速(m/s),風速(m/s),風速(m/s),風速(m/s),降雪(cm),降雪(cm)",
+      subheader.join(","), detail + ",,品質情報,,品質情報,均質番号,,品質情報",
+      ...body.filter(Boolean).map((line) => line + ",2.5,8,南南西,8,1,別値,8"), "",
+    ].join("\r\n"), "cp932"));
+    const source: SourceIdentity = {
+      source_id: "station", dataset_version: "v1", fetched_at_jst: "2026-05-07T12:00:00+09:00",
+      data_classification: "synthetic_fixture",
+    };
+    const expected = primaryWeather(join(DEFAULT_SOURCE, "weather/primary.csv"), station, source, station);
+    expect(expected).toHaveLength(5 * body.filter(Boolean).length);
+    expect(primaryWeather(path, station, source, station)).toEqual(expected);
+
+    writeFileSync(path, iconv.encode("年月日,時,気温\r\n2026-05-04,12,20.1\r\n", "cp932"));
+    expect(() => primaryWeather(path, station, source, station)).toThrow(/JMA obsdl hourly header/);
   });
 
   it("keeps all four event precision levels and filters per published session", async () => {
@@ -226,7 +257,7 @@ describe("DuckDB / Parquet repository", () => {
     const ripple = await repo.getRippleComparison("SYN_EVT_01");
     expect(ripple.items).toMatchObject([
       { deltaCount: 5, deltaRate: 0.5, weatherMatched: true },
-      { deltaCount: 20, deltaRate: null },
+      { deltaCount: 20, deltaRate: null, weatherMatched: true },
       { deltaCount: null, deltaRate: null, validHourSlot: false },
       { deltaRate: 0, weatherMatched: false },
     ]);

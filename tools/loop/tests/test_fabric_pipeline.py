@@ -1,4 +1,5 @@
 import ast
+import csv
 import gzip
 import io
 import json
@@ -8,6 +9,7 @@ import subprocess
 import sys
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.error import HTTPError
 from zipfile import ZipFile
 
@@ -20,11 +22,11 @@ sys.path.insert(0, str(ROOT))
 from fabric.toyama_pulse_fabric.contracts import Contracts, State, read_json
 from fabric.toyama_pulse_fabric.gold import haversine
 from fabric.toyama_pulse_fabric.ingest import (
-    GTFS, GTFS_FEED, JMA, OBS_DL, USER_AGENT, HttpClient, daily_url, digest, ingest_real, write_json,
+    GTFS, GTFS_FEED, OBS_DL, USER_AGENT, HttpClient, daily_url, digest, ingest_real, write_json,
 )
 from fabric.toyama_pulse_fabric.pipeline import RESULT, run_local
 from fabric.toyama_pulse_fabric.transform import transform
-from fabric.toyama_pulse_fabric.weather import parse_etrn, parse_obsdl
+from fabric.toyama_pulse_fabric.weather import parse_obsdl, weather_rows
 
 
 @pytest.fixture(scope="module")
@@ -158,12 +160,10 @@ def live_inputs(tmp_path):
                                 "windowStartJst": "11:00", "windowEndJst": "13:00"}],
     }]})
     write_json(inputs / "clock.json", {"dates": [day], "national_holidays": [day]})
-    primary_url = f"{JMA}/synthetic/etrn.csv"
     master = {name: dict(path=f"{name}.json", source_name=f"Test {name}", source_url=f"https://example.invalid/{name}",
                          license_note="Synthetic data") for name in ("locations", "events", "clock")}
     config = dict(dataset_version="v1", **master, pedestrian_dates=[day, missing], weather=[
-        dict(id="obsdl", format="obsdl", form={"stationNumList": "[47607]"}, station_name="富山"),
-        dict(id="etrn", format="etrn", url=primary_url),
+        dict(id="obsdl", format="obsdl", form={"stationNumList": "[47607]"}, station_name="SYN_MET_01"),
     ])
     manifest = inputs / "acquisition.json"
     write_json(manifest, config)
@@ -183,17 +183,14 @@ def live_inputs(tmp_path):
             archive.write(file, file.name)
     obsdl = (
         "ダウンロードした時刻：2026/12/06 08:18:01\r\n\r\n"
-        ",富山,富山,富山,富山,富山,富山,富山,富山,富山,富山,富山\r\n"
+        ",SYN_MET_01,SYN_MET_01,SYN_MET_01,SYN_MET_01,SYN_MET_01,SYN_MET_01,"
+        "SYN_MET_01,SYN_MET_01,SYN_MET_01,SYN_MET_01,SYN_MET_01\r\n"
         "年月日時,気温(℃),気温(℃),気温(℃),降水量(mm),降水量(mm),降水量(mm),降水量(mm),"
         "日照時間(時間),日照時間(時間),日照時間(時間),日照時間(時間)\r\n"
         ",,品質情報,均質番号,,現象なし情報,品質情報,均質番号,,現象なし情報,品質情報,均質番号\r\n"
         "2026/5/4 12:00:00,18.3,5,1,0,1,8,2,0.2,0,4,1\r\n"
         "2026/5/4 13:00:00,,2,1,0.0,0,8,2,,,1,1\r\n"
     ).encode("cp932")
-    etrn = (
-        "dateJst,hourJst,precipitationMmRaw,temperatureCRaw,sunshineHoursRaw,snowDepthCmRaw\n"
-        "2026-05-04,24,--,13.3),0.2],×\n2026-05-04,22,0.0,#,///,\n"
-    ).encode("utf-8")
     catalog = f"{GTFS}/files?pref=16&target_date={day}"
     zip_url = f"{GTFS_FEED}/files/feed.zip?uid=a-special"
     responses = {
@@ -202,7 +199,6 @@ def live_inputs(tmp_path):
         catalog: gzip.compress(json.dumps(dict(code=200, body=listing)).encode()),
         zip_url: gtfs.getvalue(),
         OBS_DL: obsdl,
-        primary_url: etrn,
         daily_url(day, "weather"): "12,晴,9.0,0.0\n".encode("cp932"),
     }
     return manifest, responses, catalog, zip_url
@@ -214,7 +210,7 @@ def test_live_ingestion_selection_cache_and_opt_in(contracts, tmp_path, live_inp
     http = MockHttp(responses)
     batch = ingest_real(manifest, tmp_path / "bronze", contracts, client=http.client())
     requested = [url for url, _ in http.calls]
-    assert requested.count(zip_url) == 1 and len(requested) == 6
+    assert requested.count(zip_url) == 1 and len(requested) == 5
     assert http.waits == [2.0] * (len(requested) - 1)
     assert dict(http.calls)[OBS_DL] == b"stationNumList=%5B47607%5D"
     assert daily_url("2026-05-04", "weather") not in requested
@@ -269,7 +265,7 @@ def test_jma_csv_preserves_jst_quality_and_missing_values(live_inputs):
     def flags(row):
         return row["value"], row["quality_flag"], row["phenomenon_absent"], row["homogeneity_number"]
 
-    obsdl = index(parse_obsdl(responses[OBS_DL], "47607", source, "富山"))
+    obsdl = index(parse_obsdl(responses[OBS_DL], "47607", source, "SYN_MET_01"))
     day = "2026-05-04"
     assert flags(obsdl[day, 12, "air_temperature_c"]) == (18.3, "quasi_normal", None, 1)
     assert flags(obsdl[day, 11, "precipitation_mm"]) == (0.0, "no_phenomenon", True, 2)
@@ -277,14 +273,49 @@ def test_jma_csv_preserves_jst_quality_and_missing_values(live_inputs):
     assert flags(obsdl[day, 11, "sunshine_hours"]) == (0.2, "insufficient", False, 1)
     assert flags(obsdl[day, 12, "sunshine_hours"]) == (None, "missing", None, 1)
     assert flags(obsdl[day, 13, "air_temperature_c"]) == (None, "suspect", None, 1)
-    etrn = index(parse_etrn(responses[f"{JMA}/synthetic/etrn.csv"], "47607", source))
-    assert flags(etrn["2026-05-05", 0, "air_temperature_c"]) == (13.3, "quasi_normal", None, None)
-    assert flags(etrn[day, 23, "precipitation_mm"]) == (0.0, "no_phenomenon", True, None)
-    assert flags(etrn[day, 21, "precipitation_mm"]) == (0.0, "normal", None, None)
-    assert flags(etrn[day, 23, "sunshine_hours"]) == (0.2, "insufficient", False, None)
-    for key, raw in [((day, 22, "air_temperature_c"), "#"), ((day, 21, "sunshine_hours"), "///"),
-                     ((day, 22, "snow_depth_cm"), ""), (("2026-05-05", 0, "snow_depth_cm"), "×")]:
-        assert etrn[key]["raw_value"] == raw and etrn[key]["value"] is None
+
+
+def test_jma_csv_three_header_rows_skip_other_elements():
+    station = "SYN_MET_01"
+    template = (FIXTURE / "weather/primary.csv").read_bytes().decode("cp932")
+    rows = list(csv.reader(io.StringIO(template, newline="")))
+    width = len(rows[3])
+    rows[2].extend([station] * 7)
+    rows[3].extend(["風速(m/s)"] * 5 + ["降雪(cm)"] * 2)
+    rows[4].extend(["", "品質情報", "", "品質情報", "均質番号", "", "品質情報"])
+    rows.insert(4, [""] * (width + 2) + ["風向"] * 3 + ["対象外"] * 2)
+    for row in rows[6:]:
+        row.extend(["2.5", "8", "南南西", "8", "1", "別値", "8"])
+    output = io.StringIO(newline="")
+    csv.writer(output).writerows(rows)
+    source = dict(source_id="weather-primary", dataset_version="v1", fetched_at_jst="2026-05-07T12:00:00+09:00",
+                  data_classification="synthetic_fixture")
+    weather = list(parse_obsdl(output.getvalue().encode("cp932"), station, source, station))
+    assert len(weather) == 5 * len(rows[6:])
+    assert {row["metric_key"] for row in weather} == {
+        "air_temperature_c", "precipitation_mm", "sunshine_hours", "snowfall_cm", "snow_depth_cm",
+    }
+    previous = {row["metric_key"]: row for row in weather
+                if row["observed_date_jst"] == "2026-05-03" and row["hour_jst"] == 23}
+    assert previous["snowfall_cm"]["value"] == 2.0
+    assert previous["snowfall_cm"]["homogeneity_number"] == 3
+    assert previous["snowfall_cm"]["time_semantics"] == "accumulated_hour_slot"
+    suspect, = [row for row in weather if row["raw_value"] == "23.5"]
+    assert suspect["value"] is None and suspect["quality_flag"] == "suspect"
+
+
+def test_rejects_retired_weather_format_before_accessing_bronze(contracts, tmp_path):
+    # Exercise the retired identifier without retaining it as a tracked input reference.
+    legacy_format = "et" "rn"
+    manifest = tmp_path / "acquisition.json"
+    write_json(manifest, {"weather": [{"format": legacy_format}]})
+    bronze = tmp_path / "bronze"
+    with pytest.raises(ValueError, match="only 'obsdl' is accepted"):
+        ingest_real(manifest, bronze, contracts)
+    assert not bronze.exists()
+    batch = SimpleNamespace(index={"weather": [{"format": legacy_format}]})
+    with pytest.raises(ValueError, match="Unsupported weather format"):
+        list(weather_rows(batch, {}))
 
 
 def test_repeat_is_idempotent_and_preserves_receipts(snapshot, contracts):

@@ -52,7 +52,7 @@ TOYAMA PULSE は、富山市中心市街地（富山駅〜総曲輪・西町の�
 | --- | --- | --- |
 | 富山市 AI カメラ（公開 27 地点・52 台） | 1 時間ごとの観測通行量 | 実測。富山市の公開統計を出典表示のうえ利用 |
 | 富山地方鉄道 市内電車 GTFS（39 電停） | 電停・系統・軌道の表示と、対象日の予定運行本数の集計 | 予定ダイヤ。GTFS データリポジトリ、CC0 1.0 |
-| 気象庁 富山地方気象台（47607） | 気温・降水量・日照時間などを人流と照合 | 実測。気象庁の時別観測値を主ソースに採用 |
+| 気象庁 富山地方気象台（47607） | 気温・降水量・日照時間などを人流と照合 | 実測。気象庁 obsdl の公式時別 CSV を採用 |
 | 中心市街地イベントの公表日程 | 開催日・時間帯・会場を記録し、基準日との比較に使用 | 予定。市や主催者が公表した名称・日程・会場などの事実を出典付きで記録 |
 | 国土地理院 シームレス空中写真・最適化ベクトルタイル | 空中写真を既定の背景地図に使用。ベクトルタイルは背景の切替候補 | 背景地図。国土地理院の出典と加工の有無を表示 |
 
@@ -102,6 +102,7 @@ Local First の開発では、合成 fixture から DuckDB / Parquet で同じ�
 | 完了済み（#4〜#6） | 人流・GTFS／地図／建物・イベント／気象の実現性検証、地図描画方針と検証用プロトタイプ |
 | 完了済み（#7〜#8） | Lakehouse データ契約、ローカル Adapter、27 地点の参照座標、Fabric ETL の実装と合成入力による Stage 1 の出力照合 |
 | 実装済み（#9） | 分析 API、S3 の版付き配信、React 一覧と Stage 1・2 の検証。 [API 契約](docs/api-contract.md) |
+| 完了済み（#39） | 気象庁の実測を公式 obsdl CSV に統一し、降雪と多段ヘッダーに対応 |
 | 今後の実装（#10〜#11） | MapLibre GL JS 基盤と PULSE、TRAM |
 | 今後の実装（#12〜#13） | 都市分析 AI エージェントと Generative UI、RIPPLE |
 | 今後の検証・公開準備（#14〜#15） | AWS・Fabric 実環境の統合と Fabric 出力の照合、ぶり会議での展示と Zenn 記事の準備 |
@@ -110,7 +111,7 @@ Local First の開発では、合成 fixture から DuckDB / Parquet で同じ�
 
 - 進捗・実装順・未確認事項 — [HANDOFF.md](HANDOFF.md) · [GitHub Issues](https://github.com/nuance-sudo/buri-hackathon/issues)
 - 開発手順と Stage 1〜3 の検証 — [AGENTS.md](AGENTS.md) · [検証ハーネス](docs/loop-harness.md) · [AWS Emulator の導入と互換性スパイク](docs/aws-emulator-spike.md)
-- 設計の経緯 — [ADR 0001 プロジェクトの責務と開発方針](docs/adr/0001-project-foundation.md) · [ADR 0002 地図描画と可視化](docs/adr/0002-map-rendering-and-visualization.md) · [ADR 0003 データ契約とローカル Adapter](docs/adr/0003-data-contract-and-local-adapter.md) · [ADR 0004 分析 API と S3](docs/adr/0004-analytics-api-and-s3-snapshot.md)
+- 設計の経緯 — [ADR 0001 プロジェクトの責務と開発方針](docs/adr/0001-project-foundation.md) · [ADR 0002 地図描画と可視化](docs/adr/0002-map-rendering-and-visualization.md) · [ADR 0003 データ契約とローカル Adapter](docs/adr/0003-data-contract-and-local-adapter.md) · [ADR 0004 分析 API と S3](docs/adr/0004-analytics-api-and-s3-snapshot.md) · [ADR 0005 気象庁実測データの統一](docs/adr/0005-weather-obsdl-unification.md)
 - データ処理と地点情報 — [Lakehouse データ契約](docs/data-contract.md) · [Fabric パイプライン](docs/fabric-pipeline.md) · [AI カメラ 27 地点の参照座標](data/reference/README.md)
 - データの調査記録 — [人流](docs/ai-camera-pedestrian-data.md) · [GTFS・地図・建物](docs/gtfs-map-buildings.md) · [イベント・気象](docs/events-weather-data.md)
 - 地図の操作と表示例 — [地図プロトタイプ](docs/map-prototype.html)

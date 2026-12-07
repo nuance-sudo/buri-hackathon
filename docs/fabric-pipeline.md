@@ -70,7 +70,7 @@ npm run parity -- \
 
 - 地点マスタには既存の 27 カメラを使います。GTFS 電停は最新の採用フィードの座標、会場はイベントマスタの参照座標を使います。 `camera_ids` を省略すると全カメラを取得します。 [参照座標](../data/reference/README.md)
 - 祝日マスタは `{"dates":["2026-06-13"],"national_holidays":[]}` の形式です。 `dates` は GTFS を照会する JST 日付で、`pedestrian_dates` と `auxiliary_dates` を省略した場合の取得日にもなります。イベント比較に使う開催日と基準日は取得範囲に含めます。マスタごとに `dataset_version` を指定できます。
-- 気象庁 `obsdl` は時別値の CP932 CSV を、**すべて数値**と**品質・均質番号を表示**するオプションで保存します。直接取得する場合は `path` を省略し、公開ダウンロード画面と同じ POST フィールド一式を `form` に渡します。 `etrn` は抽出済み UTF-8 CSV と公表元 `url` を指定します。 `path` を省略する場合の `url` は CSV を配信する URL です。集計に使う同一観測所・時枠・指標に重複する気象ファイルは範囲を調整します。 [気象庁 CSV 仕様](https://www.data.jma.go.jp/risk/obsdl/top/help3.html) · [イベント・気象調査](events-weather-data.md)
+- 主気象の実入力は `format: "obsdl"` を指定します。時別値の CP932 CSV を、**すべて数値**、**現象なし・品質情報・均質番号あり**で保存します。直接取得する場合は `path` を省略し、公式ダウンロード画面と同じ POST フィールド一式を `form` に渡します。気温・降水・日照・降雪・積雪の列を数値形式から読み込みます。風向を含む 3 行ヘッダーにも対応します。集計に使う同一観測所・時枠・指標に重複する気象ファイルは範囲を調整します。 [CSV 仕様](https://www.data.jma.go.jp/risk/obsdl/top/help3.html) · [取得オプションと移行手順](adr/0005-weather-obsdl-unification.md)
 - AI カメラサイトの補助気象は既定で無効です。 `include_auxiliary=true` の場合は別ソースで `unverified`、`is_primary_source=false` として保存します。取得・加工・公開先の利用条件はソース単位で確認します。 [データ利用の方針](adr/0001-project-foundation.md#未確認事項)
 
 ## Fabric への配置と Data Factory

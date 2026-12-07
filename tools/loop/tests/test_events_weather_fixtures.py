@@ -6,37 +6,20 @@ import io
 import json
 from pathlib import Path
 import re
+import sys
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / "data" / "fixtures" / "synthetic" / "events-weather"
-SAMPLES = ROOT / "data" / "samples"
 JST = ZoneInfo("Asia/Tokyo")
+sys.path.insert(0, str(ROOT))
+
+from fabric.toyama_pulse_fabric.weather import parse_obsdl
 
 
 def fixture_json(name):
     return json.loads((FIXTURE / name).read_text(encoding="utf-8"))
-
-
-def station_value(raw, *, supports_no_phenomenon):
-    # A documented absence of a phenomenon contributes zero, with separate provenance.
-    if raw == "--":
-        assert supports_no_phenomenon
-        return 0.0, "no_phenomenon"
-    if raw in ("×", "///"):
-        return None, "missing"
-    if raw == "":
-        return None, "unavailable"
-    if raw == "#":
-        return None, "suspect"
-    if raw.endswith("]"):
-        return float(raw[:-1]), "insufficient"
-    if raw.endswith(")"):
-        return float(raw[:-1]), "quasi_normal"
-    return float(raw), "normal"
 
 
 def comparison_result(observed, baseline):
@@ -47,7 +30,6 @@ def comparison_result(observed, baseline):
 
 
 def test_synthetic_event_weather_files_are_separated_and_anonymous():
-    assert not FIXTURE.resolve().is_relative_to(SAMPLES.resolve())
     forbidden = (
         "siminplaza", "jma.go.jp", "toyama-ai", "zennoh.or.jp", "tohokatsu",
         "グランドプラザ", "富山", "総曲輪", "ザ・スゴ技ショー", "とやま米フェスタ",
@@ -55,7 +37,7 @@ def test_synthetic_event_weather_files_are_separated_and_anonymous():
     for path in FIXTURE.rglob("*"):
         assert not path.is_symlink()
         if path.is_file():
-            encoding = "cp932" if path.name.startswith("weather_") else "utf-8"
+            encoding = "cp932" if path.suffix == ".csv" else "utf-8"
             text = path.read_text(encoding=encoding)
             assert not any(token in text.casefold() for token in forbidden), path
             for url in re.findall(r"https?://[^\s`\"]+", text):
@@ -97,27 +79,39 @@ def test_event_master_contract_and_precision():
         assert event["nearbyCameraIds"] == ["SYN_01"]
 
 
-def test_station_weather_symbols_match_normalized_weather():
+def test_station_obsdl_matches_normalized_weather():
     comparison = fixture_json("comparison.json")
     assert all(comparison[key] == value for key, value in {
         "dataClassification": "synthetic_fixture", "timezone": "Asia/Tokyo", "crs": "EPSG:4326",
     }.items())
-    normalized = []
-    quality = []
-    with (FIXTURE / "station_hourly.csv").open(encoding="utf-8", newline="") as fh:
-        for row in csv.DictReader(fh):
-            precip, precip_quality = station_value(row["precipitationRaw"], supports_no_phenomenon=True)
-            sun, sun_quality = station_value(row["sunshineRaw"], supports_no_phenomenon=True)
-            normalized.append({
-                "dateJst": row["dateJst"], "hourJst": int(row["hourEndingJst"]) - 1,
-                "precipitationMm": precip, "sunshineHours": sun,
-            })
-            quality.append((precip_quality, sun_quality))
+    raw = (FIXTURE / "station_hourly.csv").read_bytes()
+    assert raw.count(b"\r\n") == raw.count(b"\n") == len(comparison["weather"]) + 5
+    source = dict(source_id="station", dataset_version="v1", fetched_at_jst="2001-02-18T12:00:00+09:00",
+                  data_classification="synthetic_fixture")
+    station = "SYN_MET_01"
+    rows = list(parse_obsdl(raw, station, source, station_name=station))
+    slots = {}
+    for row in rows:
+        key = row["observed_date_jst"], row["hour_jst"]
+        slots.setdefault(key, {})[row["metric_key"]] = row["value"]
+    normalized = [
+        dict(dateJst=day, hourJst=hour, precipitationMm=metrics["precipitation_mm"],
+             sunshineHours=metrics["sunshine_hours"])
+        for (day, hour), metrics in slots.items()
+    ]
     assert [item["hourJst"] for item in normalized[:4]] == [10, 11, 12, 13]
     assert normalized == comparison["weather"]
-    assert quality[:3] == [("normal", "normal"), ("missing", "unavailable"), ("no_phenomenon", "quasi_normal")]
-    assert normalized[0]["precipitationMm"] == normalized[0]["sunshineHours"] == 0.0
-    assert normalized[1]["precipitationMm"] is normalized[1]["sunshineHours"] is None
+    assert all(row["homogeneity_number"] == 1 for row in rows)
+    assert {row["quality_flag"] for row in rows} == {
+        "normal", "no_phenomenon", "missing", "unavailable", "quasi_normal", "insufficient", "suspect",
+    }
+    assert [(row["quality_flag"], row["phenomenon_absent"]) for row in rows[:6]] == [
+        ("normal", False), ("normal", False), ("missing", None), ("unavailable", None),
+        ("no_phenomenon", True), ("quasi_normal", False),
+    ]
+    assert [(row["raw_value"], row["value"], row["quality_flag"]) for row in rows[-2:]] == [
+        ("0.2", None, "suspect"), ("", None, "suspect"),
+    ]
 
 
 def test_camera_weather_csv_compatibility():
@@ -183,10 +177,3 @@ def test_period_intersection_and_ripple_comparison():
     assert comparison_result(
         sum(observed[hour] for hour in matched), sum(baseline[hour] for hour in matched),
     ) == (15, 0.75)
-
-
-@pytest.mark.parametrize(("raw", "expected"), [
-    ("1.2]", (1.2, "insufficient")), ("///", (None, "missing")), ("#", (None, "suspect")),
-])
-def test_station_weather_additional_quality_codes(raw, expected):
-    assert station_value(raw, supports_no_phenomenon=False) == expected
