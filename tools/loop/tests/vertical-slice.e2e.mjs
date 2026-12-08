@@ -42,11 +42,14 @@ test("renders fixture measurements, provenance, and the selected camera through 
   await expect(page.getByText("all_zero_unannotated")).toBeVisible();
   await expect(page.getByText("15 人", { exact: true })).toBeVisible();
   await expect(page.getByText("synthetic_reference", { exact: true })).toBeVisible();
-  await expect(page.getByText("地点で観測した延べ通過カウントです。", { exact: false })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("vertical-slice.png"), fullPage: true });
-  await page.getByRole("tab", { name: "出典・注記" }).click();
-  await expect(page.getByText("Synthetic passages", { exact: true })).toHaveCount(1);
-  await expect(page.getByText(/synthetic_fixture/).first()).toBeVisible();
+  await page.getByRole("tab", { name: "出典", exact: true }).click();
+  const sources = page.getByRole("tabpanel", { name: "出典" });
+  const passages = sources.getByRole("listitem").filter({ hasText: "Synthetic passages" });
+  await expect(passages.getByText("Synthetic passages", { exact: true })).toBeVisible();
+  await expect(passages.getByText("synthetic_fixture", { exact: true })).toBeVisible();
+  await expect(sources.getByText(/^GTFS 版 SYN_SPECIAL/)).toBeVisible();
+  await expect(sources.getByText("ローカル経緯度グリッド", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "明細表" }).click();
 
   const measurements = page.waitForResponse((response) => {

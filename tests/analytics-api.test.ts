@@ -14,6 +14,7 @@ import { startLocalServer } from "../src/api/local-server.js";
 import { handleAnalyticsRequest } from "../src/api/router.js";
 import type { AnalyticsService } from "../src/api/types.js";
 import { LocationType } from "../src/contracts/enums.js";
+import { TRANSIT_NOTE, WALKING_NOTE } from "../src/contracts/constants.js";
 
 let directory: string;
 let repository: DuckDBParquetAdapter;
@@ -112,6 +113,72 @@ describe("analytics router", () => {
       const legacy = await request(path);
       expect(legacy.statusCode).toBe(200);
       expect(JSON.parse(legacy.body)).toMatchObject({ items: [], notes: [expect.stringContaining("準静的都市特徴量")] });
+    }
+  });
+
+  it("returns the selected GTFS feed, stop filter and nulls outside the feed validity", async () => {
+    const success = await request("/transit-stop-hourly", "date=2026-05-04&stopId=SYN_STOP_01");
+    expect(success.statusCode).toBe(200);
+    const { items, notes, provenance } = JSON.parse(success.body);
+    expect(items).toHaveLength(24);
+    expect(items.every((row: { stopId: string }) => row.stopId === "SYN_STOP_01")).toBe(true);
+    expect(items[10]).toMatchObject({ scheduledDepartures: 0, feedVersion: "SYN_SPECIAL", validityStatus: "valid" });
+    expect(items[11]).toMatchObject({ scheduledDepartures: 2, feedStartDate: "2026-05-01", feedEndDate: "2026-05-06" });
+    expect(notes).toContain(TRANSIT_NOTE);
+    expect(provenance).not.toHaveLength(0);
+
+    const outside = await request("/transit-stop-hourly", "date=2025-05-01");
+    expect(outside.statusCode).toBe(200);
+    const missing = JSON.parse(outside.body).items;
+    expect(missing).toHaveLength(72);
+    for (const row of missing) {
+      expect(row).toMatchObject({ scheduledDepartures: null, feedVersion: null, validityStatus: "outside_feed_validity" });
+    }
+  });
+
+  it("ranks camera access and filters the inclusive non-negative distance", async () => {
+    const access = await request("/location-tram-access", "cameraLocationId=SYN_CAM_01");
+    expect(access.statusCode).toBe(200);
+    const { items, notes } = JSON.parse(access.body);
+    expect(notes).toEqual(expect.arrayContaining([WALKING_NOTE, TRANSIT_NOTE]));
+    expect(items.map((item: { distanceRank: number }) => item.distanceRank)).toEqual([1, 2, 3]);
+    expect(items[0]).toMatchObject({ cameraLocationId: "SYN_CAM_01", stopLocationId: "SYN_STOP_01" });
+    expect(items[0].distanceMeters).toBeCloseTo(111.2, 1);
+    for (const max of [0, items[0].distanceMeters, 200]) {
+      const response = await request("/location-tram-access", `cameraLocationId=SYN_CAM_01&maxDistanceMeters=${max}`);
+      expect(response.statusCode).toBe(200);
+      expect(JSON.parse(response.body).items).toEqual(max === 0 ? [] : [items[0]]);
+    }
+  });
+
+  it("returns the optional network with provenance and keeps old snapshots readable", async () => {
+    const legacy = await request("/transit-network");
+    expect(legacy.statusCode).toBe(200);
+    expect(JSON.parse(legacy.body)).toMatchObject({ items: [], notes: [expect.stringContaining("路線形状が含まれていません")] });
+    const response = await request("/transit-network", "", "GET", { ...service, provider: {
+      async getRepository() { return { version: "extended", repository: extended }; },
+    } });
+    expect(response.statusCode).toBe(200);
+    expect(JSON.parse(response.body)).toMatchObject({
+      items: [{ networkId: "SYN_TRAM", dataClassification: "synthetic_fixture", representativeStopId: "SYN_STOP_01" }],
+      provenance: [{ sourceId: "synthetic-tram-network", contentSha256: expect.stringMatching(/^[a-f0-9]{64}$/) }],
+      notes: [TRANSIT_NOTE],
+    });
+  });
+
+  it.each([
+    ["/transit-stop-hourly", ["", "date=2026-02-30", "date=2026-05-04&stopId=++", "date=2026-05-04&date=2026-05-04"]],
+    ["/location-tram-access", ["cameraLocationId=", "maxDistanceMeters=-1", "maxDistanceMeters=NaN",
+      "maxDistanceMeters=1e999", "maxDistanceMeters=", "maxDistanceMeters=0&maxDistanceMeters=1"]],
+    ["/transit-network", ["date=2026-05-04"]],
+  ] as const)("rejects invalid TRAM queries and non-GET methods on %s", async (path, invalid) => {
+    for (const query of [...invalid, "unknown=1"]) {
+      expect((await request(path, query)).statusCode).toBe(400);
+    }
+    for (const method of ["POST", "OPTIONS", "HEAD"]) {
+      const response = await request(path, "", method);
+      expect(response.statusCode).toBe(405);
+      expect(response.headers.allow).toBe("GET");
     }
   });
 

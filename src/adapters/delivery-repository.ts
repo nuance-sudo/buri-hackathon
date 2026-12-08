@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { CRS, SCHEMA_VERSION, TIMEZONE } from "../contracts/constants.js";
 import { isIsoDate, isJstTimestamp } from "../contracts/dates.js";
 import { DataClassification } from "../contracts/enums.js";
+import { validateTramNetwork } from "../contracts/tram-network.js";
 import { EXTENSION_NAMES, validateExtensionRows, validateParking } from "./extensions.js";
 import type { ExtensionData } from "./extensions.js";
 import { STATIC_FEATURE_TABLES } from "../contracts/static-features.js";
@@ -44,6 +45,7 @@ export interface DeliveryManifest {
   tables: Record<string, TableEntry>;
   extensionTables?: Record<string, TableEntry>;
   parkingReference?: TableEntry;
+  tramNetwork?: TableEntry;
 }
 
 export interface S3ObjectStore {
@@ -113,6 +115,10 @@ export function parkingKey(version: string): string {
   return `snapshots/${version}/parking-reference.json`;
 }
 
+export function tramNetworkKey(version: string): string {
+  return `snapshots/${version}/tram-network.json`;
+}
+
 function parseManifest(bytes: Uint8Array, key: string, version: string): DeliveryManifest {
   const value = json(bytes, key);
   requireValid(record(value) && value.format === DELIVERY_FORMAT && value.schemaVersion === SCHEMA_VERSION &&
@@ -137,6 +143,10 @@ function parseManifest(bytes: Uint8Array, key: string, version: string): Deliver
     }
   }
   if (value.parkingReference !== undefined) validateEntry(value.parkingReference, parkingKey(version));
+  if (value.tramNetwork !== undefined) {
+    validateEntry(value.tramNetwork, tramNetworkKey(version));
+    requireValid(value.tramNetwork.rowCount === 1, "Invalid row count for tram network");
+  }
   return value as unknown as DeliveryManifest;
 }
 
@@ -179,14 +189,17 @@ export class DeliverySnapshotAdapter extends TableAnalyticsRepository {
   static async load(store: S3ObjectStore, version: string): Promise<DeliverySnapshotAdapter> {
     const key = manifestKey(version);
     const manifest = parseManifest(await store.getObject(key), key, version);
-    const readEntry = async (entry: TableEntry, name: string) => {
+    const readObject = async (entry: TableEntry, name: string) => {
       const bytes = await store.getObject(entry.key);
       requireValid(digest(bytes) === entry.sha256, `SHA-256 mismatch for ${name}`);
-      const rows = json(bytes, entry.key);
+      return json(bytes, entry.key);
+    };
+    const readEntry = async (entry: TableEntry, name: string) => {
+      const rows = await readObject(entry, name);
       requireValid(Array.isArray(rows) && rows.length === entry.rowCount, `Invalid row count for ${name}`);
       return rows;
     };
-    const [tables, extensionRows, parkingFacilities] = await Promise.all([
+    const [tables, extensionRows, parkingFacilities, tramNetwork] = await Promise.all([
       Promise.all(DELIVERY_TABLES.map(async (name) => [name, await readEntry(manifest.tables[name], name)] as const))
         .then((entries) => new Map(entries)),
       Promise.all(EXTENSION_NAMES.flatMap((name) => {
@@ -196,6 +209,13 @@ export class DeliverySnapshotAdapter extends TableAnalyticsRepository {
         ] as const)] : [];
       })).then(Object.fromEntries),
       manifest.parkingReference && readEntry(manifest.parkingReference, "parking reference").then(validateParking),
+      manifest.tramNetwork && readObject(manifest.tramNetwork, "tram network").then((value) => {
+        try {
+          return validateTramNetwork(value, manifest.dataClassification);
+        } catch (cause) {
+          throw new SnapshotIntegrityError("Invalid delivery tram network", { cause });
+        }
+      }),
     ]);
     if (manifest.dataClassification === DataClassification.SYNTHETIC_FIXTURE) {
       requireValid(!parkingFacilities?.some((facility) => facility.coordinatePrecision !== "synthetic_reference"),
@@ -220,7 +240,7 @@ export class DeliverySnapshotAdapter extends TableAnalyticsRepository {
     }
     requireValid([...provenance.values()].some((row) => row.source_id === manifest.generation.transit_catalog_source_id),
       "Missing transit catalog provenance");
-    return new DeliverySnapshotAdapter(manifest, tables, { tables: extensionRows, parkingFacilities });
+    return new DeliverySnapshotAdapter(manifest, tables, { tables: extensionRows, parkingFacilities, tramNetwork });
   }
 
   async describeTables(): Promise<TableDescriptions> {

@@ -8,9 +8,14 @@ import { BASEMAPS } from "./basemaps.js";
 import type { Basemap } from "./basemaps.js";
 import { Icon, Segment } from "./ui.js";
 
-export type Tab = "context" | "compare" | "details" | "sources";
+import { TramAccessTab } from "../tram/TramAccessTab.js";
+import type { AccessStop } from "../tram/TramAccessTab.js";
+import { departureLabel, distanceLabel, feedLabel, walkLabel } from "../tram/analysis.js";
+import type { TramFeed } from "../tram/analysis.js";
+
+export type Tab = "context" | "tram" | "compare" | "details" | "sources";
 const tabs: readonly [Tab, string][] = [
-  ["context", "都市プロファイル"], ["compare", "2 地点比較"], ["details", "明細表"], ["sources", "出典・注記"],
+  ["context", "都市プロファイル"], ["tram", "電車アクセス"], ["compare", "2 地点比較"], ["details", "明細表"], ["sources", "出典"],
 ];
 type Slot = ReturnType<typeof slotAt>;
 
@@ -90,7 +95,7 @@ function Profile({ site, contexts, samples, radius, hour, available }: {
           </g>)}
         </svg>
       </figure>
-      <p className="subnote">商業徒歩圏 {percent(mesh.commercialWalkCoverageRatio)} · 公共施設圏 {percent(mesh.publicFacilityCoverageRatio)}。公表範囲に基づく被覆率の下限。</p>
+      <p className="subnote">商業徒歩圏 {percent(mesh.commercialWalkCoverageRatio)} · 公共施設圏 {percent(mesh.publicFacilityCoverageRatio)}</p>
     </Card>}
     {urban && (
       <Card title="にぎわいと歩きやすさ" note={`Overture ${urban.overtureRelease}`}>
@@ -139,15 +144,15 @@ function Details({ site, sites, choose, rows, hour }: {
             </tr>)}</tbody>
         </table>
         {!rows.items.length && <p>条件に一致する観測枠がありません。</p>}
-        {rows.notes.map((note) => <p className="subnote" key={note}>{note}</p>)}
       </>}
     </Card>
   </>;
 }
 
-function Comparison({ site, other, sites, choose, chooseOther, samples, primarySlot, otherSlot, contexts, radius }: {
+function Comparison({ site, other, sites, choose, chooseOther, samples, primarySlot, otherSlot, contexts, radius, tram }: {
   site: Location; other: Location; sites: readonly Location[]; choose: (id: string) => void; chooseOther: (id: string) => void;
   samples: readonly Sample[]; primarySlot: Slot; otherSlot: Slot; contexts: readonly LocationContextItem[]; radius: number;
+  tram: Props["tram"];
 }) {
   const get = (id: string) => contexts.find((item) => item.locationId === id);
   const { flow, metrics } = compareLocations(primarySlot, otherSlot, get(site.locationId), get(other.locationId));
@@ -167,6 +172,14 @@ function Comparison({ site, other, sites, choose, chooseOther, samples, primaryS
       </div>)}</div>
       <p className="comparison-delta">差分 {signed(flow.delta, " 人")} · 増減率 {rateLabel(flow)}</p>
     </Card>
+    <Card title="最寄り電停（直線距離）" note="左 主地点 / 右 比較地点">
+      <div className="context-kpis">{[tram.primaryStops, tram.otherStops].map((entries, index) => {
+        const nearest = entries?.[0];
+        return <div key={names[index].location.locationId}>{nearest ?
+          <><b>{nearest.stop.displayName}</b><span>{distanceLabel(nearest.access.distanceMeters)}</span></> :
+          <span>距離データなし</span>}</div>;
+      })}</div>
+    </Card>
     <Card title="人流 × 都市構造 対比" note="左 主地点 / 右 比較地点">
       {!get(site.locationId) && !get(other.locationId) && <p className="subnote">比較地点の準静的都市特徴量がありません。</p>}
       {metrics.map(({ label, unit, a, b, widthA, widthB }) => <div className="compare-row" key={label}>
@@ -185,11 +198,13 @@ interface Props {
   contexts?: readonly LocationContextItem[]; contextsAvailable: boolean;
   primarySlot: Slot; otherSlot: Slot; samples: readonly Sample[]; hour: number;
   rows?: AnalyticsResult<PedestrianCount>;
-  sources: readonly Provenance[]; notes: readonly string[]; basemap: Basemap;
+  sources: readonly Provenance[]; basemap: Basemap;
+  tram: { primaryStops?: readonly AccessStop[]; otherStops?: readonly AccessStop[]; feed: TramFeed; focusStop: (stop: Location) => void };
 }
 
 export function Drawer(props: Props) {
-  const { tab, chooseTab, close, site, radius, setRadius, contexts, notes, sources } = props;
+  const { tab, chooseTab, close, site, radius, setRadius, contexts, sources, tram, hour } = props;
+  const nearest = tram.primaryStops?.[0];
   const base = BASEMAPS[props.basemap];
   const id = (tab: Tab) => `drawer-tab-${tab}`;
   return <aside className="drawer" aria-label="地点詳細">
@@ -213,24 +228,38 @@ export function Drawer(props: Props) {
         }}>{name}</button>)}
     </div>
     <div className="drawer-body" id="drawer-panel" role="tabpanel" aria-labelledby={id(tab)} key={tab}>
-      {tab === "context" && (contexts ? <Profile {...props} contexts={contexts} available={props.contextsAvailable} /> :
-        <p role="status" className="context-empty">都市特徴量を取得中…</p>)}
+      {tab === "context" && <>
+        <section className="context-card tram-summary">
+          <div><h3>最寄り電停（直線距離）</h3>
+            <button type="button" onClick={() => { chooseTab("tram"); document.getElementById(id("tram"))?.focus(); }}>電車アクセスを開く</button>
+          </div>
+          {nearest ? <p><b>{nearest.stop.displayName}</b> · {distanceLabel(nearest.access.distanceMeters)} · 徒歩目安 {walkLabel(nearest.access.estimatedWalkMinutes)}
+            {" · "}{hour} 時台 予定 {departureLabel(nearest.count, tram.feed)}</p> : <p>距離データ{tram.primaryStops ? "なし" : "を取得中…"}</p>}
+        </section>
+        {contexts ? <Profile {...props} contexts={contexts} available={props.contextsAvailable} /> :
+          <p role="status" className="context-empty">都市特徴量を取得中…</p>}
+      </>}
+      {tab === "tram" && <TramAccessTab radius={radius} entries={tram.primaryStops} hour={hour}
+        feed={tram.feed} focusStop={tram.focusStop} />}
       {tab === "compare" && (props.other ? <Comparison {...props} other={props.other} contexts={contexts ?? []} /> : <p className="context-empty">比較できる地点がありません。</p>)}
       {tab === "details" && <Details {...props} />}
       {tab === "sources" && <>
-        <Card title="データの出典">
+        <details className="source-details" open>
+          <summary>データの出典</summary>
+          {tram.feed.validityStatus === "valid" && <p>{feedLabel(tram.feed)}</p>}
           <ul className="source-list">{sources.map((source) =>
             <li key={`${source.sourceId}/${source.datasetVersion}/${source.sourceName}`}>
-              <strong>{source.sourceUrl ? <a href={source.sourceUrl} target="_blank" rel="noreferrer">{source.sourceName}</a> : source.sourceName}</strong>
-              {sourceLines(source).slice(1).map((line) => <span key={line}>{line}</span>)}
-              <small>{source.licenseNote} · {source.dataClassification}</small>
+              <div><strong>{source.sourceUrl ? <a href={source.sourceUrl} target="_blank" rel="noreferrer">{source.sourceName}</a> : source.sourceName}</strong>
+                <small>{source.dataClassification}</small></div>
+              <small>{[...sourceLines(source).slice(1), source.licenseNote].filter(Boolean).join(" · ")}</small>
               <small>版 {source.datasetVersion} · 取得 <time dateTime={source.fetchedAtJst}>{source.fetchedAtJst}</time></small>
             </li>)}
           </ul>
-        </Card>
-        <Card title="背景地図の出典"><p>{base.url ? <a href={base.url} target="_blank" rel="noreferrer">{base.source}</a> : base.source}</p></Card>
-        <Card title="分析上の注記">{notes.map((note) => <p className="subnote" key={note}>{note}</p>)}
-          <p className="subnote">比較は観測値の差を示します。この比較からイベントや都市構造の因果効果は推定できません。</p></Card>
+        </details>
+        <details className="source-details" open>
+          <summary>背景地図の出典</summary>
+          <p>{base.url ? <a href={base.url} target="_blank" rel="noreferrer">{base.source}</a> : base.source}</p>
+        </details>
       </>}
     </div>
   </aside>;

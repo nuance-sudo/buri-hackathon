@@ -7,7 +7,7 @@ import { loadLocalExtensions } from "./local-extensions.js";
 import type { ExtensionOptions } from "./local-extensions.js";
 import { TABLES } from "../contracts/schemas.js";
 import {
-  DELIVERY_FORMAT, DELIVERY_TABLES, DeliverySnapshotAdapter, POINTER_KEY, digest, manifestKey, parkingKey, tableKey,
+  DELIVERY_FORMAT, DELIVERY_TABLES, DeliverySnapshotAdapter, POINTER_KEY, digest, manifestKey, parkingKey, tableKey, tramNetworkKey,
 } from "./delivery-repository.js";
 import type { DeliveryManifest, SnapshotPointer } from "./delivery-repository.js";
 import { DuckDBParquetAdapter } from "./duckdb-local.js";
@@ -105,12 +105,17 @@ export async function exportDeliverySnapshot(
         key: parkingKey(version), rowCount: parking.length,
         sha256: await writeObject(parkingKey(version), JSON.stringify(parking) + "\n"),
       };
+      const tramNetwork = extras.tramNetwork && {
+        key: tramNetworkKey(version), rowCount: 1,
+        sha256: await writeObject(tramNetworkKey(version), JSON.stringify(extras.tramNetwork) + "\n"),
+      };
       await writeObject(pointer.manifestKey, JSON.stringify({
         format: DELIVERY_FORMAT, schemaVersion: metadata.schema_version, snapshotVersion: version,
         timezone: metadata.timezone, crs: metadata.crs, dataClassification: metadata.data_classification,
         notes: metadata.notes, generation: metadata.generation, tables,
         ...(Object.keys(extensionTables).length ? { extensionTables } : {}),
         ...(parkingReference ? { parkingReference } : {}),
+        ...(tramNetwork ? { tramNetwork } : {}),
       }) + "\n");
       await DeliverySnapshotAdapter.load(new FileSnapshotObjectStore(stage), version);
       await writeObject(POINTER_KEY, JSON.stringify(pointer) + "\n");

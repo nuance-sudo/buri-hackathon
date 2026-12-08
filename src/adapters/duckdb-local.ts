@@ -3,6 +3,7 @@ import { basename, join, relative } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { DataClassification } from "../contracts/enums.js";
 import { SnapshotIntegrityError } from "./snapshot-errors.js";
+import { validateTramNetwork } from "../contracts/tram-network.js";
 import type { ExtensionData } from "./extensions.js";
 import { TABLES } from "../contracts/schemas.js";
 import type { PartDescription, ParquetNode, SnapshotManifest, TableDescriptions } from "./ports.js";
@@ -31,6 +32,13 @@ export class DuckDBParquetAdapter extends TableAnalyticsRepository {
           rows.some((row) => row.data_classification !== DataClassification.SYNTHETIC_FIXTURE)) ||
           extensions?.parkingFacilities?.some((facility) => facility.coordinatePrecision !== "synthetic_reference"))) {
       throw new SnapshotIntegrityError("Synthetic snapshot contains non-synthetic extension data");
+    }
+    if (extensions?.tramNetwork) {
+      try {
+        validateTramNetwork(extensions.tramNetwork, metadata.data_classification);
+      } catch (cause) {
+        throw new SnapshotIntegrityError("Invalid local tram network", { cause });
+      }
     }
     super(metadata, extensions);
     this.directory = root;

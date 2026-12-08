@@ -6,9 +6,9 @@ import type {
   AnalyticsResult, CalendarDayType, Event, EventSession, Location, LocationContextItem, LocationContextResult,
   LocationMeshFeature, LocationUrbanStructure, MeshProfileItem, PedestrianCount, PedestrianDateSummary,
   PedestrianProfile, Provenance,
-  RippleComparison, SourcedRow, TramAccess, TransitHour, WeatherHour,
+  RippleComparison, SourcedRow, TramAccess, TramNetwork, TransitHour, WeatherHour,
 } from "../contracts/models.js";
-import { EXTENSION_UNAVAILABLE, MESH_NOTE, URBAN_NOTE, extensionProvenance } from "./extensions.js";
+import { EXTENSION_UNAVAILABLE, MESH_NOTE, TRAM_NETWORK_UNAVAILABLE, URBAN_NOTE, extensionProvenance, tramNetworkProvenance } from "./extensions.js";
 import type { ExtensionData } from "./extensions.js";
 import { MUNICIPAL_PARKING_SCOPE } from "../contracts/static-features.js";
 import type { StaticFeatureTable } from "../contracts/static-features.js";
@@ -226,6 +226,12 @@ export abstract class TableAnalyticsRepository implements InspectableSnapshot {
     return { timezone: TIMEZONE, crs: CRS,
       dataClassification: classes.length === 1 ? classes[0] : classes.length ? classes : this.metadata.data_classification,
       items, provenance, notes, ...(parkingFacilities?.length ? { parkingFacilities } : {}) };
+  }
+
+  async getTramNetwork(): Promise<AnalyticsResult<TramNetwork>> {
+    const network = this.extensions.tramNetwork;
+    return network ? this.extendedResult([network], [tramNetworkProvenance(network)], [TRANSIT_NOTE]) :
+      this.extendedResult([], [], [TRAM_NETWORK_UNAVAILABLE]);
   }
 
   async getTransitStopHourly(targetDateJst: string, stopId?: string): Promise<AnalyticsResult<TransitHour>> {

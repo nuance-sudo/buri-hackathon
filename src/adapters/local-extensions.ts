@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { validateTramNetwork } from "../contracts/tram-network.js";
 import { join } from "node:path";
 import { EXTENSION_NAMES, validateExtensionRows, validateParking } from "./extensions.js";
 import type { ExtensionData } from "./extensions.js";
@@ -9,6 +10,7 @@ export interface ExtensionOptions {
   "mesh-gold"?: string;
   "urban-gold"?: string;
   "parking-reference"?: string;
+  "tram-network"?: string;
 }
 
 export const extensionArgs = {
@@ -16,6 +18,7 @@ export const extensionArgs = {
   "mesh-gold": { type: "string" },
   "urban-gold": { type: "string" },
   "parking-reference": { type: "string" },
+  "tram-network": { type: "string" },
 } as const;
 
 async function readJson(path: string, optional = false): Promise<unknown> {
@@ -42,5 +45,7 @@ export async function loadLocalExtensions(options: ExtensionOptions): Promise<Ex
   const parkingFacilities = reference === undefined ? undefined : validateParking(
     reference && typeof reference === "object" && "facilities" in reference ? reference.facilities : reference,
   );
-  return { tables, parkingFacilities };
+  const tramPath = options["tram-network"] ?? (options.extensions && join(options.extensions, "tram-network.json"));
+  const tram = tramPath ? await readJson(tramPath, !options["tram-network"]) : undefined;
+  return { tables, parkingFacilities, tramNetwork: tram === undefined ? undefined : validateTramNetwork(tram) };
 }

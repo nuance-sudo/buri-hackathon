@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type {
   AnalyticsResult, Event, Location, LocationContextResult, PedestrianCount, PedestrianDateSummary,
-  PedestrianProfile, WeatherHour,
+  PedestrianProfile, TramAccess, TramNetwork, TransitHourResponse, WeatherHour,
 } from "../../../src/contracts/models.js";
 import { useApi } from "./api/client.js";
 import { averageSlots, difference, fmt, measuredSlots, slotAt, uniqueSources } from "./pulse/analysis.js";
@@ -15,6 +15,10 @@ import { PulseMap } from "./pulse/PulseMap.js";
 import type { Mode } from "./pulse/PulseMap.js";
 import { Timeline } from "./pulse/Timeline.js";
 import { Icon, Segment } from "./pulse/ui.js";
+import { summarizeTramFeed, tramReferenceDate } from "./tram/analysis.js";
+import type { TramMode } from "./tram/analysis.js";
+import { TramPanel } from "./tram/TramPanel.js";
+import { accessStops } from "./tram/TramAccessTab.js";
 
 const params = new URLSearchParams(location.search);
 const fixedDate = params.get("date");
@@ -44,6 +48,10 @@ export function App() {
   const [tab, setTab] = useState<Tab>("context");
   const [radius, setRadius] = useState<250 | 500>(250);
   const [showRange, setShowRange] = useState(false);
+  const [showTram, setShowTram] = useState(true);
+  const [tramMode, setTramMode] = useState<TramMode>("density");
+  const [showTramAccess, setShowTramAccess] = useState(false);
+  const [focusedStop, setFocusedStop] = useState<{ stop: Location; key: number }>();
   const [focusPoint, setFocusPoint] = useState<{ longitude: number; latitude: number; key: number }>();
 
   const locations = useApi<AnalyticsResult<Location>>("locations", { locationType: "camera" });
@@ -73,6 +81,22 @@ export function App() {
   const context = useApi<LocationContextResult>("location-context", { radiusM: radius }, Boolean(sites.length));
   const rows = useApi<AnalyticsResult<PedestrianCount>>("pedestrian-counts", { locationId: primary?.locationId, hourJst: hour },
     Boolean(primary) && drawer && tab === "details");
+  const tramStops = useApi<AnalyticsResult<Location>>("locations", { locationType: "tram_stop" });
+  const tramNetwork = useApi<AnalyticsResult<TramNetwork>>("transit-network");
+  const tramDate = tramReferenceDate(date, dayMode, dayList);
+  const tramHourly = useApi<AnalyticsResult<TransitHourResponse>>("transit-stop-hourly", { date: tramDate }, Boolean(tramDate));
+  const primaryAccess = useApi<AnalyticsResult<TramAccess>>("location-tram-access", { cameraLocationId: primary?.locationId },
+    Boolean(primary));
+  const comparisonAccess = useApi<AnalyticsResult<TramAccess>>("location-tram-access", { cameraLocationId: other?.locationId },
+    Boolean(other) && drawer && tab === "compare");
+  const stops = tramStops?.result?.items ?? emptySites;
+  const network = tramNetwork?.result?.items[0];
+  const tramFeed = useMemo(() => summarizeTramFeed(tramHourly?.result?.items ?? []), [tramHourly?.result]);
+  const primaryStops = useMemo(() => primaryAccess?.result && accessStops(primaryAccess.result.items, stops, tramFeed, hour),
+    [primaryAccess?.result, stops, tramFeed, hour]);
+  const otherStops = comparisonAccess?.result && accessStops(comparisonAccess.result.items, stops, tramFeed, hour);
+  const tramReference = dayMode !== "date" && tramDate
+    ? `${tramDate}（${dayMode === "weekday" ? "平日" : "土日祝"}予定）` : undefined;
 
   const [slots, comparisonSlots, holidaySlots] = useMemo(() => {
     if (dayMode === "date") {
@@ -109,10 +133,10 @@ export function App() {
     return out;
   }, [dayMode, date, eventList, venues]);
 
-  const answers = [locations, venueLocations, eventsApi, dates, counts, baseline, profiles, weather, context, rows];
+  const answers = [locations, venueLocations, eventsApi, dates, counts, baseline, profiles, weather, context, rows,
+    tramStops, tramNetwork, tramHourly, primaryAccess, comparisonAccess];
   const errors = [...new Set(answers.flatMap((answer) => answer?.error ? [answer.error] : []))];
   const sources = uniqueSources(answers.flatMap((answer) => answer?.result?.provenance ?? []));
-  const notes = [...new Set(answers.flatMap((answer) => answer?.result?.notes ?? []))];
   const hourlyWeather = weather?.result?.items?.filter((reading) => reading.hourJst === hour) ?? [];
   const readWeather = (key: string) => hourlyWeather.find((reading) => reading.metricKey === key);
   const rain = readWeather("precipitation_mm")?.value;
@@ -122,6 +146,11 @@ export function App() {
   const weatherIcon = /雨|雪|みぞれ/.test(label) ? "rain" : /晴|日照/.test(label) ? "sun" : "cloud";
   const openSite = (id: string) => { setPrimary(id); setShowRange(true); setDrawer(true); };
   const focusVenue = (venue: Location) => setFocusPoint({ longitude: venue.longitude, latitude: venue.latitude, key: Date.now() });
+  const focusStop = (stop: Location) => {
+    setShowTram(true);
+    setDrawer(false);
+    setFocusedStop((previous) => ({ stop, key: (previous?.key ?? 0) + 1 }));
+  };
 
   useEffect(() => {
     if (!playing) return;
@@ -140,7 +169,7 @@ export function App() {
     <header className="topbar">
       <div className="brand-mark" aria-hidden="true"><i /><i /><i /></div>
       <div className="brand"><strong>TOYAMA PULSE</strong><span>富山駅 – 総曲輪・西町</span></div>
-      <div className="section-name"><b>PULSE</b> 人流</div>
+      <div className="section-name"><b>PULSE · TRAM</b> 人流・路面電車</div>
       <div className="header-actions">
         <button type="button" className="detail-toggle" aria-expanded={drawer} disabled={!primary}
           onClick={() => { if (!drawer) setTab("context"); setDrawer(!drawer); }}>
@@ -210,28 +239,36 @@ export function App() {
           <div><i className="legend-zero" /><b>実測 0</b><span>計測値がゼロ</span></div>
           <div><i className="legend-missing" /><b>未計測（null）</b><span>計測値なし</span></div>
           {mode === "heat" && <p>正の通過量を定点の熱量で表示。地点間は非補間。</p>}
-          {mode === "difference" && <p>{dayMode === "date" ? `${date} − ${baselineDate}` : "土日祝平均 − 平日平均"}。基準 0 の増減率は未定義。欠測時は算出不可。観測差分から因果効果は推定できません。</p>}
-          {mode === "columns" && <p>通過量を柱の高さに反映。斜め表示で比較できます。</p>}
+          {mode === "difference" && <p>{dayMode === "date" ? `${date} − ${baselineDate}` : "土日祝平均 − 平日平均"}</p>}
         </section>
+        <TramPanel show={showTram} setShow={setShowTram} mode={tramMode} setMode={setTramMode}
+          accessLine={showTramAccess} setAccessLine={setShowTramAccess} hasCamera={Boolean(primary)}
+          network={network} feed={tramFeed} reference={tramReference} />
         <section className="context-controls">
           <div className="ring-row">
             <label><input type="checkbox" checked={showRange} onChange={(event) => setShowRange(event.target.checked)} />選択地点の集計圏リング</label>
+            <span className="ring-distance">直線距離</span>
             <Segment<250 | 500> label="リングの半径" value={radius} options={[[250, "250m"], [500, "500m"]]} choose={(value) => { setRadius(value); setShowRange(true); }} />
           </div>
         </section>
       </aside>
       {locations?.result && sites.length ? <PulseMap sites={sites} samples={samples} mode={mode} tilted={view === "tilted"}
-        reduced={reducedMotion} maxValue={maxValue} basemap={basemap} setBasemap={setMapChoice} primary={drawer || showRange ? primary : undefined}
+        reduced={reducedMotion} maxValue={maxValue} basemap={basemap} setBasemap={setMapChoice}
+        primary={drawer || showRange || (showTram && showTramAccess) ? primary : undefined}
         comparisonId={drawer && tab === "compare" ? other?.locationId : undefined} radius={showRange ? radius : undefined}
-        activeEvents={activeEvents} focusPoint={focusPoint} selectSite={openSite} synthetic={synthetic} /> :
+        activeEvents={activeEvents} focusPoint={focusPoint} selectSite={openSite} synthetic={synthetic}
+        tram={{ show: showTram, mode: tramMode, stops, network, feed: tramFeed, date: tramDate, hour,
+          access: showTramAccess ? primaryStops : undefined, accessRadius: radius, focus: focusedStop }} /> :
         <section className="map-frame map-empty" aria-label="観測地点の地図">{locations?.result ? "観測地点はありません。" : "観測地点を取得中…"}</section>}
       <Timeline sites={sites} slots={slots} weather={weather?.result?.items} hour={hour} first={first} setHour={setHour}
+        tram={{ feed: tramFeed, network, stops, reference: tramReference, show: showTram }}
         setFirst={(value) => { setFirst(value); setHour((current) => Math.max(current, value)); }} playing={playing} setPlaying={setPlaying} />
       {drawer && primary && <Drawer tab={tab} chooseTab={setTab} close={() => setDrawer(false)} site={primary} other={other} sites={sites}
         choose={setPrimary} chooseOther={setOther} radius={radius} setRadius={setRadius} contexts={context?.result?.items}
         contextsAvailable={!context?.result?.notes.includes(unavailable)} primarySlot={slotAt(slots, primary, hour)}
         otherSlot={other ? slotAt(slots, other, hour) : { value: null, quality: "" }} samples={samples} hour={hour}
-        rows={rows?.result} sources={sources} notes={notes} basemap={basemap} />}
+        rows={rows?.result} sources={sources} basemap={basemap}
+        tram={{ primaryStops, otherStops, feed: tramFeed, focusStop }} />}
     </main>
   </>;
 }

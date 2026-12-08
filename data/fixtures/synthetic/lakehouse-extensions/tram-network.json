@@ -1,0 +1,73 @@
+{
+  "networkId": "SYN_TRAM",
+  "dataClassification": "synthetic_fixture",
+  "sourceId": "synthetic-tram-network",
+  "datasetVersion": "synthetic-v1",
+  "fetchedAtJst": "2026-05-05T00:00:00+09:00",
+  "sourceName": "匿名合成 TRAM 路線",
+  "sourceUrl": "https://example.invalid/synthetic/tram-network",
+  "licenseNote": "匿名合成 fixture",
+  "attributionText": "TOYAMA PULSE 匿名合成データ",
+  "representativeStopId": "SYN_STOP_01",
+  "majorStopIds": [
+    "SYN_STOP_01",
+    "SYN_STOP_02"
+  ],
+  "segments": [
+    {
+      "segmentId": "SYN_SEG_01_02",
+      "section": "main",
+      "fromStopId": "SYN_STOP_01",
+      "toStopId": "SYN_STOP_02",
+      "frequencyStopIds": [
+        "SYN_STOP_01",
+        "SYN_STOP_02"
+      ],
+      "coordinates": [
+        [12.34, -23.451],
+        [12.3421, -23.4507]
+      ]
+    },
+    {
+      "segmentId": "SYN_SEG_02_03",
+      "section": "branch",
+      "fromStopId": "SYN_STOP_02",
+      "toStopId": "SYN_STOP_03",
+      "frequencyStopIds": [
+        "SYN_STOP_02",
+        "SYN_STOP_03"
+      ],
+      "coordinates": [
+        [12.3421, -23.4507],
+        [12.3441, -23.4495]
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "routeLineId": "SYN_ROUTE_01",
+      "group": "main",
+      "label": "幹線",
+      "color": "#79a5ff",
+      "offsetPx": -2,
+      "representativeStopId": "SYN_STOP_01",
+      "coordinates": [
+        [12.34, -23.451],
+        [12.3421, -23.4507]
+      ]
+    },
+    {
+      "routeLineId": "SYN_ROUTE_02",
+      "group": "branch",
+      "label": "支線",
+      "color": "#58d6af",
+      "offsetPx": 2,
+      "representativeStopId": "SYN_STOP_02",
+      "requireActiveStopId": "SYN_STOP_03",
+      "coordinates": [
+        [12.3421, -23.4507],
+        [12.3441, -23.4495]
+      ]
+    }
+  ]
+}

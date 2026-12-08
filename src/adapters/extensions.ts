@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { CoordinatePrecision, DataClassification } from "../contracts/enums.js";
 import { MUNICIPAL_PARKING_SCOPE, STATIC_FEATURE_TABLES } from "../contracts/static-features.js";
 import type { StaticFeatureTable } from "../contracts/static-features.js";
-import type { ParkingFacility, Provenance } from "../contracts/models.js";
+import type { ParkingFacility, Provenance, TramNetwork } from "../contracts/models.js";
 import type { SnapshotMetadata } from "./ports.js";
 import { checkRow } from "./row-contract.js";
 import { SnapshotIntegrityError } from "./snapshot-errors.js";
@@ -10,6 +10,7 @@ import type { Row } from "./storage.js";
 import { provenanceKey } from "./table-repository.js";
 
 export const EXTENSION_NAMES = Object.keys(STATIC_FEATURE_TABLES) as StaticFeatureTable[];
+export const TRAM_NETWORK_UNAVAILABLE = "このスナップショットには路面電車の路線形状が含まれていません";
 export const EXTENSION_UNAVAILABLE = "このスナップショットには準静的都市特徴量が含まれていません";
 export const MESH_NOTE = "人口は 250m メッシュの円内面積按分。秘匿・未掲載は欠測として扱い、施設圏被覆率は公表範囲による下限です。";
 export const URBAN_NOTE = "道路交通量は2021年度の照合済み参照区間の公表値です。観測区分と参照点までの直線距離を付記します。";
@@ -41,6 +42,17 @@ const urban: readonly Attribution[] = [
 export interface ExtensionData {
   tables: Partial<Record<StaticFeatureTable, Row[]>>;
   parkingFacilities?: readonly ParkingFacility[];
+  tramNetwork?: TramNetwork;
+}
+
+export function tramNetworkProvenance(network: TramNetwork): Provenance {
+  const { sourceId, sourceName, sourceUrl, datasetVersion, fetchedAtJst, licenseNote, attributionText, dataClassification } = network;
+  return {
+    sourceId, sourceName, sourceUrl, datasetVersion, fetchedAtJst, licenseNote, attributionText, dataClassification,
+    domain: "transit_network",
+    contentSha256: createHash("sha256").update(JSON.stringify(network) + "\n").digest("hex"),
+    notes: "SHA-256 は加工済みの路線形状に対応します。",
+  };
 }
 
 function requireValid(condition: unknown, message: string): asserts condition {

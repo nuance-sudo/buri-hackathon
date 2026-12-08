@@ -29,6 +29,20 @@ function prototypeJson<T>(html: string, id: string): { data: T; hash: string } {
   return { data: JSON.parse(content), hash: createHash("sha256").update(content).digest("hex") };
 }
 
+type PrototypeStop = {
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  wk_hourly: number[];
+  we_hourly: number[];
+};
+
+const prototypeTramFeeds = [
+  { uid: "e1621ea0", start: "2025-09-01", end: "2026-04-14" },
+  { uid: "0abf15c1", start: "2026-03-14", end: "2027-03-13" },
+].map((feed) => ({ ...feed, agency_names: ["富山地方鉄道"], route_types: [3] }));
+
 async function prototypeSnapshot(html: string, output: string) {
   if (existsSync(join(output, LOCAL_MANIFEST))) return;
   const { data: pedestrian, hash: pedestrianHash } = prototypeJson<PrototypePedestrians>(html, "pedestrian-data");
@@ -36,7 +50,11 @@ async function prototypeSnapshot(html: string, output: string) {
   const holidayBlock = html.match(/const holidayNames = \{([^}]+)\}/)?.[1];
   if (!holidayBlock) throw new Error("Missing holiday calendar in map prototype");
   const holidays = new Set([...holidayBlock.matchAll(/'(\d{4}-\d{2}-\d{2})':/g)].map((match) => match[1]));
-  const classifications = ["observed", "estimated"] as const;
+  const { data: gtfs, hash: gtfsHash } = prototypeJson<{ stops: PrototypeStop[] }>(html, "gtfs-data");
+  const { data: historical, hash: historicalHash } = prototypeJson<Record<string, [number[], number[]]>>(html, "historical-tram-data");
+  const classifications = ["observed", "estimated", "scheduled"] as const;
+  const transitTargetDates = Object.keys(pedestrian.counts);
+  const isHolidayService = (day: string) => holidays.has(day) || new Date(day + "T00:00:00Z").getUTCDay() % 6 === 0;
   const datasetVersion = "map-prototype-2026";
   const fetchedAt = "2026-12-06T00:00:00+09:00";
   const notes = "地図プロトタイプ収録データからのローカルプレビュー。時別の人流・気象は収録範囲の 05–23 時。";
@@ -48,24 +66,58 @@ async function prototypeSnapshot(html: string, output: string) {
   const passages = governance("prototype-pedestrian", "observed");
   const met = governance("prototype-weather", "observed");
   const stations = governance("prototype-locations", "estimated");
+  const tramSourceId = "prototype-transit";
+  const tramSources = prototypeTramFeeds.map((feed, index) => ({
+    ...source(tramSourceId, "transit", "富山地方鉄道 市内電車 GTFS（GTFSデータリポジトリ AIGID）",
+      "https://api.gtfs-data.jp/v2/organizations/chitetsu/feeds/chitetsushinaidensha", index === 0 ? historicalHash : gtfsHash, "scheduled"),
+    dataset_version: feed.uid, license_note: "CC0 1.0",
+    notes: "プロトタイプ収録の 05–23 時の予定便数。便ごとの系統 ID・サービス ID は収録されていません。",
+  }));
+  const latestTramSource = tramSources[1];
   const stationId = "47607";
   const nullableCounts = Object.fromEntries(TABLES.fact_pedestrian_hourly.columns.filter((field) => field.nullable)
     .map((field) => [field.name, null]));
   const rows: Record<string, Row[]> = {
     dim_dataset_provenance: [
+      ...tramSources,
       source(passages.source_id, "pedestrian", "富山市 AI カメラ", "https://www.city.toyama.lg.jp/", pedestrianHash, "observed"),
       source(stations.source_id, "location", "富山市 AI カメラ位置（参照座標）", "https://www.city.toyama.lg.jp/", pedestrianHash, "estimated"),
       source(met.source_id, "weather", "気象庁 富山地方気象台（47607）", "https://www.data.jma.go.jp/risk/obsdl/", weatherHash, "observed"),
       source("prototype-calendar", "calendar", "内閣府 国民の祝日", "https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html",
         createHash("sha256").update(holidayBlock).digest("hex"), "observed"),
     ],
-    dim_location: pedestrian.sites.map((site) => ({
+    dim_location: [...pedestrian.sites.map((site) => ({
       ...stations, location_id: site.id, location_type: "camera", display_name: site.name, area_id: site.areaId,
       crs: CRS, longitude: site.position[0], latitude: site.position[1], coordinate_precision: site.precision,
       coordinate_basis_note: site.basisNote, camera_count: null, schema_variant: null, supports_attributes: null,
       direction_breakdown_type: null,
-    })),
-    dim_datetime_jst: Object.keys(pedestrian.counts).flatMap((day) => {
+    })), ...gtfs.stops.map((stop) => ({
+      ...governance(tramSourceId, "scheduled"), dataset_version: latestTramSource.dataset_version,
+      location_id: stop.id, location_type: "tram_stop", display_name: stop.name, area_id: "toyama",
+      crs: CRS, longitude: stop.lon, latitude: stop.lat, coordinate_precision: CoordinatePrecision.GTFS_STOP_OFFICIAL,
+      coordinate_basis_note: "GTFS stops.txt の電停参照座標", camera_count: null, schema_variant: null,
+      supports_attributes: null, direction_breakdown_type: null,
+    }))],
+    fact_transit_stop_hourly: transitTargetDates.flatMap((day) => {
+      const index = prototypeTramFeeds[1].start <= day ?
+        (day <= prototypeTramFeeds[1].end ? 1 : -1) : (day >= prototypeTramFeeds[0].start ? 0 : -1);
+      const feed = prototypeTramFeeds[index];
+      const scheduleSource = tramSources[index] ?? latestTramSource;
+      const weekend = isHolidayService(day);
+      return gtfs.stops.flatMap((stop) => {
+        const hourly = !feed ? undefined : index === 0 ? historical[stop.id][Number(weekend)] :
+          weekend ? stop.we_hourly : stop.wk_hourly;
+        return CORE_HOURS.map((hour, slot) => ({
+          ...governance(tramSourceId, "scheduled"), dataset_version: scheduleSource.dataset_version,
+          stop_id: stop.id, service_date_jst: day, hour_jst: hour, observed_at_jst: hourStart(day, hour),
+          scheduled_departures: hourly?.[slot] ?? null, active_service_ids: feed ? [] : null, route_ids: feed ? [] : null,
+          feed_uid: feed?.uid ?? null, feed_version: feed?.uid ?? null, feed_start_date: feed?.start ?? null,
+          feed_end_date: feed?.end ?? null,
+          validity_status: feed ? "valid" : "out_of_feed_validity",
+        }));
+      });
+    }),
+    dim_datetime_jst: transitTargetDates.flatMap((day) => {
       const dow = new Date(day + "T00:00:00Z").getUTCDay();
       const weekend = dow === 0 || dow === 6;
       const holiday = holidays.has(day);
@@ -120,8 +172,8 @@ async function prototypeSnapshot(html: string, output: string) {
         format: "duckdb-parquet", schema_version: SCHEMA_VERSION, timezone: TIMEZONE, crs: CRS,
         data_classification: classifications, notes: [...GOVERNANCE_NOTES, notes], tables,
         generation: { source_format: "map-prototype-local-preview", primary_weather_source_id: met.source_id,
-          primary_weather_station_id: stationId, transit_target_dates: [], transit_catalog_source_id: "prototype-calendar",
-          calendar_source_id: "prototype-calendar", transit_feeds: [] },
+          primary_weather_station_id: stationId, transit_target_dates: transitTargetDates, transit_catalog_source_id: tramSourceId,
+          calendar_source_id: "prototype-calendar", transit_feeds: prototypeTramFeeds },
       };
     } finally {
       close();
@@ -237,13 +289,14 @@ if (!existsSync(meshGold) || !existsSync(urbanGold)) {
 const extensions = await loadLocalExtensions({
   "mesh-gold": existsSync(meshGold) ? meshGold : undefined,
   "urban-gold": existsSync(urbanGold) ? urbanGold : undefined,
+  "tram-network": "data/reference/toyama_tram_network.json",
   "parking-reference": "data/reference/toyama_municipal_parking_r6.json",
 });
 const prototypeHtml = existsSync("docs/map-prototype.html") ? readFileSync("docs/map-prototype.html", "utf8") : "";
 let directory = fabric;
 if (!fromFabric) {
   const version = createHash("sha256").update(prototypeHtml).digest("hex").slice(0, 12);
-  directory = join(preview, version);
+  directory = join(preview, `tram-v1-${version}`);
   await prototypeSnapshot(prototypeHtml, directory);
   console.log(`プロトタイプの収録データを使用 · ${directory}`);
 }
