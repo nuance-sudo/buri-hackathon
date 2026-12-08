@@ -1,5 +1,5 @@
 import type { Location, TramAccess } from "../../../../src/contracts/models.js";
-import { departureLabel, distanceLabel, feedLabel, straightLineWalkNote, TRAM_SCHEDULE_NOTE, walkLabel } from "./analysis.js";
+import { departureLabel, distanceLabel, walkLabel } from "./analysis.js";
 import type { TramFeed } from "./analysis.js";
 
 export interface AccessStop {
@@ -17,29 +17,25 @@ export function accessStops(access: readonly TramAccess[], stops: readonly Locat
   });
 }
 
-export function TramAccessTab({ site, radius, entries, hour, feed, focusStop }: {
-  site: Location; radius: number; entries?: readonly AccessStop[]; hour: number; feed: TramFeed; focusStop: (stop: Location) => void;
+export function TramAccessTab({ radius, entries, hour, feed, focusStop }: {
+  radius: number; entries?: readonly AccessStop[]; hour: number; feed: TramFeed; focusStop: (stop: Location) => void;
 }) {
   const nearest = entries?.[0];
   const inside = entries?.filter(({ access }) => access.distanceMeters <= radius).length;
   return <>
-    <div className="tram-access-note" role="note">
-      <strong>直線距離圏（実徒歩圏ではありません）</strong>
-      <p>{straightLineWalkNote(radius)} 信号・踏切・高低差などは考慮していません。</p>
-    </div>
     <section className="context-card tram-nearest">
-      <h3>最寄り電停</h3>
+      <h3>最寄り電停（直線距離）</h3>
       {nearest ? <>
         <strong>{nearest.stop.displayName}</strong>
         <p>直線距離 <b>{distanceLabel(nearest.access.distanceMeters)}</b> · 徒歩目安 <b>{walkLabel(nearest.access.estimatedWalkMinutes)}</b></p>
         <p>{hour} 時台 JST の予定発車 {departureLabel(nearest.count, feed)}</p>
       </> : <p>{entries ? "電停との距離データがありません。" : "電停との距離を取得中…"}</p>}
-      <p className="subnote">半径 {radius} m 圏内 {inside ?? "—"} 電停 · カメラ座標精度 {site.coordinatePrecision}</p>
+      {inside != null && <p className="subnote">半径 {radius}m 圏内 {inside} 電停</p>}
     </section>
     {!!entries?.length && <section className="context-card tram-ranking">
       <h3>直線距離ランキング</h3>
       <table><thead><tr><th scope="col">順位</th><th scope="col">電停</th><th scope="col">直線距離</th>
-        <th scope="col">徒歩目安</th><th scope="col">予定発車</th><th scope="col">半径 {radius} m</th></tr></thead>
+        <th scope="col">徒歩目安</th><th scope="col">予定発車</th><th scope="col">半径 {radius}m</th></tr></thead>
         <tbody>{entries.map(({ stop, access, count }) => <tr key={stop.locationId} onClick={() => focusStop(stop)}>
           <td>{access.distanceRank}</td><td><button type="button">{stop.displayName}</button></td>
           <td>{distanceLabel(access.distanceMeters)}</td><td>{walkLabel(access.estimatedWalkMinutes)}</td>
@@ -48,8 +44,5 @@ export function TramAccessTab({ site, radius, entries, hour, feed, focusStop }: 
         </tr>)}</tbody>
       </table>
     </section>}
-    <section className="context-card tram-access-source">
-      <p>{feedLabel(feed)}</p><p className="subnote">{TRAM_SCHEDULE_NOTE}</p>
-    </section>
   </>;
 }

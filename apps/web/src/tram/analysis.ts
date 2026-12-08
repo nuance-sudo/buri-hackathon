@@ -7,10 +7,6 @@ type Position = readonly [number, number];
 const EARTH_RADIUS = 6_371_008.8;
 const RADIANS = Math.PI / 180;
 
-export const TRAM_SCHEDULE_NOTE = "GTFS に基づく予定運行本数です。実乗客数・実運行実績ではありません。";
-export const TRAM_AVERAGE_NOTE = "人流の実測平均とは別に、基準日の予定値を表示します。";
-export const TRAM_WALK_NOTE = "参照座標間の Haversine 直線距離です。徒歩目安は 80 m/分換算で、実際の徒歩経路や所要時間とは異なります。";
-
 export function segmentFrequency(segment: TramTrackSegment, departuresByStop: Departures): number | null {
   const values = segment.frequencyStopIds.map((id) => departuresByStop.get(id));
   return values.length && values.every((count) => count != null) ? Math.min(...values) : null;
@@ -116,10 +112,8 @@ export function estimateWalkMinutes(distanceMeters: number): number {
 
 export const distanceLabel = (meters: number) => `${meters.toFixed(1)} m`;
 export const walkLabel = (minutes: number) => `約 ${minutes.toFixed(1)} 分`;
-export const straightLineWalkNote = (radiusM: number) =>
-  `半径 ${radiusM} m の直線距離圏（徒歩目安 ${walkLabel(estimateWalkMinutes(radiusM))}）。${TRAM_WALK_NOTE}`;
 export const departureLabel = (count: number | null | undefined, feed: TramFeed) =>
   count != null ? `${count}本/時` : feed.validityStatus === "outside_feed_validity" ? "データなし（有効版なし）" : "データなし";
 export const feedLabel = (feed: TramFeed) =>
   feed.validityStatus === "valid" ? `GTFS 版 ${feed.feedVersion} · ${feed.feedStartDate} 〜 ${feed.feedEndDate}` :
-    feed.validityStatus === "outside_feed_validity" ? "対象日に有効な GTFS 版なし（データなし / null）" : "GTFS 予定データなし";
+    feed.validityStatus === "outside_feed_validity" ? "対象日に有効な GTFS 版なし" : "GTFS 予定データなし";

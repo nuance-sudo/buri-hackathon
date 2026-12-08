@@ -15,7 +15,7 @@ import { PulseMap } from "./pulse/PulseMap.js";
 import type { Mode } from "./pulse/PulseMap.js";
 import { Timeline } from "./pulse/Timeline.js";
 import { Icon, Segment } from "./pulse/ui.js";
-import { straightLineWalkNote, summarizeTramFeed, tramReferenceDate } from "./tram/analysis.js";
+import { summarizeTramFeed, tramReferenceDate } from "./tram/analysis.js";
 import type { TramMode } from "./tram/analysis.js";
 import { TramPanel } from "./tram/TramPanel.js";
 import { accessStops } from "./tram/TramAccessTab.js";
@@ -95,8 +95,8 @@ export function App() {
   const primaryStops = useMemo(() => primaryAccess?.result && accessStops(primaryAccess.result.items, stops, tramFeed, hour),
     [primaryAccess?.result, stops, tramFeed, hour]);
   const otherStops = comparisonAccess?.result && accessStops(comparisonAccess.result.items, stops, tramFeed, hour);
-  const tramReference = dayMode === "date" ? undefined : tramDate ?
-    `${tramDate}（${dayMode === "weekday" ? "平日" : "土日祝"}予定）` : "該当日なし";
+  const tramReference = dayMode !== "date" && tramDate
+    ? `${tramDate}（${dayMode === "weekday" ? "平日" : "土日祝"}予定）` : undefined;
 
   const [slots, comparisonSlots, holidaySlots] = useMemo(() => {
     if (dayMode === "date") {
@@ -137,7 +137,6 @@ export function App() {
     tramStops, tramNetwork, tramHourly, primaryAccess, comparisonAccess];
   const errors = [...new Set(answers.flatMap((answer) => answer?.error ? [answer.error] : []))];
   const sources = uniqueSources(answers.flatMap((answer) => answer?.result?.provenance ?? []));
-  const notes = [...new Set(answers.flatMap((answer) => answer?.result?.notes ?? []))];
   const hourlyWeather = weather?.result?.items?.filter((reading) => reading.hourJst === hour) ?? [];
   const readWeather = (key: string) => hourlyWeather.find((reading) => reading.metricKey === key);
   const rain = readWeather("precipitation_mm")?.value;
@@ -240,19 +239,17 @@ export function App() {
           <div><i className="legend-zero" /><b>実測 0</b><span>計測値がゼロ</span></div>
           <div><i className="legend-missing" /><b>未計測（null）</b><span>計測値なし</span></div>
           {mode === "heat" && <p>正の通過量を定点の熱量で表示。地点間は非補間。</p>}
-          {mode === "difference" && <p>{dayMode === "date" ? `${date} − ${baselineDate}` : "土日祝平均 − 平日平均"}。基準 0 の増減率は未定義。欠測時は算出不可。観測差分から因果効果は推定できません。</p>}
-          {mode === "columns" && <p>通過量を柱の高さに反映。斜め表示で比較できます。</p>}
+          {mode === "difference" && <p>{dayMode === "date" ? `${date} − ${baselineDate}` : "土日祝平均 − 平日平均"}</p>}
         </section>
         <TramPanel show={showTram} setShow={setShowTram} mode={tramMode} setMode={setTramMode}
           accessLine={showTramAccess} setAccessLine={setShowTramAccess} hasCamera={Boolean(primary)}
-          network={network} networkNote={tramNetwork?.result?.notes[0]}
-          feed={tramFeed} reference={tramReference} />
+          network={network} feed={tramFeed} reference={tramReference} />
         <section className="context-controls">
           <div className="ring-row">
             <label><input type="checkbox" checked={showRange} onChange={(event) => setShowRange(event.target.checked)} />選択地点の集計圏リング</label>
+            <span className="ring-distance">直線距離</span>
             <Segment<250 | 500> label="リングの半径" value={radius} options={[[250, "250m"], [500, "500m"]]} choose={(value) => { setRadius(value); setShowRange(true); }} />
           </div>
-          <p className="subnote">{straightLineWalkNote(radius)}</p>
         </section>
       </aside>
       {locations?.result && sites.length ? <PulseMap sites={sites} samples={samples} mode={mode} tilted={view === "tilted"}
@@ -270,7 +267,7 @@ export function App() {
         choose={setPrimary} chooseOther={setOther} radius={radius} setRadius={setRadius} contexts={context?.result?.items}
         contextsAvailable={!context?.result?.notes.includes(unavailable)} primarySlot={slotAt(slots, primary, hour)}
         otherSlot={other ? slotAt(slots, other, hour) : { value: null, quality: "" }} samples={samples} hour={hour}
-        rows={rows?.result} sources={sources} notes={notes} basemap={basemap}
+        rows={rows?.result} sources={sources} basemap={basemap}
         tram={{ primaryStops, otherStops, feed: tramFeed, focusStop }} />}
     </main>
   </>;

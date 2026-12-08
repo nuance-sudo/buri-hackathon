@@ -10,8 +10,7 @@ import { validateTramNetwork } from "../src/contracts/tram-network.js";
 import type { TramNetwork } from "../src/contracts/models.js";
 import {
   densityColorHex, departureLabel, estimateWalkMinutes, haversineDistanceMeters, routeLineDepartures,
-  segmentFrequency, straightLineRing, straightLineWalkNote, summarizeTramFeed, summarizeTramTimeline,
-  tramReferenceDate, TRAM_SCHEDULE_NOTE,
+  segmentFrequency, straightLineRing, summarizeTramFeed, summarizeTramTimeline, tramReferenceDate,
 } from "../apps/web/src/tram/analysis.js";
 
 const extensions = "data/fixtures/synthetic/lakehouse-extensions";
@@ -133,8 +132,6 @@ it("preserves nulls in the timeline and labels values on their own scale", async
   expect([null, 0, 1, 4, 6, 8, 14, 18, 22, 25, 31].map(densityColorHex)).toEqual([
     "#4c6270", "#4c6270", "#2b6be6", "#2b6be6", "#2991f3", "#26b6ff", "#26b6ff", "#5cf2ff", "#5cf2ff", "#d6ffff", "#d6ffff",
   ]);
-  expect(TRAM_SCHEDULE_NOTE).toMatch(/GTFS.*予定運行本数.*実乗客数・実運行実績ではありません/);
-  expect(straightLineWalkNote(250)).toMatch(/250 m.*直線距離圏.*Haversine.*80 m\/分.*実際の徒歩経路/);
   const days = (await repo.listPedestrianDates()).items;
   expect(tramReferenceDate("2026-05-01", "weekday", days)).toBe("2026-05-01");
   expect(tramReferenceDate("2026-05-04", "weekday", days)).toBe("2026-05-11");

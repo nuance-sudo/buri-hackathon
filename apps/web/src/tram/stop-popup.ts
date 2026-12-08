@@ -1,6 +1,5 @@
 import type { Location, TramNetwork } from "../../../../src/contracts/models.js";
-import { departureLabel, distanceLabel, estimateWalkMinutes, feedLabel, haversineDistanceMeters, TRAM_SCHEDULE_NOTE,
-  TRAM_WALK_NOTE, walkLabel } from "./analysis.js";
+import { departureLabel, distanceLabel, estimateWalkMinutes, feedLabel, haversineDistanceMeters, walkLabel } from "./analysis.js";
 import type { TramFeed } from "./analysis.js";
 
 export function tramStopPopup(stop: Location, cameras: readonly Location[], network: TramNetwork | undefined,
@@ -11,6 +10,7 @@ export function tramStopPopup(stop: Location, cameras: readonly Location[], netw
     const element = document.createElement(tag);
     element.textContent = content;
     details.append(element);
+    return element;
   };
   const hourLabel = String(hour).padStart(2, "0") + ":00";
   const count = feed.byHour.get(hour)?.get(stop.locationId);
@@ -20,20 +20,18 @@ export function tramStopPopup(stop: Location, cameras: readonly Location[], netw
     network?.routes.filter((route) => route.coordinates.some(([lon, lat]) => lon === stop.longitude && lat === stop.latitude))
       .map((route) => route.label) ?? [];
   append("strong", stop.displayName);
-  append("p", `${date} ${hourLabel} JST · 予定発車 ${departureLabel(count, feed)}`);
-  append("p", daily ? `1 日の予定発車 ${daily.count} 本${daily.hours < 24 ? `（収録 ${daily.hours} 時間の合計）` : ""}` :
-    "1 日の予定発車 データなし");
-  append("p", `通過系統 ${[...new Set(routeLabels)].join("・") || "データなし"}`);
-  append("small", feedLabel(feed));
-  append("small", TRAM_SCHEDULE_NOTE);
+  append("p", `${date} ${hourLabel} JST · 予定 ${departureLabel(count, feed)}`);
+  append("p", `1 日予定計 ${daily ? `${daily.count} 本` : "データなし"}`);
+  append("p", `系統 ${[...new Set(routeLabels)].join("・") || "データなし"}`);
   let nearest: { camera: Location; meters: number } | undefined;
   for (const camera of cameras) {
     const meters = haversineDistanceMeters([stop.longitude, stop.latitude], [camera.longitude, camera.latitude]);
     if (!nearest || meters < nearest.meters) nearest = { camera, meters };
   }
   if (nearest) {
-    append("p", `最寄りカメラ ${nearest.camera.displayName} · 直線距離 ${distanceLabel(nearest.meters)} · 徒歩目安 ${walkLabel(estimateWalkMinutes(nearest.meters))}`);
-    append("small", TRAM_WALK_NOTE);
+    append("p", `最寄りカメラ ${nearest.camera.displayName}（直線 ${distanceLabel(nearest.meters)}・徒歩目安 ${walkLabel(estimateWalkMinutes(nearest.meters))}）`);
   }
+  const version = feedLabel(feed);
+  append("small", version).title = version;
   return details;
 }

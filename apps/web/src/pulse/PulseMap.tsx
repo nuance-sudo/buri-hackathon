@@ -12,7 +12,7 @@ import type { DayEventEntry } from "./Calendar.js";
 import { mapCamera, metersRing } from "./geometry.js";
 import type { Position } from "./geometry.js";
 import { Icon } from "./ui.js";
-import { densityColorHex, straightLineRing, straightLineWalkNote } from "../tram/analysis.js";
+import { densityColorHex, straightLineRing } from "../tram/analysis.js";
 import type { TramFeed, TramMode } from "../tram/analysis.js";
 import type { AccessStop } from "../tram/TramAccessTab.js";
 import { TRAM_SOURCES, tramFeatures, tramLayers } from "../tram/map-layers.js";
@@ -30,6 +30,51 @@ const polygon = (coordinates: Position[], properties: object) => ({
   type: "Feature", geometry: { type: "Polygon", coordinates: [coordinates] }, properties,
 });
 const position = (site: { longitude: number; latitude: number }): Position => [site.longitude, site.latitude];
+
+const popupInset = 8;
+const popupOptions = {
+  padding: { top: popupInset, right: popupInset, bottom: popupInset, left: popupInset },
+  maxWidth: "calc(100% - 16px)",
+};
+
+function fitPopup(map: maplibre.Map, popup: maplibre.Popup) {
+  const frame = map.getContainer().closest(".map-frame");
+  if (!frame || !popup.isOpen()) return;
+  const element = popup.getElement();
+  const bounds = frame.getBoundingClientRect();
+  // Measure MapLibre's anchored position before applying the viewport correction.
+  element.style.translate = "";
+  const box = element.getBoundingClientRect();
+  const x = Math.max(bounds.left + popupInset - box.left, Math.min(0, bounds.right - popupInset - box.right));
+  const y = Math.max(bounds.top + popupInset - box.top, Math.min(0, bounds.bottom - popupInset - box.bottom));
+  element.style.translate = `${x}px ${y}px`;
+}
+
+function keepPopupInFrame(map: maplibre.Map, popup: maplibre.Popup) {
+  let frame: number | undefined;
+  const scheduleFit = () => {
+    if (frame !== undefined) return;
+    frame = requestAnimationFrame(() => {
+      frame = undefined;
+      fitPopup(map, popup);
+    });
+  };
+  const open = () => {
+    map.on("move", scheduleFit);
+    map.on("resize", scheduleFit);
+    map.on("idle", scheduleFit);
+    scheduleFit();
+  };
+  const close = () => {
+    map.off("move", scheduleFit);
+    map.off("resize", scheduleFit);
+    map.off("idle", scheduleFit);
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    frame = undefined;
+  };
+  popup.on("open", open);
+  popup.on("close", close);
+}
 
 const positive: ExpressionSpecification = ["==", ["get", "status"], "positive"];
 const missing: ExpressionSpecification = ["==", ["get", "status"], "missing"];
@@ -344,8 +389,9 @@ export function PulseMap(props: Props) {
   const popupStop = tram.show ? tram.stops.find((stop) => stop.locationId === selectedStop) : undefined;
   useEffect(() => {
     if (!map || !popupStop) return;
-    const popup = new maplibre.Popup({ offset: 14, closeOnClick: false, focusAfterOpen: false })
+    const popup = new maplibre.Popup({ ...popupOptions, offset: 14, closeOnClick: false, focusAfterOpen: false })
       .setLngLat(position(popupStop));
+    keepPopupInFrame(map, popup);
     const close = () => setSelectedStop(undefined);
     popup.on("close", close);
     popupRef.current = popup;
@@ -360,7 +406,8 @@ export function PulseMap(props: Props) {
     if (!map || !popupStop || !popupRef.current) return;
     const popup = popupRef.current;
     popup.setDOMContent(tramStopPopup(popupStop, sites, tram.network, tram.feed, tram.hour, tram.date));
-    if (!popup.isOpen()) popup.addTo(map);
+    if (popup.isOpen()) fitPopup(map, popup);
+    else popup.addTo(map);
   }, [map, popupStop, sites, tram.network, tram.feed, tram.hour, tram.date]);
 
   useEffect(() => {
@@ -453,8 +500,10 @@ export function PulseMap(props: Props) {
       const note = document.createElement("small");
       note.textContent = `${venue.coordinateBasisNote}（${venue.coordinatePrecision}）`;
       details.append(note);
+      const popup = new maplibre.Popup({ ...popupOptions, offset: 18 }).setDOMContent(details);
+      keepPopupInFrame(map, popup);
       return new maplibre.Marker({ element: pin, anchor: "bottom", offset: [0, -16] }).setLngLat(position(venue))
-        .setPopup(new maplibre.Popup({ offset: 18 }).setDOMContent(details)).addTo(map);
+        .setPopup(popup).addTo(map);
     });
     return () => { markers.forEach((marker) => marker.remove()); };
   }, [map, activeEvents]);
@@ -570,11 +619,9 @@ export function PulseMap(props: Props) {
     placeLabels(map, markerItems.current, tramItems.current, primary?.locationId, comparisonId);
   }, [map, ready, sites, mode, primary?.locationId, comparisonId, tram.show, tram.stops, tram.network]);
 
-  const base = BASEMAPS[basemap];
-  const showAccessLines = tram.show && Boolean(tram.access?.length);
-  const accessLegend = [radius ? `${radius} m リング` : "", showAccessLines ? "電停への接続線" : ""].filter(Boolean).join("・");
   return <section className="map-frame" aria-label="観測地点の地図" data-mode={mode} data-motion={reduced ? "reduce" : "full"}
     data-tram={tram.show ? "on" : "off"} data-tram-mode={tram.mode} data-tram-validity={tram.feed.validityStatus}
+    data-tram-access={tram.show && primary && tram.access?.length ? "on" : "off"}
     data-map-ready={ready ? "true" : "false"} data-basemap={basemap} data-ring={primary && radius ? "on" : "off"}>
     <div className="map-canvas" ref={host} />
     <details className="basemap-menu">
@@ -589,11 +636,6 @@ export function PulseMap(props: Props) {
       <button type="button" aria-label="北を上に戻す" onClick={() => map?.setBearing(0)}>N<Icon name="north" /></button>
       <button type="button" aria-label="全地点フィット" onClick={() => map && fit(map)}><Icon name="fit" /></button>
     </div>
-    <div className="map-credit">{base.url ? <a href={base.url} target="_blank" rel="noreferrer">{base.source}</a> : base.source}</div>
-    {primary && accessLegend && <p className="map-access-note" role="note"
-      title={straightLineWalkNote(radius ?? tram.accessRadius)}>
-      {accessLegend} · Haversine 直線距離<br />徒歩目安 80 m/分 · 実徒歩圏とは異なります
-    </p>}
     {fallback && <p className="map-status" role="status">背景タイルを取得できないため経緯度グリッドを表示しています。</p>}
     {mapError && <p className="map-status" role="alert">{mapError}</p>}
   </section>;

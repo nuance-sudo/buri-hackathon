@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Location, TramNetwork, WeatherHour } from "../../../../src/contracts/models.js";
 import { areaColor, areaName, fmt, hourLabel, totalAt, waveform } from "./analysis.js";
 import { Icon, Segment } from "./ui.js";
-import { feedLabel, summarizeTramTimeline, TRAM_AVERAGE_NOTE, TRAM_SCHEDULE_NOTE } from "../tram/analysis.js";
+import { summarizeTramTimeline } from "../tram/analysis.js";
 import type { TramFeed } from "../tram/analysis.js";
 
 const ticks = [0, 3, 5, 8, 12, 15, 18, 21, 23];
@@ -70,8 +70,8 @@ export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst
           <h2>時間帯別の推移</h2>
           <div className="timeline-legend">
             {areas.map(({ area, color }) => <span key={area}><i style={{ background: color }} />{areaName(area)}人流</span>)}
-            <span><i className="rain-key" />降水量（別尺度）</span>
-            {tram.show && <span><i className="tram-key" />電車予定（別尺度・GTFS）</span>}
+            <span><i className="rain-key" />降水量</span>
+            {tram.show && <span><i className="tram-key" />電車予定</span>}
           </div>
         </header>
         <div className="wave-host" ref={hostRef}>
@@ -164,17 +164,13 @@ export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst
           <strong>{totalAt(sites, slots, hour).missing}<small> 地点</small></strong>
         </div>
         {tram.show && <div className="tram-gauge">
-          <span>市内電車（予定）
-            <small>{schedule.representativeName}</small>
-            {schedule.loopName && <small>{schedule.loopName} {schedule.loopCount ?? "—"}{schedule.loopCount != null && "本/時"}</small>}
-            <small title={TRAM_SCHEDULE_NOTE}>GTFS予定 · 非乗客数</small>
+          <span>市内電車
+            <small>{schedule.representativeName ? `${schedule.representativeName} · 予定` : "予定"}</small>
+            {schedule.loopName && <small>{schedule.loopName} {schedule.loopCount ?? "—"}本/時</small>}
+            {tram.reference && <small>参照 {tram.reference}</small>}
           </span>
           <strong>{schedule.count ?? "—"}<small>{schedule.count !== null ? " 本/時" :
             tram.feed.validityStatus === "outside_feed_validity" ? " 有効版なし" : " データなし"}</small></strong>
-          <small className="tram-gauge-note">{feedLabel(tram.feed)}
-            {tram.reference && <><br />参照 {tram.reference} · {TRAM_AVERAGE_NOTE}</>}
-            <br />実運行実績とは区別します。
-          </small>
         </div>}
       </div>
     </section>
