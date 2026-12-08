@@ -2,7 +2,7 @@ import type { DataClassification, LocationType } from "../contracts/enums.js";
 import type {
   AnalyticsResult, CalendarDayType, Event, Location, LocationContextResult, MeshProfileItem,
   PedestrianCount, PedestrianDateSummary, PedestrianProfile, Provenance,
-  RippleComparison, TransitHour, TramAccess, WeatherHour,
+  RippleComparison, TransitHour, TramAccess, TramNetwork, WeatherHour,
 } from "../contracts/models.js";
 import type { columnMetadata } from "../contracts/schemas.js";
 import type { Row } from "./storage.js";
@@ -36,6 +36,7 @@ export interface AnalyticsRepository {
   listPedestrianDates(filter?: PedestrianDateFilter): Promise<AnalyticsResult<PedestrianDateSummary>>;
   getLocationContext(filter?: ContextFilter): Promise<LocationContextResult>;
   getMeshProfiles(filter?: MeshFilter): Promise<AnalyticsResult<MeshProfileItem>>;
+  getTramNetwork(): Promise<AnalyticsResult<TramNetwork>>;
   getTransitStopHourly(targetDateJst: string, stopId?: string): Promise<AnalyticsResult<TransitHour>>;
   getWeatherHourly(filter?: WeatherFilter): Promise<AnalyticsResult<WeatherHour>>;
   listEvents(filter?: DateRange): Promise<AnalyticsResult<Event>>;

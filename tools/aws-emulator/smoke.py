@@ -185,6 +185,31 @@ def check_api(client, tls, step, outputs, snapshots):
     values = [row["populationTotal"] for row in meshes["items"]]
     require(header == version and None in values and (0 if version == "v1" else 7) in values,
             "Expected the mesh data from the selected snapshot version.")
+    transit, header = get("/transit-stop-hourly", query={"date": "2026-05-04", "stopId": "SYN_STOP_01"})
+    hours = {row["hourJst"]: row for row in transit["items"]}
+    require(header == version and len(hours) == 24 and hours[10]["scheduledDepartures"] == 0
+            and hours[11]["scheduledDepartures"] == 2 and hours[11]["feedVersion"] == "SYN_SPECIAL"
+            and hours[11]["validityStatus"] == "valid", "Invalid holiday GTFS schedule.")
+    outside, header = get("/transit-stop-hourly", query={"date": "2025-05-01"})
+    require(header == version and len(outside["items"]) == 72 and all(
+        row["scheduledDepartures"] is None and row["validityStatus"] == "outside_feed_validity"
+        for row in outside["items"]
+    ), "The API reused a feed outside its validity.")
+    access, header = get("/location-tram-access", query={"cameraLocationId": "SYN_CAM_01", "maxDistanceMeters": "200"})
+    require(header == version and len(access["items"]) == 1 and access["items"][0]["stopLocationId"] == "SYN_STOP_01"
+            and access["items"][0]["distanceRank"] == 1
+            and abs(access["items"][0]["distanceMeters"] - 111.2) < 0.1
+            and any("毎分80 m" in note for note in access["notes"]), "Invalid straight-line tram access.")
+    network, header = get("/transit-network")
+    require(header == version and len(network["items"]) == 1 and network["items"][0]["networkId"] == "SYN_TRAM"
+            and len(network["items"][0]["segments"]) == 2 and network["provenance"], "Invalid TRAM network.")
+    for path, query in [
+        ("/transit-stop-hourly", {"date": "2026-02-30"}),
+        ("/location-tram-access", [("maxDistanceMeters", "0"), ("maxDistanceMeters", "200")]),
+        ("/transit-network", {"unknown": "1"}),
+    ]:
+        error(path, 400, "INVALID_QUERY_PARAMETER", query)
+        error(path, 405, "METHOD_NOT_ALLOWED", method="POST")
     if version == "v2":
         return
 

@@ -210,6 +210,8 @@ export interface LocationContextResult extends AnalyticsResult<LocationContextIt
   readonly parkingFacilities?: readonly ParkingFacility[];
 }
 
+export type { TramNetwork, TramRouteLine, TramTrackSegment } from "./tram-network.js";
+
 export interface TransitHour extends SourcedRow {
   readonly stopId: string;
   readonly serviceDateJst: string;
@@ -223,6 +225,10 @@ export interface TransitHour extends SourcedRow {
   readonly feedStartDate: string | null;
   readonly feedEndDate: string | null;
   readonly validityStatus: TransitValidityStatus;
+}
+
+export interface TransitHourResponse extends Omit<TransitHour, "validityStatus"> {
+  readonly validityStatus: "valid" | "outside_feed_validity";
 }
 
 export interface WeatherHour extends SourcedRow {

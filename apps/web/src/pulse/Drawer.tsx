@@ -8,9 +8,14 @@ import { BASEMAPS } from "./basemaps.js";
 import type { Basemap } from "./basemaps.js";
 import { Icon, Segment } from "./ui.js";
 
-export type Tab = "context" | "compare" | "details" | "sources";
+import { TramAccessTab } from "../tram/TramAccessTab.js";
+import type { AccessStop } from "../tram/TramAccessTab.js";
+import { departureLabel, distanceLabel, TRAM_SCHEDULE_NOTE, TRAM_WALK_NOTE, walkLabel } from "../tram/analysis.js";
+import type { TramFeed } from "../tram/analysis.js";
+
+export type Tab = "context" | "tram" | "compare" | "details" | "sources";
 const tabs: readonly [Tab, string][] = [
-  ["context", "都市プロファイル"], ["compare", "2 地点比較"], ["details", "明細表"], ["sources", "出典・注記"],
+  ["context", "都市プロファイル"], ["tram", "電車アクセス"], ["compare", "2 地点比較"], ["details", "明細表"], ["sources", "出典・注記"],
 ];
 type Slot = ReturnType<typeof slotAt>;
 
@@ -145,9 +150,10 @@ function Details({ site, sites, choose, rows, hour }: {
   </>;
 }
 
-function Comparison({ site, other, sites, choose, chooseOther, samples, primarySlot, otherSlot, contexts, radius }: {
+function Comparison({ site, other, sites, choose, chooseOther, samples, primarySlot, otherSlot, contexts, radius, tram }: {
   site: Location; other: Location; sites: readonly Location[]; choose: (id: string) => void; chooseOther: (id: string) => void;
   samples: readonly Sample[]; primarySlot: Slot; otherSlot: Slot; contexts: readonly LocationContextItem[]; radius: number;
+  tram: Props["tram"];
 }) {
   const get = (id: string) => contexts.find((item) => item.locationId === id);
   const { flow, metrics } = compareLocations(primarySlot, otherSlot, get(site.locationId), get(other.locationId));
@@ -166,6 +172,15 @@ function Comparison({ site, other, sites, choose, chooseOther, samples, primaryS
         <span>{location.coordinatePrecision}</span><span>{slot.quality}</span>{slot.notice && <span>{slot.notice}</span>}
       </div>)}</div>
       <p className="comparison-delta">差分 {signed(flow.delta, " 人")} · 増減率 {rateLabel(flow)}</p>
+    </Card>
+    <Card title="最寄り電停（直線距離）" note="左 主地点 / 右 比較地点">
+      <div className="context-kpis">{[tram.primaryStops, tram.otherStops].map((entries, index) => {
+        const nearest = entries?.[0];
+        return <div key={names[index].location.locationId}>{nearest ?
+          <><b>{nearest.stop.displayName}</b><span>{distanceLabel(nearest.access.distanceMeters)}</span></> :
+          <span>距離データなし</span>}</div>;
+      })}</div>
+      <p className="subnote">{TRAM_WALK_NOTE}</p>
     </Card>
     <Card title="人流 × 都市構造 対比" note="左 主地点 / 右 比較地点">
       {!get(site.locationId) && !get(other.locationId) && <p className="subnote">比較地点の準静的都市特徴量がありません。</p>}
@@ -186,10 +201,12 @@ interface Props {
   primarySlot: Slot; otherSlot: Slot; samples: readonly Sample[]; hour: number;
   rows?: AnalyticsResult<PedestrianCount>;
   sources: readonly Provenance[]; notes: readonly string[]; basemap: Basemap;
+  tram: { primaryStops?: readonly AccessStop[]; otherStops?: readonly AccessStop[]; feed: TramFeed; focusStop: (stop: Location) => void };
 }
 
 export function Drawer(props: Props) {
-  const { tab, chooseTab, close, site, radius, setRadius, contexts, notes, sources } = props;
+  const { tab, chooseTab, close, site, radius, setRadius, contexts, notes, sources, tram, hour } = props;
+  const nearest = tram.primaryStops?.[0];
   const base = BASEMAPS[props.basemap];
   const id = (tab: Tab) => `drawer-tab-${tab}`;
   return <aside className="drawer" aria-label="地点詳細">
@@ -213,8 +230,20 @@ export function Drawer(props: Props) {
         }}>{name}</button>)}
     </div>
     <div className="drawer-body" id="drawer-panel" role="tabpanel" aria-labelledby={id(tab)} key={tab}>
-      {tab === "context" && (contexts ? <Profile {...props} contexts={contexts} available={props.contextsAvailable} /> :
-        <p role="status" className="context-empty">都市特徴量を取得中…</p>)}
+      {tab === "context" && <>
+        <section className="context-card tram-summary">
+          <div><h3>最寄り電停（直線距離）</h3>
+            <button type="button" onClick={() => { chooseTab("tram"); document.getElementById(id("tram"))?.focus(); }}>電車アクセスを開く</button>
+          </div>
+          {nearest ? <p><b>{nearest.stop.displayName}</b> · {distanceLabel(nearest.access.distanceMeters)} · 徒歩目安 {walkLabel(nearest.access.estimatedWalkMinutes)}
+            {" · "}{hour} 時台 GTFS予定 {departureLabel(nearest.count, tram.feed)}</p> : <p>距離データ{tram.primaryStops ? "なし" : "を取得中…"}</p>}
+          <p className="subnote" title={`${TRAM_WALK_NOTE} ${TRAM_SCHEDULE_NOTE}`}>徒歩目安は実徒歩圏と区別 · GTFS 予定は実乗客数・実運行実績と区別</p>
+        </section>
+        {contexts ? <Profile {...props} contexts={contexts} available={props.contextsAvailable} /> :
+          <p role="status" className="context-empty">都市特徴量を取得中…</p>}
+      </>}
+      {tab === "tram" && <TramAccessTab site={site} radius={radius} entries={tram.primaryStops} hour={hour}
+        feed={tram.feed} focusStop={tram.focusStop} />}
       {tab === "compare" && (props.other ? <Comparison {...props} other={props.other} contexts={contexts ?? []} /> : <p className="context-empty">比較できる地点がありません。</p>)}
       {tab === "details" && <Details {...props} />}
       {tab === "sources" && <>

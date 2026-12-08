@@ -1,4 +1,4 @@
-import type { ContextFilter, DateRange, LocationFilter, MeshFilter, PedestrianDateFilter, PedestrianFilter, ProfileFilter, WeatherFilter } from "../adapters/ports.js";
+import type { AccessFilter, ContextFilter, DateRange, LocationFilter, MeshFilter, PedestrianDateFilter, PedestrianFilter, ProfileFilter, WeatherFilter } from "../adapters/ports.js";
 import { isIsoDate } from "../contracts/dates.js";
 import { LocationType } from "../contracts/enums.js";
 import { ApiError } from "./errors.js";
@@ -30,8 +30,28 @@ function date(query: URLSearchParams, field: string): string | undefined {
   return value;
 }
 
-export function validateHealthQuery(query: URLSearchParams): void {
+export function validateEmptyQuery(query: URLSearchParams): void {
   validateFields(query, []);
+}
+
+export function transitStopFilter(query: URLSearchParams) {
+  validateFields(query, ["date", "stopId"]);
+  const target = date(query, "date");
+  if (!target) invalid("date", "A calendar date is required.");
+  return { date: target, stopId: nonEmpty(query, "stopId") };
+}
+
+export function accessFilter(query: URLSearchParams): AccessFilter {
+  validateFields(query, ["cameraLocationId", "maxDistanceMeters"]);
+  const cameraLocationId = nonEmpty(query, "cameraLocationId");
+  const raw = nonEmpty(query, "maxDistanceMeters");
+  if (raw === undefined) return { cameraLocationId };
+  const maxDistanceMeters = Number(raw);
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(raw) ||
+      !Number.isFinite(maxDistanceMeters) || maxDistanceMeters < 0) {
+    invalid("maxDistanceMeters", "Expected a finite non-negative number.");
+  }
+  return { cameraLocationId, maxDistanceMeters };
 }
 
 export function locationFilter(query: URLSearchParams): LocationFilter {

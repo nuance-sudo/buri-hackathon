@@ -50,6 +50,7 @@ export class ToyamaPulseApiStack extends Stack {
     for (const path of [
       "/health", "/locations", "/pedestrian-counts", "/pedestrian-profiles", "/pedestrian-dates",
       "/weather-hourly", "/events", "/location-context", "/mesh-profiles",
+      "/transit-stop-hourly", "/location-tram-access", "/transit-network",
     ]) {
       api.addRoutes({ path, methods: [HttpMethod.GET], integration });
     }

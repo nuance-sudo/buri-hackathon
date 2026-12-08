@@ -4,7 +4,7 @@ import type { ExpressionSpecification, GeoJSONSource, LayerSpecification } from 
 import { Protocol } from "pmtiles";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
-import type { Location } from "../../../../src/contracts/models.js";
+import type { Location, TramNetwork } from "../../../../src/contracts/models.js";
 import { diffColor, observationLabel, observationState, rateLabel, shortName, signed, volumeColor } from "./analysis.js";
 import { BASEMAPS, mapStyle, photoPaint } from "./basemaps.js";
 import type { Basemap } from "./basemaps.js";
@@ -12,6 +12,11 @@ import type { DayEventEntry } from "./Calendar.js";
 import { mapCamera, metersRing } from "./geometry.js";
 import type { Position } from "./geometry.js";
 import { Icon } from "./ui.js";
+import { densityColorHex, straightLineRing, straightLineWalkNote } from "../tram/analysis.js";
+import type { TramFeed, TramMode } from "../tram/analysis.js";
+import type { AccessStop } from "../tram/TramAccessTab.js";
+import { TRAM_SOURCES, tramFeatures, tramLayers } from "../tram/map-layers.js";
+import { tramStopPopup } from "../tram/stop-popup.js";
 
 export type Mode = "pulse" | "heat" | "difference" | "columns";
 export type Sample = { site: Location; value: number | null; change: { delta: number | null; rate: number | null } };
@@ -38,6 +43,7 @@ const overlays: LayerSpecification[] = [
   { id: "radius-line", type: "line", source: "radius", paint: {
     "line-color": "#94f4d9", "line-width": 2, "line-dasharray": [4, 2],
   } },
+  ...tramLayers,
   { id: "flow-heat", type: "heatmap", source: "heat", paint: {
     "heatmap-weight": ["get", "weight"], "heatmap-radius": 42, "heatmap-intensity": 1.35, "heatmap-opacity": 0.90,
     "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(0,0,0,0)",
@@ -119,6 +125,18 @@ interface Props {
   focusPoint?: { longitude: number; latitude: number; key: number };
   selectSite: (id: string) => void;
   synthetic: boolean;
+  tram: {
+    show: boolean;
+    mode: TramMode;
+    stops: readonly Location[];
+    network?: TramNetwork;
+    feed: TramFeed;
+    date: string;
+    hour: number;
+    access?: readonly AccessStop[];
+    accessRadius: number;
+    focus?: { stop: Location; key: number };
+  };
 }
 
 type MarkerItem = {
@@ -141,13 +159,14 @@ function stablePriority(id: string, primaryId?: string, comparisonId?: string): 
   return idx >= 0 ? 500 - idx : 100;
 }
 
-function placeLabels(map: maplibre.Map, items: MarkerItem[], primaryId?: string, comparisonId?: string) {
+function placeLabels(map: maplibre.Map, items: MarkerItem[], tramItems: MarkerItem[], primaryId?: string, comparisonId?: string) {
   const { clientWidth, clientHeight } = map.getContainer();
   if (!clientWidth || !clientHeight) return;
   const ordered = [...items].sort((a, b) =>
     stablePriority(b.site.locationId, primaryId, comparisonId) - stablePriority(a.site.locationId, primaryId, comparisonId) ||
     a.site.locationId.localeCompare(b.site.locationId),
   );
+  ordered.push(...tramItems);
   const reserved: Box[] = [
     { x: 0, y: 0, w: 205, h: 58 },
     { x: clientWidth - 55, y: 0, w: 55, h: 106 },
@@ -167,6 +186,11 @@ function placeLabels(map: maplibre.Map, items: MarkerItem[], primaryId?: string,
       [-w / 2, -h - fixedDistance],
       [-w / 2, fixedDistance],
     ];
+    if (index >= items.length) {
+      // Major stops can use diagonal positions around the point when camera labels occupy the nearer slots.
+      offsets.push([fixedDistance, -h - fixedDistance], [-w - fixedDistance, -h - fixedDistance],
+        [fixedDistance, fixedDistance], [-w - fixedDistance, fixedDistance]);
+    }
     const chosen = offsets.find(([dx, dy]) => {
       const box = { x: x + dx, y: y + dy, w, h };
       return box.x >= 6 && box.y >= 6 && box.x + w <= clientWidth - 6 &&
@@ -182,13 +206,15 @@ function placeLabels(map: maplibre.Map, items: MarkerItem[], primaryId?: string,
 
 export function PulseMap(props: Props) {
   const { sites, samples, mode, tilted, reduced, maxValue, basemap, setBasemap, primary,
-    comparisonId, radius, activeEvents, focusPoint, selectSite, synthetic } = props;
+    comparisonId, radius, activeEvents, focusPoint, selectSite, synthetic, tram } = props;
   const host = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<maplibre.Map>();
   const [ready, setReady] = useState(false);
   const [dim, setDim] = useState(true);
   const [fallback, setFallback] = useState(false);
   const [mapError, setMapError] = useState("");
+  const [selectedStop, setSelectedStop] = useState<string>();
+  const popupRef = useRef<maplibre.Popup | null>(null);
   const camera = useMemo(() => mapCamera(sites), [sites]);
   const status = useRef({ basemap, selectSite, setBasemap, primaryId: primary?.locationId, comparisonId });
   status.current = { basemap, selectSite, setBasemap, primaryId: primary?.locationId, comparisonId };
@@ -230,9 +256,15 @@ export function PulseMap(props: Props) {
     });
     instance.on("click", (event) => {
       const layers = CLICK_LAYERS.filter((layer) => instance.getLayer(layer));
-      if (!layers.length) return;
-      const hit = instance.queryRenderedFeatures(event.point, { layers }).find((feature) => feature.properties?.id);
-      if (hit) status.current.selectSite(String(hit.properties.id));
+      const hit = layers.length && instance.queryRenderedFeatures(event.point, { layers }).find((feature) => feature.properties?.id);
+      if (hit) {
+        setSelectedStop(undefined);
+        status.current.selectSite(String(hit.properties.id));
+        return;
+      }
+      const stop = instance.getLayer("tram-stops") &&
+        instance.queryRenderedFeatures(event.point, { layers: ["tram-stops"] }).find((feature) => feature.properties?.id);
+      setSelectedStop(stop ? String(stop.properties.id) : undefined);
     });
     setMap(instance);
     return () => { observer.disconnect(); instance.remove(); };
@@ -242,7 +274,7 @@ export function PulseMap(props: Props) {
     if (!map) return;
     function install() {
       if (!map || map.getSource("radius")) return;
-      for (const name of ["radius", "heat", "columns", "pulse-sites"]) {
+      for (const name of ["radius", "heat", "columns", "pulse-sites", ...TRAM_SOURCES]) {
         map.addSource(name, { type: "geojson", data: { ...empty, features: [] } });
       }
       for (const layer of overlays) map.addLayer(layer);
@@ -294,8 +326,42 @@ export function PulseMap(props: Props) {
 
   useEffect(() => {
     if (!map || !focusPoint) return;
+    setSelectedStop(undefined);
     map.easeTo({ center: [focusPoint.longitude, focusPoint.latitude], zoom: Math.max(map.getZoom(), 15.2), duration: reduced ? 0 : 450 });
   }, [map, focusPoint, reduced]);
+
+  useEffect(() => {
+    if (!map || !tram.focus) return;
+    const { stop } = tram.focus;
+    map.easeTo({ center: position(stop), zoom: Math.max(map.getZoom(), 15.2), duration: reduced ? 0 : 450 });
+    setSelectedStop(stop.locationId);
+  }, [map, tram.focus, reduced]);
+
+  useEffect(() => {
+    if (!tram.show) setSelectedStop(undefined);
+  }, [tram.show]);
+
+  const popupStop = tram.show ? tram.stops.find((stop) => stop.locationId === selectedStop) : undefined;
+  useEffect(() => {
+    if (!map || !popupStop) return;
+    const popup = new maplibre.Popup({ offset: 14, closeOnClick: false, focusAfterOpen: false })
+      .setLngLat(position(popupStop));
+    const close = () => setSelectedStop(undefined);
+    popup.on("close", close);
+    popupRef.current = popup;
+    return () => {
+      popupRef.current = null;
+      popup.off("close", close);
+      popup.remove();
+    };
+  }, [map, popupStop]);
+
+  useEffect(() => {
+    if (!map || !popupStop || !popupRef.current) return;
+    const popup = popupRef.current;
+    popup.setDOMContent(tramStopPopup(popupStop, sites, tram.network, tram.feed, tram.hour, tram.date));
+    if (!popup.isOpen()) popup.addTo(map);
+  }, [map, popupStop, sites, tram.network, tram.feed, tram.hour, tram.date]);
 
   useEffect(() => {
     if (!map || !ready) return;
@@ -336,9 +402,19 @@ export function PulseMap(props: Props) {
 
   useEffect(() => {
     if (!map || !ready) return;
-    const range = primary && radius ? [polygon(metersRing(position(primary), radius), {})] : [];
+    const range = primary && radius ? [polygon(straightLineRing(position(primary), radius), {})] : [];
     (map.getSource("radius") as GeoJSONSource | undefined)?.setData(collection(range));
   }, [map, ready, primary, radius]);
+
+  const departures = tram.feed.byHour.get(tram.hour);
+  useEffect(() => {
+    if (!map || !ready) return;
+    const features = tram.show ? tramFeatures(tram.mode, tram.network, tram.stops, departures ?? new Map(),
+      tram.access ?? [], tram.access ? primary : undefined, tram.accessRadius) : undefined;
+    for (const source of TRAM_SOURCES) {
+      (map.getSource(source) as GeoJSONSource | undefined)?.setData(collection(features?.[source] ?? []));
+    }
+  }, [map, ready, tram.show, tram.mode, tram.network, tram.stops, departures, tram.access, primary, tram.accessRadius]);
 
   // Active event venue pins on the map
   useEffect(() => {
@@ -384,6 +460,7 @@ export function PulseMap(props: Props) {
   }, [map, activeEvents]);
 
   const markerItems = useRef<MarkerItem[]>([]);
+  const tramItems = useRef<MarkerItem[]>([]);
   useEffect(() => {
     if (!map) return;
     const items = sites.map((site) => {
@@ -400,12 +477,16 @@ export function PulseMap(props: Props) {
       const reading = document.createElement("b");
       label.append(reading);
       button.append(focusRing, label);
-      button.onclick = (event) => { event.stopPropagation(); status.current.selectSite(site.locationId); };
+      button.onclick = (event) => {
+        event.stopPropagation();
+        setSelectedStop(undefined);
+        status.current.selectSite(site.locationId);
+      };
       const marker = new maplibre.Marker({ element: button }).setLngLat(position(site)).addTo(map);
       return { site, marker, button, label, reading };
     });
     markerItems.current = items;
-    const layout = () => placeLabels(map, items, status.current.primaryId, status.current.comparisonId);
+    const layout = () => placeLabels(map, items, tramItems.current, status.current.primaryId, status.current.comparisonId);
     map.on("move", layout);
     map.on("resize", layout);
     return () => {
@@ -415,6 +496,47 @@ export function PulseMap(props: Props) {
       markerItems.current = [];
     };
   }, [map, sites]);
+
+  useEffect(() => {
+    if (!map || !tram.show) return;
+    const majorIds = tram.network?.majorStopIds ?? [];
+    const items = majorIds.flatMap((id) => {
+      const site = tram.stops.find((stop) => stop.locationId === id);
+      if (!site) return [];
+      const anchor = document.createElement("div");
+      anchor.className = "tram-label-anchor";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "site-label tram-label";
+      button.dataset.tramStop = id;
+      const reading = document.createElement("b");
+      const track = document.createElement("span");
+      track.className = "tram-meter";
+      track.setAttribute("aria-hidden", "true");
+      track.append(document.createElement("i"));
+      button.append(document.createTextNode(site.displayName), reading, track);
+      button.onclick = (event) => { event.stopPropagation(); setSelectedStop(id); };
+      anchor.append(button);
+      const marker = new maplibre.Marker({ element: anchor }).setLngLat(position(site)).addTo(map);
+      return [{ site, marker, button, label: button, reading }];
+    });
+    tramItems.current = items;
+    return () => {
+      items.forEach(({ marker }) => marker.remove());
+      tramItems.current = [];
+    };
+  }, [map, tram.show, tram.network, tram.stops]);
+
+  useEffect(() => {
+    for (const { site, button, reading } of tramItems.current) {
+      const count = departures?.get(site.locationId) ?? null;
+      button.dataset.schedule = count === null ? "missing" : count === 0 ? "zero" : "active";
+      button.style.setProperty("--tram-color", densityColorHex(count));
+      button.style.setProperty("--tram-fill", `${Math.min(count ?? 0, 32) / 32 * 100}%`);
+      reading.textContent = count === null ? "データなし" : `${count}本/時`;
+      button.setAttribute("aria-label", `${site.displayName} · GTFS 予定発車 ${reading.textContent}`);
+    }
+  }, [map, tram.show, tram.network, tram.stops, departures]);
 
   // Update text and colors on hourly change WITHOUT reshuffling label positions
   useEffect(() => {
@@ -445,11 +567,14 @@ export function PulseMap(props: Props) {
   // Re-run label collision placement ONLY on stable structural changes (NOT hourly value ticks)
   useEffect(() => {
     if (!map || !ready) return;
-    placeLabels(map, markerItems.current, primary?.locationId, comparisonId);
-  }, [map, ready, sites, mode, primary?.locationId, comparisonId]);
+    placeLabels(map, markerItems.current, tramItems.current, primary?.locationId, comparisonId);
+  }, [map, ready, sites, mode, primary?.locationId, comparisonId, tram.show, tram.stops, tram.network]);
 
   const base = BASEMAPS[basemap];
+  const showAccessLines = tram.show && Boolean(tram.access?.length);
+  const accessLegend = [radius ? `${radius} m リング` : "", showAccessLines ? "電停への接続線" : ""].filter(Boolean).join("・");
   return <section className="map-frame" aria-label="観測地点の地図" data-mode={mode} data-motion={reduced ? "reduce" : "full"}
+    data-tram={tram.show ? "on" : "off"} data-tram-mode={tram.mode} data-tram-validity={tram.feed.validityStatus}
     data-map-ready={ready ? "true" : "false"} data-basemap={basemap} data-ring={primary && radius ? "on" : "off"}>
     <div className="map-canvas" ref={host} />
     <details className="basemap-menu">
@@ -465,6 +590,10 @@ export function PulseMap(props: Props) {
       <button type="button" aria-label="全地点フィット" onClick={() => map && fit(map)}><Icon name="fit" /></button>
     </div>
     <div className="map-credit">{base.url ? <a href={base.url} target="_blank" rel="noreferrer">{base.source}</a> : base.source}</div>
+    {primary && accessLegend && <p className="map-access-note" role="note"
+      title={straightLineWalkNote(radius ?? tram.accessRadius)}>
+      {accessLegend} · Haversine 直線距離<br />徒歩目安 80 m/分 · 実徒歩圏とは異なります
+    </p>}
     {fallback && <p className="map-status" role="status">背景タイルを取得できないため経緯度グリッドを表示しています。</p>}
     {mapError && <p className="map-status" role="alert">{mapError}</p>}
   </section>;

@@ -2,7 +2,8 @@ import { CRS, TIMEZONE } from "../contracts/constants.js";
 import { ApiError, toApiError } from "./errors.js";
 import type { ErrorResponse } from "./errors.js";
 import type { AnalyticsRequest, AnalyticsResponse, AnalyticsService, HealthResponse } from "./types.js";
-import { contextFilter, eventFilter, locationFilter, meshFilter, pedestrianDateFilter, pedestrianFilter, profileFilter, validateHealthQuery, weatherFilter } from "./validation.js";
+import type { AnalyticsResult, TransitHourResponse } from "../contracts/models.js";
+import { accessFilter, contextFilter, eventFilter, locationFilter, meshFilter, pedestrianDateFilter, pedestrianFilter, profileFilter, transitStopFilter, validateEmptyQuery, weatherFilter } from "./validation.js";
 
 import type { AnalyticsRepository } from "../adapters/ports.js";
 
@@ -15,6 +16,17 @@ const routes: Record<string, (query: URLSearchParams) => Read> = {
   "/weather-hourly": (query) => { const filter = weatherFilter(query); return (repo) => repo.getWeatherHourly(filter); },
   "/events": (query) => { const filter = eventFilter(query); return (repo) => repo.listEvents(filter); },
   "/location-context": (query) => { const filter = contextFilter(query); return (repo) => repo.getLocationContext(filter); },
+  "/transit-stop-hourly": (query) => {
+    const { date, stopId } = transitStopFilter(query);
+    return async (repo): Promise<AnalyticsResult<TransitHourResponse>> => {
+      const result = await repo.getTransitStopHourly(date, stopId);
+      return { ...result, items: result.items.map((item) => ({
+        ...item, validityStatus: item.validityStatus === "valid" ? "valid" : "outside_feed_validity",
+      })) };
+    };
+  },
+  "/location-tram-access": (query) => { const filter = accessFilter(query); return (repo) => repo.getLocationTramAccess(filter); },
+  "/transit-network": (query) => { validateEmptyQuery(query); return (repo) => repo.getTramNetwork(); },
   "/mesh-profiles": (query) => { const filter = meshFilter(query); return (repo) => repo.getMeshProfiles(filter); },
 };
 export const ANALYTICS_PATHS: readonly string[] = ["/health", ...Object.keys(routes)];
@@ -38,7 +50,7 @@ export async function handleAnalyticsRequest(
     if (method !== "GET") throw new ApiError("METHOD_NOT_ALLOWED", "This path supports GET.");
 
     const read = routes[path]?.(query);
-    if (!read) validateHealthQuery(query);
+    if (!read) validateEmptyQuery(query);
     const { version, repository } = await service.provider.getRepository();
     const result = read ? await read(repository) : {
       status: "ok", snapshotVersion: version, sourceMode: service.sourceMode, timezone: TIMEZONE, crs: CRS,

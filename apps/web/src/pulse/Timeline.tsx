@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import type { Location, WeatherHour } from "../../../../src/contracts/models.js";
+import type { Location, TramNetwork, WeatherHour } from "../../../../src/contracts/models.js";
 import { areaColor, areaName, fmt, hourLabel, totalAt, waveform } from "./analysis.js";
 import { Icon, Segment } from "./ui.js";
+import { feedLabel, summarizeTramTimeline, TRAM_AVERAGE_NOTE, TRAM_SCHEDULE_NOTE } from "../tram/analysis.js";
+import type { TramFeed } from "../tram/analysis.js";
 
 const ticks = [0, 3, 5, 8, 12, 15, 18, 21, 23];
 const CHART_H = 122;
@@ -10,10 +12,11 @@ const PAD_R = 24;
 const PLOT_TOP = 30;
 const PLOT_BOT = 96;
 
-export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst, playing, setPlaying }: {
+export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst, playing, setPlaying, tram }: {
   sites: readonly Location[]; slots: Parameters<typeof totalAt>[1]; weather?: readonly WeatherHour[];
   hour: number; first: 0 | 5; setHour: (hour: number) => void; setFirst: (hour: 0 | 5) => void;
   playing: boolean; setPlaying: (playing: boolean) => void;
+  tram: { feed: TramFeed; network?: TramNetwork; stops: readonly Location[]; reference?: string; show: boolean };
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(720);
@@ -32,6 +35,7 @@ export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst
   }, []);
 
   const hours = Array.from({ length: 24 - first }, (_, index) => index + first);
+  const schedule = summarizeTramTimeline(tram.feed, tram.network, tram.stops, first, hour);
   const areas = [...new Set(sites.map((site) => site.areaId))].map((area) => {
     const members = sites.filter((site) => site.areaId === area);
     return { area, color: areaColor(area), values: hours.map((h) => totalAt(members, slots, h).value) };
@@ -67,6 +71,7 @@ export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst
           <div className="timeline-legend">
             {areas.map(({ area, color }) => <span key={area}><i style={{ background: color }} />{areaName(area)}人流</span>)}
             <span><i className="rain-key" />降水量（別尺度）</span>
+            {tram.show && <span><i className="tram-key" />電車予定（別尺度・GTFS）</span>}
           </div>
         </header>
         <div className="wave-host" ref={hostRef}>
@@ -76,7 +81,7 @@ export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst
             viewBox={`0 0 ${width} ${CHART_H}`}
             className="wave"
             role="img"
-            aria-label="エリア別の時間帯別人流と降水量"
+            aria-label={tram.show ? "エリア別の時間帯別人流、降水量、電車予定発車本数" : "エリア別の時間帯別人流と降水量"}
             onClick={handleChartClick}
           >
             {[0, ceiling / 2, ceiling].map((value) => (
@@ -92,6 +97,12 @@ export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst
               </g>
             ))}
             <rect x={currentX - 4} y={PLOT_TOP} width={8} height={PLOT_BOT - PLOT_TOP} rx={2} className="wave-band" />
+            {tram.show && schedule.counts.map((count, index) => count !== null && (
+              <line key={index} className="wave-tram" x1={x(first + index)} x2={x(first + index)} y1={PLOT_BOT}
+                y2={PLOT_BOT - Math.max(1, 28 * count / Math.max(1, schedule.maxCount))}>
+                <title>{hourLabel(first + index)} GTFS 予定発車 {count}本/時</title>
+              </line>
+            ))}
             {hours.map((h) => {
               const value = rain.get(h);
               if (value == null || value <= 0) return null;
@@ -152,6 +163,19 @@ export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst
           <span>欠測地点<small>選択時刻</small></span>
           <strong>{totalAt(sites, slots, hour).missing}<small> 地点</small></strong>
         </div>
+        {tram.show && <div className="tram-gauge">
+          <span>市内電車（予定）
+            <small>{schedule.representativeName}</small>
+            {schedule.loopName && <small>{schedule.loopName} {schedule.loopCount ?? "—"}{schedule.loopCount != null && "本/時"}</small>}
+            <small title={TRAM_SCHEDULE_NOTE}>GTFS予定 · 非乗客数</small>
+          </span>
+          <strong>{schedule.count ?? "—"}<small>{schedule.count !== null ? " 本/時" :
+            tram.feed.validityStatus === "outside_feed_validity" ? " 有効版なし" : " データなし"}</small></strong>
+          <small className="tram-gauge-note">{feedLabel(tram.feed)}
+            {tram.reference && <><br />参照 {tram.reference} · {TRAM_AVERAGE_NOTE}</>}
+            <br />実運行実績とは区別します。
+          </small>
+        </div>}
       </div>
     </section>
   );

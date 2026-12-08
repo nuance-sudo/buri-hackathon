@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { S3Client } from "@aws-sdk/client-s3";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { DELIVERY_TABLES, POINTER_KEY, digest, manifestKey, tableKey } from "../src/adapters/delivery-repository.js";
+import { DELIVERY_TABLES, POINTER_KEY, digest, manifestKey, tableKey, tramNetworkKey } from "../src/adapters/delivery-repository.js";
 import type { DeliveryManifest } from "../src/adapters/delivery-repository.js";
 import { exportDeliverySnapshot } from "../src/adapters/delivery-snapshot.js";
 import { DuckDBParquetAdapter } from "../src/adapters/duckdb-local.js";
@@ -238,16 +238,48 @@ it("serves the five PULSE routes and switches from 12 tables to an extended snap
     expect(response.headers["x-snapshot-version"]).toBe("v1");
     expect(JSON.parse(response.body)).toMatchObject({ items: [], notes: [expect.stringContaining("準静的都市特徴量")] });
   }
+  const legacyTram = await get("/transit-network");
+  expect(legacyTram.statusCode).toBe(200);
+  expect(JSON.parse(legacyTram.body)).toMatchObject({ items: [], notes: [expect.stringContaining("路線形状が含まれていません")] });
   await store.publish(v2);
   const manifest: DeliveryManifest = JSON.parse(store.objects.get(manifestKey("v2"))!.toString());
   expect(Object.keys(manifest.tables)).toHaveLength(12);
   expect(Object.keys(manifest.extensionTables!)).toHaveLength(3);
+  expect(manifest.tramNetwork).toMatchObject({ key: tramNetworkKey("v2"), rowCount: 1 });
+  const tram = await get("/transit-network");
+  expect(tram.statusCode).toBe(200);
+  expect(tram.headers["x-snapshot-version"]).toBe("v2");
+  expect(JSON.parse(tram.body)).toMatchObject({
+    items: [{ networkId: "SYN_TRAM" }], provenance: [{ contentSha256: manifest.tramNetwork?.sha256 }],
+  });
   for (const path of ["/pedestrian-profiles", "/pedestrian-dates", "/weather-hourly", ...contextRoutes]) {
     const response = await get(path);
     expect(response.statusCode).toBe(200);
     expect(response.headers["x-snapshot-version"]).toBe("v2");
     expect(JSON.parse(response.body).items.length).toBeGreaterThan(0);
   }
+});
+
+it.each(["digest", "row count", "non-synthetic network"] as const)("rejects a tram network with an invalid %s", async (failure) => {
+  const store = new MemoryStore();
+  await store.publish(v2);
+  const key = manifestKey("v2");
+  const manifest: DeliveryManifest = JSON.parse(store.objects.get(key)!.toString());
+  const entry = manifest.tramNetwork!;
+  if (failure === "row count") {
+    entry.rowCount = 2;
+  } else {
+    const network = JSON.parse(store.objects.get(entry.key)!.toString());
+    if (failure === "digest") network.attributionText += " tampered";
+    else network.dataClassification = "scheduled";
+    const bytes = encode(network);
+    if (failure === "non-synthetic network") entry.sha256 = digest(bytes);
+    store.objects.set(entry.key, bytes);
+  }
+  store.objects.set(key, encode(manifest));
+  const result = await health(new S3SnapshotRepositoryProvider(store));
+  expect(result.statusCode).toBe(500);
+  expect(JSON.parse(result.body).error.code).toBe("SNAPSHOT_INTEGRITY_ERROR");
 });
 
 it.each(["digest", "row count", "contract", "unknown table"] as const)("rejects an invalid extension %s", async (failure) => {
