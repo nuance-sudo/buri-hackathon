@@ -4,11 +4,11 @@
 
 TOYAMA PULSE は、富山市中心市街地（富山駅〜総曲輪・西町の約 2 km 四方）の人流・路面電車・気象・イベントを統合する都市分析プラットフォームです。2.5D インタラクティブ地図と AI エージェントを使って、時間帯や場所による街の活動の違いを読み解きます。
 
-ぶり会議ハッカソンでの展示と、Zenn Microsoft Fabric コンテストへの技術記事の投稿を目指しています。
+2027 年 1 月 9 日の [BuriKaigi 2027 ハッカソン](https://toyama-eng.connpass.com/event/414926/) で、富山駅と総曲輪の人流や電車の予定本数を来場者が比較できる展示を目指します。
 
 ## できること
 
-アプリ本体では、PULSE と TRAM を利用できます。RIPPLE と都市分析 AI エージェントは開発予定です。
+アプリ本体では、PULSE と TRAM を利用できます。FORECAST、RIPPLE、都市分析 AI エージェントは開発予定です。
 
 以下の画面イメージは、仮想データを使った UI モックです。
 
@@ -27,6 +27,10 @@ TOYAMA PULSE は、富山市中心市街地（富山駅〜総曲輪・西町の�
 富山地方鉄道の市内電車 GTFS（39 電停）は、選択した日に有効なダイヤ版を使います。複数の系統が通る軌道は、重複のない区間にまとめて表示します。予定運行本数（本/時）に応じて線の色・太さ・発光が変わる「ダイヤ密度グロー」で区間ごとの本数を見比べられます。予定が 0 本の区間は発光しない点線で表示し、系統別の色分けにも切り替えられます。
 
 主要電停の本数とミニバーを人流レイヤーと見比べると、観測通行量の多い地点の近くに、どの電停があり、何本の運行が予定されているかを確認できます。観測地点と電停の位置関係は、参照座標から計算した直線距離と、その距離を 80 m/分で換算した徒歩目安で示します。「電車アクセス」タブで距離順位と 250 m・500 m の直線距離圏を確認できます。徒歩目安と直線距離圏は、実際の道路経路や所要時間とは区別します。平日・土日祝の人流平均では、参照日を明記して基準日の GTFS 予定ダイヤを表示します。
+
+### FORECAST — 翌日の人流と実測を見比べる（計画）
+
+27 地点の翌日の時間帯別通過数を予測し、実測の公開後に答え合わせをします。曜日・時間帯別の平均や前週値を基準に Chronos-3 Mini を比較します。予測発行時刻、対象時刻、モデル版、比較できた件数、誤差を示し、実測の未到着や欠測を区別します。過去データでの再現実験と事前に発行した予測は分けて報告します。 [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) · [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) · [#35](https://github.com/nuance-sudo/buri-hackathon/issues/35)
 
 ### RIPPLE — イベント時の街の変化を比較（展示用の応用機能）
 
@@ -67,32 +71,27 @@ TOYAMA PULSE は、富山市中心市街地（富山駅〜総曲輪・西町の�
 
 ## 仕組み
 
+[構成図のプレビュー](docs/images/architecture.png) で全体像を確認できます。[操作できる HTML](docs/architecture.html) をダウンロードしてブラウザで開くと、地図の表示、翌日の予測、AI への質問を工程ごとにたどれます。実装状況、検証環境、予算配分も確認できます。
+
+**現在**はローカルの DuckDB / Parquet と、版付き S3 配信を読む分析 API を実装済みです。React / Vite の地図は共通の API を使います。CDK の API Gateway と Lambda は AWS Emulator で検証しています。
+
+**移行先**は東京リージョンを第一候補とする AWS 構成です。画面操作は集計済みのデータを使い、追加費用を月 1,000 円程度に抑えることを目指します。次の図は計画で、点線は検証してから採否を決める範囲です。 [ADR 0008](docs/adr/0008-aws-hackathon.md)
+
 ```mermaid
 flowchart LR
-    Sources["人流・GTFS・気象・イベント"]
-    subgraph Fabric["Microsoft Fabric (OneLake Lakehouse)"]
-        Bronze["Bronze (原本・取得台帳)"] --> Silver["Silver (正規化)"] --> Gold["Gold (結合・集計)"]
-    end
-    subgraph AWS["AWS (CDK で構成)"]
-        S3["S3 (版付き配信スナップショット)"]
-        API["分析 API (TypeScript)"]
-        Agent["都市分析 AI エージェント (TypeScript)"]
-        S3 --> API
-        S3 --> Agent
-    end
-    UI["フロントエンド (React / Vite / TypeScript / MapLibre GL JS)"]
-    Local["ローカル検証 (DuckDB / Parquet・AWS Emulator)"]
-
-    Sources --> Bronze
-    Gold -->|必要に応じて出力| S3
-    API --> UI
-    Agent --> UI
-    Local -.->|同じデータ契約で検証| API
+    Sources["人流・気象・GTFS・イベント"] --> Ingest["定期収集 Lambda"]
+    Scheduler["EventBridge Scheduler"] --> Ingest
+    Ingest --> Bronze["S3 原本・取得台帳"]
+    Bronze --> Silver["正規化・S3 Parquet"]
+    Silver --> Athena["Athena / Glue Data Catalog"]
+    Athena --> Gold["S3 結合・集計"]
+    Silver -.-> Forecast["予測モデル比較"] -.-> Gold
+    Gold --> Snap["S3 版付き配信 JSON"]
+    Snap --> API["分析 API"]
+    WebFn["Lambda Web Functions"] -.-> API
+    API --> UI["React / MapLibre"]
+    Amplify["Amplify Gen 3"] --> UI
 ```
-
-Microsoft Fabric は Notebook の PySpark / Spark SQL で原本を正規化し、時間帯別の集計や地点と電停の空間結合を行います。AWS はアプリの実行・配信を担い、必要に応じて分析結果を S3 に置きます。分析 API とエージェントは同じデータアクセス層を使い、フロントエンドは結果を地図と対話画面に表示する構成です。
-
-Local First の開発では、合成 fixture から DuckDB / Parquet で同じデータ契約を再現し、AWS 連携は AWS 公式の AWS Emulator で検証します。 [設計方針](docs/adr/0001-project-foundation.md) · [検証の流れ](docs/loop-harness.md)
 
 ## 現在地
 
@@ -100,20 +99,23 @@ Local First の開発では、合成 fixture から DuckDB / Parquet で同じ�
 | --- | --- |
 | 完了済み（#1〜#3） | 企画・開発契約、AWS Emulator の互換性スパイク、検証ハーネスと CI |
 | 完了済み（#4〜#6） | 人流・GTFS／地図／建物・イベント／気象の実現性検証、地図描画方針と検証用プロトタイプ |
-| 完了済み（#7〜#8） | Lakehouse データ契約、ローカル Adapter、27 地点の参照座標、Fabric ETL の実装と合成入力による Stage 1 の出力照合 |
+| 完了済み（#7〜#8） | データ契約、ローカル Adapter、27 地点の参照座標、旧 Fabric 用 ETL と合成入力による Stage 1 の照合 |
 | 実装済み（#9） | 分析 API、S3 の版付き配信、React 一覧と Stage 1・2 の検証。 [API 契約](docs/api-contract.md) |
 | 実装・ローカル検証済み（#32） | MESH＋の 250 m メッシュから 27 地点の準静的特徴量を生成し、学習・推論の発行時点で利用できる統計版を選ぶ。 [調査・結合結果](docs/data-mesh-plus.md) · [ADR 0006](docs/adr/0006-static-mesh-population-features.md) |
 | 実装・ローカル検証済み（#33） | 店舗・道路・道路交通センサス・市営駐車場を 27 地点の 250 m／500 m 圏に結合し、発行時点で使える版を選ぶ。 [データ台帳・集計結果](docs/data-urban-structure.md) |
 | 完了済み（#39） | 気象庁の実測を公式 obsdl CSV に統一し、降雪と多段ヘッダーに対応 |
 | 完了済み（#10〜#11） | MapLibre GL JS 基盤、PULSE、TRAM と電停への直線アクセス分析 |
-| 今後の実装（#12〜#13） | 都市分析 AI エージェントと Generative UI、RIPPLE |
-| 今後の検証・公開準備（#14〜#15） | AWS・Fabric 実環境の統合と Fabric 出力の照合、ぶり会議での展示と Zenn 記事の準備 |
+| AWS 移行と検証 | S3・Athena・Glue [#45](https://github.com/nuance-sudo/buri-hackathon/issues/45)、Web Functions の比較 [#46](https://github.com/nuance-sudo/buri-hackathon/issues/46)、Amplify と PR プレビュー [#47](https://github.com/nuance-sudo/buri-hackathon/issues/47)、Emulator 拡張 [#48](https://github.com/nuance-sudo/buri-hackathon/issues/48) |
+| 予測とデータ整備 | 人流・予報・ダイヤなど [#29](https://github.com/nuance-sudo/buri-hackathon/issues/29) [#30](https://github.com/nuance-sudo/buri-hackathon/issues/30) [#31](https://github.com/nuance-sudo/buri-hackathon/issues/31)、特徴量と予測・照合 [#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28)、地図 [#35](https://github.com/nuance-sudo/buri-hackathon/issues/35) |
+| 応用・実験 | 都市分析 AI [#12](https://github.com/nuance-sudo/buri-hackathon/issues/12)、RIPPLE [#13](https://github.com/nuance-sudo/buri-hackathon/issues/13)、降雪 [#34](https://github.com/nuance-sudo/buri-hackathon/issues/34)。S3 Tables [#49](https://github.com/nuance-sudo/buri-hackathon/issues/49) と AWS Context [#50](https://github.com/nuance-sudo/buri-hackathon/issues/50) は独立して検証 |
+| 展示準備 | AWS 実環境と復旧 [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14)、ぶり会議の体験デモ [#15](https://github.com/nuance-sudo/buri-hackathon/issues/15) |
 
 ### ドキュメント案内
 
 - 進捗・実装順・未確認事項 — [HANDOFF.md](HANDOFF.md) · [GitHub Issues](https://github.com/nuance-sudo/buri-hackathon/issues)
-- 開発手順と Stage 1〜3 の検証 — [AGENTS.md](AGENTS.md) · [検証ハーネス](docs/loop-harness.md) · [AWS Emulator の導入と互換性スパイク](docs/aws-emulator-spike.md)
+- 開発手順と Stage 1〜4 の検証 — [AGENTS.md](AGENTS.md) · [検証ハーネス](docs/loop-harness.md) · [AWS Emulator の導入と互換性スパイク](docs/aws-emulator-spike.md)
+- 現行方針 — [ADR 0008 AWS 移行・予算・展示範囲](docs/adr/0008-aws-hackathon.md)
 - 設計の経緯 — [ADR 0001 プロジェクトの責務と開発方針](docs/adr/0001-project-foundation.md) · [ADR 0002 地図描画と可視化](docs/adr/0002-map-rendering-and-visualization.md) · [ADR 0003 データ契約とローカル Adapter](docs/adr/0003-data-contract-and-local-adapter.md) · [ADR 0004 分析 API と S3](docs/adr/0004-analytics-api-and-s3-snapshot.md) · [ADR 0005 気象庁実測データの統一](docs/adr/0005-weather-obsdl-unification.md)
-- データ処理と地点情報 — [Lakehouse データ契約](docs/data-contract.md) · [Fabric パイプライン](docs/fabric-pipeline.md) · [AI カメラ 27 地点の参照座標](data/reference/README.md)
+- データ処理と地点情報 — [Lakehouse データ契約](docs/data-contract.md) · [旧 Fabric パイプラインとローカル照合](docs/fabric-pipeline.md) · [AI カメラ 27 地点の参照座標](data/reference/README.md)
 - データの調査記録 — [人流](docs/ai-camera-pedestrian-data.md) · [GTFS・地図・建物](docs/gtfs-map-buildings.md) · [イベント・気象](docs/events-weather-data.md)
 - 地図の操作と表示例 — [地図プロトタイプ](docs/map-prototype.html)

@@ -13,7 +13,7 @@
 
 ## 1. 気象データの取得と利用条件
 
-Zenn Microsoft Fabric コンテストの規約に従い、HTML 時別表（`etrn`）から抽出した実測値を成果物から除外しました。取得・検算には obsdl の公式 CSV を使います。比較 8 日 × 24 時間 × 9 項目（1,728 セル）を照合し、代替不可は 0 件でした。差があった夜間の日照 82 セルは、旧表では空欄、公式 CSV では値 `0`・現象なし情報 `1`・品質 `8` です。観測された日中の日照 `0.0` と区別して表示し、比較表の合計と日中の有効枠数は維持しました。 [Zenn コンテスト規約](https://zenn.dev/contests/microsoft-fabric-2026) · [ADR 0005](adr/0005-weather-obsdl-unification.md) · [日別 CSV 原本](../data/samples/toyama-events-weather/README.md)
+当時の Zenn Microsoft Fabric コンテスト向けに、HTML 時別表（`etrn`）から抽出した実測値を成果物から除外しました。取得・検算には obsdl の公式 CSV を使います。比較 8 日 × 24 時間 × 9 項目（1,728 セル）を照合し、代替不可は 0 件でした。差があった夜間の日照 82 セルは、旧表では空欄、公式 CSV では値 `0`・現象なし情報 `1`・品質 `8` です。観測された日中の日照 `0.0` と区別して表示し、比較表の合計と日中の有効枠数は維持しました。 [Zenn コンテスト規約](https://zenn.dev/contests/microsoft-fabric-2026) · [ADR 0005](adr/0005-weather-obsdl-unification.md) · [日別 CSV 原本](../data/samples/toyama-events-weather/README.md)
 
 | 項目 | A 気象庁 obsdl | B AI カメラサイト |
 | --- | --- | --- |

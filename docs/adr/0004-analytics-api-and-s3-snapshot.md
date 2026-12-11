@@ -1,5 +1,7 @@
 # ADR 0004 分析 API と S3 配信スナップショット
 
+> 2026-12-11 [ADR 0008](0008-aws-hackathon.md) で更新。現行 API 契約と版付き S3 配信は維持します。配信元を AWS 集計へ移し、Web Functions を比較します。
+
 2026-12-06 採用。合成データを使う最小垂直スライスに適用します。 [Issue #9](https://github.com/nuance-sudo/buri-hackathon/issues/9) · [API 契約](../api-contract.md) · [ADR 0003](0003-data-contract-and-local-adapter.md)
 
 ## 決定
@@ -12,5 +14,5 @@
 
 ## Stage 3 への引き継ぎ
 
-- 実 Fabric 出力からのエクスポート、公開の認証・権限、版更新手順、実データ量での Lambda のメモリ・応答時間を確認します。
+- AWS 集計結果からのエクスポート、公開の認証・権限、版更新手順、実データ量での Lambda のメモリ・応答時間を確認します。
 - 実 AWS の CDK 配備、S3 IAM、CORS、API 認証、アクセスログ、コストを確認します。Node.js 20 は AWS で非推奨になっているため、Stage 3 で対応ランタイムを選び直し、同じ API と S3 切替を再検証します。 [実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) · [AWS Lambda のランタイムポリシー](https://docs.aws.amazon.com/lambda/latest/dg/runtime-support-policy.html)

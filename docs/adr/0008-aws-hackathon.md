@@ -1,0 +1,49 @@
+# ADR 0008 ぶり会議に向けた AWS 分析基盤と展示の範囲
+
+2026-12-11 採用。対象は開発方針と移行順序。配備状況と着手順は [引き継ぎ](../../HANDOFF.md)、実環境の受入は [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で管理する。
+
+## 判断の背景
+
+個人アカウントでの Microsoft Fabric 登録が難しく、容量・認証の準備に展示と予測の時間を割けない。2027-01-09 の [BuriKaigi 2027](https://toyama-eng.connpass.com/event/414926/) に集中し、Zenn Fabric コンテストへの応募、実 Fabric 連携、[OneLake 拡張 #37](https://github.com/nuance-sudo/buri-hackathon/issues/37) を見送る。来場者が富山駅と総曲輪の通行量と電車の予定本数を自分で見比べられることを展示の最低条件とする。
+
+[ADR 0001](0001-project-foundation.md) の責務、[0003](0003-data-contract-and-local-adapter.md)・[0004](0004-analytics-api-and-s3-snapshot.md) の配信元、[0005](0005-weather-obsdl-unification.md)〜[0007](0007-urban-structure-static-features.md) の実 Fabric への引き渡しを更新する。ライセンス確認、obsdl、発行時点での版選択、地図の解釈、欠測とゼロの区別は維持する。旧 Notebook・SQL・Adapter は比較用に残す。既存の独立実装の照合は Stage 1 に残り、クラウドの Fabric アカウントは不要。
+
+## 基本構成と移行順
+
+| 境界 | 方針と検証 |
+| --- | --- |
+| 収集 | [#45](https://github.com/nuance-sudo/buri-hackathon/issues/45) で EventBridge Scheduler と通常の Lambda を日次増分に使う。初回の大量取得は分割・再開できるようにし、版・取得日時・出典・利用条件・ハッシュと原本を非公開 S3 の Bronze に保存する。遅着と訂正は履歴を残す。 |
+| 集計 | TypeScript で正規化した Silver を通常の S3 に Parquet で置く。Glue Data Catalog に登録し、Athena SQL で Gold を生成する。JST 日付・時刻と UTC 時点の変換、型、行数、キー、値、品質、出典を DuckDB の同一入力と照合する。既存の [契約](../data-contract.md) に沿って Silver 8 表・Gold 4 表と GeoJSON 3 層を再現する。 |
+| 配信 | 地図操作ごとの Athena 呼び出しを避ける。分析用データと [配信用 JSON](../api-contract.md) を分け、版ごとに全ファイルとマニフェストを検証してから `snapshots/current.json` を最後に更新する。失敗時は現行版を維持し、復旧は前の検証済み版に戻す。 |
+| 画面 | [#47](https://github.com/nuance-sudo/buri-hackathon/issues/47) は Amplify Gen 3 Basic を第一選択とし、既存 React / Vite を静的配信する。Git 連携で PR 専用 URL を作る。Next.js 移行、PostgreSQL、サインイン追加は前提にしない。 |
+| API | 現行の CDK は API Gateway HTTP API と Lambda。[#46](https://github.com/nuance-sudo/buri-hackathon/issues/46) は Lambda Web Functions で共通ルーターと S3 Repository を使い、12 経路、初回と再訪、同時実行、メモリ、権限、費用を比較する。現行の全件展開は実データ量で測る。互換性と予算が確認できたら切り替える。現行経路も実配備前に Node.js 20 をサポート対象へ更新し再検証する。 |
+
+プレビューはチーム向けとし、外部 fork の自動配備を避ける。画面は `VITE_API_ORIGIN` で接続を分け、API は明示的な Origin と認証を別々に検証する。PR の URL 発行だけでは AWS 側の API やデータは分離されない。テスト用の読み取り権限と固定版の合成データを使う。API 変更のある PR は候補の API とも照合する。ブラウザのビルド変数に鍵を入れない。終了時は URL と一時リソースの残存を確認する。
+
+## 予測と任意機能
+
+- [#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) で発行時点までに取得したデータだけを結合する。対象時刻の実測天候を予報の代用にしない。27 地点×翌日 24 時間を目標とし、観測可能時間と有効件数を併記する。
+- [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) は前週値と直近 4 週の同曜日・同時刻平均を基準とし、過去人流ラグ、Chronos-3 Mini のローカル CPU 推論を比較する。時系列分割・同一発行条件と評価集合で MAE、WAPE（実測合計ゼロは未定義）、カバレッジ、時間、メモリを記録する。気象、予定、都市特徴量、イベント文は段階的に試す。改善は未確認。
+- [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) は基準モデルから先行可能。前日中に発行し、地点・対象時刻・発行時刻・モデル版・入力版を保存する。発行済み予測は上書きせず、照合結果と集計を別に保つ。実績日数のみを報告し、過去検証は別に示す。
+- [#49](https://github.com/nuance-sudo/buri-hackathon/issues/49) で S3 Tables を `fact_pedestrian_hourly` と `gold_forecast` に限定して検証する。実測の MERGE と再処理、予測の不変性、監視・圧縮料金、権限、通常 Parquet への復帰を比較して表単位で決める。Iceberg のスナップショットが期限切れになっても予測の行は残す。
+- [#12](https://github.com/nuance-sudo/buri-hackathon/issues/12) は読み取り専用ツールと固定応答から始め、Strands TypeScript と Bedrock を候補にする。[#50](https://github.com/nuance-sudo/buri-hackathon/issues/50) の AWS Context は、東京での提供とオントロジーの状態を再確認し、別リージョンで試す場合も合成データだけで用語定義の有無を比較する。実データは移さない。
+- 常時稼働の推論エンドポイント、Aurora / DSQL、分散 Spark は今回の初期構成から外す。任意機能の障害時も PULSE・TRAM を利用できるようにする。
+
+## コスト管理と受入
+
+東京を第一候補とし、追加の AWS 利用料は月 1,000 円程度を目標とする。下表は配分案で、料金保証やリソース作成の承認を意味しない。既存の開発環境の料金は別に確認し、追加の計算資源は見積もりに含める。
+
+| 項目 | 月の目安 | 確認と抑制策 |
+| --- | ---: | --- |
+| S3、Glue Catalog、Athena、S3 Tables 実験 | 250 円 | 過去版、リクエスト、小ファイル監視と圧縮を含める。必要な列・期間だけを読み、クエリ単位のスキャン制限と結果の保存期限を設定する。 |
+| 収集、Scheduler、API、画面 | 150 円 | Amplify Basic のビルドを含む月間枠と API の別課金を確認。再試行、同時実行、PR 環境数を制限する。 |
+| Bedrock、Context 実験 | 450 円 | モデル・呼び出し回数と Agent Units を計測。無料枠終了後も見積もり、超過見込みなら停止して固定例に切り替える。 |
+| ログ、転送、予備 | 150 円 | 保持期間、税と為替、その他の配信費も確認する。 |
+
+[#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で配備前に見積もり・予算通知・停止と撤収の手順を記録する。通知だけで請求は止まらない。新規有料リソースは事前承認後に作成する。[検証手順](../loop-harness.md) の Stage 1・2 と実 AWS の Stage 3、通信断を含む展示の Stage 4 を区別する。切替に失敗したら固定版のローカル展示に戻す。
+
+## 判断に使う資料
+
+- [Amplify の料金](https://aws.amazon.com/amplify/pricing/) · [PR プレビュー](https://docs.aws.amazon.com/amplify/latest/userguide/pr-previews.html) · [Web Functions の設定](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-configuration.html)
+- [Athena のスキャン制限](https://docs.aws.amazon.com/athena/latest/ug/workgroups-setting-control-limits-cloudwatch.html) · [S3 の料金](https://aws.amazon.com/s3/pricing/) · [S3 Tables の保守](https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-tables-maintenance.html)
+- [Chronos-3 Mini](https://huggingface.co/amazon/chronos-3-mini) · [AWS Context の提供範囲](https://aws.amazon.com/about-aws/whats-new/2026/12/aws-context-is-now-generally-available/) · [Context の料金](https://aws.amazon.com/data/context/pricing/)

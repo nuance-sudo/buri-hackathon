@@ -6,7 +6,7 @@
 
 | 対象 | 確認結果 |
 | --- | --- |
-| コンテスト | 商用利用が可能で、事前の相談・許可・通知が不要なデータを使う。個人情報とスクレイピングによる収集は不可。公式配布ページの固定 ZIP リンクから、明示した User-Agent で直列に取得し、ダウンロードの間を 2 秒以上空けた。Web ページや公開 GIS からのデータ抽出は行っていない。 [Zenn コンテスト規定](https://zenn.dev/contests/microsoft-fabric-2026) |
+| 取得時の選定条件（旧コンテスト向け） | 商用利用が可能で、事前の相談・許可・通知が不要なデータを使う。個人情報とスクレイピングによる収集は不可。公式配布ページの固定 ZIP リンクから、明示した User-Agent で直列に取得し、ダウンロードの間を 2 秒以上空けた。Web ページや公開 GIS からのデータ抽出は行っていない。 [Zenn コンテスト規定](https://zenn.dev/contests/microsoft-fabric-2026) |
 | MESH＋公式ページの KML | 市は住民基本台帳から集計・秘匿処理した生データとして ZIP を配布。市が記載した統計局事例は Google Earth Pro 向け 3 次元メッシュを含めて営利・非営利を問わず利用可能と明記しており、集計値の利用に事前相談・許諾・通知の手続は記載されていない。取得した 4 ZIP のファイルは KML 16 件で、個別規約・ライセンス表記を検出しなかった。市の著作権案内は掲載著作物の権利帰属を示す。プロジェクトで加工・表示するのは公表済みの集計値、掲載範囲の事実、格子と観測地点の計算結果。配布原本・KML スタイル・画面素材はローカルに置く。外部に原本や表現素材を転載できるかは個別の許諾根拠を確認できていない。 [MESH＋公式](https://www.city.toyama.lg.jp/shisei/machizukuri/1015125/1014857.html) · [統計局の富山市事例・45頁](https://www.stat.go.jp/dstart/case/pdf/r6/r6_case03.pdf#page=6) · [市公式サイトの著作権](https://www.city.toyama.lg.jp/about/1002990.html) |
 | 富山市オープンデータカタログ | カタログ掲載の市の著作物は個別条件が優先し、通常は CC BY 4.0。出典と加工を明示すれば加工・複製・再配布・商用利用が可能で、事前手続は不要。第 5 条は他サイトと条件が異なる場合の適用範囲をカタログに限る。カタログの都市関連メッシュは旧版も含む別リソース。施設圏域の作成には NTT タウンページ等が使われたとの記載があり、元の施設名簿・点データを取り込まない。 [カタログの規約第1・2・5条](https://opdt.city.toyama.lg.jp/pages/terms) · [都市関連メッシュ](https://opdt.city.toyama.lg.jp/dataset/toshikanrenmesh) · [内閣府の配布形態の整理](https://www.chisou.go.jp/tiiki/toshisaisei/itoshisaisei/download/guidance_2.pdf#page=36) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja) |
 | e-Stat | e-Stat 本体は政府標準利用規約第2.0版準拠。公式ダウンロードで別条件の指定がなければ、出典と加工の明示により複製・加工・再配布・商用利用が可能で、事前手続は不要。別条件や第三者の著作物、外部 API 連携には提供元の条件が適用される。デジタル庁の公共データ利用規約第1.0版（公式略称 PDL1.0、CC BY 4.0 互換）は採用機関・コンテンツが適用を明示する場合の根拠。e-Stat が掲示するルールを確認した。 [e-Stat 利用規約](https://www.e-stat.go.jp/terms-of-use) · [デジタル庁 PDL1.0](https://www.digital.go.jp/resources/open_data/public_data_license_v1.0) |
@@ -117,7 +117,7 @@ npm run mesh-plus:verify
 
 Stage 1 は pytest 38 件、ルート Vitest 99 件、ハーネスの Vitest 1 件、Playwright 3 件、React ビルドが成功した。初回は単独 pytest の作業ディレクトリに依存した import と、Chromium の共有ライブラリ不足を確認した。テストの import を修正し、ローカルに展開した Chromium ランタイムを指定して再検証した。成功時のログ、スクリーンショット、終了コードは `.artifacts/loop/verify-qzi9cfit/` にある。
 
-Fabric では、エクスポートした契約とローカルで検証済みの原本・取得台帳を同じセットとして渡す。共通の契約で日付・JST タイムスタンプ・NULL・主キーを検証してから DataFrame に変換できる。ローカル PySpark 3.5.5 で両テーブルの StructType と主キー件数、fixture のゼロ・NULL・JST マイクロ秒を照合した。Fabric 容量上への接続・書き込みは #14 の実環境検証で扱う。 [Fabric 実環境検証 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
+旧 Fabric 向けの独立実装では、エクスポートした契約とローカルで検証済みの原本・取得台帳を同じセットとして渡す。共通の契約で日付・JST タイムスタンプ・NULL・主キーを検証してから DataFrame に変換できる。ローカル PySpark 3.5.5 で両テーブルの StructType と主キー件数、fixture のゼロ・NULL・JST マイクロ秒を照合した。実 Fabric への書き込みは [ADR 0008](adr/0008-aws-hackathon.md) で見送った。
 
 ```python
 from fabric.toyama_pulse_fabric.contracts import read_json

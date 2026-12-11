@@ -1,5 +1,7 @@
 # ADR 0003 — Lakehouse データ契約とローカル Adapter
 
+> 2026-12-11 [ADR 0008](0008-aws-hackathon.md) で更新。データ契約と Adapter は維持します。実 Fabric 照合は AWS 集計との照合へ変更しました。
+
 - 状態　採用
 - 対象　2026-12-06、Issue #7。人流・GTFS・イベント・気象の調査、および地図の決定を引き継ぐ。 [#7](https://github.com/nuance-sudo/buri-hackathon/issues/7) · [ADR 0001](0001-project-foundation.md) · [ADR 0002](0002-map-rendering-and-visualization.md)
 
@@ -31,6 +33,6 @@
 | [#11 TRAM](https://github.com/nuance-sudo/buri-hackathon/issues/11) | 空間マートの `stop_location_id` に対象日の予定便数を結合し、直線距離と実徒歩圏を区別して表示する。フィード切替日の 24 時超えが実入力で見つかった場合は、複数ソースの版の持ち方を決める |
 | [#12 都市分析 Agent](https://github.com/nuance-sudo/buri-hackathon/issues/12) | Strands Agents TypeScript SDK の読み取り専用ツールから Repository を呼び、数値・出典・注記を Generative UI の構造化応答に渡す |
 | [#13 RIPPLE](https://github.com/nuance-sudo/buri-hackathon/issues/13) | 気温・日照・降水・祝日・周辺催事・交通規制も使って基準日を選び、時間枠とサンプル数を明示する。v1 の各セッションは基準日候補 1 件を保持する |
-| [#14 実環境統合](https://github.com/nuance-sudo/buri-hackathon/issues/14) | Fabric 容量・認証・配信方式と AWS 側設定を確定し、実出力のローカル比較と版切替・ネットワーク不調時の運用を検証する |
+| [#14 実環境統合](https://github.com/nuance-sudo/buri-hackathon/issues/14) | ADR 0008 に基づき AWS の集計・配信方式と認証を確定し、実出力のローカル比較と版切替・ネットワーク不調時の運用を検証する |
 
 現地の機器位置・階層、公開システムと市案内にある地点数の差、OneLake の実ファイルおよび AWS 実環境は未確認です。 [データ契約と実行手順](../data-contract.md)

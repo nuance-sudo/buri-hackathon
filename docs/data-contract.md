@@ -1,6 +1,6 @@
 # Lakehouse データ契約 v1.0.0
 
-Fabric Lakehouse の Bronze・Silver・Gold と、DuckDB が読む Parquet スナップショットに共通する契約です。TypeScript のレジストリに列順・型・NULL 可否・自然主キー・データ区分を定義します。`jsonSchema(tableName)` が行単位の JSON Schema Draft 2020-12、`sparkSchema(tableName)` が Spark StructType JSON を返します。 [スキーマ定義](../src/contracts/schemas.ts) · [設計決定](adr/0003-data-contract-and-local-adapter.md)
+[AWS 移行計画](adr/0008-aws-hackathon.md) の Bronze・Silver・Gold と、DuckDB が読む Parquet スナップショットに共通する契約です。TypeScript のレジストリに列順・型・NULL 可否・自然主キー・データ区分を定義します。`jsonSchema(tableName)` が行単位の JSON Schema Draft 2020-12、`sparkSchema(tableName)` が Spark StructType JSON を返します。 [スキーマ定義](../src/contracts/schemas.ts) · [設計決定](adr/0003-data-contract-and-local-adapter.md)
 
 ## Bronze
 
@@ -83,4 +83,4 @@ npm run parity -- \
 
 `DuckDBParquetAdapter` と `FabricLakehouseSnapshotAdapter` は非同期の `AnalyticsRepository` を実装します。`listLocations()` と `getPedestrianCounts()` は `timezone`、`crs`、`dataClassification`、`provenance`、`notes`、`items` を camelCase のオブジェクトで返します。HTTP 層は `serializeAnalyticsResult()` またはフレームワークの JSON 出力を使えます。読み取り完了時は Adapter の `close()` で DuckDB の接続を解放します。 [Adapter ポート](../src/adapters/ports.ts) · [レスポンス型](../src/contracts/models.ts)
 
-Fabric スナップショットは `tables/<table_name>/part-*.parquet` と `_fabric_export_manifest.json` を配置します。各テーブルのマニフェストに列・自然キー・行数・ファイル SHA-256・`delta.version`・`delta.schemaString` を保存します。Fabric 側では `spark.sql.session.timeZone=Asia/Tokyo` と `spark.sql.parquet.outputTimestampType=TIMESTAMP_MICROS` を指定し、出力する Delta 版の全行を Parquet に書き出します。圧縮・パート境界は比較対象外です。検証は各パートの物理形式、マニフェスト、論理制約、データ値と API 応答を比較し、比較結果を詳細 JSON で出力し、全項目が一致すれば終了コード 0、差分があれば 1 を返します。Stage 1 では従来の形式・差分検知に加え、#8 の独立 Python パイプラインを 2 回実行し、Parquet のパリティと GeoJSON 3 層を確認します。実 Fabric の独立出力は #14 で照合します。 [Fabric 実行手順](fabric-pipeline.md) · [独立パイプラインのテスト](../tests/fabric-pipeline.test.ts) · [Fabric パリティテスト](../tests/fabric-parity.test.ts)
+Fabric スナップショットは `tables/<table_name>/part-*.parquet` と `_fabric_export_manifest.json` を配置します。各テーブルのマニフェストに列・自然キー・行数・ファイル SHA-256・`delta.version`・`delta.schemaString` を保存します。Fabric 側では `spark.sql.session.timeZone=Asia/Tokyo` と `spark.sql.parquet.outputTimestampType=TIMESTAMP_MICROS` を指定し、出力する Delta 版の全行を Parquet に書き出します。圧縮・パート境界は比較対象外です。検証は各パートの物理形式、マニフェスト、論理制約、データ値と API 応答を比較し、比較結果を詳細 JSON で出力し、全項目が一致すれば終了コード 0、差分があれば 1 を返します。Stage 1 では従来の形式・差分検知に加え、#8 の独立 Python パイプラインを 2 回実行し、Parquet のパリティと GeoJSON 3 層を確認します。この照合は旧形式の互換性を検証します。AWS への移行では [#45](https://github.com/nuance-sudo/buri-hackathon/issues/45) で Athena との型対応・日時変換・値を別途照合します。 [旧 Fabric 実行手順](fabric-pipeline.md) · [独立パイプラインのテスト](../tests/fabric-pipeline.test.ts) · [Fabric パリティテスト](../tests/fabric-parity.test.ts)

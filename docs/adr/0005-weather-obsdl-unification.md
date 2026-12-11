@@ -1,5 +1,7 @@
 # ADR 0005 気象庁の実測データを obsdl に統一
 
+> 2026-12-11 [ADR 0008](0008-aws-hackathon.md) で更新。公式 obsdl CSV を使う決定は継続します。コンテストと実 Fabric 配備を対象から外し、下記の配備確認を AWS 向けに更新しました。
+
 2026-12-07 採用。Zenn Microsoft Fabric コンテストの「使えるデータ」では、スクレイピングで収集したデータの利用を禁止しています。気象庁の HTML 時別表（`etrn`）から抽出した実測値をコンテスト成果物から除外し、富山地方気象台（47607）の実測値は気象庁が配布する obsdl の公式 CSV だけを使います。 [Issue #39](https://github.com/nuance-sudo/buri-hackathon/issues/39) · [Zenn コンテスト規約](https://zenn.dev/contests/microsoft-fabric-2026) · [気象庁 過去の気象データ・ダウンロード](https://www.data.jma.go.jp/risk/obsdl/)
 
 ## 代替を確認した範囲
@@ -31,12 +33,12 @@
 
 ### 手動配備の確認と差し替え
 
-1. #14 の接続先が決まったら、Fabric の対象ワークスペースと Lakehouse、AWS の対象アカウント・リージョン・CDK スタックとバケットを特定します。Fabric では OneLake の Bronze 原本・取得台帳、Silver/Gold の Delta 版、エクスポートマニフェスト・Parquet を確認し、旧入力形式・旧取得 URL・対象ファイルの SHA-256 で派生版までたどります。
+1. #14 の接続先が決まったら、AWS の対象アカウント・リージョン・CDK スタックとバケットを特定します。S3 で Bronze 原本・取得台帳、Silver/Gold の版、エクスポートマニフェスト・Parquet を確認し、旧入力形式・旧取得 URL・対象ファイルの SHA-256 で派生版までたどります。
 2. S3 では `snapshots/current.json` が参照する版、配信マニフェストの出典・行数・SHA-256、オブジェクトの旧バージョンを確認します。由来を確認できない既存版と旧抽出を含む版は公開・配信候補から隔離します。
-3. obsdl 原本と更新済みマスタから新しい版の Bronze・Silver・Gold を構築し、Fabric の Parquet、配信 JSON を再生成します。取得台帳、品質、パリティ、各ファイルの SHA-256 を確認した後に新しい版を配置し、最後に `snapshots/current.json` を切り替えます。API の `/health` と気象・イベント結果で新しい版を確認します。旧版の完全削除は履歴と保持要件の確認後に別途承認を得ます。 [実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) · [Fabric Stage 3](../fabric-pipeline.md) · [S3 版付き配信](0004-analytics-api-and-s3-snapshot.md)
+3. obsdl 原本と更新済みマスタから新しい版の Bronze・Silver・Gold を構築し、Parquet、配信 JSON を再生成します。取得台帳、品質、パリティ、各ファイルの SHA-256 を確認した後に新しい版を配置し、最後に `snapshots/current.json` を切り替えます。API の `/health` と気象・イベント結果で新しい版を確認します。旧版の完全削除は履歴と保持要件の確認後に別途承認を得ます。 [実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) · [S3 版付き配信](0004-analytics-api-and-s3-snapshot.md)
 
 ## 実測データの引き渡し
 
 #30 は富山 47607 の時別実測を `format: "obsdl"` 固定で取り込みます。手動取得では公式 CSV を保管します。直接取得では `POST /risk/obsdl/show/table` に取得証跡の `form` を使います。主な指定は `stationNumList=["s47607"]`、`aggrgPeriod=9`（時別）、`elementNumList` に対象要素、`ymdList` に期間、`downloadFlag=true`、`csvFlag=1`・`rmkFlag=1`・`disconnectFlag=1`（数値、品質・現象なし情報、均質番号を保持）です。リクエストは直列・既定 2 秒間隔とし、原本を版・ハッシュ付きでキャッシュします。公開時の出典は「気象庁ホームページ」とし、公共データ利用規約第 1.0 版に基づいて参照 URL と加工の有無を示します。 [#30 気象実測・予報](https://github.com/nuance-sudo/buri-hackathon/issues/30) · [取得証跡](../../data/samples/toyama-events-weather/events_master.json) · [気象庁利用規約](https://www.jma.go.jp/jma/kishou/info/coment.html)
 
-#26 の特徴量は JST の時間枠と品質を守り、予測時点で取得済みの版を使います。予報は発行・取得・対象時刻を持つ別データとして #30 から受け渡し、#27 のモデル比較と #28 の 30 日運用では実測を予報の代用にせず、対象時刻の実測照合に使います。実測で行う過去の再現実験は別に記録します。 [#26 特徴量](https://github.com/nuance-sudo/buri-hackathon/issues/26) · [#27 モデル](https://github.com/nuance-sudo/buri-hackathon/issues/27) · [#28 30 日運用](https://github.com/nuance-sudo/buri-hackathon/issues/28)
+#26 の特徴量は JST の時間枠と品質を守り、予測時点で取得済みの版を使います。予報は発行・取得・対象時刻を持つ別データとして #30 から受け渡し、#27 のモデル比較と #28 の 日次運用では実測を予報の代用にせず、対象時刻の実測照合に使います。実測で行う過去の再現実験は別に記録します。 [#26 特徴量](https://github.com/nuance-sudo/buri-hackathon/issues/26) · [#27 モデル](https://github.com/nuance-sudo/buri-hackathon/issues/27) · [#28 日次運用](https://github.com/nuance-sudo/buri-hackathon/issues/28)

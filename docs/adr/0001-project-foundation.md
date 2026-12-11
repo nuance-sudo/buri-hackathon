@@ -1,5 +1,7 @@
 # ADR 0001 プロジェクトの責務分担と開発契約
 
+> 2026-12-11 [ADR 0008](0008-aws-hackathon.md) で更新。以下は当初の責務分担です。分析と配信を AWS に集約し、Fabric 容量・認証は未確認事項から外しました。データの扱いと利用条件の確認は継続します。
+
 2026-12-05 採用。採用範囲は責務分担、Local First の開発方針、データを扱う原則です。個別サービスの選定、データの物理スキーマ、連携方式は後続 Issue で検証します。 [Issue #1](https://github.com/nuance-sudo/buri-hackathon/issues/1) · [HANDOFF.md](../../HANDOFF.md)
 
 ## 決定事項
@@ -14,7 +16,7 @@
 
 Loop Engineering の初期成果は、固定 fixture の人流 1 件を API 経由で地図（MapLibre GL JS の 2.5D 表現）に表示する E2E です。この検証を外部タイルや実クラウドの認証に依存させず、失敗の証跡から再現できるようにします。 [開発手順](../../AGENTS.md) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9)
 
-合成 fixture の Stage 1 を CI で実行し、AWS サービスの組み合わせは Stage 2 でローカル配備して確認します。これにより、アプリの検証は AWS Emulator の導入状況に依存せず、AWS 連携の問題は実環境を用意する前に調査できます。Stage 3 では接続先と認証を明示的に切り替えて実 AWS・Fabric を検証します。 [検証の流れ](../loop-harness.md) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
+合成 fixture の Stage 1 を CI で実行し、AWS サービスの組み合わせは Stage 2 でローカル配備して確認します。これにより、アプリの検証は AWS Emulator の導入状況に依存せず、AWS 連携の問題は実環境を用意する前に調査できます。現行の Stage 3 では接続先と認証を明示的に切り替えて実 AWS を検証し、Stage 4 で展示と復旧を確認します。 [検証の流れ](../loop-harness.md) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
 
 ## 技術候補
 
@@ -50,7 +52,7 @@ Loop Engineering の初期成果は、固定 fixture の人流 1 件を API 経�
 | [人流 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) | CSV 実ファイル、期間（2023-02-25〜最新）、1 時間粒度、3 スキーマ系統、欠損・重複・通行方向、利用条件を確認済み。27 地点の WGS84 参照座標と精度区分を #7 で整備した。市公式ページ「28か所52台」と公開システムの 1 地点差は参考記録とする。 [調査記録](../ai-camera-pedestrian-data.md) · [参照座標](../../data/reference/README.md) |
 | [GTFS・地図・建物 #5](https://github.com/nuance-sudo/buri-hackathon/issues/5) | GTFS の配布元・履歴、PLATEAU 富山市未公開、OSM 建物高さ・階数属性率 6.5%、建物・地理院タイルの利用条件を確認済み。地図表現は ADR 0002 で MapLibre GL JS ベースへ確定。AI カメラの参照座標マスタを #7 で整備した。地図基盤とオフライン E2E の実装は #10 で扱う。自前の軽量建物 GeoJSON は将来の切替候補。 [調査記録](../gtfs-map-buildings.md) · [ADR 0002](0002-map-rendering-and-visualization.md) · [プロトタイプ](../map-prototype.html) |
 | [イベント・気象 #6](https://github.com/nuance-sudo/buri-hackathon/issues/6) | 3 件の公式開催情報を確認し、開催日・基準日候補の計 8 日で人流・気象庁・市内電車 GTFS の重なりを確認済み。気象庁の富山地方気象台を主ソースとし、イベントの公表日程は手動管理する。AI カメラサイトの気象 CSV の出所・再配布条件と気象条件を揃えた基準日は継続確認。 [調査記録](../events-weather-data.md) |
-| [データ契約 #7](https://github.com/nuance-sudo/buri-hackathon/issues/7)・[実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) | Fabric の容量・認証、実出力の型互換性、Fabric から AWS への更新方式、AWS のリージョン・認証・CDK 構成 |
+| [データ契約 #7](https://github.com/nuance-sudo/buri-hackathon/issues/7)・[実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) | [ADR 0008](0008-aws-hackathon.md) により AWS 集計との型互換性、配信版の更新、リージョン・認証・CDK 構成に変更 |
 | [都市分析 Agent #12](https://github.com/nuance-sudo/buri-hackathon/issues/12) | Strands / AgentCore の必要性と互換性、モデル、実環境での動作 |
 | [まちナビ](https://github.com/nuance-sudo/machinavi)・[PULSE #10](https://github.com/nuance-sudo/buri-hackathon/issues/10)・[展示と記事 #15](https://github.com/nuance-sudo/buri-hackathon/issues/15) | 主催者による既存コードの流用可否、リポジトリの利用条件、イベント規約、提出期限、公開範囲 |
 
