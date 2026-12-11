@@ -68,7 +68,7 @@ Stage 1 は WebGL の SwiftShader を使い、`?basemap=offline-grid&date=2026-0
 npm run preview:toyama
 ```
 
-ローカルの `.artifacts/real-2026-full/fabric-v2/` を優先します。見つからない場合は地図プロトタイプの 27 地点・日別人流・気象・39 電停と GTFS 2 版から、内容ハッシュ別の `.artifacts/preview/` にプレビュー用 Parquet を生成します。この経路が収録している人流・気象・時別ダイヤは 05〜23 時です。 `-- --from-prototype` を指定すると、Fabric 出力があっても収録データを確認できます。
+ローカルの `.artifacts/real-2026-full/fabric-v2/` を優先します。この版の人流には 00〜23 時の枠があります。予測には [収集済みデータの対象期間・品質・照合手順](forecast-data.md) を確認してください。見つからない場合は地図プロトタイプの 27 地点・日別人流・気象・39 電停と GTFS 2 版から、内容ハッシュ別の `.artifacts/preview/` にプレビュー用 Parquet を生成します。この経路が収録している人流・気象・時別ダイヤは 05〜23 時です。 `-- --from-prototype` を指定すると、Fabric 出力があっても収録データを確認できます。
 
 人口・施設圏域は `.artifacts/issue-32/gold/`、都市構造は `.artifacts/issue-33/gold/` の生成済み JSON を参照し、富山市内電車の重複排除物理軌道 39 区間・6 系統は [toyama_tram_network.json](../data/reference/toyama_tram_network.json)、2026 年 19 件の公式イベントと開催地座標は地図プロトタイプから読み込みます。選択地点の 250m／500m 直線距離リングと右側ドロワーで居住人口の 5 年推移・Overture POI／歩行者系道路・最寄り電停の直線距離と予定発車本数を比較でき、実データプレビューの既定は調光した空中写真です（地図左上から PMTiles ダーク、淡色地図、経緯度グリッドに切替可能）。 [地図プロトタイプ](map-prototype.html) · [MESH＋調査](data-mesh-plus.md) · [都市構造台帳](data-urban-structure.md) · [路線形状の出典](../data/reference/README.md#富山市内電車の路線形状)
 

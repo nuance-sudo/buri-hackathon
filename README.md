@@ -6,6 +6,8 @@ TOYAMA PULSE は、富山市中心市街地（富山駅〜総曲輪・西町の�
 
 2027 年 1 月 9 日の [BuriKaigi 2027 ハッカソン](https://toyama-eng.connpass.com/event/414926/) で、富山駅と総曲輪の人流や電車の予定本数を来場者が比較できる展示を目指します。
 
+[開発ロードマップのプレビュー](docs/images/roadmap.png) で展示までの日程を確認できます。[操作できる HTML](docs/roadmap.html) をダウンロードしてブラウザで開くと、6 フェーズの作業と関連 Issue、完了の目安を確認できます。
+
 ## できること
 
 アプリ本体では、PULSE と TRAM を利用できます。FORECAST、RIPPLE、都市分析 AI エージェントは開発予定です。
@@ -29,6 +31,8 @@ TOYAMA PULSE は、富山市中心市街地（富山駅〜総曲輪・西町の�
 主要電停の本数とミニバーを人流レイヤーと見比べると、観測通行量の多い地点の近くに、どの電停があり、何本の運行が予定されているかを確認できます。観測地点と電停の位置関係は、参照座標から計算した直線距離と、その距離を 80 m/分で換算した徒歩目安で示します。「電車アクセス」タブで距離順位と 250 m・500 m の直線距離圏を確認できます。徒歩目安と直線距離圏は、実際の道路経路や所要時間とは区別します。平日・土日祝の人流平均では、参照日を明記して基準日の GTFS 予定ダイヤを表示します。
 
 ### FORECAST — 翌日の人流と実測を見比べる（計画）
+
+[収集済みの人流](docs/forecast-data.md) を使って過去検証を始めます。並行して 2026 年 12 月 6 日以降の差分を取り込み、天気予報の履歴を保存します。
 
 27 地点の翌日の時間帯別通過数を予測し、実測の公開後に答え合わせをします。曜日・時間帯別の平均や前週値を基準に Chronos-3 Mini を比較します。予測発行時刻、対象時刻、モデル版、比較できた件数、誤差を示し、実測の未到着や欠測を区別します。過去データでの再現実験と事前に発行した予測は分けて報告します。 [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) · [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) · [#35](https://github.com/nuance-sudo/buri-hackathon/issues/35)
 
@@ -106,7 +110,7 @@ flowchart LR
 | 完了済み（#39） | 気象庁の実測を公式 obsdl CSV に統一し、降雪と多段ヘッダーに対応 |
 | 完了済み（#10〜#11） | MapLibre GL JS 基盤、PULSE、TRAM と電停への直線アクセス分析 |
 | AWS 移行と検証 | S3・Athena・Glue [#45](https://github.com/nuance-sudo/buri-hackathon/issues/45)、Web Functions の比較 [#46](https://github.com/nuance-sudo/buri-hackathon/issues/46)、Amplify と PR プレビュー [#47](https://github.com/nuance-sudo/buri-hackathon/issues/47)、Emulator 拡張 [#48](https://github.com/nuance-sudo/buri-hackathon/issues/48) |
-| 予測とデータ整備 | 人流・予報・ダイヤなど [#29](https://github.com/nuance-sudo/buri-hackathon/issues/29) [#30](https://github.com/nuance-sudo/buri-hackathon/issues/30) [#31](https://github.com/nuance-sudo/buri-hackathon/issues/31)、特徴量と予測・照合 [#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28)、地図 [#35](https://github.com/nuance-sudo/buri-hackathon/issues/35) |
+| 予測とデータ整備 | 既存人流の更新・予報の保存・予定の確認 [#29](https://github.com/nuance-sudo/buri-hackathon/issues/29) [#30](https://github.com/nuance-sudo/buri-hackathon/issues/30) [#31](https://github.com/nuance-sudo/buri-hackathon/issues/31)、特徴量と予測・照合 [#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28)、地図 [#35](https://github.com/nuance-sudo/buri-hackathon/issues/35) |
 | 応用・実験 | 都市分析 AI [#12](https://github.com/nuance-sudo/buri-hackathon/issues/12)、RIPPLE [#13](https://github.com/nuance-sudo/buri-hackathon/issues/13)、降雪 [#34](https://github.com/nuance-sudo/buri-hackathon/issues/34)。S3 Tables [#49](https://github.com/nuance-sudo/buri-hackathon/issues/49) と AWS Context [#50](https://github.com/nuance-sudo/buri-hackathon/issues/50) は独立して検証 |
 | 展示準備 | AWS 実環境と復旧 [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14)、ぶり会議の体験デモ [#15](https://github.com/nuance-sudo/buri-hackathon/issues/15) |
 
