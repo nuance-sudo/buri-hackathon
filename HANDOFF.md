@@ -4,11 +4,12 @@
 
 ## 次に進める作業
 
-P0 は展示に向けて先行する作業。予測の実績は後から作れないため、画面・AWS の準備と並行して発行を始める。P1 の結果を P0 の開始条件にしない。最新の状態は [GitHub Issues](https://github.com/nuance-sudo/buri-hackathon/issues) を確認する。
+[開発ロードマップ](docs/roadmap.html) の 01 と 02 は並行して進める。P0 は展示に向けて先行する作業。予測の実績は後から作れないため、画面・AWS の準備と並行して発行を始める。P1 の結果を P0 の開始条件にしない。最新の状態は [GitHub Issues](https://github.com/nuance-sudo/buri-hackathon/issues) を確認する。
 
 | 優先 | 順序と担当 | 受け渡すもの |
 | --- | --- | --- |
-| P0 | [#29](https://github.com/nuance-sudo/buri-hackathon/issues/29) → [#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) → [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) → [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) | 人流履歴と公開遅延を確認し、発行時点の特徴量、基準モデル、前日発行と照合をローカルで通す。Chronos-3 Mini は同一条件で比較する。 |
+| P0 | [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) 過去検証 | [手元の人流](docs/forecast-data.md) で前週値・過去 4 週平均と Chronos-3 Mini の比較を開始。過年度の追加や AWS 配備を待つ必要はない。 |
+| P0 | [#29](https://github.com/nuance-sudo/buri-hackathon/issues/29) → [#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) と [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) の基準モデル → [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) | 12/6 以降の差分と未取得分を確認。発行時点の人流と曜日で翌日分を前日中に発行し、公開後に実測と照合する。 |
 | P0 | [#30](https://github.com/nuance-sudo/buri-hackathon/issues/30) と [#31](https://github.com/nuance-sudo/buri-hackathon/issues/31) を並行 | 予報の履歴は早めに保存。気象の実測、予報、予定ダイヤ、イベント、祝日を区別し、[#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) に結合する。[#32](https://github.com/nuance-sudo/buri-hackathon/issues/32) [#33](https://github.com/nuance-sudo/buri-hackathon/issues/33) の既存成果は追加実験に使う。 |
 | P0 | [#45](https://github.com/nuance-sudo/buri-hackathon/issues/45) と [#48](https://github.com/nuance-sudo/buri-hackathon/issues/48) | 取得台帳、通常 S3 の Parquet、Glue・Athena、配信版の生成。DuckDB の期待値と Emulator の対応操作を別々に検証する。 |
 | P0 | [#46](https://github.com/nuance-sudo/buri-hackathon/issues/46) と [#47](https://github.com/nuance-sudo/buri-hackathon/issues/47) → [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) | API は現行経路と Web Functions を比較。画面は Amplify Gen 3 Basic で PR ごとに確認する。[#45](https://github.com/nuance-sudo/buri-hackathon/issues/45) [#48](https://github.com/nuance-sudo/buri-hackathon/issues/48) の結果を合わせ、実環境で権限・更新・費用・切戻しを確認する。 |
@@ -20,6 +21,7 @@ P0 は展示に向けて先行する作業。予測の実績は後から作れ�
 ### 再開時の注意
 
 - [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) の当初目標は 12/11〜1/9 の最大 30 日。実際の前日発行記録を確認し、未発行日を事後予測で補わない。展示には当日までの照合済み件数と未着分を出し、最終照合は 1/10 以降に分ける。
+- 人流の原本は `.artifacts/real-2026-full/` にある。2026-01-01〜12-05 の 27 地点で 9,018 件の CSV を確認した。全地点で欠けた 5 日と終日ゼロは区別する。[集計と照合手順](docs/forecast-data.md) を確認してから差分を取得する。
 - 開発中のローカル表示は [27 地点プレビュー](docs/loop-harness.md#富山-27-地点をローカルで確認する) で再現する。プロトタイプ由来の人流は 05〜23 時のみ。日付ごとの欠測もある。24 時間分の実測がそろうとは限らない。
 - [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) と [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) の旧コメントにある Fabric 容量・認証・OneLake 接続、および Zenn コンテスト投稿は取り下げた。既存の Notebook や `fabric` 形式のファイルは独立照合と過去版の読み取りに使える。旧版に由来不明の気象が混じらないよう [ADR 0005](docs/adr/0005-weather-obsdl-unification.md) を確認する。
 - AWS 実配備、予測運用の実績、Web Functions の採否、PR プレビューでの API 分離、S3 Tables の費用、Context の利用条件は未確認。新規有料リソースは事前承認を得る。まちナビのコード流用は主催者への確認まで保留。
