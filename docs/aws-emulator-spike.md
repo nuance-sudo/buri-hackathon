@@ -68,6 +68,21 @@ Stage 2 の Make ターゲットでも、公式 Debian パッケージ 1.0.1046 
 
 Codex の公式 `aws-emulator` Skill は `aws agent-toolkit list-installed-skills --agent codex` で配置を確認しました。公式カタログの v2 から取得した `SKILL.md` と参照文書8件はすべて配置済みファイルとバイト単位で一致しました。Skill に沿った検証では、ループバックの HTTPS ヘルスチェック、STS アカウント `000000000000`、SQS の `hello` 送受信、正常停止を確認しました。 [追加検証](https://github.com/nuance-sudo/buri-hackathon/issues/2) · [AWS CLI の公式手順](https://docs.aws.amazon.com/agent-toolkit/latest/userguide/aws-cli.html)
 
+## AWS 移行に向けた公開結果の確認
+
+2026-12-11 に [公式 v1.0.1202 の scores.json.gz](https://github.com/aws/aws-emulator/releases/tag/v1.0.1202) と [評価テストのソース](https://github.com/aws/aws-emulator-evaluation-suite/tree/763441bbc99aa71cae2f9ba723db580d59a95fde) を照合しました。以下は公開された個別テストの結果です。手元の 1.0.1046 は更新していません。現行の `make verify-emulator` の検証範囲は前節に記載しています。
+
+| 操作 | 公開テストと結果 |
+| --- | --- |
+| Athena で CSV 外部表を GROUP BY 集計 | `athena/group-by-aggregation-matches-independently-computed-values` passed |
+| Glue でテキスト外部表を作成し列定義を取得 | `glue/glue-tsd-external-table-schema-round-trips-with-catalog-defaults` passed |
+| Node.js 24 の Web Function に署名付き GET | `lambda-web/signed-https-get-on-web-function-endpoint-serves-handler-response` passed |
+| 固定リビジョンに追加エンドポイントを設定 | `lambda-web/endpoint-auth-type-enforces-sigv4-for-iamauth-and-allows-unsigned-for-applicationmanaged` passed |
+
+評価対象は `e2c16e92aab8d6afd0e82811a45a74b7ace9db0d`、評価日時は 2026-12-11 18:08 UTC、圧縮レポートの SHA-256 は `ebe5fcc8c66e139e5dd12a1c7725b99995652912b1df92b2fe165237927876b6` です。
+
+[#48](https://github.com/nuance-sudo/buri-hackathon/issues/48) では実際のアプリと合成 fixture で、上記の操作と Parquet、JST・欠測を含む SQL の挙動を確認します。IAM 権限の有効性、実際の PR URL、費用は [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) の実環境で確認します。S3 Tables や Amplify Gen 3 の互換性は未検証です。
+
 ## 互換性が不足した場合の開発経路
 
 Lambda の実行または HTTP API の接続に互換性の問題が出た場合は、代替の AWS SAM CLI を検証します。必要に応じて SAM 用のテンプレートを用意し、`sam local invoke` と `sam local start-api` で確認します。この CDK テンプレートをそのまま SAM で実行できるとは確認していません。CloudFormation 固有の問題が発生した場合は、CDK synth を構成の検査に使い、ローカルで対応するリソースの準備を SDK に切り替えます。S3 または Emulator を起動できない環境では、ファイル上の合成 fixture を読むアダプターで #3・#9 の通常の検証を進めます。いずれの場合も、実環境との互換性は #14 の統合検証で確認します。 [SAM のローカル実行](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/using-sam-cli-local.html) · [ハーネス #3](https://github.com/nuance-sudo/buri-hackathon/issues/3) · [垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9) · [統合検証 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)

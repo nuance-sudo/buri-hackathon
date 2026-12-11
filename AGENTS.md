@@ -2,7 +2,7 @@
 
 ## 作業を始める
 
-1. README で企画と非目標、ADR で設計方針と未確認事項を確認する。前回セッションの背景は引き継ぎを参照する。 [README.md](README.md) · [ADR 0001](docs/adr/0001-project-foundation.md) · [HANDOFF.md](HANDOFF.md)
+1. README で企画と非目標、ADR 0008 で現行の設計方針と未確認事項を確認する。前回セッションの背景は引き継ぎを参照する。 [README.md](README.md) · [ADR 0008](docs/adr/0008-aws-hackathon.md) · [HANDOFF.md](HANDOFF.md)
 2. 作業対象の Issue 本文・コメントと依存タスクを確認し、受入条件と対応する検証を決める。設計を変更する場合は ADR と該当 Issue に根拠を残す。 [GitHub Issues](https://github.com/nuance-sudo/buri-hackathon/issues)
 3. 実装後はローカルで再現し、受入条件に対応する検証を実行する。失敗時は終了コード・ログ・再現手順を確認し、原因を修正して同じ検証を再実行する。
 
@@ -17,14 +17,14 @@ git diff --check origin/main...HEAD
 git diff --check HEAD
 ```
 
-検証は 3 段階で進める。Stage 1 は合成 fixture の高速ループで、CI でも実行する。AWS 連携の変更は Stage 2 の AWS Emulator で確認し、実 AWS・Fabric の Stage 3 は #14 で接続先と認証を明示的に切り替えて実行する。 [ハーネスの使い方](docs/loop-harness.md) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
+検証は 4 段階で進める。Stage 1 は合成 fixture の高速ループで、CI でも実行する。AWS 連携の変更は Stage 2 の AWS Emulator で確認し、Stage 3 は #14 で実 AWS の接続先と認証を明示的に切り替え、Stage 4 は #14・#15 で通信断を含む展示を確認する。新規有料リソースは事前承認後に作成する。 [ハーネスの使い方](docs/loop-harness.md) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
 
 | コマンド | 役割 |
 | --- | --- |
 | `make setup` | ローカルの依存関係を準備する |
 | `make up` / `make down` | ローカルサービスを起動・停止する |
 | `make seed` / `make reset` | 固定 fixture を投入し、ローカル検証の状態を戻す |
-| `make verify` | 実 AWS・Fabric の認証なしで pytest・Vitest・Playwright と React 一覧のビルドを実行する |
+| `make verify` | クラウド認証なしで pytest・Vitest・Playwright と React 一覧のビルドを実行する |
 | `make verify-check-failure` | 意図的な失敗を検知し、終了コード・ログ・画像・トレースの保存を確かめる |
 | `make logs` | 直近の検証と手動起動のログを表示する |
 | `make setup-emulator` | Stage 2 の Python・TypeScript CDK・ルート npm 依存関係を準備する。Emulator 本体は公式パッケージから別途用意する |
@@ -37,7 +37,7 @@ git diff --check HEAD
 
 Stage 2 は Linux のネイティブ実行を前提とする。`AWS_EMULATOR_BIN` または PATH で実行ファイルを指定できる。導入手順、確認済みのバージョン、公式 Skill はスパイクの記録を参照する。 [AWS Emulator の導入と互換性スパイク](docs/aws-emulator-spike.md) · [API 契約](docs/api-contract.md) · [ADR 0004](docs/adr/0004-analytics-api-and-s3-snapshot.md)
 
-- 実装言語は原則 TypeScript を使う。Microsoft Fabric Notebook（PySpark / Spark SQL）や、TypeScript に適切な公式 SDK・ライブラリがない領域のみ Python を使う。 [ADR 0001](docs/adr/0001-project-foundation.md) · [ADR 0003](docs/adr/0003-data-contract-and-local-adapter.md)
+- 実装言語は原則 TypeScript を使う。Chronos の検証など TypeScript に適切な公式 SDK・ライブラリがない領域では Python を使う。旧 Fabric 用の独立実装と合成入力の照合は維持する。 [ADR 0001](docs/adr/0001-project-foundation.md) · [ADR 0003](docs/adr/0003-data-contract-and-local-adapter.md)
 - AWS にアクセスするローカル処理では、親プロセスの `AWS_*` を破棄し、その回の専用資格情報と CA を使う。STS が `000000000000` を返すことを確認し、ループバック以外の宛先を拒否する。認証情報は Git に登録しない。 [Emulator #2](https://github.com/nuance-sudo/buri-hackathon/issues/2)
 - 自動検証には決定的な合成 fixture を用い、実データのサンプルと分けて保存する。地図の E2E は時刻・カメラ・画面サイズを固定し、外部タイルに依存しない地図を使う。 [人流調査 #4](https://github.com/nuance-sudo/buri-hackathon/issues/4) · [PULSE #10](https://github.com/nuance-sudo/buri-hackathon/issues/10)
 - まちナビのコードは主催者の回答を確認してから流用を判断する。実データを追加するときは先に利用条件を確認し、加工・公開・再配布に必要な条件を記録する。 [データ利用の確認事項](docs/adr/0001-project-foundation.md#未確認事項)

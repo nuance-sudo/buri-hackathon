@@ -1,4 +1,6 @@
-# Fabric 収集・変換・集計パイプライン
+# 旧 Fabric パイプラインとローカルの独立照合
+
+> [ADR 0008](adr/0008-aws-hackathon.md) で実 Fabric への配備を見送りました。Stage 1 の照合と旧成果物の再現用に記録を残します。以下のクラウド向け手順は現行の開発・展示では実行しません。
 
 Issue #8 の ETL は、取得した原本を OneLake に保存し、Silver で JST の 1 時間枠に正規化し、Gold でアプリ向けの集計を作ります。列順・型・NULL 可否・自然キー・区分は TypeScript 契約のエクスポートを使います。Stage 1 は同じ契約と合成原本を使って、標準 Python の独立実装と既存 TypeScript Adapter を照合します。 [Issue #8](https://github.com/nuance-sudo/buri-hackathon/issues/8) · [データ契約](data-contract.md) · [ADR 0003](adr/0003-data-contract-and-local-adapter.md)
 
@@ -90,10 +92,8 @@ npm run parity -- \
 
 01 のタイムアウトは 2 時間で、取得先の拒否時に再アクセスしないよう自動リトライは 0 回です。02〜04 のタイムアウトは各 1 時間、リトライは 60 秒後に 1 回です。
 
-## Stage 3 と #14 の確認項目
+## 旧案の実環境照合（見送り）
 
 1. まず合成 fixture を Fabric にアップロードし、同じ入力で Data Factory を 2 回実行します。成功ログ、Bronze の同一キー件数、Silver・Gold の行数、GeoJSON の SHA-256 を比較します。
 2. 各実行から `_fabric_export_manifest.json`、`tables/`、`geojson/`、`_pipeline_run_result.json` を組でダウンロードします。上のローカル手順の `--fabric` にダウンロード先を指定して `npm run parity` を実行します。 `passed: true`、4 項目が `true`、`diffs: []` を確認し、出典と日時・NULL・配列の物理型を含む結果を保存します。GeoJSON は `npm run fabric:materialize -- --validate-geojson <download-dir>` で確認できます。
 3. 実データは入力マスタ・取得日・利用条件が同じ出力同士で比較します。合成 fixture との値の比較には手順 1 の Fabric 実行を使います。実データと合成データは実行ログ・出典・区分で識別します。
-
-#14 で Fabric 容量と認証、Notebook パラメーターの適用、Delta MERGE と出力の実行、パリティ、実ソースへの接続・取得量、実ファイルの配信範囲、AWS への版切替を確認します。 [実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)

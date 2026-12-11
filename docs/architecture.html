@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TOYAMA PULSE ｜ 都市データと AWS の構成図</title>
+<style>
+:root{--ink:#102e42;--muted:#526c79;--teal:#00796f;--blue:#225bb9;--orange:#a34c13;--rule:#d4e1e5;--paper:#f4f7f7;--navy:#112f43}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.75 "Helvetica Neue",Arial,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif}
+button,a{font:inherit;color:inherit;touch-action:manipulation}
+a{text-decoration-thickness:1px;text-underline-offset:4px}
+button{border:none;background:none;cursor:pointer;padding:0}
+:focus-visible{outline:3px solid #ed8b40;outline-offset:3px}
+h1,h2,h3,p,ul{margin:0}
+.wrap{max-width:1352px;margin:auto;width:92%}
+header{background:white;border-bottom:1px solid var(--rule)}
+header .wrap,nav,.brand,.legend,.key,.row,.nums,footer .wrap,.tools,.tags{display:flex;align-items:center}
+header .wrap,footer .wrap,.row{justify-content:space-between}
+header .wrap{height:66px}
+.brand{font-weight:900;letter-spacing:1.6px;font-size:18px;gap:11px}
+.brand span{color:var(--teal)}
+nav{gap:30px;font-size:13px;font-weight:bold}
+nav a{text-decoration:none}
+nav a:hover,footer a:hover{color:var(--teal)}
+.ico{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;width:26px;height:26px;flex-shrink:0}
+.hero{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(110deg,#eff8f8,#e3eff4);border-bottom:1px solid #cadde4}
+.hero .wrap{position:relative;padding:36px 0 40px}
+.land{position:absolute;bottom:-2px;right:-3%;height:100%;width:60%;z-index:-1}
+.eyebrow,.nums,.counter,.small{font:700 11px/1.5 ui-monospace,"SFMono-Regular",Consolas,monospace;letter-spacing:1.6px}
+.eyebrow{color:var(--teal);display:flex;align-items:center;gap:10px}
+.eyebrow:before{content:'';width:25px;height:2px;background:currentColor}
+h1{font-size:clamp(28px,3vw,44px);letter-spacing:.025em;line-height:1.38;margin:12px 0}
+.lead{color:#365566;max-width:54%;font-size:14px;font-weight:500}
+section{scroll-margin-top:14px}
+#map{margin-top:26px}
+.tools{justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:16px}
+.switch{display:flex;gap:4px;border-radius:12px;background:#e4ebee;padding:4px}
+.switch button{padding:9px 18px;font-size:14px;font-weight:700;border-radius:9px;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:7px}
+.switch .ico{width:18px;height:18px}
+.switch [aria-pressed=true]{background:var(--navy);color:white;box-shadow:0 2px 5px #163d5124}
+.switch [aria-pressed=false]:hover{background:white}
+.legend{gap:18px;font-size:12px;color:var(--muted)}
+[data-status="0"]{--tone:var(--teal);--pale:#e0f5f0}
+[data-status="1"]{--tone:var(--blue);--pale:#e9f0ff}
+[data-status="2"]{--tone:var(--orange);--pale:#fff1de}
+.key{gap:6px;white-space:nowrap}
+.key:before,.tag:before{content:'';display:inline-block;width:8px;height:8px;background:var(--tone);border-radius:50%}
+[data-status="1"].key:before,[data-status="1"] .tag:before{border-radius:1px}
+[data-status="2"].key:before,[data-status="2"] .tag:before{border-radius:1px;transform:rotate(45deg);width:7px;height:7px}
+.panel{background:white;border:1px solid var(--rule);border-radius:18px;overflow:hidden;box-shadow:0 5px 13px #223e4805}
+.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(295px,26%);border-color:#c9dadd}
+.mainboard{background:radial-gradient(#cfdee366 .95px,transparent 1px) 0 0/15px 15px,#fcfefe;padding:24px 27px}
+h2{font-size:21px;line-height:1.5;letter-spacing:.015em}
+.subtitle{color:var(--muted);font-size:13px;margin-top:5px}
+.path{--gap:clamp(26px,2.4vw,40px);display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:46px var(--gap);margin:25px 0 18px}
+.node{scroll-margin-top:10px;position:relative;text-align:left;border:1.5px solid #c6d7df;background:white;border-radius:12px;box-shadow:0 3px 0 #e6edf0;padding:13px 14px 15px;line-height:1.45;transition:background .15s,border-color .15s}
+.node[aria-pressed=true]{box-shadow:0 0 0 2px var(--tone);border-color:var(--tone);background:linear-gradient(150deg,var(--pale),white 82%)}
+.node:hover{border-color:var(--tone)}
+.node .ico{color:var(--tone);width:30px;height:30px}
+.node .nums{color:#6a808f;letter-spacing:1px;font-size:12px}
+.node strong{display:block;font-size:clamp(14px,1.15vw,17px);margin-top:10px;letter-spacing:-.02em;overflow-wrap:anywhere}
+.node small{display:block;color:var(--muted);font-size:12px;margin-top:3px;line-height:1.5}
+.tag{display:inline-flex;align-items:center;gap:6px;background:var(--pale);color:var(--tone);border-radius:5px;font-size:11px;font-weight:bold;padding:3px 7px;margin-top:11px}
+.arrow{position:absolute;width:calc(var(--gap) - 9px);height:2px;top:50%;left:calc(100% + 5px);background:#7897a6;pointer-events:none}
+.arrow:after{content:'';width:6px;height:6px;position:absolute;right:0;top:-3px;transform:rotate(45deg);border-top:2px solid #7897a6;border-right:2px solid #7897a6}
+.rev .arrow{left:auto;right:calc(100% + 5px);transform:rotate(180deg)}
+.turn .arrow{width:29px;top:calc(100% + 23px);left:calc(50% - 14px);transform:rotate(90deg)}
+.node[aria-pressed=true] .arrow{background:var(--tone)}
+.node[aria-pressed=true] .arrow:after{border-color:var(--tone)}
+.hint{color:var(--muted);display:flex;align-items:center;gap:8px;font-size:12px}
+.hint .ico{width:16px;height:16px}
+.detail{color:white;padding:25px 24px;background:radial-gradient(ellipse at right top,#204e63,transparent 65%),var(--navy);display:flex;flex-direction:column;overflow-wrap:anywhere}
+.detail .counter{color:#89e0d0}
+.detail .tag{margin:0}
+.detail h3{font-size:22px;margin:21px 0 8px;line-height:1.35}
+.detail p{font-size:14px;color:#e2edf1;line-height:1.85}
+.note{margin:18px 0 14px;border-top:1px solid #ffffff32;padding-top:15px}
+.note b{display:block;color:#8cdacb;font-size:12px;letter-spacing:.1em;margin-bottom:6px}
+.tags{flex-wrap:wrap;gap:7px;margin-bottom:20px}
+.tags a{color:inherit;display:inline-block;padding:2px 9px;border:1px solid #a6c4d355;border-radius:5px;font:bold 13px/1.7 monospace;text-decoration:none}
+.tags a:hover,.next:hover{background:#ffffff24}
+.next{margin-top:auto;display:flex;align-items:center;justify-content:space-between;background:#ffffff11;border:1px solid #ffffff42;border-radius:9px;font-size:14px;font-weight:bold;padding:10px 14px}
+.next .ico{width:21px}
+.lower{display:grid;grid-template-columns:1.23fr 1fr;gap:22px;margin:24px 0}
+.lower .panel{padding:25px 27px}
+.lower h2{margin:6px 0 16px}
+.stage{display:flex;align-items:flex-start;gap:16px;position:relative;padding:0 0 18px}
+.stage:last-child{padding:0}
+.stage:not(:last-child):before{position:absolute;left:17px;top:34px;bottom:0;width:2px;background:#dfe8ec;content:''}
+.stage i{flex-shrink:0;border-radius:50%;background:#e2f2f0;color:var(--teal);font:bold 14px/36px monospace;width:36px;text-align:center}
+.stage.later i{color:var(--blue);background:#e9f0ff}
+.stage b{font-size:15px}
+.stage p,.desc,.budget li,.stage a{font-size:13px;color:var(--muted)}
+.stage a{margin-left:8px}
+code{font:12px monospace;color:var(--ink)}
+.budget{display:flex;align-items:center;gap:7%;margin:24px auto}
+.ring{flex-shrink:0;width:40%;max-width:175px;aspect-ratio:1;border-radius:50%;background:conic-gradient(#167f78 25%,#fff 25% 25.6%,#3882c1 25.6% 40%,#fff 40% 40.6%,#29415c 40.6% 85%,#fff 85% 85.6%,#e8a152 85.6% 99.4%,#fff 99.4%);display:grid;place-items:center}
+.ring div{width:72%;height:72%;border-radius:50%;background:white;display:grid;place-content:center;font-size:12px;color:var(--muted);text-align:center}
+.ring b{font-size:clamp(20px,2vw,30px);line-height:1.3;color:var(--ink);letter-spacing:-.04em}
+.budget ul{padding:0;flex:1}
+.budget li{display:flex;align-items:center;gap:7px;margin:11px 0}
+.budget li:before{content:'';display:block;width:10px;height:10px;border-radius:3px;background:var(--c)}
+.budget li b{margin-left:auto;color:var(--ink);white-space:nowrap}
+.desc{border-top:1px solid var(--rule);padding-top:15px}
+footer{border-top:1px solid var(--rule);color:var(--muted);padding:20px 0 32px;font-size:12px}
+footer .wrap,footer nav{gap:15px;flex-wrap:wrap}
+.mobile,.print{display:none}
+#compare{margin-top:24px;padding:22px 26px}
+#compare summary{cursor:pointer;font-size:17px;font-weight:700;color:var(--ink)}
+#compare summary::marker{color:var(--teal)}
+.compare-row{display:grid;align-items:center;grid-template-columns:1fr 26px 1.1fr 2fr;gap:16px;border-top:1px solid var(--rule);padding:16px 0;font-size:14px}
+.compare-row:first-of-type{margin-top:16px}
+.compare-row:last-child{padding-bottom:0}
+.compare-row b{color:var(--tone)}
+.compare-row p{font-size:13px;color:var(--muted)}
+@media(max-width:1120px){
+ .wrap{width:95%}.node{padding:11px 9px}.mainboard,.detail,.lower .panel{padding:20px 17px}.path{--gap:24px}.legend{gap:10px}.switch button{padding:8px 11px}.land{width:53%}.lead{max-width:56%}
+}
+@media(max-width:950px){
+ .board{display:block}.detail{display:grid;grid-template-columns:1fr 1fr;column-gap:25px}.detail .row,.detail h3{grid-column:1}.detail h3{margin:10px 0}.note{grid-column:2;grid-row:1/4;border:0;padding:0;margin:0}.tags,.next{margin:15px 0 0}.node{padding:14px}.lower{grid-template-columns:1fr}.budget{max-width:450px}.tools{gap:11px}.land{width:49%}
+}
+@media(max-width:690px){
+ #compare{padding:16px}#compare summary{font-size:15px}
+ .compare-row{grid-template-columns:1fr 13px 1fr;gap:7px;font-size:13px}.compare-row p{grid-column:1/-1}
+ .wrap{width:92%}header .wrap{height:56px}.brand{font-size:14px;gap:6px}.brand svg{width:27px}header nav{gap:13px;font-size:12px}header nav a:first-child{display:none}
+ .hero .wrap{padding:20px 0 107px}.land{width:103%;height:111px;right:0}.lead{max-width:none;font-size:13px}h1{font-size:clamp(21px,5.8vw,31px);margin:8px 0;text-wrap:balance}.eyebrow{font-size:10px}#map{margin-top:16px}
+ .switch{display:grid;width:100%;grid-template-columns:1fr 1fr}.switch button{font-size:13px}.legend{width:100%;justify-content:space-evenly;font-size:11px}.tools{margin-bottom:11px}
+ .mainboard{padding:18px 15px}.mainboard h2,h2{font-size:18px}.path{display:flex;flex-direction:column;gap:21px;margin:19px 0 0}.node{padding:12px;display:grid;grid-template-columns:28px 1fr auto;gap:1px 9px;align-items:center;grid-template-rows:auto auto}.node .row{display:contents}.node .nums{grid-row:1/3;grid-column:1;font-size:13px;color:var(--tone)}.node .ico{display:none}.node strong,.node small{grid-column:2;margin:0}.node strong{font-size:15px}.node .tag{grid-column:3;grid-row:1/3;margin:0}
+ .path .node .arrow{width:11px;left:calc(50% - 5px);right:auto;top:calc(100% + 10px);transform:rotate(90deg)}
+ .path .node[aria-pressed=true] .arrow{display:none}
+ .path .host .arrow{top:-12px;transform:rotate(-90deg)}
+ .path .host[aria-pressed=true] .arrow{display:block}
+ .detail{display:flex;padding:16px;border-radius:12px;margin-top:-12px}.detail h3{font-size:18px}.detail p{font-size:13px}.note{margin-top:12px}.tags{margin:10px 0 0}.next{margin-top:13px}.hint{margin-top:16px;line-height:1.6}.lower{gap:16px;margin:16px 0}.lower .panel{padding:18px 15px}.stage{gap:12px}.budget{gap:5%;margin:15px auto}.budget li{font-size:12px;gap:5px}.ring{width:37%}.ring b{font-size:21px}
+}
+@media print{
+ body{background:white;font-size:11pt}.wrap{width:100%}.hero .wrap{padding:15px 0}.land{display:none}.lead{max-width:none}#map,header nav,.lower .eyebrow,footer{display:none}.print{display:block}.print article,.lower section{break-inside:avoid;margin:16px 0}.print p{font-size:10pt;line-height:1.6;margin:8px 0}.lower{display:block}.panel{box-shadow:none}.ring{print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="brand"><svg width="39" height="32" viewBox="0 0 39 32" aria-hidden="true"><path d="M1 17h7l5-12 6 23 6-19 4 8h9" fill="none" stroke="#00796f" stroke-width="3.5" stroke-linejoin="round"/></svg><div>TOYAMA <span>PULSE</span></div></div>
+<nav aria-label="ページ内"><a href="#map">構成図</a><a href="#test">検証環境</a><a href="#cost">月額予算</a></nav>
+</div></header>
+<div class="hero">
+<svg class="land" viewBox="0 0 760 220" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+<defs>
+ <pattern id="win" width="9" height="10" patternUnits="userSpaceOnUse"><path d="M2 3h4" stroke="#d6edf0" stroke-width="3"/></pattern>
+ <g id="pole" fill="none" stroke="#305369" stroke-width="2"><path d="M0 1v99M-3 4h63M0 21 34 4"/></g>
+ <g id="car"><path fill="#fbfaf3" d="M0 0h74v41H0z"/><path fill="#15405a" d="M0 6h74v19H0z"/><path stroke="#fbfaf3" stroke-width="2" d="M15 6v19M33 6v19M51 6v19M69 6v19"/><path d="M0 28h74v7H0z" fill="#0f887e"/><path d="M32 5h18v35H32z" fill="none" stroke="#305369"/></g>
+</defs>
+<circle cx="499" cy="68" r="41" fill="#ffa971"/>
+<path d="M16 185 157 105 183 111 246 68 273 80 317 50 350 69 432 14 488 65 523 59 600 111 679 47 699 57 760 28V220H16Z" fill="#b1cedb"/>
+<path d="m153 111 93-43 27 12 44-30 33 19 82-55 56 51 35-6 47 32-52-20-10 6-17-2-22 11-34-51 7 41-26-27-10 12-6-5-40 32 10-20-19 11-33-20-9 19-12-6-41 27 2-14-15-6-27 20 5-15zM610 104l69-57 20 10 61-29-45 41-20 7-14-17-16 25-1-10z" fill="#f5fcfc"/>
+<path fill="#82afc3" d="m66 177 118-49 23 2 49-23 29 9 75-35 22 7 50-49-27 62 28-19 37 31 43-31 8 7 19-5 60 27 78-42 17 9 65-24v166H66Z"/>
+<path fill="#538ca4" opacity=".7" d="m116 194 139-59 57 9 92-40 37 22 47 2 88-29 45 17 96-44 43 9v139H116Z"/>
+<path fill="#38647a" d="M145 212v-41h27v-14h23v8h43v-39h39v48h24v-23h42v23h41v-33h32v-19h18v55h47v-25h30v-24h29v37h23v-24h39v-15h28v38h40v-57h39v50h51v63z"/>
+<path fill="url(#win)" d="M241 131h32v42h-32zm63 24h34v23h-34zm213-21h20v41h-20zm157-23h33v46h-33z"/>
+<path fill="#194359" d="M0 220 191 184l28-2v-8h73v16h27v-12h29v-15h56v21h110v-14h52v9h43v-22h75v20h76v43Z"/>
+<g fill="#18475c"><path d="M602 127h32v38h-32zm-10 4 26-16 26 16zm14-22h24v17h-24zm-9 2 21-15 21 15zm13-17h16v10h-16zm-9 2 17-12 17 12z"/><path stroke="#18475c" d="M618 92V73"/></g>
+<g stroke="#c8eef1" stroke-width="4"><path d="M610 118h16m-19 20h22m-15-38h8"/></g>
+<g fill="none" stroke="#274f60"><path d="M99 136Q233 144 349 125T635 125L760 117M198 144Q300 150 349 134T634 134L760 130"/></g>
+<use href="#pole" x="320" y="122"/><use href="#pole" x="616" y="122"/>
+<g transform="translate(357 160)">
+<path stroke="#163747" stroke-width="3" fill="none" d="m80-4 21-11-22-10h25"/>
+<path d="M0 7q3-9 14-9h166q17 0 23 15l7 19q2 10-8 10H5q-6-2-5-7Z" fill="#f5f3e9" stroke="#133a4e" stroke-width="2"/>
+<path fill="#103445" d="M8 6h17v19H5l1-14zm169-3h13q11 3 15 22h-15zm-171 38h192v5H6z"/>
+<path d="M1 28h207v7H1z" fill="#0f887e"/><use href="#car" x="26"/><use href="#car" x="105"/>
+<path stroke="#194359" stroke-width="4" d="M102 0v41"/><path fill="#ffe097" d="M196 30h10v3h-10z"/>
+<path d="M12-6h62v4H12zm105 0h48v4h-48z" fill="#28546a"/>
+</g>
+<path d="M95 208H760M36 216H760" stroke="#78b3b7" stroke-width="2"/>
+</svg>
+<div class="wrap"><div class="eyebrow">AWS ARCHITECTURE &nbsp; / &nbsp; ADR 0008</div>
+<h1>富山のデータが、<wbr>地図になるまで。</h1>
+<p class="lead">27 地点の通行量と路面電車の予定ダイヤを、ひとつの地図で見比べる。<br>収集から配信、翌日の予測までをたどる構成図です。</p>
+</div></div>
+<main class="wrap">
+<section id="map" aria-label="構成図">
+<div class="tools"><div class="switch" role="group" aria-label="データの流れを選択"></div>
+<div class="legend"><span class="key" data-status="0">実装済み</span><span class="key" data-status="1">移行・開発予定</span><span class="key" data-status="2">比較・実験</span></div></div>
+<div class="board panel"><div class="mainboard">
+<h2 id="heading"></h2><p id="sub" class="subtitle"></p>
+<div class="path"></div><div class="hint">工程を選ぶと、役割と関連 Issue を確認できます。実装済みにはローカル検証済みの機能を含みます。</div>
+</div><aside aria-live="polite" class="detail"></aside></div>
+</section>
+<div class="print"></div>
+<details class="panel" id="compare" open>
+<summary>今の構成から何が変わる？</summary>
+<div class="compare-row" data-status="1"><span>ローカルの画面</span><span>→</span><b>Amplify Gen 3</b><p>React と Vite は継続。PR ごとの確認用 URL と展示用の配信先を分けます。 <a href="https://github.com/nuance-sudo/buri-hackathon/issues/47">#47</a></p></div>
+<div class="compare-row" data-status="1"><span>DuckDB と旧 Fabric 用 ETL</span><span>→</span><b>S3 ＋ Glue ＋ Athena</b><p>実 Fabric への配備を見送り、既存のデータ契約と独立したローカル照合を残します。 <a href="https://github.com/nuance-sudo/buri-hackathon/issues/45">#45</a></p></div>
+<div class="compare-row" data-status="2"><span>API Gateway ＋ Lambda</span><span>⇄</span><b>Lambda Web Functions</b><p>同じ 12 経路で応答・料金・権限を比較。移行条件を満たさなければ現在の方式を使います。 <a href="https://github.com/nuance-sudo/buri-hackathon/issues/46">#46</a></p></div>
+<div class="compare-row" data-status="2"><span>通常の S3 ＋ Parquet</span><span>⇄</span><b>S3 Tables / Iceberg</b><p>人流の訂正と予測の履歴保存を 2 表で比較。原本と地図配信用 JSON は通常の S3 に置きます。 <a href="https://github.com/nuance-sudo/buri-hackathon/issues/49">#49</a></p></div>
+</details>
+<div class="lower">
+<section id="test" class="panel">
+<div class="eyebrow">TEST &amp; RELEASE</div><h2>手元の検証から会場まで</h2>
+<div class="stage"><i>01</i><div><b>ローカルで再現</b><a href="https://github.com/nuance-sudo/buri-hackathon/issues/3">#3</a><p><code>make verify</code> で合成データ、DuckDB、API と地図の操作を検証。外部タイルやクラウド認証は不要です。</p></div></div>
+<div class="stage"><i>02</i><div><b>AWS Emulator で接続</b><a href="https://github.com/nuance-sudo/buri-hackathon/issues/48">#48</a><p><code>make verify-emulator</code> で現行の S3・Lambda・HTTP API を確認。Glue、Athena、Web Functions は追加検証の対象です。</p></div></div>
+<div class="stage later"><i>03</i><div><b>実 AWS で照合</b><a href="https://github.com/nuance-sudo/buri-hackathon/issues/14">#14</a><p>東京を第一候補に、実際の SQL の結果、認証、メモリ、費用を確認。PR ごとの URL とデータの分離を個別に検証します。</p></div></div>
+<div class="stage later"><i>04</i><div><b>ぶり会議で展示</b><a href="https://github.com/nuance-sudo/buri-hackathon/issues/15">#15</a><p>2027 年 1 月 9 日に向けて、富山駅と総曲輪を比べる 1 分デモを準備。通信を切り、固定版とローカル地図で再演します。</p></div></div>
+</section>
+<section id="cost" class="panel">
+<div class="eyebrow">MONTHLY BUDGET</div><h2>月額予算の配分案</h2>
+<div class="budget">
+<div class="ring"><div>目標額<b>¥1,000</b>月あたり</div></div>
+<ul>
+<li style="--c:#167f78">保存・分析<b>250 円</b></li>
+<li style="--c:#3882c1">収集・配信<b>150 円</b></li>
+<li style="--c:#29415c">AI・実験<b>450 円</b></li>
+<li style="--c:#e8a152">ログ・予備<b>150 円</b></li>
+</ul></div>
+<p class="desc">追加の AWS 利用料の目安です。実際の請求額は利用量で変わり、既存の開発環境は別に確認します。Athena のスキャン量と AI の呼び出し回数を制限し、予算を超えそうなときは実験を止めます。新規有料リソースは承認後に作成します。</p>
+</section></div>
+</main>
+<footer><div class="wrap"><span>TOYAMA PULSE　 /　設計時点 2026.12.11</span><nav aria-label="プロジェクト資料"><a href="adr/0008-aws-hackathon.md">設計方針</a><a href="../HANDOFF.md">開発順序</a><a href="loop-harness.md">検証手順</a><a href="https://github.com/nuance-sudo/buri-hackathon/issues">GitHub Issues ↗</a></nav></div></footer>
+<script>
+const icons={
+grid:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+city:"M2 21h20 M4 21V8h6v13 M10 21V3h7v18 M17 11h4v10 M7 11v1m0 3v1m6-9h1m-1 4h1m-1 4h1",
+clock:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 6v6l4 2",
+db:"M3 6a9 3.5 0 1 0 18 0 9 3.5 0 1 0-18 0v12a9 3.5 0 0 0 18 0V6 M3 12a9 3.5 0 0 0 18 0",
+chart:"M3 3v18h18 M7 16v-4m6 4V7m6 9V4",
+layers:"m2 7 10-5 10 5-10 5L2 7z M2 12l10 5 10-5 M2 17l10 5 10-5",
+api:"m7 6-5 6 5 6m10-12 5 6-5 6M14 3l-4 18",
+web:"M2 4h20v15H2z M2 9h20 M6 6.5h.1m3 0h.1 M8 22h8",
+map:"M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2z M9 3v16m6-14v16",
+trend:"M3 19 10 12l4 4 7-10m-6 0h6v6 M3 5v4m-2-2h4",
+chat:"M3 4h18v13H9l-6 4z M8 9h8m-8 4h5",
+check:"m7 12 3 3 7-7 M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0",
+ai:"M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3m-6 14v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3",
+arrow:"M3 12h17m-7-7 7 7-7 7"
+};
+const svg=k=>'<svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>';
+const states=['実装済み','計画','実験'];
+// Each record describes one interface and its current implementation status.
+const screens=[
+['grid','全体構成','都市データの収集と地図への配信','地図には 2 つの経路から、集計済みの値（06）と画面ファイル（08）が届きます。',[
+['city','都市データ','人流・気象・GTFS',0,'富山市の AI カメラ 27 地点で数えた延べ通過回数に、気象庁の観測値と路面電車 39 電停の予定ダイヤを重ねます。','一人が往復すると複数回数えます。電車の本数は予定値で、実際の乗客数は分かりません。',[4,5,6,39]],
+['clock','定期収集','Scheduler ＋ Lambda',1,'EventBridge Scheduler が日次の収集用 Lambda を起動します。新しい日付や訂正されたデータを取り込みます。','初回の大量取得は分割して再開できるようにします。出典、取得日時、利用条件、データ版を原本と一緒に記録します。',[45,29,30,31]],
+['db','Amazon S3','Bronze → Silver',1,'非公開の S3 に原本と取得台帳を保管し、TypeScript で時刻や単位をそろえます。正規化した 8 表は Parquet 形式で保存します。','通常の S3 が基本です。S3 Tables は人流と予測の 2 表で、訂正処理や履歴保持、維持費を比較します。',[45,49,7]],
+['chart','Athena で集計','Glue Catalog → Gold',1,'Glue Data Catalog に表の定義を登録し、Athena の SQL で人流と気象の結合、曜日別の集計、電停への距離、イベント比較の 4 表を作ります。','同じ入力を 2 回処理し、重複ゼロと DuckDB との一致を確認します。地図の操作回数に応じた集計料金を抑えます。',[45,48]],
+['layers','配信用 S3','版付き JSON',0,'分析用の表から地図に渡す JSON を書き出します。行数やハッシュを検証し、すべてのファイルがそろってから公開版を切り替えます。','新しい版が壊れていたら、直前の検証済み版を維持します。現在の実装は AWS Emulator で検証済みです。',[9,14]],
+['api','分析 API','API Gateway ＋ Lambda',0,'既存の分析 API は S3 の同じ版を参照し、地点、時間帯、予定本数などの要求に応じて結果を返します。','Lambda Web Functions は移行候補です。12 経路の互換性、メモリ、初回応答、料金を比較して採否を決めます。',[9,46]],
+['map','地図を表示','React ＋ MapLibre',0,'PULSE で富山駅と総曲輪の人流を見比べ、TRAM で同時刻の電車の予定本数と電停までの直線距離を確認できます。','地図は分析 API の結果と、別経路の Amplify から届く予定の画面ファイルをブラウザで組み合わせます。',[10,11]],
+['web','画面の配信','Amplify Gen 3',1,'React / Vite のビルド成果物を Basic プランから配信する計画です。GitHub の PR ごとに専用の確認 URL を発行します。','接続先は VITE_API_ORIGIN で設定。プレビューは合成データの固定版と読み取り専用 API を使い、展示用の版と分離します。',[47,14]]
+]],
+['map','地図を開く','地図を開いてから時刻を変えるまで','画面のファイルと分析値は別々に届きます。地図を動かしても Athena は実行しません。',[
+['web','画面を取得','Amplify Gen 3',1,'ブラウザは地図の HTML、JavaScript、CSS を取得します。ローカルでは同じ React アプリを Vite で確認できます。','本番とプレビューでデータの参照先を分けます。URL の発行だけではデータの分離は完了しません。',[47]],
+['map','日時を選ぶ','PULSE / TRAM',0,'利用者が地図のカレンダーとスライダーで日付と時刻を選びます。観測日は日本時間で扱います。','実測ゼロは 0、未計測は null として表示します。予定ダイヤの適用期間外もデータなしとして扱います。',[10,11]],
+['api','分析値を要求','共通ルーター',0,'地点や時間の条件を検証し、既存の Repository から人流と電車の予定本数を取得します。','通常の Lambda と Web Functions の比較では、正常時の値とエラー時の応答の両方を確認します。',[9,46]],
+['layers','公開版を読む','S3 スナップショット',0,'API は snapshots/current.json を確認します。版が同じなら検証済みのキャッシュを再利用し、切替時には新しい版を検証します。','未投入なら 503 を返します。切戻し時はポインタを旧版に戻し、再配備せずに切り替えます。',[9,14]],
+['chart','地図で比較','波紋・路線・推移',0,'選択時刻の通行量と、同じ時間帯の路面電車の予定本数を地図に重ねます。富山駅と総曲輪のピークの違いを確認できます。','異なるデータの関係を観察する画面です。電車の増便が通行量を変えたとは断定できません。',[10,11]],
+['check','通信断に備える','展示用の固定版',1,'会場で通信が切れた場合は、事前に準備した版と外部タイルに依存しない地図をローカルで起動します。','展示前に通信を切った端末で実際に操作します。自動での切替は未実装です。',[14,15]]
+]],
+['trend','翌日を予測','前日に予測を出し、公開後の実測と照合する','目標は 27 地点 × 翌日 24 時間。実際に事前発行できた日数と比較可能な件数を示します。',[
+['clock','入力を確定','発行時点までの情報',1,'過去の人流、発行前に入手した天気予報、ダイヤやイベントの予定を使います。予報履歴がそろうまでは人流だけで始めます。','翌日の実測気象は後で分かる情報です。過去の検証でも予報の代わりには使用しません。',[29,30,31,26]],
+['chart','基準を作る','前週値・4 週平均',1,'同じ地点の同じ曜日・時刻で、前週の実測値と直近 4 週の平均を計算します。学習モデルの効果を判断する基準です。','欠測と実測ゼロを分けます。観測可能な時間帯と実際に比較に使えた件数を併記します。',[27]],
+['ai','モデルを比較','Chronos-3 Mini',2,'まずローカル CPU で数値の時系列だけを使い、同じ時点・地点で基準モデルと比較します。改善の有無は未確認です。','推論時間とメモリも記録します。モデル比較の完了を待たずに、基準モデルで事前予測を始められます。',[27]],
+['layers','前日に発行','gold_forecast',1,'翌日の予測値を前日中に発行し、発行時刻、対象時刻、地点、モデルと入力の版を記録します。','発行済みの値は上書きしません。S3 Tables を試す場合も過去の予測を行として残します。',[28,49]],
+['check','実測と照合','MAE / WAPE',1,'実測が公開されたら、平均絶対誤差と、誤差の絶対値の合計を実測合計で割った割合を算出します。実測合計がゼロのとき、後者は未定義です。','未到着や欠測は件数を明示し、過去データの再現実験は前日発行の実績と分けます。',[28]],
+['map','地図へ反映','FORECAST',1,'予測値と実測値の差を、地点・時間帯ごとに確認できるようにします。配信は既存の版付き S3 と API を拡張します。','実測未到着・欠測・予測未発行を区別します。予測がなくても PULSE と TRAM は使えるようにします。',[35,15]]
+]],
+['chat','AI に質問','質問から出典付きの回答まで','「雪の日、通行量が落ちにくい地点は？」を例にした開発案です。実際の AI 呼び出しは行いません。',[
+['chat','質問を受ける','都市分析エージェント',1,'対象地点、時間帯、降雪条件と比較する日を整理します。条件が不明な場合は利用者に確認します。','最初は固定応答のモデルで確認し、同じ質問でツール選択と UI を再現できるようにします。',[12,34]],
+['ai','用語を照合','AWS Context',2,'「通行量」は延べ通過回数、「予定便数」はダイヤ上の値という定義の有無で、回答の違いを比較します。','東京での提供状況を確認し、別リージョンでは合成データだけを使用します。この実験なしでも回答できる構成にします。',[50]],
+['api','ツールを選ぶ','Strands / Bedrock',2,'エージェントが地点比較や時系列の読み取り専用ツールを選び、条件を渡す構成を検討します。','不要な呼び出しを抑え、利用回数と料金を確認します。自由な SQL や書き込み権限は渡しません。',[12]],
+['layers','同じ版を参照','地図の分析データ',0,'分析 API の既存 Repository で、地図と同じ版の人流、気象、出典を読み取れます。AI への接続は開発予定です。','データの版や出典が合わない場合は、回答を確定する前に差を確認します。',[9,12]],
+['chart','条件をそろえる','SNOW',1,'同じ季節、曜日、時間帯で降雪日と基準日の人流を比較し、祝日やイベントの影響も確認します。','比較できる日が少ない場合や、基準がゼロで維持率を計算できない場合は、その理由を表示します。',[34]],
+['web','根拠を表示','Generative UI',1,'比較した数値、集計期間、標本数、出典と注記を決まった形式で表示します。雪が原因だとは断定しません。','回答の形式や数値を検証できなければ、地図と明細の表示に戻します。',[12,15]]
+]]
+];
+const one=s=>document.querySelector(s);
+const path=one('.path'), detail=one('.detail'), mobile=matchMedia('(max-width:690px)');
+const pad=n=>String(n).padStart(2,'0');
+let screen=0, selected=0;
+const issue=n=>'<a href="https://github.com/nuance-sudo/buri-hackathon/issues/'+n+'">#'+n+'</a>';
+const tag=status=>'<span class="tag">'+states[status]+'</span>';
+const tabs=screens.map(([icon,name],i)=>{
+ const b=document.createElement('button');
+ b.innerHTML=svg(icon)+name;
+ b.onclick=()=>render(i);
+ one('.switch').append(b);
+ return b;
+});
+function place(){
+ if(mobile.matches) path.querySelectorAll('.node')[selected].after(detail);
+ else one('.board').append(detail);
+}
+function show(i){
+ selected=i;
+ const nodes=screens[screen][4];
+ const [,title,subtitle,status,text,note,issues]=nodes[i];
+ path.querySelectorAll('.node').forEach((el,j)=>el.setAttribute('aria-pressed',String(i===j)));
+ detail.dataset.status=status;
+ detail.innerHTML='<div class="row"><span class="counter">STEP '+pad(i+1)+' / '+pad(nodes.length)+'</span>'+tag(status)+'</div>'+
+  '<h3>'+title+'</h3><p>'+text+'</p><div class="note"><b>設計のポイント</b><p>'+note+'</p></div>'+
+  '<div class="tags">'+issues.map(issue).join('')+'</div><button class="next">'+
+  (i===nodes.length-1?'最初の工程に戻る':'次へ　'+nodes[i+1][1])+svg('arrow')+'</button>';
+ place();
+ detail.querySelector('button').onclick=()=>{
+  show((i+1)%nodes.length);
+  path.querySelectorAll('.node')[selected].focus({preventScroll:true});
+  if(mobile.matches) focusMobile();
+ };
+}
+function focusMobile(){
+ path.querySelectorAll('.node')[selected].scrollIntoView({block:'start'});
+}
+function render(i){
+ screen=i;
+ tabs.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)));
+ const [,,title,sub,nodes]=screens[i], cols=nodes.length/2;
+ one('#heading').textContent=title;
+ one('#sub').textContent=sub;
+ path.replaceChildren();
+ path.style.setProperty('--cols',cols);
+ nodes.forEach(([icon,name,small,status],j)=>{
+  const b=document.createElement('button'), second=j>=cols;
+  b.className='node'+(second&&!(i===0&&j===7)?' rev':'')+(i===0&&j===7?' host':'')+(j===cols-1?' turn':'');
+  b.dataset.status=status;
+  b.style.gridArea=(second?2:1)+' / '+(second?nodes.length-j:j+1);
+  const numbered=pad(j+1);
+  b.innerHTML='<span class="row">'+svg(icon)+'<span class="nums">'+numbered+'</span></span>'+
+   '<strong>'+name+'</strong><small>'+small+'</small>'+tag(status)+
+   (j===(i===0?6:nodes.length-1)?'':'<span class="arrow" aria-hidden="true"></span>');
+  b.onclick=()=>{show(j);if(mobile.matches)focusMobile()};
+  path.append(b);
+ });
+ show(0);
+}
+mobile.addEventListener('change',place);
+render(0);
+one('.print').innerHTML=screens.map(([,,heading,,nodes])=>'<article><h2>'+heading+'</h2>'+nodes.map(([,title,small,state,body,,ids])=>
+ '<p><b>'+title+'（'+small+'・'+states[state]+'）</b>　'+body+' '+ids.map(issue).join(' ')+'</p>').join('')+'</article>').join('');
+</script>
+</body>
+</html>

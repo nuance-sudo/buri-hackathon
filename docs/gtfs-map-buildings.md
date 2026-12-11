@@ -72,7 +72,7 @@ ZIP 内テキストファイルはすべて **UTF-8（BOM 付き）・CRLF** で
 | **PLATEAU（国交省 3D 都市モデル）** | **未公開**（富山県内は高岡市・射水市のみ公開） | — | CC BY 4.0 等 | 前提にしない（将来公開時の拡張候補） |
 | **OpenStreetMap（OSM）建物** | **7,954 棟**（Overpass API 実測） | `height`: **143 棟（1.8%）** / `building:levels`: **518 棟（6.5%）** / いずれかあり: **519 棟（6.5%）** | **ODbL**（`© OpenStreetMap contributors` 表示、派生 DB 公開時は ODbL 継承） | 街区形状は十分。93.5% は高さ未設定のため簡易押し出し前提 |
 | **Cesium OSM Buildings** | OSM 建物データ由来のグローバル 3D Tiles | OSM と同等（高さ未設定建物はデフォルト高さで自動押し出し） | 基盤データは **ODbL**（`© OpenStreetMap contributors`）＋ Cesium ion 利用規約（商用/大規模利用時は有料プラン要確認、API トークン必要） | CesiumJS 不採用に伴い参考記録として保持 |
-| **Overture Maps Buildings** | OSM＋衛星由来フットプリント統合（Parquet 公開） | `height` / `num_floors` 列あり（日本域の高さ属性は主に OSM 由来） | Buildings テーマは **ODbL**（`© Overture Maps Foundation`, `© OpenStreetMap contributors`） | Fabric / DuckDB で富山市中心部のみ GeoJSON 抽出する経路として有力 |
+| **Overture Maps Buildings** | OSM＋衛星由来フットプリント統合（Parquet 公開） | `height` / `num_floors` 列あり（日本域の高さ属性は主に OSM 由来） | Buildings テーマは **ODbL**（`© Overture Maps Foundation`, `© OpenStreetMap contributors`） | DuckDB で富山市中心部のみ GeoJSON 抽出する経路として有力 |
 | **国土地理院 基盤地図情報（建築物の外周線 `BldL`/`BldA`）** | 富山市全域を高精度に収録 | 従来版は **2D のみ**（高さ・階数なし）。3 次元電子国土基本図の整備は順次拡大中 | 国土地理院コンテンツ利用規約（**CC BY 4.0 互換**、出典「国土地理院」＋加工時は加工明記） | 2D フットプリント精度は高いが高さがないため 3D 建物主ソースには不向き |
 | **国土地理院 地理院タイル（`pale` / `std` / `seamlessphoto` / `experimental_bvmap`）** | 富山駅周辺 `z=15`/`16` で全 4 種 **HTTP 200** を実測確認 | —（背景地図） | 国土地理院コンテンツ利用規約（**CC BY 4.0 互換**、API キー不要、出典「国土地理院」常時表示） | **オンライン背景地図の第一候補**（淡色地図 `pale` は人流・路面電車の視認性が高い） |
 

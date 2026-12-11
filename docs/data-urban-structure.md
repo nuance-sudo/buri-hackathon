@@ -4,7 +4,7 @@
 
 ## 候補比較台帳
 
-採用範囲は、商用利用に事前の相談・許可・通知が不要な公開ダウンロードと、公表された事実の手動転記。個人情報を含む項目は入力に取り込まない。表の「照合」は地図・公表データとの照合結果を指し、現地踏査による網羅性は未測定。 [Zenn Microsoft Fabric コンテスト利用条件](https://zenn.dev/contests/microsoft-fabric-2026)
+取得当時の採用範囲は、商用利用に事前の相談・許可・通知が不要な公開ダウンロードと、公表された事実の手動転記。個人情報を含む項目は入力に取り込まない。表の「照合」は地図・公表データとの照合結果を指し、現地踏査による網羅性は未測定。 [Zenn Microsoft Fabric コンテスト利用条件](https://zenn.dev/contests/microsoft-fabric-2026)
 
 | 候補 | 取得・版と富山での確認 | 利用条件・採否 |
 | --- | --- | --- |
@@ -19,7 +19,7 @@
 | 不動産情報ライブラリ API | API 利用申請、審査、キーが必要。R7 用途地域などデータセット単位で版が異なる。富山の抽出・版・カバレッジは未確認。 | 保留。認証と個別コンテンツの商用・公開条件に未確認事項があり、実装・公開対象外。 [API 利用申請](https://www.reinfolib.mlit.go.jp/api/request/) · [コンテンツ別条件](https://www.reinfolib.mlit.go.jp/help/contents/) |
 | ETC2.0 プローブ | 対象外。取得・認証・版・網羅性の確認は今回省略。 | 利用者判断で除外。調査、問い合わせ、取得、特徴量化、予測実験、公開を実施範囲から外す。 [除外決定](https://github.com/nuance-sudo/buri-hackathon/issues/33#issuecomment-7470188957) |
 | 常時観測交通量 API #38 | アイデア保留。中心街の観測点が少ないという Issue の調査記録があり、版・認証・網羅性の追加確認は保留。 | 採否の再判定を行わず、#33 の入力から除外。 [#38](https://github.com/nuance-sudo/buri-hackathon/issues/38) |
-| OneLake Shortcut | 接続先・認証・Fabric 側の接続を #14 で検証する。 | 取得経路の候補。元データの出典とライセンスは接続方式にかかわらず出典単位で管理する。 [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) |
+| OneLake Shortcut | [ADR 0008](adr/0008-aws-hackathon.md) で見送り。 | 元データの出典とライセンスは接続方式にかかわらず出典単位で管理する。 |
 
 ## 取得と加工
 
@@ -118,7 +118,7 @@ npm run urban-structure:build
 npm run urban-structure:verify
 ```
 
-`--spark` はローカル PySpark と Java を使用する。SageMaker Studio の検証は #32 で用意した Java と PySpark を再利用した。Python CLI を同じ入力・同じ出力先で 2 回実行し、主キー重複 0 と Parquet 再読込一致を検証する。Fabric Notebook では `load_contract`、`build_features`、`to_dataframe` を呼び、JST と TIMESTAMP_MICROS の設定で DataFrame を得る。実 Fabric と OneLake の接続は #14 の検証範囲。 [Fabric 実装](../fabric/toyama_pulse_fabric/urban_structure.py)
+`--spark` はローカル PySpark と Java を使用する。SageMaker Studio の検証は #32 で用意した Java と PySpark を再利用した。Python CLI を同じ入力・同じ出力先で 2 回実行し、主キー重複 0 と Parquet 再読込一致を検証する。Fabric Notebook では `load_contract`、`build_features`、`to_dataframe` を呼び、JST と TIMESTAMP_MICROS の設定で DataFrame を得る。実 Fabric と OneLake への接続は見送り。 [Fabric 実装](../fabric/toyama_pulse_fabric/urban_structure.py)
 
 | `.artifacts/issue-33/` 配下 | 内容 |
 | --- | --- |
