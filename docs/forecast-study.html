@@ -361,9 +361,9 @@ h2{font-size:32px}h3{font-size:19px}.lead{margin:8px 0 16px;font-size:16px}
 </tbody></table>
 <p class="sub">2026年11月1日〜12月12日、5〜23時台のMAE（人）。全18,278枠のうち、催事と試合が重なる時間は試合に含めました。表は一部の地点と時間を抜き出したものです。</p>
 <aside class="note">
-<h3>Strands Decider で告知文から会場と参加形式を分類</h3>
-<p>日本語の模擬告知4件を試し、<b>4件とも両項目が想定と一致</b>しました。バスケの試合は「屋内・指定席」、古本市は「屋根付き通路・入退場自由」、手工芸市は「屋外・入退場自由」と判定し、詳細が未発表の告知では両方を「不明」としました。</p>
-<p class="sub">上の人流予測には予定表の区分を使いました。Deciderが実際の告知をどれだけ正しく分類できるか、その分類で人流予測の誤差が減るかは未検証です。</p>
+<h3>Strands Decider で実際の告知を分類すると、予測は改善する？</h3>
+<p>公開告知9件を調べ、同じ書式の4試合を1種類と数えました。会場名から屋根の有無などを推定した参照値では<b>全6種類</b>、抜粋に明記された情報だけを正解とすると<b>1種類のみ</b>で、会場と参加形式の両方が一致しました。</p>
+<p>Deciderが「不明」とした4試合の補正を見送ると、イベント対象287枠の誤差は<b>223.08人から210.46人</b>に減りました。試合の補正を一律に見送る方法でも同じ予測が得られ、Deciderを使う追加効果は確認できませんでした。</p>
 </aside>
 </section>
 <section id="route" class="study">
@@ -405,7 +405,7 @@ h2{font-size:32px}h3{font-size:19px}.lead{margin:8px 0 16px;font-size:16px}
 <div class="sources">
 <b>検証条件と限界</b>　時刻は日本時間。初回は前日21時の予測を再現し、10月のデータで候補を比較しました。11月1日〜12月5日の27地点×35日×19時間から、原本なし1,026枠、注記のない終日ゼロ627枠、出力不足1,482枠を除外。正常な実測ゼロは残しました。中央通り西口は有効な実測がありません。後日取得した予報や催事の公表記録では、当時の配信遅延や訂正を完全には再現できません。<br>
 <b>データとモデル</b>　<a href="https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html">富山市 AIカメラ人流データ</a>、<a href="https://www.data.jma.go.jp/risk/obsdl/">気象庁の観測値</a>、<a href="https://open-meteo.com/en/docs/single-runs-api">Open-Meteo（気象庁 MSM・ECMWF IFS）</a> の予報（<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>）を加工・集計。非商用の研究。<a href="https://aws.amazon.com/jp/blogs/news/introducing-chronos-3/">AWSによる紹介</a> ／ <a href="https://huggingface.co/amazon/chronos-3-mini">Amazon 公式モデルカード</a> ／ <a href="https://github.com/amazon-science/chronos-forecasting">Chronos 公式実装</a><br>
-<b>検証記録</b>　<a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-backtest.md">初回比較</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-rain.md">降水</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/weather-routes.md">地点差</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-events.md">催事</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-decider.md">告知文の分類</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/snow-study.md">雪</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/route-share.md">地下道</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/morning-weather.md">午後予測</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-daily.md">発行手順</a>
+<b>検証記録</b>　<a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-backtest.md">初回比較</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-rain.md">降水</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/weather-routes.md">地点差</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-events.md">催事</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/ccae476a5e3b06863a6ab23577ca316b84d08987/docs/forecast-decider.md#公開されたイベント告知での検証">告知文の分類</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/snow-study.md">雪</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/route-share.md">地下道</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/morning-weather.md">午後予測</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-daily.md">発行手順</a>
 </div>
 </section>
 </main>
