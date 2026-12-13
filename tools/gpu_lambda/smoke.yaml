@@ -1,0 +1,84 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: One private Toyama Pulse GPU smoke test. Delete the stack after invocation.
+Parameters:
+  ImageUri:
+    Type: String
+    Default: ''
+    AllowedPattern: '(?:[0-9]{12}\.dkr\.ecr\.ap-northeast-1\.amazonaws\.com/toyama-gpu-[a-z0-9]+@sha256:[a-f0-9]{64})?'
+  Vpc:
+    Type: AWS::EC2::VPC::Id
+  Subnets:
+    Type: List<AWS::EC2::Subnet::Id>
+Conditions:
+  DeployFunction: !Not [!Equals [!Ref ImageUri, '']]
+Resources:
+  Network:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Offline Lambda GPU smoke, no inbound or external network
+      VpcId: !Ref Vpc
+      SecurityGroupEgress:
+        - IpProtocol: '-1'
+          CidrIp: 127.0.0.1/32
+  Operator:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AWSLambdaManagedEC2ResourceOperator
+  Execution:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+  Capacity:
+    Type: AWS::Lambda::CapacityProvider
+    Properties:
+      CapacityProviderName: !Ref AWS::StackName
+      VpcConfig:
+        SubnetIds: !Ref Subnets
+        SecurityGroupIds:
+          - !GetAtt Network.GroupId
+      PermissionsConfig:
+        CapacityProviderOperatorRoleArn: !GetAtt Operator.Arn
+      InstanceRequirements:
+        Architectures: [x86_64]
+        AllowedInstanceTypes: [g6.xlarge]
+  Inference:
+    Condition: DeployFunction
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Ref AWS::StackName
+      PackageType: Image
+      Architectures: [x86_64]
+      Code:
+        ImageUri: !Ref ImageUri
+      Role: !GetAtt Execution.Arn
+      Environment:
+        Variables:
+          USER: lambda
+          HOME: /tmp
+          TRITON_CACHE_DIR: /tmp/triton
+          TORCHINDUCTOR_CACHE_DIR: /tmp/torchinductor
+      MemorySize: 8192
+      Timeout: 300
+      EphemeralStorage:
+        Size: 2048
+      AcceleratorConfig:
+        AcceleratorMemorySize: 24
+      CapacityProviderConfig:
+        LambdaManagedInstancesCapacityProviderConfig:
+          CapacityProviderArn: !GetAtt Capacity.Arn
+          ExecutionEnvironmentMemoryGiBPerVCpu: 4
+          PerExecutionEnvironmentMaxConcurrency: 1
