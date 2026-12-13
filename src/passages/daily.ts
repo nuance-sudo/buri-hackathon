@@ -21,6 +21,7 @@ interface DailyOptions {
   through?: string;
   offline?: boolean;
   hourlyDir?: string;
+  annualRoot?: string;
   issueNow?: boolean;
   request?: typeof fetch;
 }
@@ -67,7 +68,10 @@ export async function dailyTick(options: DailyOptions) {
   if (dayAt(now()) !== today) throw new Error("Date changed during daily acquisition");
   const hour = Number(timestampJst(new Date(start).toISOString()).slice(11, 13));
   const forecast = (!through || tomorrow <= through) && (issueNow || hour >= 21 || archive(tomorrow))
-    ? await attempt("forecast", () => issueTomorrow({ root, cameras, predict, now })) : undefined;
+    ? await attempt("forecast", () => issueTomorrow({
+      root, cameras, predict, now, annualRoot: options.annualRoot,
+      onAnnualError: error => errors.push("annual event: " + (error instanceof Error ? error.message : String(error))),
+    })) : undefined;
   const evaluations = [];
   for (const day of released.filter(archive)) {
     const result = await attempt("evaluate " + day, () => evaluateDay({

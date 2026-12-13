@@ -6,18 +6,19 @@ import { dailyTick } from "./daily.js";
 import { cameras, predict, withLedgerLock } from "./runtime.js";
 
 const { values } = parseArgs({ options: {
-  root: { type: "string" }, "hourly-dir": { type: "string" }, through: { type: "string" },
+  "annual-root": { type: "string" }, root: { type: "string" }, "hourly-dir": { type: "string" }, through: { type: "string" },
   watch: { type: "boolean" }, offline: { type: "boolean" }, "issue-now": { type: "boolean" },
 } });
 if (!values.root || (values.through !== undefined && !isIsoDate(values.through)) ||
     (values.watch && (!values.through || values["issue-now"]))) {
-  throw new Error("Usage: forecast:daily --root PATH [--offline] [--hourly-dir DIR] [--issue-now | --watch --through YYYY-MM-DD]");
+  throw new Error("Usage: forecast:daily --root PATH [--annual-root DIR] [--offline] [--hourly-dir DIR] [--issue-now | --watch --through YYYY-MM-DD]");
 }
 const root = resolve(values.root);
 do {
   try {
     const result = await withLedgerLock(root, () => dailyTick({
       root, cameras, predict, through: values.through, offline: values.offline,
+      annualRoot: values["annual-root"],
       hourlyDir: values["hourly-dir"], issueNow: values["issue-now"],
     }));
     console.log(JSON.stringify({ checked_at: new Date().toISOString(), ...result }));

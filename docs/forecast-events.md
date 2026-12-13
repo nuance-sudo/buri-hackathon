@@ -1,6 +1,6 @@
 # 翌日予測でイベントの予定を検証する
 
-[#31](https://github.com/nuance-sudo/buri-hackathon/issues/31) のイベント部分と [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) の比較実験用。既存モデルの予測を固定し、予定を使って予測人数を補正した場合の差を調べる。公開画面や本番予測には反映しない。
+[#31](https://github.com/nuance-sudo/buri-hackathon/issues/31) のイベント部分と [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) の比較実験用。既存モデルの予測を固定し、予定を使って予測人数を補正した場合の差を調べる。この実験の補正は公開画面や本番予測には反映しない。山王まつりとおわら風の盆には、前年の実測を使う別方式を[ローカルの翌日予測](forecast-daily.md#山王まつりとおわら風の盆の翌日予測)に追加した。
 
 ## 再現手順
 

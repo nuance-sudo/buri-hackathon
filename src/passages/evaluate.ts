@@ -2,12 +2,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, w
 import { join } from "node:path";
 import { CORE_HOURS, hourStart } from "../contracts/constants.js";
 import { PedestrianQualityFlag } from "../contracts/enums.js";
+import { DAY_AHEAD_MODELS } from "./day-ahead.js";
 import type { DayAhead } from "./day-ahead.js";
 import { ATTRIBUTION, SOURCE_PAGE, digest, expectedAt, history, normalize, rangeTargets, selectVersion, timestampJst } from "./receipts.js";
 import type { Camera } from "./receipts.js";
 
 const FORMAT = "day-ahead-evaluation-v1";
-const MODELS = ["prior_week", "same_weekday_mean", "chronos_mini"] as const;
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const CORE = new Set(CORE_HOURS);
 const NO_ACTUAL = PedestrianQualityFlag.MISSING_SOURCE_FILE;
@@ -139,21 +139,27 @@ export function evaluateDay({ root, cameras, forecast, now = Date.now }: Options
     };
   });
 
+  const eventVersion = forecast.models?.chronos_event;
+  if (Boolean(eventVersion) !== Boolean(forecast.annual_event)) {
+    throw new Error("Expected both annual event metadata and a version for chronos_event");
+  }
+  const models = eventVersion ? [...DAY_AHEAD_MODELS, "chronos_event"] : DAY_AHEAD_MODELS;
   const key = (location: string, hour: string, model: string) => JSON.stringify([location, hour, model]);
   const forecasts = new Map(forecast.rows.map(row => [key(row.location_id, timestampJst(row.target_at_jst), row.model), row]));
-  if (forecasts.size !== targets.length * HOURS.length * MODELS.length || forecasts.size !== forecast.rows.length) {
+  if (forecasts.size !== targets.length * HOURS.length * models.length || forecasts.size !== forecast.rows.length) {
     throw new Error("Expected one prediction per camera, hour, and model");
   }
   const modelVersions = new Map<string, string>();
   const rows = selection.flatMap(({ location, rows: actual }) => HOURS.flatMap(hour => {
     const target = hourStart(day, hour);
-    const availableForecasts = MODELS.map(model => {
+    const availableForecasts = models.map(model => {
       const prediction = forecasts.get(key(location, timestampJst(target), model));
       if (!prediction || !prediction.model_version || (prediction.predicted_count !== null &&
           (!Number.isFinite(prediction.predicted_count) || prediction.predicted_count < 0))) {
         throw new Error(`Invalid prediction for ${location} at ${target} from ${model}`);
       }
-      if ((modelVersions.get(model) ?? prediction.model_version) !== prediction.model_version) {
+      if ((model === "chronos_event" && prediction.model_version !== eventVersion) ||
+          (modelVersions.get(model) ?? prediction.model_version) !== prediction.model_version) {
         throw new Error(`Inconsistent version for ${model}`);
       }
       modelVersions.set(model, prediction.model_version);
@@ -185,7 +191,7 @@ export function evaluateDay({ root, cameras, forecast, now = Date.now }: Options
   const available_camera_days = selection.filter(source => source.receipt !== null).length;
   const score = {
     format: FORMAT, day, evaluation_id: id,
-    by_model: Object.fromEntries(MODELS.map(model => {
+    by_model: Object.fromEntries(models.map(model => {
       const group = rows.filter(row => row.model === model);
       return [model, {
         model_version: modelVersions.get(model),

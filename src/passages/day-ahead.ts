@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { hourStart } from "../contracts/constants.js";
 import { isIsoDate, isJstTimestamp } from "../contracts/dates.js";
 import { PedestrianQualityFlag } from "../contracts/enums.js";
+import { adjustedCount, annualForDay } from "./annual-events.js";
+import type { AnnualEvent } from "./annual-events.js";
 import { ATTRIBUTION, SOURCE_PAGE, digest, history, normalize, rangeTargets, selectVersion, sourceIdentity, timestampJst } from "./receipts.js";
 import type { Camera } from "./receipts.js";
 import type { Predict } from "./update-today.js";
@@ -18,8 +20,9 @@ const count = (value: unknown): value is number | null =>
   value === null || (typeof value === "number" && Number.isFinite(value) && value >= 0);
 
 const BASELINE_VERSIONS = { prior_week: "prior-week-v1", same_weekday_mean: "same-weekday-four-weeks-v1" };
-type Model = keyof typeof BASELINE_VERSIONS | "chronos_mini";
-const MODEL_NAMES: readonly Model[] = ["prior_week", "same_weekday_mean", "chronos_mini"];
+export const DAY_AHEAD_MODELS = ["prior_week", "same_weekday_mean", "chronos_mini"] as const;
+type BaseModel = typeof DAY_AHEAD_MODELS[number];
+type Model = BaseModel | "chronos_event";
 
 interface Input {
   location_id: string;
@@ -44,7 +47,8 @@ export interface DayAhead {
   cutoff_jst: string;
   input_id: string;
   location_ids: string[];
-  models: Record<Model, string>;
+  models: Record<BaseModel, string> & { chronos_event?: string };
+  annual_event?: AnnualEvent;
   chronos_metadata: Record<string, unknown>;
   inputs: Input[];
   source: { label: string; url: string };
@@ -56,6 +60,8 @@ interface Options {
   root: string;
   cameras: readonly Camera[];
   predict: Predict;
+  annualRoot?: string;
+  onAnnualError?: (error: unknown) => void;
   now?: () => number;
 }
 
@@ -94,7 +100,7 @@ function result(status: "published" | "unchanged", path: string, forecast: DayAh
     slots: forecast.rows.length, available: forecast.rows.filter(row => row.predicted_count !== null).length };
 }
 
-export function issueTomorrow({ root, cameras, predict, now = Date.now }: Options) {
+export function issueTomorrow({ root, cameras, predict, annualRoot, onAnnualError, now = Date.now }: Options) {
   const clock = () => timestampJst(new Date(now()).toISOString());
   const cutoff = clock();
   const today = cutoff.slice(0, 10);
@@ -128,6 +134,13 @@ export function issueTomorrow({ root, cameras, predict, now = Date.now }: Option
     throw new Error("No usable measurements acquired by the cutoff");
   }
 
+  let event: AnnualEvent | undefined;
+  try {
+    event = annualForDay(annualRoot ?? root, day, cutoff);
+  } catch (error) {
+    if (!onAnnualError) throw error;
+    onAnnualError(error);
+  }
   const { metadata, predictions } = predict({ contexts, horizon: HORIZON });
   const issued = clock();
   if (issued < cutoff) throw new Error("Clock moved backwards during inference");
@@ -139,7 +152,12 @@ export function issueTomorrow({ root, cameras, predict, now = Date.now }: Option
     throw new Error("Unexpected forecast locations");
   }
 
-  const models = { ...BASELINE_VERSIONS, chronos_mini: metadata.revision };
+  const eventVersion = event ? `${metadata.revision}+annual-event-v1` : undefined;
+  const models = {
+    ...BASELINE_VERSIONS, chronos_mini: metadata.revision,
+    ...(eventVersion ? { chronos_event: eventVersion } : {}),
+  };
+  const eventInput = event ? { annual_event: event } : {};
   const rows: ForecastRow[] = [];
   for (const id of locationIds) {
     const chronos = predictions[id];
@@ -160,17 +178,22 @@ export function issueTomorrow({ root, cameras, predict, now = Date.now }: Option
         same_weekday_mean: weekdays.length ? weekdays.reduce((sum, value) => sum + value, 0) / weekdays.length : null,
         chronos_mini: chronos[HOURS + hour],
       };
-      for (const model of MODEL_NAMES) {
+      for (const model of DAY_AHEAD_MODELS) {
         rows.push({ location_id: id, target_at_jst: hourStart(day, hour), model, model_version: models[model],
           predicted_count: predictionsByModel[model] });
+      }
+      if (event && eventVersion) {
+        const offset = event.offsets[id]?.[hour] ?? 0;
+        rows.push({ location_id: id, target_at_jst: hourStart(day, hour), model: "chronos_event",
+          model_version: eventVersion, predicted_count: adjustedCount(chronos[HOURS + hour], offset) });
       }
     }
   }
 
   const body: Omit<DayAhead, "content_sha256"> = {
     schema_version: 1, day, issued_at_jst: issued, cutoff_jst: cutoff,
-    input_id: digest(JSON.stringify({ day, cameras: locationIds, inputs })),
-    location_ids: locationIds, models, chronos_metadata: metadata, inputs,
+    input_id: digest(JSON.stringify({ day, cameras: locationIds, inputs, ...eventInput })),
+    location_ids: locationIds, models, chronos_metadata: metadata, inputs, ...eventInput,
     source: { label: ATTRIBUTION, url: SOURCE_PAGE }, rows,
   };
   const forecast = { ...body, content_sha256: digest(JSON.stringify(body)) };
