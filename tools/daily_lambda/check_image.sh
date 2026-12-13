@@ -22,7 +22,7 @@ with TemporaryDirectory() as folder:
     signal.alarm(540)
     app.restore(data, root)
     print("Checking offline inference", flush=True)
-    # Use only history to force a fresh inference in an isolated second directory.
+    # Re-run CPU publication in isolation, retaining available GPU inputs.
     target = root / "scratch"
     target.mkdir()
     app.trial_inputs(root, target)
@@ -31,9 +31,24 @@ with TemporaryDirectory() as folder:
     result = app.run_node(target, through, "smoke")
     assert not result["errors"], result
     forecast = result["forecast"]
-    assert forecast["day"] == tomorrow and forecast["slots"] in (1944, 2592) and forecast["available"] > 0
+    primary = forecast["primary_model"]
+    assert primary in {"chronos_mini", "chronos_base"}
+    slots = (2592, 3240) if primary == "chronos_base" else (1944, 2592)
+    assert forecast["day"] == tomorrow and forecast["slots"] in slots and forecast["available"] > 0
+    directory = target / "day-ahead" / tomorrow
+    initial = json.loads((directory / "gold_forecast.json").read_bytes())
+    if primary == "chronos_base":
+        gpu = json.loads((directory / "gpu.json").read_bytes())
+        assert initial["gpu_sha256"] == gpu["content_sha256"]
+        base_rows = [r for r in initial["rows"] if r["model"] == primary]
+        assert len(base_rows) == 648
+        for r in base_rows:
+            assert r["predicted_count"] == gpu["predictions"][r["location_id"]][int(r["target_at_jst"][11:13])]
+    for name in ("gold_weather.json", "gold_outlook.json"):
+        if (directory / name).is_file():
+            assert json.loads((directory / name).read_bytes())["primary_model"] == primary
     assert app.run_node(target, through, "smoke")["forecast"]["status"] == "unchanged"
-    print(json.dumps({"outlook":result.get("outlook"), "weather":result.get("weather"), "annual_profiles": result["annual_profiles"], "rows":forecast["slots"], "available":forecast["available"],
+    print(json.dumps({"primary_model":primary, "outlook":result.get("outlook"), "weather":result.get("weather"), "annual_profiles": result["annual_profiles"], "rows":forecast["slots"], "available":forecast["available"],
                       "elapsed_s":time.monotonic()-start,
                       "peak_child_kib":resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss}))
 ' "$size" "${2:-}" < "$1"

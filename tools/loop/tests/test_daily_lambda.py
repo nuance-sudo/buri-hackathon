@@ -68,6 +68,23 @@ def test_seed_cli_packages_external_annual_history_and_leaves_input_alone(tmp_pa
     assert app.pack(dst) == output.read_bytes()
 
 
+def test_smoke_reuses_gpu_input_without_copying_the_previous_publication(tmp_path):
+    directory = tmp_path / "day-ahead/2026-12-14"
+    directory.mkdir(parents=True)
+    (directory / "gpu.json").write_text("gpu result")
+    (directory / "gold_forecast.json").write_text("already issued")
+    bucket = Bucket(seed(tmp_path))
+
+    def check(root, through, mode):
+        trial = root / "day-ahead/2026-12-14"
+        assert (trial / "gpu.json").read_text() == "gpu result"
+        assert not (trial / "gold_forecast.json").exists()
+        return {"forecast": {"available": 1}, "errors": []}
+
+    assert not app.run(bucket, "test", "2099-01-01", "smoke", check)["committed"]
+    assert bucket.writes == 0
+
+
 def test_dry_run_hides_prior_results_and_never_overwrites_them(tmp_path):
     issued = tmp_path / "day-ahead"
     issued.mkdir()

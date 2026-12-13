@@ -63,13 +63,18 @@ const blend: Blend = (model, payload) => JSON.parse(execFileSync(
   }));
 
 export function weatherRows(forecast: DayAhead, values: Series, rain: (number | null)[]) {
+  const primary = forecast.primary_model ?? "chronos_mini";
+  const baseline = forecast.rows.filter(row => row.model === primary);
+  if (baseline.length !== forecast.location_ids.length * hours.length) {
+    throw new Error("Primary forecast grid is incomplete");
+  }
   const event = new Map(forecast.rows.filter(r => r.model === "chronos_event")
     .map(r => [r.location_id + r.target_at_jst, r.predicted_count]));
-  return forecast.rows.filter(r => r.model === "chronos_mini").map(r => {
+  return baseline.map(r => {
     const id = r.location_id, h = Number(r.target_at_jst.slice(11, 13));
     const count = values[id]?.[h];
     if (values[id]?.length !== 24 || (r.predicted_count === null ? count !== null : !valid(count))) {
-      throw new Error("Weather model coverage differs from Chronos");
+      throw new Error("Weather model coverage differs from the primary forecast");
     }
     // Keep the validated event adjustment in its own window. Never compound two corrections.
     const useEvent = forecast.annual_event?.offsets[id]?.[h] !== undefined &&
@@ -78,12 +83,13 @@ export function weatherRows(forecast: DayAhead, values: Series, rain: (number | 
     const latest = useEvent ? event.get(id + r.target_at_jst) : adjusted;
     if (latest === undefined) throw new Error("Missing matching event prediction");
     return { location_id: id, target_at_jst: r.target_at_jst, chronos_weather: adjusted,
-      latest, method: useEvent ? "chronos_event" : h >= 5 && valid(rain[h]) ? "chronos_weather" : "chronos_mini" };
+      latest, method: useEvent ? "chronos_event" : h >= 5 && valid(rain[h]) ? "chronos_weather" : primary };
   });
 }
 
 interface Publication {
   day: string; issued_at_jst: string; baseline_sha256: string; model_sha256: string;
+  primary_model?: NonNullable<DayAhead["primary_model"]>; gpu_sha256?: string;
   run: Run; rows: ReturnType<typeof weatherRows>; content_sha256: string;
 }
 export function readWeather(root: string, forecast: DayAhead): Publication | undefined {
@@ -93,6 +99,8 @@ export function readWeather(root: string, forecast: DayAhead): Publication | und
   const {content_sha256, ...body} = doc;
   if (digest(JSON.stringify(body)) !== content_sha256 || doc.day !== forecast.day ||
       doc.baseline_sha256 !== forecast.content_sha256 ||
+      (doc.primary_model ?? "chronos_mini") !== (forecast.primary_model ?? "chronos_mini") ||
+      doc.gpu_sha256 !== forecast.gpu_sha256 ||
       timestampJst(doc.issued_at_jst) < timestampJst(forecast.issued_at_jst) ||
       doc.issued_at_jst.slice(0,10) !== forecast.issued_at_jst.slice(0,10)) throw new Error("Weather supplement mismatch");
   alignRun(doc.day, doc.run, doc.issued_at_jst);
@@ -117,7 +125,8 @@ export async function issueWeather(root: string, day: string, cameras: readonly 
   const {contexts, inputs} = dayAheadInputs(root, cameras, forecast.cutoff_jst.slice(0,10), forecast.cutoff_jst);
   if (JSON.stringify(inputs) !== JSON.stringify(forecast.inputs)) throw new Error("Baseline inputs changed");
   const chronos: Series = Object.fromEntries(forecast.location_ids.map(id => [id, Array(24).fill(null)]));
-  for (const r of forecast.rows) if (r.model === "chronos_mini") {
+  const primary_model = forecast.primary_model ?? "chronos_mini";
+  for (const r of forecast.rows) if (r.model === primary_model) {
     chronos[r.location_id][Number(r.target_at_jst.slice(11,13))] = r.predicted_count;
   }
   const model_sha256 = digest(readFileSync(model));
@@ -133,7 +142,9 @@ export async function issueWeather(root: string, day: string, cameras: readonly 
   if (issued_at_jst.slice(0,10) !== forecast.issued_at_jst.slice(0,10) ||
       issued_at_jst < timestampJst(run.fetched_at_jst) || issued_at_jst < timestampJst(forecast.issued_at_jst) ||
       model_sha256 !== digest(readFileSync(model))) throw new Error("Weather issuance changed during prediction");
-  const body = { day, issued_at_jst, baseline_sha256: forecast.content_sha256, model_sha256,
+  const body = {
+    day, issued_at_jst, baseline_sha256: forecast.content_sha256, model_sha256, primary_model,
+    ...(primary_model === "chronos_base" && { gpu_sha256: forecast.gpu_sha256 }),
     attribution: "Open-Meteo / JMA MSM, CC BY 4.0", run, rain,
     ...(Object.keys(history).length && { history_sha256: digest(JSON.stringify(history)) }), rows };
   const temp = join(directory, "." + randomUUID() + ".part");
@@ -141,5 +152,5 @@ export async function issueWeather(root: string, day: string, cameras: readonly 
   try { linkSync(temp, join(directory, "gold_weather.json")); }
   finally { rmSync(temp, {force:true}); }
   return { status:"published", day, issued_at_jst, available: rows.filter(r => r.latest !== null).length,
-    run_utc: run.run_utc, model_sha256 };
+    run_utc: run.run_utc, model_sha256, primary_model };
 }

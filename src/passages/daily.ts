@@ -42,6 +42,10 @@ export async function dailyTick(options: DailyOptions) {
     try { return await run(); }
     catch (error) { errors.push(name + ": " + (error instanceof Error ? error.message : String(error))); }
   };
+  const reportGpuError = (day: string) => (error: unknown) => {
+    const message = "GPU input " + day + ": " + (error instanceof Error ? error.message : String(error));
+    if (!errors.includes(message)) errors.push(message);
+  };
   const tomorrow = shift(today, 1);
   const archive = (day: string) => existsSync(join(root, "day-ahead", day, "gold_forecast.json"));
   const recent = [-1, -2, -3].map(offset => shift(today, offset));
@@ -72,16 +76,18 @@ export async function dailyTick(options: DailyOptions) {
   const forecast = (!through || tomorrow <= through) && (issueNow || hour >= 21 || archive(tomorrow))
     ? await attempt("forecast", () => issueTomorrow({
       root, cameras, predict, now, annualRoot: options.annualRoot,
+      onGpuError: reportGpuError(tomorrow),
+      onMiniError: error => errors.push("Mini: " + (error instanceof Error ? error.message : String(error))),
       onAnnualError: error => errors.push("annual event: " + (error instanceof Error ? error.message : String(error))),
     })) : undefined;
   const weather = forecast ? await attempt("weather", () =>
     issueWeather(root, tomorrow, cameras, now, offline, request)) : undefined;
   const outlook = forecast && (issueNow || hour >= 21)
-    ? await attempt("outlook", () => issueOutlook(root, tomorrow, now, offline)) : undefined;
+    ? await attempt("outlook", () => issueOutlook(root, tomorrow, now, offline, undefined, reportGpuError(tomorrow))) : undefined;
   const evaluations = [];
   for (const day of released.filter(archive)) {
     const result = await attempt("evaluate " + day, () => evaluateDay({
-      root, cameras, forecast: readDayAhead(root, day), now,
+      root, cameras, forecast: readDayAhead(root, day), now, onGpuError: reportGpuError(day),
     }));
     if (result) evaluations.push(result);
   }

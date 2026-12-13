@@ -5,12 +5,15 @@ import iconv from "iconv-lite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hourStart } from "../src/contracts/constants.js";
 import { annualForDay } from "../src/passages/annual-events.js";
-import { issueTomorrow, readDayAhead } from "../src/passages/day-ahead.js";
+import { dayAheadInputs, issueTomorrow, readDayAhead } from "../src/passages/day-ahead.js";
 import { evaluateDay } from "../src/passages/evaluate.js";
+import { readGpu } from "../src/passages/gpu.js";
+import type { Gpu } from "../src/passages/gpu.js";
 import { digest, rangeTargets, saveReceipt } from "../src/passages/receipts.js";
 import type { Predict } from "../src/passages/update-today.js";
 import { alignRun, issueWeather, readWeather } from "../src/passages/weather-daily.js";
 
+vi.mock("../src/passages/gpu.js", () => ({ readGpu: vi.fn() }));
 vi.mock("../src/passages/annual-events.js", async importOriginal => ({
   ...await importOriginal<typeof import("../src/passages/annual-events.js")>(),
   annualForDay: vi.fn(),
@@ -96,6 +99,7 @@ describe("weather supplement", () => {
     root = mkdtempSync(join(tmpdir(), "pulse-weather-daily-"));
     clock = Date.parse(weatherAt);
     event.mockReset();
+    vi.mocked(readGpu).mockReset();
     request.mockReset().mockImplementation(async () => new Response(sampleRun().raw));
     predict.mockReset().mockImplementation(weatherPredict);
     receive("2026-12-07", prior + "T10:00:00+09:00", 15);
@@ -196,6 +200,45 @@ describe("weather supplement", () => {
     expect(row("07", 19)).toMatchObject({ chronos_weather: 70, method: "chronos_event", latest: 55 });
     expect(row("07", 20)).toMatchObject({ chronos_weather: 70, method: "chronos_weather", latest: 70 });
     expect(row("08", 9)).toMatchObject({ chronos_weather: 70, method: "chronos_weather", latest: 70 });
+  });
+
+  it("blends the adopted Base forecast and retains Base for night and missing rain", async () => {
+    rmSync(baselines());
+    const { inputs } = dayAheadInputs(root, cameras, prior, baselineAt);
+    const gpu: Gpu = {
+      day, issued_at_jst: prior + "T18:15:00+09:00", cutoff_jst: prior + "T18:10:00+09:00",
+      input_sha256: digest(JSON.stringify(inputs)), content_sha256: digest("synthetic GPU forecast"),
+      model: "amazon/chronos-3-base", revision: "base-fixture", decider_revision: "decider-fixture",
+      sources: {}, decisions: {}, gpu: "synthetic", seconds: 1,
+      predictions: { "07": Array(24).fill(110), "08": Array(24).fill(120), "19": Array(24).fill(null) },
+    };
+    vi.mocked(readGpu).mockReturnValue(gpu);
+    expect(publishBaseline()).toMatchObject({ primary_model: "chronos_base" });
+    const initial = readFileSync(baselines(), "utf8");
+    expect(await publishWeather()).toMatchObject({ status: "published", primary_model: "chronos_base" });
+    expect(predict.mock.calls[0][1].chronos["07"]).toEqual(Array(24).fill(110));
+    expect(weather()).toMatchObject({ primary_model: "chronos_base", gpu_sha256: gpu.content_sha256 });
+    expect(row("07", 4)).toMatchObject({ method: "chronos_base", latest: 110 });
+    expect(row("07", 5)).toMatchObject({ method: "chronos_weather", latest: 130 });
+    expect(row("07", 6)).toMatchObject({ method: "chronos_base", latest: 110 });
+    expect(row("19", 8)).toMatchObject({ method: "chronos_weather", latest: null });
+    expect(readFileSync(baselines(), "utf8")).toBe(initial);
+    const { content_sha256: _hash, ...body } = weather();
+    const updated = { ...body, gpu_sha256: digest("different GPU forecast") };
+    writeFileSync(weatherFile(), JSON.stringify({ ...updated, content_sha256: digest(JSON.stringify(updated)) }));
+    expect(() => weather()).toThrow("Weather supplement mismatch");
+  });
+
+  it("reads an earlier Mini weather publication without primary-model metadata", async () => {
+    const { content_sha256: _forecastHash, primary_model: _primary, ...baseline } = forecast();
+    writeFileSync(baselines(), JSON.stringify({ ...baseline, content_sha256: digest(JSON.stringify(baseline)) }));
+    await publishWeather();
+    const { content_sha256: _weatherHash, primary_model: _weatherPrimary, ...publication } = weather();
+    const old = JSON.stringify({ ...publication, content_sha256: digest(JSON.stringify(publication)) });
+    writeFileSync(weatherFile(), old);
+    expect((await publishWeather())?.status).toBe("unchanged");
+    expect(row("07", 4)).toMatchObject({ method: "chronos_mini", latest: 50 });
+    expect(readFileSync(weatherFile(), "utf8")).toBe(old);
   });
 
   it("uses the actual supplement issuance time when evaluating lead time and error", async () => {

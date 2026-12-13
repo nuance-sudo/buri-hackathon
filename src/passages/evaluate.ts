@@ -2,10 +2,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, w
 import { join } from "node:path";
 import { CORE_HOURS, hourStart } from "../contracts/constants.js";
 import { PedestrianQualityFlag } from "../contracts/enums.js";
-import { readGpu } from "./gpu.js";
 import { AFTERNOON_HOURS, readAfternoon, readOutlook } from "./outlook.js";
 import { readWeather } from "./weather-daily.js";
-import { DAY_AHEAD_MODELS } from "./day-ahead.js";
+import { DAY_AHEAD_MODELS, readPublicationGpu } from "./day-ahead.js";
 import type { DayAhead } from "./day-ahead.js";
 import { ATTRIBUTION, SOURCE_PAGE, digest, expectedAt, history, normalize, rangeTargets, selectVersion, timestampJst } from "./receipts.js";
 import type { Camera } from "./receipts.js";
@@ -20,6 +19,7 @@ interface Options {
   cameras: readonly Camera[];
   forecast: DayAhead;
   now?: () => number;
+  onGpuError?: (error: unknown) => void;
 }
 
 interface EvaluationRow {
@@ -115,7 +115,7 @@ function publishVersion(directory: string, id: string, asOf: string,
   }
 }
 
-export function evaluateDay({ root, cameras, forecast, now = Date.now }: Options) {
+export function evaluateDay({ root, cameras, forecast, now = Date.now, onGpuError }: Options) {
   const { day, issued_at_jst, cutoff_jst, input_id } = forecast;
   const targets = rangeTargets({ from: day, to: day }, cameras);
   const midnight = Date.parse(hourStart(day, 0));
@@ -146,16 +146,38 @@ export function evaluateDay({ root, cameras, forecast, now = Date.now }: Options
   if (Boolean(eventVersion) !== Boolean(forecast.annual_event)) {
     throw new Error("Expected both annual event metadata and a version for chronos_event");
   }
-  const models: string[] = eventVersion ? [...DAY_AHEAD_MODELS, "chronos_event"] : [...DAY_AHEAD_MODELS];
+  const omitMini = forecast.primary_model === "chronos_base" && !forecast.models.chronos_mini &&
+    forecast.chronos_metadata.status === "unavailable";
+  const models: string[] = DAY_AHEAD_MODELS.filter(model => model !== "chronos_mini" || !omitMini);
+  if (eventVersion) models.push("chronos_event");
   const supplement = readWeather(root, forecast);
-  const gpu = readGpu(root, day);
+  const gpu = readPublicationGpu(root, forecast, onGpuError);
   const outlook = readOutlook(root, forecast, supplement);
   const afternoon = readAfternoon(root, day);
   if (outlook?.gpu_sha256 && outlook.gpu_sha256 !== gpu?.content_sha256) {
     throw new Error("Outlook GPU forecast differs from the recorded version");
   }
   type Prediction = Pick<EvaluationRow, "location_id" | "target_at_jst" | "model" | "model_version" | "predicted_count">;
-  const predictions: Prediction[] = [...forecast.rows];
+  // An adopted Base forecast is also stored in gpu.json. Score it once at its
+  // original issue time, even when the CPU publication was several hours later.
+  const baseRows = forecast.rows.filter(row => row.model === "chronos_base");
+  if (forecast.primary_model === "chronos_base") {
+    if (!gpu || gpu.content_sha256 !== forecast.gpu_sha256 || gpu.revision !== forecast.models?.chronos_base ||
+        gpu.input_sha256 !== digest(JSON.stringify(forecast.inputs)) ||
+        Date.parse(gpu.issued_at_jst) > Date.parse(cutoff_jst) ||
+        baseRows.length !== targets.length * HOURS.length ||
+        new Set(baseRows.map(row => row.location_id + ":" + row.target_at_jst)).size !== baseRows.length ||
+        baseRows.some(row => {
+          const hour = Number(row.target_at_jst.slice(11, 13));
+          return row.model_version !== gpu.revision || row.target_at_jst !== hourStart(day, hour) ||
+            row.predicted_count !== gpu.predictions[row.location_id]?.[hour];
+        })) {
+      throw new Error("Adopted Chronos Base forecast differs from the GPU publication");
+    }
+  } else if (baseRows.length || forecast.gpu_sha256 || forecast.models?.chronos_base) {
+    throw new Error("Unexpected Chronos Base rows in the Mini publication");
+  }
+  const predictions: Prediction[] = forecast.rows.filter(row => row.model !== "chronos_base");
   const issueTimes = new Map<string, number>();
   const add = (model: string, version: string, timestamp: string, rows: readonly Omit<Prediction, "model" | "model_version">[]) => {
     models.push(model);
@@ -165,15 +187,17 @@ export function evaluateDay({ root, cameras, forecast, now = Date.now }: Options
       predicted_count: row.predicted_count, model_version: version,
     });
   };
+  const primary = forecast.primary_model ? { primary_model: forecast.primary_model } : {};
+  const origin = forecast.primary_model === "chronos_base" ? "base-" + forecast.models?.chronos_base + "-" : "";
   if (supplement) {
     for (const model of ["chronos_weather", "latest"] as const) {
-      add(model, model + "-v1-" + supplement.model_sha256, supplement.issued_at_jst,
+      add(model, model + "-v1-" + origin + supplement.model_sha256, supplement.issued_at_jst,
         supplement.rows.map(row => ({ location_id: row.location_id, target_at_jst: row.target_at_jst, predicted_count: row[model] })));
     }
   }
   if (outlook) {
     for (const [model, field] of [["chronos_snow", "chronos_snow"], ["outlook", "latest"]] as const) {
-      add(model, model + "-v1-" + outlook.snow_model_sha256, outlook.issued_at_jst,
+      add(model, model + "-v1-" + origin + outlook.snow_model_sha256, outlook.issued_at_jst,
         outlook.rows.map(row => ({ location_id: row.location_id, target_at_jst: row.target_at_jst, predicted_count: row[field] })));
     }
   }
@@ -242,7 +266,7 @@ export function evaluateDay({ root, cameras, forecast, now = Date.now }: Options
   const afternoonRows = afternoon && afternoonGrid
     ? evaluateSlots(AFTERNOON_HOURS, afternoonModels, afternoonGrid, () => Date.parse(afternoon.issued_at_jst)) : [];
   const inputs = {
-    format: FORMAT, day, issued_at_jst, cutoff_jst, input_id,
+    format: FORMAT, day, issued_at_jst, cutoff_jst, input_id, ...primary,
     forecast_sha256: digest(JSON.stringify(forecast)),
     ...(supplement && { weather_sha256: supplement.content_sha256, weather_issued_at_jst: supplement.issued_at_jst }),
     ...(outlook && { outlook_sha256: outlook.content_sha256, outlook_issued_at_jst: outlook.issued_at_jst }),
@@ -256,7 +280,7 @@ export function evaluateDay({ root, cameras, forecast, now = Date.now }: Options
   const output = join(root, "day-ahead", day, "evaluations");
   const available_camera_days = selection.filter(source => source.receipt !== null).length;
   const score = {
-    format: FORMAT, day, evaluation_id: id,
+    format: FORMAT, day, evaluation_id: id, ...primary,
     by_model: Object.fromEntries(models.map(model => {
       const group = rows.filter(row => row.model === model);
       return [model, {

@@ -5,7 +5,7 @@ import iconv from "iconv-lite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hourStart } from "../src/contracts/constants.js";
 import { annualForDay } from "../src/passages/annual-events.js";
-import { issueTomorrow, readDayAhead } from "../src/passages/day-ahead.js";
+import { dayAheadInputs, issueTomorrow, readDayAhead } from "../src/passages/day-ahead.js";
 import { evaluateDay } from "../src/passages/evaluate.js";
 import { readGpu } from "../src/passages/gpu.js";
 import type { Gpu } from "../src/passages/gpu.js";
@@ -155,6 +155,60 @@ describe("operational outlook supplements", () => {
     await publishNight();
     expect(issueOutlook(root, day, now, true, snow)).toMatchObject({ event_decision: decision });
     expect(outlook()?.rows.find(r => r.location_id === "14" && r.target_at_jst === hourStart(day, 14))?.latest).toBe(expected);
+  });
+
+  it.each([
+    ["indoor", "keep_annual", 158],
+    ["outdoor", "skip_annual", 88.5],
+  ])("uses Base for snow and overnight fallback with a current %s event setting", async (setting, decision, expected) => {
+    vi.mocked(annualForDay).mockReturnValue({
+      series_id: "burikaigi", day_index: 1, profile_sha256: digest("fixture"), offsets: { "14": hours.map(() => 40) },
+    });
+    const gpu = gpuFixture({ previous: { setting: "indoor", format: "seated" }, current: { setting, format: "unknown" } });
+    gpu.input_sha256 = digest(JSON.stringify(dayAheadInputs(root, cameras, previous, night).inputs));
+    vi.mocked(readGpu).mockReturnValue(gpu);
+    await publishNight(5);
+    expect(baseline()).toMatchObject({ primary_model: "chronos_base", gpu_sha256: gpu.content_sha256 });
+    expect(issueOutlook(root, day, now, true, snow)).toMatchObject({
+      event_decision: decision, primary_model: "chronos_base", available: 24,
+    });
+    const artifact = outlook()!;
+    expect(artifact).toMatchObject({ primary_model: "chronos_base", gpu_sha256: gpu.content_sha256 });
+    for (const hour of [4, 5]) {
+      expect(artifact.rows.find(r => r.location_id === "14" && r.target_at_jst === hourStart(day, hour)))
+        .toMatchObject({ method: "chronos_base", latest: 118, chronos_snow: 118 });
+    }
+    expect(artifact.rows.find(r => r.location_id === "14" && r.target_at_jst === hourStart(day, 14)))
+      .toMatchObject({ latest: expected, chronos_snow: 88.5, chronos_weather: 118 });
+    await publishNoon();
+    const run = vi.fn<AfternoonPredict>(afternoon);
+    issueAfternoon(root, day, cameras, now, true, run);
+    expect(run.mock.calls[0][1].chronos["14"][13]).toBe(100);
+  });
+
+  it("reports a damaged optional GPU input without losing Mini weather or evaluation", async () => {
+    await publishNight();
+    vi.mocked(readGpu).mockImplementation(() => { throw new Error("GPU digest mismatch"); });
+    const report = vi.fn();
+    expect(issueOutlook(root, day, now, true, snow, report)).toMatchObject({
+      status: "published", primary_model: "chronos_mini", available: 24,
+    });
+    expect(outlook()?.gpu_sha256).toBeNull();
+    const evaluated = evaluateDay({ root, cameras, forecast: baseline(), onGpuError: report,
+      now: () => Date.parse("2026-12-15T01:10:00+09:00") });
+    expect(evaluated.status).toBe("evaluated");
+    expect(report).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads an earlier Mini outlook without primary model metadata", async () => {
+    await publishNight();
+    issueOutlook(root, day, now, true, snow);
+    const { content_sha256: _hash, primary_model: _primary, ...body } = outlook()!;
+    const legacy = JSON.stringify({ ...body, content_sha256: digest(JSON.stringify(body)) });
+    const file = join(dir(), "gold_outlook.json");
+    writeFileSync(file, legacy);
+    expect(issueOutlook(root, day, now, true, snow)).toMatchObject({ status: "unchanged" });
+    expect(readFileSync(file, "utf8")).toBe(legacy);
   });
 
   it("keeps first forecasts when there is no rain forecast or a weather source is invalid", async () => {

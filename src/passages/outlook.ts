@@ -3,9 +3,9 @@ import { randomUUID } from "node:crypto";
 import { existsSync, linkSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { hourStart } from "../contracts/constants.js";
-import { readDayAhead } from "./day-ahead.js";
+import { readDayAhead, readPublicationGpu } from "./day-ahead.js";
 import type { DayAhead } from "./day-ahead.js";
-import { readGpu } from "./gpu.js";
+import type { readGpu } from "./gpu.js";
 import { digest, timestampJst } from "./receipts.js";
 import type { Camera } from "./receipts.js";
 import { alignRun, readWeather } from "./weather-daily.js";
@@ -113,6 +113,7 @@ function eventDecision(forecast: DayAhead, gpu: Gpu | undefined) {
 interface Outlook {
   day: string; issued_at_jst: string; baseline_sha256: string; weather_sha256: string;
   snow_model_sha256: string; gpu_sha256: string | null;
+  primary_model?: NonNullable<DayAhead["primary_model"]>;
   event_decision: ReturnType<typeof eventDecision>;
   rows: {
     location_id: string; target_at_jst: string; chronos_weather: Count; chronos_snow: Count;
@@ -124,6 +125,8 @@ export function readOutlook(root: string, forecast: DayAhead, weather: Supplemen
   const result = readArtifact<Outlook>(weatherFile(root, forecast.day), forecast.day);
   if (result && (!weather || result.baseline_sha256 !== forecast.content_sha256 ||
       result.weather_sha256 !== weather.content_sha256 || result.issued_at_jst < weather.issued_at_jst ||
+      (result.primary_model ?? "chronos_mini") !== (forecast.primary_model ?? "chronos_mini") ||
+      (forecast.primary_model === "chronos_base" && result.gpu_sha256 !== forecast.gpu_sha256) ||
       result.issued_at_jst.slice(0, 10) !== previousDay(forecast.day))) {
     throw new Error("Outlook has a different initial forecast or time");
   }
@@ -131,7 +134,8 @@ export function readOutlook(root: string, forecast: DayAhead, weather: Supplemen
 }
 
 export function issueOutlook(root: string, day: string, now: () => number, offline: boolean,
-    run: Run<Payload & { base: Series }, SnowRow> = (model, data) => runWeather("snow_live", model, data)) {
+    run: Run<Payload & { base: Series }, SnowRow> = (model, data) => runWeather("snow_live", model, data),
+    onGpuError?: (error: unknown) => void) {
   const model = join(root, "day-ahead", "snow-model.json");
   if (!existsSync(model)) return;
   const forecast = readDayAhead(root, day);
@@ -147,8 +151,12 @@ export function issueOutlook(root: string, day: string, now: () => number, offli
     return { status: "unchanged", day, issued_at_jst: prior.issued_at_jst };
   }
 
-  const gpu = readGpu(root, day);
+  const primary_model = forecast.primary_model ?? "chronos_mini";
+  const gpu = readPublicationGpu(root, forecast, onGpuError);
   if (gpu && timestampJst(gpu.issued_at_jst) > start) throw new Error("GPU forecast follows the outlook");
+  if (primary_model === "chronos_base" && (!gpu || gpu.content_sha256 !== forecast.gpu_sha256)) {
+    throw new Error("Selected GPU forecast differs from the outlook input");
+  }
   const event_decision = eventDecision(forecast, gpu);
   const rain = alignRun(day, weather.run, weather.issued_at_jst);
   const base = series(weather.rows, day, forecast.location_ids, HOURS, row => row.chronos_weather);
@@ -175,7 +183,7 @@ export function issueOutlook(root: string, day: string, now: () => number, offli
     const chronos_snow = rainModelUsed ? candidate.latest : row.chronos_weather;
     const latest = useEvent ? row.latest : chronos_snow;
     const method = useEvent ? "chronos_event" : chronos_snow !== candidate.base ? "chronos_snow" :
-      rainModelUsed ? "chronos_weather" : "chronos_mini";
+      rainModelUsed ? "chronos_weather" : primary_model;
     return {
       location_id: row.location_id, target_at_jst: row.target_at_jst, chronos_weather: row.chronos_weather,
       chronos_snow, latest, method, group: candidate.group, factor: rainModelUsed ? candidate.factor : 1,
@@ -187,12 +195,12 @@ export function issueOutlook(root: string, day: string, now: () => number, offli
 
   const content_sha256 = publish(weatherFile(root, day), {
     day, issued_at_jst, baseline_sha256: forecast.content_sha256, weather_sha256: weather.content_sha256,
-    snow_model_sha256, gpu_sha256: gpu?.content_sha256 ?? null, event_decision, snow, rows,
+    primary_model, snow_model_sha256, gpu_sha256: gpu?.content_sha256 ?? null, event_decision, snow, rows,
   });
   return {
     status: "published", day, issued_at_jst, available: rows.filter(row => row.latest !== null).length,
     snow_slots: rows.filter(r => r.chronos_snow !== r.chronos_weather).length,
-    event_decision: event_decision.decision, content_sha256,
+    event_decision: event_decision.decision, primary_model, content_sha256,
   };
 }
 

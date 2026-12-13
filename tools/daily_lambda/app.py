@@ -86,11 +86,11 @@ def restore(data, root):
 
 
 def trial_inputs(root, check):
-    """Share only the frozen model and raw run with a disposable offline inference."""
+    """Replay with frozen models, weather inputs and any previously saved GPU inference."""
     (root / "bronze").rename(check / "bronze")
     if (root / "annual").exists():
         (root / "annual").rename(check / "annual")
-    for pattern in ("snow-model.json", "pm-model.json", "*/snow-inputs.json"):
+    for pattern in ("snow-model.json", "pm-model.json", "*/snow-inputs.json", "*/gpu.json"):
         for source in (root / "day-ahead").glob(pattern):
             target = check / source.relative_to(root)
             target.parent.mkdir(exist_ok=True, parents=True)
