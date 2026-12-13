@@ -4,7 +4,7 @@
 
 ## 検証内容
 
-[Lambda Managed Instances の GPU 対応](https://docs.aws.amazon.com/lambda/latest/dg/lambda-managed-instances-gpu.html) を使い、同じ実行環境に両モデルを保持する。[CloudFormation](../tools/gpu_lambda/smoke.yaml) は G6.xlarge（NVIDIA L4、24 GB）のみを許可し、上限を 4 vCPU にする。1 実行環境・同時 1 リクエスト。最小数は 0。モデルをイメージに同梱して関数からの外部通信を不要にする。実行ロールにはデータアクセス権限を付けず、容量プロバイダーには専用の [オペレーターロール](https://docs.aws.amazon.com/lambda/latest/dg/lambda-managed-instances-getting-started.html) を使う。診断には呼び出し結果と CloudFormation のイベントを利用する。
+[Lambda Managed Instances の GPU 対応](https://docs.aws.amazon.com/lambda/latest/dg/lambda-managed-instances-gpu.html) を使い、同じ実行環境に両モデルを保持する。[CloudFormation](../tools/gpu_lambda/smoke.yaml) は G6.xlarge（NVIDIA L4、24 GB）のみを許可する。東京の EC2 オンデマンド G/VT 枠がちょうど 4 vCPU の場合に限り、1 台分の試験を行う。1 実行環境・同時 1 リクエスト。最小数は 0。モデルをイメージに同梱して関数からの外部通信を不要にする。実行ロールにはデータアクセス権限を付けず、容量プロバイダーには専用の [オペレーターロール](https://docs.aws.amazon.com/lambda/latest/dg/lambda-managed-instances-getting-started.html) を使う。診断には呼び出し結果と CloudFormation のイベントを利用する。
 
 - [Chronos-3 Base](https://huggingface.co/amazon/chronos-3-base) で 2 地点の過去 168 時間から 24 時間を予測する。各地点の分位点ごとの形状と有限性を確認し、中央値の先頭 3 時間を返す。
 - [Strands Decider 2B](https://huggingface.co/StrandsAgents/strands-decider-2B-qwen3.5-v1-2610) と [Qwen3.5-2B-Base](https://huggingface.co/Qwen/Qwen3.5-2B-Base) で日本語の架空の試合告知を分類する。会場と参加形式の選択値・信頼度を返す。期待は indoor と seated。2 つの推論は独立しており、人流予測への改善効果は測らない。
@@ -28,7 +28,13 @@ aws sts get-caller-identity --region ap-northeast-1
 tools/gpu_lambda/trial.sh check
 ```
 
-[試験スクリプト](../tools/gpu_lambda/trial.sh) の実行前に、承認済みの 12 桁のアカウント番号を EXPECTED_ACCOUNT に設定する。check は書き込みを行わない。東京の EC2 オンデマンド G/VT 枠（L-DB2E81BA）が 4 未満なら終了コード 3。利用中の G/VT があると残り枠が不足することがある。申請受理だけでは起動できない。デフォルト VPC のうち G6.xlarge の提供がある AZ の既定サブネットを使う。実際の空き容量、権限、イメージの起動時間は実機で確認する。
+[試験スクリプト](../tools/gpu_lambda/trial.sh) の実行前に、承認済みの 12 桁のアカウント番号を EXPECTED_ACCOUNT に設定する。check は書き込みを行わない。東京の EC2 オンデマンド G/VT 枠（L-DB2E81BA）が 4 vCPU と一致しなければ、4 を超える場合も終了コード 3 で止まる。利用中の G/VT があると残り枠が不足することがある。申請受理だけでは起動できない。デフォルト VPC のうち G6.xlarge の提供がある AZ の既定サブネットを使う。実際の空き容量、権限、イメージの起動時間は実機で確認する。
+
+### 4 vCPU での事前確認
+
+2026 年 12 月 13 日の初回試験では、EC2 の枠が 4 vCPU に増えた後も、Lambda の容量プロバイダーに MaxVCpuCount を 4 と指定すると推奨下限を下回るという理由で作成が拒否された。これは関数の作成前で、モデルや GPU メモリの不足は確認されていない。
+
+[GPU の利用枠](https://docs.aws.amazon.com/lambda/latest/dg/lambda-managed-instances-gpu.html) と [容量プロバイダーの設定](https://docs.aws.amazon.com/lambda/latest/dg/lambda-managed-instances-capacity-providers.html) を確認し、再試験では任意の MaxVCpuCount を省略した。EC2 の枠を変更せず、東京で容量プロバイダーが Active になることを確認した。Lambda 側の既定値は 400 vCPU であり、スタック単体では 1 台に制限できない。手動で直接配備しない。スクリプトは開始時・関数の追加直前・各呼び出し直前に EC2 枠を再確認する。試験中に枠を変更しないこと。
 
 ## 費用と実行
 
@@ -38,11 +44,11 @@ tools/gpu_lambda/trial.sh check
 tools/gpu_lambda/trial.sh run-once
 ```
 
-最初に出力された toyama-gpu- で始まる一意名を控える。一時 ECR を作成し、ダイジェスト指定でスタックを作成する。新規の専用ロールを作るため CAPABILITY_IAM が必要。関数の公開バージョンを指定し、起動待ちのスロットリング等は最大 24 回まで再試行する。推論失敗は再実行しない。結果は .artifacts/gpu/ の試験名別フォルダーに保存する。モデルの初回ロード、推論時間と GPU メモリを記録する。イメージ取得・環境準備を含む時間は別に確認する。
+最初に出力された toyama-gpu- で始まる一意名を控える。最初は ImageUri を空にして容量プロバイダー・ロール・セキュリティグループだけを作成する。作成成功後に一時 ECR へ転送し、ダイジェストで固定した ImageUri を渡して同じスタックに関数とバージョンを追加する。新規の専用ロールを作るため CAPABILITY_IAM が必要。関数の公開バージョンを指定し、起動待ちのスロットリング等は最大 24 回まで再試行する。推論失敗は再実行しない。結果は .artifacts/gpu/ の試験名別フォルダーに保存する。モデルの初回ロード、推論時間と GPU メモリを記録する。イメージ取得・環境準備を含む時間は別に確認する。
 
 ## 停止と復旧
 
-正常終了、失敗、割り込み時にスタックを削除して完了を待ち、今回作成した ECR を削除する。応答を失った場合も試験名と TrialId タグを照合する。強制終了や認証切れで撤収に失敗した場合は、次の手順で確認する。
+正常終了、失敗、割り込み時にスタックの所有タグを確認して削除する。更新中ならキャンセルを 1 回要求し、ロールバックやクリーンアップの終了を待つ。撤収時の状態確認は約 15 分を上限にする。スタックの消滅を確認した後だけ今回の ECR を削除する。消滅を確認できない場合は、復旧に必要なイメージを残して異常終了する。応答を失った場合も試験名と TrialId タグを照合する。強制終了や認証切れで撤収に失敗した場合は、次の手順で確認する。
 
 1. 東京の CloudFormation と ECR で控えた試験名を探す。タグ TrialId が .artifacts/gpu/ の同名フォルダー内の owner と一致することを確認する。他のリソースには触れない。
 2. 試験スタックを削除する。DELETE_FAILED ならイベントの理由を確認し、必要な権限を復旧して削除を再試行する。関数と容量プロバイダーの消滅、EC2 の終了を確認する。停止完了まで課金が続く可能性がある。

@@ -3,11 +3,14 @@ Description: One private Toyama Pulse GPU smoke test. Delete the stack after inv
 Parameters:
   ImageUri:
     Type: String
-    AllowedPattern: '[0-9]{12}\.dkr\.ecr\.ap-northeast-1\.amazonaws\.com/toyama-gpu-[a-z0-9]+@sha256:[a-f0-9]{64}'
+    Default: ''
+    AllowedPattern: '(?:[0-9]{12}\.dkr\.ecr\.ap-northeast-1\.amazonaws\.com/toyama-gpu-[a-z0-9]+@sha256:[a-f0-9]{64})?'
   Vpc:
     Type: AWS::EC2::VPC::Id
   Subnets:
     Type: List<AWS::EC2::Subnet::Id>
+Conditions:
+  DeployFunction: !Not [!Equals [!Ref ImageUri, '']]
 Resources:
   Network:
     Type: AWS::EC2::SecurityGroup
@@ -52,9 +55,8 @@ Resources:
       InstanceRequirements:
         Architectures: [x86_64]
         AllowedInstanceTypes: [g6.xlarge]
-      CapacityProviderScalingConfig:
-        MaxVCpuCount: 4
   Inference:
+    Condition: DeployFunction
     Type: AWS::Lambda::Function
     Properties:
       FunctionName: !Ref AWS::StackName
@@ -63,6 +65,12 @@ Resources:
       Code:
         ImageUri: !Ref ImageUri
       Role: !GetAtt Execution.Arn
+      Environment:
+        Variables:
+          USER: lambda
+          HOME: /tmp
+          TRITON_CACHE_DIR: /tmp/triton
+          TORCHINDUCTOR_CACHE_DIR: /tmp/torchinductor
       MemorySize: 8192
       Timeout: 300
       EphemeralStorage:
@@ -75,6 +83,7 @@ Resources:
           ExecutionEnvironmentMemoryGiBPerVCpu: 4
           PerExecutionEnvironmentMaxConcurrency: 1
   SmokeVersion:
+    Condition: DeployFunction
     Type: AWS::Lambda::Version
     Properties:
       FunctionName: !Ref Inference
@@ -83,4 +92,5 @@ Resources:
         MaxExecutionEnvironments: 1
 Outputs:
   Version:
+    Condition: DeployFunction
     Value: !GetAtt SmokeVersion.Version
