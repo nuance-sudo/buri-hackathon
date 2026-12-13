@@ -6,9 +6,16 @@ import { digest, history, normalize, selectVersion, timestampJst } from "./recei
 import type { Camera } from "./receipts.js";
 import { cameras } from "./runtime.js";
 
-// Fixed three-day programmes only. Do not infer that a future edition will take place.
-const STARTS = { sanno: "05-31", owara: "09-01" } as const;
-type Series = keyof typeof STARTS;
+// These windows restrict eligibility. Each edition still needs its own announcement.
+const CONFERENCE_CENTER = "toyama-international-conference-center";
+const PROGRAMMES = {
+  sanno: { days: 3, firstHour: 5, lastHour: 23 },
+  owara: { days: 3, firstHour: 5, lastHour: 23 },
+  fireworks: { days: 1, firstHour: 17, lastHour: 23 },
+  marathon: { days: 1, firstHour: 5, lastHour: 23 },
+  burikaigi: { days: 2, firstHour: 9, lastHour: 19 },
+} as const;
+type Series = keyof typeof PROGRAMMES;
 interface Edition {
   series_id: Series;
   date: string;
@@ -16,6 +23,7 @@ interface Edition {
   published_at: string;
   fetched_at: string;
   source: string;
+  venue_id?: string;
   exclude_dates: string[];
   cancelled_days?: number[];
 }
@@ -29,6 +37,34 @@ export interface AnnualEvent {
 
 const shift = (date: string, days: number) =>
   new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
+
+function firstDay(series: Series, year: number): string | undefined {
+  switch (series) {
+    case "sanno": return year + "-05-31";
+    case "owara": return year + "-09-01";
+    case "fireworks": return year + "-08-01";
+    case "marathon": {
+      const first = year + "-11-01";
+      return shift(first, (7 - new Date(first).getUTCDay()) % 7);
+    }
+    case "burikaigi":
+      // Only this pair has comparable dates and a verified common venue.
+      if (year === 2026) return "2026-01-09";
+      if (year === 2027) return "2027-01-08";
+      return undefined;
+  }
+}
+
+function matchDay(day: string) {
+  const year = Number(day.slice(0, 4));
+  for (const series of Object.keys(PROGRAMMES) as Series[]) {
+    const start = firstDay(series, year);
+    const previous = firstDay(series, year - 1);
+    if (!start || !previous) continue;
+    const index = (Date.parse(day) - Date.parse(start)) / 86_400_000;
+    if (index >= 0 && index < PROGRAMMES[series].days) return { series, start, previous, index };
+  }
+}
 
 function edition(rows: Edition[], series: Series, date: string, cutoff: string) {
   const eligible: Edition[] = [];
@@ -46,7 +82,7 @@ function edition(rows: Edition[], series: Series, date: string, cutoff: string) 
         typeof row.source !== "string" || !/^https:\/\/[^/\s]+/.test(row.source) ||
         !Array.isArray(row.exclude_dates) || !row.exclude_dates.every(isIsoDate) ||
         (row.cancelled_days !== undefined && (!Array.isArray(row.cancelled_days) ||
-          !row.cancelled_days.every(n => [1, 2, 3].includes(n))))) {
+          !row.cancelled_days.every(n => Number.isInteger(n) && n >= 1 && n <= PROGRAMMES[series].days)))) {
       throw new Error("Invalid annual event record");
     }
     eligible.push(row);
@@ -58,7 +94,7 @@ function edition(rows: Edition[], series: Series, date: string, cutoff: string) 
     timestampJst(a.fetched_at).localeCompare(timestampJst(b.fetched_at)));
   const [selected] = eligible;
   if (!selected) return;
-  const payload = (e: Edition) => JSON.stringify([e.date, e.status, e.exclude_dates, e.cancelled_days ?? []]);
+  const payload = (e: Edition) => JSON.stringify([e.date, e.status, e.venue_id, e.exclude_dates, e.cancelled_days ?? []]);
   for (const candidate of eligible.slice(1)) {
     if (timestampJst(candidate.published_at) !== timestampJst(selected.published_at)) break;
     if (payload(candidate) !== payload(selected)) throw new Error("Conflicting annual event revisions");
@@ -73,20 +109,21 @@ function median(values: number[]) {
 }
 
 export function annualForDay(root: string, day: string, cutoff: string): AnnualEvent | undefined {
-  const year = Number(day.slice(0, 4));
-  const series = (Object.keys(STARTS) as Series[]).find(id =>
-    day >= year + "-" + STARTS[id] && day <= shift(year + "-" + STARTS[id], 2));
+  const match = matchDay(day);
   const path = join(root, "annual-events.json");
-  if (!series || !existsSync(path)) return;
+  if (!match || !existsSync(path)) return;
+  const { series, start, previous, index } = match;
+  const { firstHour, lastHour } = PROGRAMMES[series];
   const asOf = timestampJst(cutoff);
   const rows = JSON.parse(readFileSync(path, "utf8")) as Edition[];
   if (!Array.isArray(rows)) throw new Error("Expected an annual event calendar");
-  const start = year + "-" + STARTS[series];
-  const index = (Date.parse(day) - Date.parse(start)) / 86_400_000;
   const current = edition(rows, series, start, asOf);
-  const prior = edition(rows, series, (year - 1) + "-" + STARTS[series], asOf);
+  const prior = edition(rows, series, previous, asOf);
   if (current?.status !== "scheduled" || prior?.status !== "held" ||
       current.cancelled_days?.includes(index + 1) || prior.cancelled_days?.includes(index + 1)) return;
+
+  if (series === "burikaigi" &&
+      (current.venue_id !== CONFERENCE_CENTER || prior.venue_id !== CONFERENCE_CENTER)) return;
 
   const reference = shift(prior.date, index);
   const excluded = new Set(prior.exclude_dates);
@@ -103,6 +140,7 @@ export function annualForDay(root: string, day: string, cutoff: string): AnnualE
     return points.map(p => p.passing_count as number);
   };
   for (const camera of cameras) {
+    if (series === "burikaigi" && !["14", "15"].includes(camera.location_id)) continue;
     const actual = read(camera, reference);
     if (!actual) continue;
     const controls: number[][] = [];
@@ -110,12 +148,13 @@ export function annualForDay(root: string, day: string, cutoff: string): AnnualE
       const date = shift(reference, -7 * week);
       const md = date.slice(5);
       if (excluded.has(date) || (md >= "04-29" && md <= "05-05") || (md >= "08-13" && md <= "08-16")) continue;
-      const previous = read(camera, date);
-      if (previous) controls.push(previous);
+      if (md >= "12-29" || md <= "01-03") continue;
+      const control = read(camera, date);
+      if (control) controls.push(control);
     }
     if (controls.length < 3) continue;
     offsets[camera.location_id] = actual.map((value, h) =>
-      h < 5 ? 0 : (value - median(controls.map(values => values[h]))) / 2);
+      h < firstHour || h > lastHour ? 0 : (value - median(controls.map(values => values[h]))) / 2);
   }
   if (!Object.keys(offsets).length) return;
   return {

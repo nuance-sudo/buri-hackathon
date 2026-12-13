@@ -42,8 +42,10 @@ describe("annual event adjustment", () => {
     writeFileSync(join(root, "annual-events.json"), JSON.stringify(entries));
   }
 
-  function save(day: string, count: number, opts: { atFive?: number | ""; notice?: boolean; received?: string } = {}) {
-    const [target] = rangeTargets({ from: day, to: day }, [camera]);
+  function save(day: string, count: number, opts: {
+    atFive?: number | ""; notice?: boolean; received?: string; locationId?: string;
+  } = {}) {
+    const [target] = rangeTargets({ from: day, to: day }, [{ ...camera, location_id: opts.locationId ?? camera.location_id }]);
     const receipt = saveReceipt(root, target, { status: "available", http_status: 200 },
       opts.received ?? fetched, csv(count, opts.atFive, opts.notice));
     expect(receipt.status).toBe("available");
@@ -197,6 +199,175 @@ describe("annual event adjustment", () => {
     validHistory();
     save(historicalDay, 0, { received: "2026-06-04T12:00:00+09:00" });
     expect(annualForDay(root, targetDay, cutoff)).toBeUndefined();
+  });
+
+  it("applies fireworks adjustment only on August 1 from 17:00 through 23:00", () => {
+    const old = { ...prior, series_id: "fireworks", date: "2025-08-01" };
+    const next = {
+      ...current, series_id: "fireworks", date: "2026-08-01",
+      published_at: "2026-07-31T18:00:00+09:00", fetched_at: "2026-07-31T19:00:00+09:00",
+    };
+    const asOf = "2026-07-31T20:00:00+09:00";
+    save("2025-08-01", 85);
+    save("2025-07-25", 10);
+    save("2025-07-18", 20);
+    save("2025-07-11", 30);
+    save("2025-07-04", 40);
+    calendar(old, next);
+
+    expect(annualForDay(root, next.date, asOf)).toMatchObject({
+      series_id: "fireworks", day_index: 1,
+      offsets: { "07": [...Array<number>(17).fill(0), ...Array<number>(7).fill(30)] },
+    });
+    expect(annualForDay(root, "2026-08-02", asOf)).toBeUndefined();
+    calendar(old, { ...next, date: "2026-08-02" });
+    expect(annualForDay(root, next.date, asOf)).toBeUndefined();
+  });
+
+  it("uses the prior year's first Sunday in November for the marathon and respects the cutoff", () => {
+    const old = { ...prior, series_id: "marathon", date: "2025-11-02" };
+    const next = {
+      ...current, series_id: "marathon", date: "2026-11-01",
+      published_at: "2026-10-31T18:00:00+09:00", fetched_at: "2026-10-31T19:00:00+09:00",
+    };
+    const asOf = "2026-10-31T20:00:00+09:00";
+    save("2025-11-02", 95);
+    save("2025-11-01", 999); // The current edition's calendar date fell on Saturday in 2025.
+    save("2025-10-26", 10);
+    save("2025-10-19", 20);
+    save("2025-10-12", 30);
+    save("2025-10-05", 40);
+    calendar(old, next);
+
+    expect(annualForDay(root, next.date, "2026-10-31T17:59:59+09:00")).toBeUndefined();
+    expect(annualForDay(root, next.date, "2026-10-31T18:30:00+09:00")).toBeUndefined();
+    const result = annualForDay(root, next.date, asOf);
+    expect(result).toMatchObject({
+      series_id: "marathon", day_index: 1,
+      offsets: { "07": [...Array<number>(5).fill(0), ...Array<number>(19).fill(35)] },
+    });
+    expect(annualForDay(root, "2026-11-02", asOf)).toBeUndefined();
+
+    calendar(
+      old, next,
+      { ...next, status: "cancelled", published_at: "2026-10-31T19:30:00+09:00",
+        fetched_at: "2026-10-31T20:05:00+09:00" },
+    );
+    expect(annualForDay(root, next.date, asOf)).toEqual(result);
+    expect(annualForDay(root, next.date, "2026-10-31T20:05:00+09:00")).toBeUndefined();
+
+    calendar({ ...old, date: "2025-11-01" }, next);
+    expect(annualForDay(root, next.date, asOf)).toBeUndefined();
+  });
+
+  it.each([
+    ["fireworks", "2026-08-01", "2026-07-31T20:00:00+09:00"],
+    ["marathon", "2026-11-01", "2026-10-31T20:00:00+09:00"],
+  ])("rejects a day-two cancellation for the one-day %s programme", (series, day, asOf) => {
+    calendar({
+      ...current, series_id: series, date: day, cancelled_days: [2],
+      published_at: "2026-07-01T09:00:00+09:00", fetched_at: "2026-07-02T09:00:00+09:00",
+    });
+    expect(() => annualForDay(root, day, asOf)).toThrow("Invalid annual event record");
+  });
+
+  describe("BuriKaigi adjustment", () => {
+    const venue = "toyama-international-conference-center";
+    const series = "burikaigi";
+    const firstEdition = {
+      ...prior, series_id: series, date: "2026-01-09", venue_id: venue,
+      published_at: "2026-01-11T09:00:00+09:00", fetched_at: "2026-01-11T12:00:00+09:00",
+      exclude_dates: [],
+    };
+    const nextEdition = {
+      ...current, series_id: series, date: "2027-01-08", venue_id: venue,
+      published_at: "2026-12-01T09:00:00+09:00", fetched_at: "2026-12-01T12:00:00+09:00",
+    };
+    const asOf = "2027-01-07T20:00:00+09:00";
+    const eventHours = (delta: number) => [
+      ...Array<number>(9).fill(0), ...Array<number>(11).fill(delta), ...Array<number>(4).fill(0),
+    ];
+
+    function saveBuriKaigiHistory() {
+      const observations = [
+        ["2026-01-08", 900, 900], // Wrong reference weekday for the Friday forecast.
+        ["2026-01-09", 85, 45],
+        ["2026-01-10", 185, 85],
+        ["2026-01-02", 4000, 4000], // The New Year break excludes both of these days.
+        ["2026-01-03", 4000, 4000],
+        ["2025-12-26", 10, 10],
+        ["2025-12-19", 20, 20],
+        ["2025-12-12", 30, 30],
+        ["2025-12-05", 40, 40],
+        ["2025-12-27", 90, 90],
+        ["2025-12-20", 100, 100],
+        ["2025-12-13", 110, 110],
+        ["2025-12-06", 120, 120],
+      ] as const;
+      for (const [day, civicPlaza, parking] of observations) {
+        save(day, civicPlaza, { locationId: "14" });
+        save(day, parking, { locationId: "15" });
+        save(day, civicPlaza, { locationId: "07" });
+      }
+    }
+
+    it("matches Friday and Saturday and adjusts only eligible locations and hours", () => {
+      saveBuriKaigiHistory();
+      calendar(firstEdition, nextEdition);
+
+      const friday = annualForDay(root, "2027-01-08", asOf);
+      const saturday = annualForDay(root, "2027-01-09", "2027-01-08T20:00:00+09:00");
+      expect(friday).toMatchObject({ series_id: series, day_index: 1 });
+      expect(saturday).toMatchObject({ series_id: series, day_index: 2 });
+      expect(friday?.offsets).toEqual({ "14": eventHours(30), "15": eventHours(10) });
+      expect(saturday?.offsets).toEqual({ "14": eventHours(40), "15": eventHours(-10) });
+      expect(annualForDay(root, "2027-01-07", asOf)).toBeUndefined();
+      expect(annualForDay(root, "2027-01-10", asOf)).toBeUndefined();
+    });
+
+    it("requires a published schedule and the conference center in both editions", () => {
+      saveBuriKaigiHistory();
+      const { venue_id: _priorVenue, ...unnamedPrior } = firstEdition;
+      const { venue_id: _currentVenue, ...unnamedCurrent } = nextEdition;
+      for (const editions of [
+        [firstEdition],
+        [firstEdition, { ...nextEdition, status: "held" }],
+        [firstEdition, { ...nextEdition, fetched_at: "2027-01-07T21:00:00+09:00" }],
+        [firstEdition, { ...nextEdition, venue_id: "other-venue" }],
+        [unnamedPrior, nextEdition],
+        [firstEdition, unnamedCurrent],
+      ]) {
+        calendar(...editions);
+        expect(annualForDay(root, nextEdition.date, asOf)).toBeUndefined();
+      }
+    });
+
+    it("leaves the 2026 edition unadjusted when the 2025 venue differed", () => {
+      const observed2025 = [
+        ["2025-01-10", 85],
+        ["2024-12-27", 10],
+        ["2024-12-20", 20],
+        ["2024-12-13", 30],
+        ["2024-12-06", 40],
+      ] as const;
+      for (const [day, count] of observed2025) {
+        save(day, count, { locationId: "14", received: "2025-01-12T12:00:00+09:00" });
+      }
+      const edition2025 = {
+        ...firstEdition, date: "2025-01-10", venue_id: "other-venue",
+        published_at: "2025-01-12T09:00:00+09:00", fetched_at: "2025-01-12T12:00:00+09:00",
+      };
+      const edition2026 = {
+        ...firstEdition, status: "scheduled", published_at: "2025-12-01T09:00:00+09:00",
+        fetched_at: "2025-12-01T12:00:00+09:00",
+      };
+      const issue2026 = "2026-01-08T20:00:00+09:00";
+      calendar({ ...edition2025, venue_id: venue }, edition2026);
+      expect(annualForDay(root, edition2026.date, issue2026)).toBeUndefined();
+
+      calendar(edition2025, edition2026);
+      expect(annualForDay(root, edition2026.date, issue2026)).toBeUndefined();
+    });
   });
 
   it("preserves a missing forecast and clips a negative adjusted count to zero", () => {
