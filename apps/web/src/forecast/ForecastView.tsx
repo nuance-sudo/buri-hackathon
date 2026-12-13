@@ -109,7 +109,7 @@ function Published({ days, sites, primaryId, setPrimary, date, basemap, setMapCh
   if (!day.sites.some(s => sites.some(site => site.locationId === s.locationId))) {
     return <main className="forecast-empty"><p role="alert">予測と地図で一致する地点がありません。</p></main>;
   }
-  return <main className="forecast-layout">
+  return <main className="forecast-layout" data-layer={layer}>
     <aside className="forecast-panel" aria-label="人流予測の設定と結果">
       <section className="forecast-setup">
         <div className="forecast-row"><h1>人流予測</h1><span>{synthetic ? "合成データ" : "事前発行"} · JST</span></div>
@@ -165,7 +165,7 @@ function Published({ days, sites, primaryId, setPrimary, date, basemap, setMapCh
       <div className="forecast-key">
         {layer !== "predicted" && !hasActual ? "実測未到着 · 観測日の翌日以降に照合" : layer === "error"
           ? <>過小予測<i className="diverging" />過大予測 <span>予測 − 実測</span></>
-          : <>0<i />{count(maxValue)} 人 <span>破線は{layer === "predicted" ? "予測なし" : "未計測"}</span></>}
+          : <>0<i />{count(maxValue)} 人 <span>{layer === "predicted" ? "破線＝予測" : "実線＝実測"} · 灰色＝データなし</span></>}
       </div>
     </section>
     <ForecastTimeline name={selected.displayName} predictions={series} observations={row?.observations ?? null}

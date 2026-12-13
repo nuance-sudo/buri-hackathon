@@ -41,6 +41,14 @@ test("switches forecast days, models, time and sites and separates pending, miss
   await expect(page.locator(".forecast-count")).toHaveText("0 人");
   await expect(page.locator(".forecast-pair")).toContainText("未到着");
   await expect(page.locator('[data-location="SYN_CAM_01"]')).toHaveAccessibleName("Synthetic CAM 01 予測 0");
+  const forecast = page.locator(".forecast-line");
+  const observed = page.locator(".observed-line");
+  await expect(forecast).not.toHaveCSS("stroke-dasharray", "none");
+  await expect(observed).toHaveCount(0);
+  await expect(page.locator(".forecast-timeline .forecast-key")).toHaveCSS("border-top-style", "dashed");
+  await expect(page.locator(".forecast-timeline .observed-key")).toHaveCSS("border-top-style", "solid");
+  await expect(page.locator('[data-location="SYN_CAM_01"] .site-label')).toHaveCSS("border-top-style", "dashed");
+  await expect(page.locator('[data-location="SYN_CAM_03"] .site-label')).toHaveCSS("border-top-style", "solid");
   await page.getByRole("button", { name: "Chronos-3 Mini" }).click();
   await expect(page.locator(".forecast-count")).toHaveText("7 人");
   await page.getByRole("slider", { name: "予測時刻" }).press("ArrowRight");
@@ -50,6 +58,17 @@ test("switches forecast days, models, time and sites and separates pending, miss
   await page.getByRole("button", { name: "予測 − 実測" }).click();
   await expect(page.locator(".forecast-map-title")).toContainText("実測未到着");
   await page.getByLabel("予測対象日").selectOption("2026-05-04");
+  await page.getByLabel("予測地点").selectOption("SYN_CAM_01");
+  // At equal values, draw the dashed line last so the solid line shows through the gaps.
+  await expect(observed).toHaveCSS("stroke-dasharray", "none");
+  await expect(observed).not.toHaveCSS("stroke", await forecast.evaluate(el => getComputedStyle(el).stroke));
+  await expect(page.locator(".observed-line ~ .forecast-line")).toHaveAttribute("d", await observed.getAttribute("d"));
+  await page.getByLabel("予測地点").selectOption("SYN_CAM_02");
+  await page.getByRole("button", { name: "実測", exact: true }).click();
+  const marker = page.locator('[data-location="SYN_CAM_02"]');
+  await expect(marker).toHaveAccessibleName("Synthetic CAM 02 実測 10");
+  await expect(marker.locator(".site-label")).toHaveCSS("border-top-style", "solid");
+  await page.screenshot({ path: info.outputPath("forecast-observed.png") });
   await page.getByRole("button", { name: "予測 − 実測" }).click();
   await expect(page.locator('[data-location="SYN_CAM_02"]')).toHaveAttribute("data-change","up");
   await expect(page.locator(".forecast-pair")).toContainText("+2 人");

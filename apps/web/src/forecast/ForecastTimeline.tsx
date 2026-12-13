@@ -121,8 +121,9 @@ export function ForecastTimeline({ name, predictions, observations, hour, onHour
             </g>
           ))}
           <path d={areaPath(predictions, x, y)} fill={`url(#${gradientId})`} />
-          <path className="forecast-line" d={waveform(predictions, x, y)} />
           {observations && <path className="observed-line" d={waveform(observations, x, y)} />}
+          {/* Draw the dashed forecast above observations so both are visible when they overlap. */}
+          <path className="forecast-line" d={waveform(predictions, x, y)} />
           <line className="forecast-cursor" x1={currentX} x2={currentX} y1={plotTop} y2={plotBottom} />
           {markers(predictions, "forecast-point", 3.8)}
           {observations && markers(observations, "observed-point", 5.5)}

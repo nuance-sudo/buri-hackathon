@@ -31,6 +31,11 @@
 .forecast-layout select { padding: 7px 9px; font-size: .875rem; font-weight: 650; }
 .forecast-panel .segment { display: grid; grid-template-columns: 1fr 1fr 1.5fr; }
 .forecast-panel .segment button { padding: 7px 3px; }
+.forecast-layout[data-layer="predicted"] { --reading-color: var(--mint); --reading-line: dashed; }
+.forecast-layout[data-layer="observed"] { --reading-color: var(--amber); --reading-line: solid; }
+.forecast-layout[data-layer="observed"] .forecast-panel .segment button[aria-pressed="true"] {
+  color: var(--amber); border-color: var(--amber); background: #382d21; box-shadow: none;
+}
 .forecast-reading { background: linear-gradient(115deg, #163532, #11252c 95%); }
 .forecast-reading select { margin-bottom: 13px; }
 .forecast-reading .forecast-row b { font-size: .8rem; }
@@ -60,10 +65,21 @@
 .forecast-panel :is(caption,thead) { color: var(--mint); }
 .forecast-map { display: grid; position: relative; grid-template-rows: auto 1fr; overflow: hidden; }
 .forecast-map .map-frame { min-height: 0; border-width: 1px 0 0; border-radius: 0; }
-.forecast-map .map-point[data-focus="primary"] .site-label { color: #eafff8; background: #153d3b; border-color: var(--mint); }
+/* Keep the volume scale on the markers. Only a valid forecast gets a dashed label. */
+.forecast-map .map-point .site-label { border-style: var(--reading-line, solid); }
+.forecast-map .map-point[data-focus="primary"] .site-label {
+  background: #112831; color: var(--reading-color, white); border-color: currentColor;
+}
+.forecast-map .map-point[data-state="missing"] .site-label {
+  color: #b2bdc5; background: #202c33; border: 1px solid #59656b;
+}
 .forecast-map-title { padding: 10px 14px; display: flex; align-items: center; gap: 14px; }
 .forecast-map-title h2 { font-size: .93rem; }
-.forecast-map-title h2 span { margin-left: 5px; color: var(--mint); }
+.forecast-map-title h2 span { margin-left: 5px; color: var(--reading-color, white); }
+.forecast-layout:not([data-layer="error"]) .forecast-map-title h2 span::before {
+  content: ""; display: inline-block; width: 20px; margin-right: 5px;
+  vertical-align: middle; border-top: 2px var(--reading-line) currentColor;
+}
 .forecast-map-title strong { font-size: .78rem; font-weight: 500; }
 .forecast-map-title > span { font-size: .78rem; color: var(--muted); }
 .forecast-map-title .segment { margin-left: auto; }
@@ -103,7 +119,17 @@
   .forecast-map-title strong { order: 3; flex-basis: 100%; font-size: .71rem; }
   .forecast-map-title h2, .forecast-map-title > span { font-size: .75rem; }
   .forecast-map-title .segment button { padding: 4px; font-size: .7rem; }
-  .forecast-map > .forecast-key { left: 7px; bottom: 6px; font-size: .66rem; }
+  .forecast-map .forecast-key i { width: clamp(34px, 11vw, 82px); }
+  .forecast-map > .forecast-key {
+    position: static; justify-content: center; padding: 7px 4px; gap: 5px; flex-wrap: wrap;
+    border-width: 1px 0 0; border-radius: 0; font-size: .66rem;
+  }
+}
+@media (max-width: 480px) {
+  .forecast-map-title { display: grid; grid-template-columns: 1fr auto; }
+  .forecast-map-title strong { grid-area: 2 / 1; }
+  .forecast-map-title > span { grid-area: 1 / 2; justify-self: end; }
+  .forecast-map-title .segment { grid-area: 2 / 2; }
 }
 @media (max-width: 390px) {
   .topbar .brand-mark { display: none; }
