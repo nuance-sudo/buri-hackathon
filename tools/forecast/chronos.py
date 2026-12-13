@@ -1,6 +1,7 @@
 """Optional numerical Chronos-3 Mini comparator. No network or ML imports in Stage 1."""
 from datetime import timedelta
 import hashlib
+from importlib.metadata import version
 import math
 import os
 from pathlib import Path
@@ -38,7 +39,8 @@ def forecast(history, target_day, locations, predict_medians):
     return result
 
 
-def make_chronos(revision: str):
+def load_chronos_medians(revision: str):
+    """Load the pinned offline CPU model and return its hourly predictor and metadata."""
     if revision != REVISION:
         raise ValueError(f"Expected amazon/chronos-3-mini revision {REVISION}")
     model_path = Path(os.environ.get("CHRONOS_MODEL_DIR", ".artifacts/chronos"))
@@ -66,15 +68,21 @@ def make_chronos(revision: str):
             )
             return [output[0, median].tolist() for output in outputs]
 
-    def predict(history, target_day, locations):
-        return forecast(history, target_day, locations, predict_medians)
-
-    from importlib.metadata import version
-    predict.metadata = {
+    metadata = {
         "model": "amazon/chronos-3-mini", "revision": revision, "sha256": FILES,
         "context_days": CONTEXT_DAYS, "seed": 0, "device": "cpu", "threads": 1,
         "quantile": 0.5, "dtype": "float32", "cross_learning": False,
         "context_upsampling": False, "snap_integers": False,
         "libraries": {name: version(name) for name in ("chronos-forecasting", "transformers", "torch")},
     }
+    return predict_medians, metadata
+
+
+def make_chronos(revision: str):
+    predict_medians, metadata = load_chronos_medians(revision)
+
+    def predict(history, target_day, locations):
+        return forecast(history, target_day, locations, predict_medians)
+
+    predict.metadata = metadata
     return predict

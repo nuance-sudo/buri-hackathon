@@ -91,3 +91,5 @@ make verify
 ```
 
 合成データで 404 からの復帰、HTTP 再試行、訂正、未来の取得分の除外、台帳と原本の照合、重複と欠測の扱いを確認します。実データの取得結果は開発環境の `.artifacts/` に保存します。AWS での定期実行と S3 への保存は [#45](https://github.com/nuance-sudo/buri-hackathon/issues/45) で扱います。
+
+前日分が届いてから今日の残り時間を予測し直す手順は、[当日版の更新](forecast-today.md) を参照してください。
