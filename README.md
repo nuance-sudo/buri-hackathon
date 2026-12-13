@@ -32,7 +32,9 @@ TOYAMA PULSE は、富山市中心市街地（富山駅〜総曲輪・西町の�
 
 ### FORECAST — 翌日の人流と実測を見比べる（計画）
 
-[収集済みの人流](docs/forecast-data.md) を使って過去検証を始めます。並行して 2026 年 12 月 6 日以降の差分を取り込み、天気予報の履歴を保存します。
+[人流予測の検証レポート（HTML）](docs/forecast-study.html) をダウンロードしてブラウザで開くと、過去 4 週の同曜日・同時刻平均と Chronos-3 Mini の予測を地点別に比較できます。ゼロショット予測の仕組みと、降水予報・休日・雪・イベントの情報を加えた結果を紹介します。
+
+[収集済みの人流](docs/forecast-data.md) を使って過去検証を行い、並行して 2026 年 12 月 6 日以降の差分を取り込み、天気予報の履歴を保存します。
 
 27 地点の翌日の時間帯別通過数を予測し、実測の公開後に答え合わせをします。曜日・時間帯別の平均や前週値を基準に Chronos-3 Mini を比較します。予測発行時刻、対象時刻、モデル版、比較できた件数、誤差を示し、実測の未到着や欠測を区別します。過去データでの再現実験と事前に発行した予測は分けて報告します。 [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) · [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) · [#35](https://github.com/nuance-sudo/buri-hackathon/issues/35)
 

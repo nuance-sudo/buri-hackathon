@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#102c3b">
+<title>富山の人流は、どこまで予測できる？｜TOYAMA PULSE　時系列分析 2026.12.13</title>
+<style>
+:root{--ink:#102c3b;--muted:#496271;--sub:#d9e4e4;--teal:#006e66;--mint:#65ebc8;--orange:#b04b15;--wash:#e8f6f2;--sea:#0a8176}
+*{box-sizing:border-box}
+html{scroll-padding-top:65px;scroll-behavior:smooth}
+body{margin:0;font:16px/1.75 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,"Noto Sans JP",sans-serif;color:var(--ink);background:#edf1f0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+a{color:var(--teal);text-decoration-thickness:1px;text-underline-offset:3px}
+button,select,input{font:inherit;color:inherit;cursor:pointer;accent-color:var(--teal)}
+:focus-visible{outline:3px solid #f29546;outline-offset:3px}
+nav{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;border-bottom:1px solid #ffffff22}
+nav>div,main{max-width:1160px;margin:auto}
+nav>div,.flex,.eyebrow,.brand,.tabs,.legend,.tags{display:flex;align-items:center;gap:16px}
+nav>div{height:60px;padding:0 4%;justify-content:space-between;max-width:1250px}
+.brand{letter-spacing:.13em;font:bold 15px Arial;letter-spacing:.14em;gap:10px;white-space:nowrap}
+.tabs{gap:22px}
+.tabs a{font-size:14px;color:#c0d5dd;text-decoration:none}
+.tabs a:hover,.tabs a[aria-current]{color:var(--mint)}
+nav button{background:none;border:1px solid #ffffff60;border-radius:6px;font-size:13px;padding:3px 13px}
+nav button:hover{background:#ffffff15}
+section{background:white;margin:0 0 22px;padding:50px 6% 54px;position:relative}
+section:first-child{padding-top:0}
+.cover{isolation:isolate;background:var(--ink);color:white;margin:0 -6.82% 36px;padding:38px 6.82% 40px;position:relative;overflow:hidden}
+.cover>svg{position:absolute;bottom:0;right:0;width:51%;z-index:-1}
+.eyebrow{font-size:13px;font-weight:700;letter-spacing:.12em;color:var(--teal);line-height:1.5;margin-bottom:12px}
+.eyebrow:before{content:"";width:28px;height:3px;background:currentColor}
+.cover .eyebrow{color:var(--mint)}
+h1,h2,h3,p,figure{margin:0}
+h1,h2,h3{font-weight:750;line-height:1.38;text-wrap:balance}
+h1{font-size:clamp(32px,4.2vw,54px);letter-spacing:.025em;margin:15px 0}
+h2{font-size:clamp(25px,3vw,36px);letter-spacing:.01em}
+h3{font-size:20px;line-height:1.55}
+.cover p{color:#d6e5eb;font-size:16px;max-width:51%}
+.lead{font-size:17px;margin:12px 0 25px}
+.sub,small,figcaption,.foot{font-size:14px;color:var(--muted);line-height:1.65}
+.foot{border-top:1px solid var(--sub);margin-top:23px;padding-top:14px}
+.teal{color:var(--teal)}
+.orange{color:var(--orange)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+.results{display:grid;grid-template-columns:1fr 2.05fr;align-items:center;gap:5%;margin:22px 0}
+.stat{display:flex;align-items:baseline;color:var(--teal);line-height:1.12;gap:4px;font-weight:bold;font-size:21px;margin:3px 0 12px}
+.stat b{font-size:clamp(60px,6.35vw,80px);letter-spacing:-.05em}
+.stat span{font-size:36px}
+.score{display:grid;grid-template-columns:155px 1fr 62px 80px;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--sub);font-size:16px}
+.score>:nth-child(n+3),.score>span{text-align:right}
+.score>span:first-child{text-align:left}
+.score i,.bar i{display:block;height:14px;background:#eaf0f0;border-radius:2px;overflow:hidden}
+.score i:before,.bar i:before{content:"";display:block;height:100%;width:var(--v);background:var(--c,#91a6b1)}
+.score.head{font-size:13px;line-height:1.5;padding:6px 0;color:var(--muted)}
+.score.head span:first-child{grid-column:span 2}
+.note{background:var(--wash);border-left:4px solid var(--sea);padding:15px 21px;margin-top:19px}
+.note b{color:var(--teal)}
+.flow{display:grid;grid-template-columns:repeat(3,1fr);margin:24px 0;gap:32px}
+.flow>div{position:relative;padding-top:12px;border-top:2px solid var(--teal)}
+.flow>div+div:before{content:"›";font-size:28px;position:absolute;top:5px;left:-24px;color:var(--sea)}
+.flow p,.two p,.row p{font-size:15px;line-height:1.65;margin-top:5px}
+.chart{background:#f3f7f7;border-radius:12px;padding:22px 25px}
+.flex{justify-content:space-between;flex-wrap:wrap;gap:12px}
+select{padding:5px 10px;max-width:100%;font-size:15px;background:white;border:1px solid #98adb3;border-radius:5px}
+#lines{width:100%;display:block;touch-action:pan-y;cursor:crosshair;margin:6px 0 0}
+.legend{gap:18px;font-size:13px;flex-wrap:wrap;font-weight:bold}
+.legend span:before{content:"";display:inline-block;vertical-align:middle;width:19px;border-top:3px solid;margin-right:6px}
+.legend .orange:before{border-top-style:dashed}
+.hour{display:grid;grid-template-columns:75px 1fr;align-items:center;margin:7px 0 12px;gap:12px;font-size:15px}
+input{width:100%;margin:0}
+.readout{display:grid;grid-template-columns:1.8fr 1fr 1fr;gap:12px;padding-top:12px;border-top:1px solid #cadbdc}
+.readout strong{font-size:23px}
+.readout small,.readout b{display:block;font-size:14px}
+.readout .teal small,.readout .orange small{color:inherit}
+.chart+.sub{margin-top:12px}
+.two{margin-top:24px;display:grid;grid-template-columns:1fr 1fr;gap:35px}
+.two>div{border-top:1px solid var(--sub);padding-top:16px}
+.label{color:var(--teal);font-weight:700;font-size:14px;margin:0 0 5px}
+.weather{display:grid;grid-template-columns:1fr 1.13fr;gap:38px;align-items:center;margin:24px 0}
+.wet{background:var(--ink);color:white;padding:23px 25px;border-radius:12px}
+.wet .sub{color:#d6e5eb}
+.wet b{color:var(--mint);font-size:29px}
+.wet .down{color:#ffb27e}
+.wet .flex{margin:8px 0;line-height:1.55;border-bottom:1px solid #ffffff30;padding-bottom:6px}
+.bar{display:grid;grid-template-columns:160px 1fr 62px;align-items:center;gap:10px;margin:12px 0;font-weight:bold;font-size:15px}
+.bar b{text-align:right;font-size:18px}
+.bar i{height:18px}
+figcaption{margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:right;border-bottom:1px solid var(--sub);padding:9px 10px}
+th:first-child,td:first-child{text-align:left}
+th{background:#f2f6f6;font-size:14px}
+.row{display:grid;grid-template-columns:1.24fr 1fr;gap:34px;border-top:1px solid var(--sub);padding:19px 0;align-items:center}
+.row .numbers{background:#f3f7f7;padding:13px 17px;border-radius:8px;font-size:14px}
+.numbers b{font-size:17px;white-space:nowrap}
+.numbers .flex+.flex{border-top:1px solid var(--sub);margin-top:7px;padding-top:7px}
+.spot{background:var(--ink);color:white;display:grid;grid-template-columns:1fr 1fr;gap:28px;padding:22px 26px;border-radius:12px;margin:12px 0 0;font-size:15px}
+.spot .label{color:var(--mint)}
+.spot small{color:#d2e5e7}
+.spot h3,.two h3{margin-bottom:6px}
+.spot b{font-size:26px;color:var(--mint)}
+.conclusion{margin-top:25px;border-top:2px solid var(--teal);padding-top:18px}
+.conclusion p{margin-top:6px}
+.sources{font-size:13px;color:var(--muted);line-height:1.85;border-top:1px solid var(--sub);margin-top:22px;padding-top:12px}
+.sources a{white-space:nowrap}
+.pg{display:none}
+@media screen and (max-width:950px){
+body{font-size:15px}section{padding:36px 4%}.cover{margin:0 -4.35% 24px;padding:34px 4.35%}.cover p{font-size:14px}
+.score{grid-template-columns:132px 1fr 50px 66px;font-size:14px;gap:7px}
+.results,.weather,.row{gap:22px}.bar{grid-template-columns:143px 1fr 50px;font-size:14px}
+.tabs{gap:14px}.brand{font-size:13px}.wet{padding:19px}.two{gap:24px}
+}
+@media screen and (max-width:760px){
+nav>div{height:auto;gap:6px;display:block;padding:10px 4% 8px}.tabs{justify-content:space-between;gap:5px;margin-top:6px}.tabs a{font-size:13px}
+nav button{position:absolute;top:8px;right:4%;font-size:12px}html{scroll-padding-top:80px}
+.cover{padding-top:23px;padding-bottom:0}.cover p{max-width:100%;font-size:14px}.cover>svg{position:relative;display:block;width:95%;margin:-3% 0 0 auto}
+h1{font-size:clamp(30px,7.6vw,43px);margin:9px 0}.eyebrow{font-size:12px;gap:9px}
+section{margin-bottom:12px;padding:30px 5%}.cover{margin:0 -5.56% 24px;padding-left:5.56%;padding-right:5.56%}
+h2{font-size:25px}h3{font-size:18px}.lead{font-size:16px;margin:10px 0 18px}
+.results,.split,.weather,.two,.spot,.row,.flow{grid-template-columns:1fr;gap:16px}
+.flow>div+div:before{content:none}.flow{margin:18px 0}.flow>div{padding:9px 0 0}.flow p,.two p,.row p{margin-top:3px}
+.stat{margin-bottom:5px}.score{grid-template-columns:125px 1fr 43px 57px;font-size:13px;gap:5px}
+.score.head{font-size:12px}.score i{height:10px}
+.note,.spot{padding:14px 16px}.chart{padding:16px 12px;margin:0 -2%}
+.readout{grid-template-columns:1fr 1fr;gap:10px}.readout>div:first-child{grid-column:span 2}
+.readout strong{font-size:21px}.legend{gap:10px;font-size:12px;margin-top:10px}.legend span:before{width:14px}
+select{font-size:14px;width:100%}.bar{grid-template-columns:135px 1fr 49px;gap:8px}
+th,td{padding:8px 3px;font-size:13px}.row .numbers{padding:12px}.numbers b{font-size:15px}
+.numbers .flex{gap:5px}.sub,.foot,figcaption,small{font-size:13px}.spot{gap:14px}
+}
+.study .two{margin:22px 0}
+.study .two>div{border-top:none;padding:0}
+.study .tabletitle{margin:24px 0 9px}
+.study table+.sub{margin-top:9px}
+.study .focus{font-weight:bold;color:#00645e;background:var(--wash)}
+.study td:last-child{font-weight:bold}
+.days,.contrast{display:grid;gap:8px;grid-template-columns:repeat(5,1fr)}
+.days>div{border-radius:6px;background:#f1f5f5;font-size:14px;text-align:center;padding:11px 0;color:var(--muted)}
+.days .off{color:var(--teal);background:var(--wash)}
+.days b{font-size:26px;display:block}
+.days .marked{background:var(--teal);color:white}
+.contrast{grid-template-columns:1fr 1fr;gap:22px}
+.contrast>div{border-radius:10px;background:var(--wash);padding:20px 24px;display:flex;flex-direction:column}
+.contrast>div+div{background:#fff2e8}
+.contrast p,.study .weather p{font-size:15px;line-height:1.7;margin:6px 0 12px}
+.delta{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;font-size:20px;font-weight:bold;color:var(--teal)}
+.delta b{font-size:26px}
+.contrast>div+div .delta,.contrast>div+div .label{color:var(--orange)}
+@media screen and (max-width:900px){
+.tabs{gap:10px}.tabs a{white-space:nowrap;font-size:13px}nav>div{gap:8px;padding-inline:3%}
+.contrast>div{padding:14px}.delta{font-size:17px}.delta b{font-size:21px}
+}
+@media screen and (max-width:760px){
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:2px 8px;text-align:center;margin-top:9px}
+.tabs a{line-height:26px;font-size:14px}
+nav>div{padding:9px 4% 5px}html{scroll-padding-top:103px}
+.contrast{grid-template-columns:1fr;gap:12px}
+.days{grid-template-columns:1fr 1fr 1fr 1.42fr 1fr;gap:3px}
+.days>div{font-size:12px}.days b{font-size:21px}
+.study .tabletitle{margin-top:21px}
+.study table{table-layout:fixed}
+.study td,.study th{font-size:12px;line-height:1.45;padding:8px 2px}
+.study td:first-child,.study th:first-child{width:29%}
+#route td:first-child,#route th:first-child{width:35%}
+.study td:not(:first-child){white-space:nowrap}
+#events th:first-child{width:30%}
+#events th:nth-child(2){width:13%}
+#events th:last-child{width:25%}
+#holiday th:last-child,#snow th:last-child{width:22%}
+#holiday th:nth-child(2),#snow th:nth-child(2){width:17%}
+.study th{word-break:keep-all;overflow-wrap:anywhere}
+}
+@media print{
+.study .tabletitle{margin:18px 0 7px}
+.study td,.study th{padding-block:7px}
+.study .weather{margin:14px 0}
+.study .two{margin:16px 0}
+.contrast>div,.study .wet{padding:15px 21px}
+.study .note{padding:13px 20px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@page{size:A4 landscape;margin:0}
+@media print{
+*{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+body{font-size:15px;background:white;zoom:.88}nav,.hour input,.print-hide{display:none}
+section{padding:34px 5.5% 31px;margin:0;break-before:page;min-height:237mm}section:first-child{break-before:auto}
+.cover{margin:0 -6.2% 25px;padding:24px 6.2% 28px}.cover>svg{width:48%}h1{font-size:46px;margin:10px 0}
+h2{font-size:32px}h3{font-size:19px}.lead{margin:8px 0 16px;font-size:16px}
+.flow,.results,.weather{margin:16px 0}.stat b{font-size:63px}.eyebrow{margin-bottom:9px}
+.foot,.note,.two,.conclusion,.sources{margin-top:16px}.chart{padding:15px 21px}
+#lines{height:220px}.row{padding:16px 0}select{appearance:none;border:0;font-weight:bold;background:none}
+.pg{display:block;position:absolute;bottom:13px;right:5.5%;font:bold 11px Arial;letter-spacing:.16em;color:var(--muted)}
+}
+</style>
+<nav aria-label="章の移動"><div>
+<div class="brand"><svg width="33" height="22" viewBox="0 0 33 22" aria-hidden="true"><path d="M0 12H6L10 4L15 19L21 2L25 12H33" stroke="#65ebc8" stroke-width="2.7" fill="none" stroke-linejoin="round"/></svg> TOYAMA PULSE</div>
+<div class="tabs"><a href="#result" aria-current="location">比較結果</a><a href="#model">仕組み</a><a href="#rain">降水予報</a><a href="#holiday">休日</a><a href="#snow">雪</a><a href="#events">イベント</a><a href="#route">地下道</a><a href="#update">当日更新</a></div>
+<button onclick="window.print()">印刷 / PDF</button>
+</div></nav>
+<main>
+<section id="result">
+<header class="cover">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 270" aria-hidden="true">
+<defs>
+<radialGradient id="vista-sk" cx="75%" cy="30%" r="64%"><stop offset="0" stop-color="#ffab6c" stop-opacity=".28"/><stop offset=".42" stop-color="#2c7a89" stop-opacity=".5"/><stop offset="1" stop-color="#102c3b" stop-opacity="0"/></radialGradient>
+<linearGradient id="vista-sn" x2="0" y2="1"><stop offset="0" stop-color="#ffab6c"/><stop offset="1" stop-color="#e8683f"/></linearGradient>
+<linearGradient id="vista-mm" x2="0" y2="1"><stop offset="0" stop-color="#236479"/><stop offset="1" stop-color="#133a4b"/></linearGradient>
+<linearGradient id="vista-ms" x2="0" y2="1"><stop offset="0" stop-color="#bce9de" stop-opacity="0"/><stop offset=".5" stop-color="#bce9de" stop-opacity=".25"/><stop offset="1" stop-color="#8fd4ca" stop-opacity="0"/></linearGradient>
+<linearGradient id="vista-bm"><stop offset="0" stop-color="#ffab6c" stop-opacity=".44"/><stop offset="1" stop-color="#ffab6c" stop-opacity="0"/></linearGradient>
+<linearGradient id="vista-fl"><stop offset="0" stop-color="#102c3b"/><stop offset=".42" stop-color="#102c3b" stop-opacity=".68"/><stop offset="1" stop-color="#102c3b" stop-opacity="0"/></linearGradient>
+<linearGradient id="vista-fr"><stop offset="0" stop-color="#102c3b" stop-opacity="0"/><stop offset="1" stop-color="#102c3b"/></linearGradient>
+<linearGradient id="vista-fb" x2="0" y2="1"><stop offset="0" stop-color="#102c3b" stop-opacity="0"/><stop offset="1" stop-color="#102c3b"/></linearGradient>
+</defs>
+<rect width="520" height="270" fill="#102c3b"/>
+<rect width="520" height="212" fill="url(#vista-sk)"/>
+<circle cx="392" cy="72" r="46" fill="#ffab6c" opacity=".09"/>
+<circle cx="392" cy="72" r="34" fill="#ffab6c" opacity=".16"/>
+<circle cx="392" cy="72" r="24" fill="url(#vista-sn)"/>
+<rect x="314" y="62" width="48" height="4" rx="2" fill="#f6f1e7" opacity=".32"/>
+<rect x="410" y="54" width="52" height="4" rx="2" fill="#ffd8b4" opacity=".3"/>
+<rect x="360" y="84" width="64" height="4" rx="2" fill="#bce9de" opacity=".24"/>
+<path d="M38 176l58-40 32-18 36 16 44-38 34 18 50-30 42 30 40-16 40 18 42-28 40 24 24 12v54H38z" fill="#236578"/>
+<path d="M208 96l18 11-12 2-10-5-10 6zM292 84l22 17-14 2-9-7-13 6zM374 98l18 10-12 2-8-5-10 4zM456 88l22 15-16 3-8-8-12 7z" fill="#dcebe8" opacity=".56"/>
+<path d="M54 178l58-40 34-32 30 18 38-28 32-30 28 18 20-10 40-4 28 34 28 18 44-28 34 20 30-10 22 20v58H54z" fill="url(#vista-mm)"/>
+<path d="M146 106l28 17-14 3-9-7-9 7-8-8zM246 66l28 18-6 13-14-6-6 14-12-9 6-14zM294 74l20 14-10 9-10-8-8 7-4-12zM334 70l28 34-14 4-10-12-7 10-10-10 7-12zM434 94l30 19-16 3-12-9-12 6-6-8zM498 104l20 18-13 1-10-9-9 4z" fill="#f6f1e7"/>
+<path d="M146 106l-12 12-10 10 14-4zM246 66l-4 16-16 16-10-2 14-14zM334 70l-6 14-12 12-6-8 12-12zM434 94l-16 11-10 9 16-4z" fill="#78bab6" opacity=".5"/>
+<path d="M246 66l18 12-6 2-13-9zM334 70l20 24-7-1-14-17zM434 94l18 12h-7l-12-8z" fill="#ffab6c" opacity=".62"/>
+<path d="M36 184Q118 148 194 162T348 158T476 154l44 8v26H36z" fill="#164457"/>
+<rect x="36" y="148" width="484" height="36" fill="url(#vista-ms)"/>
+<path d="M68 200v-16h24v-10h22v12h24v-16l10-7 10 7v10h16v-14h24v16h14v-22h24v16h16v-10h24v-8h26v16h22v-6h24v-6h24v14h20v-8h24v12h20v-14h26v12h22v-6h26V200z" fill="#1c4f63"/>
+<path d="M180 172h3v3h-3zM218 166h3v3h-3zM224 172h3v3h-3zM282 165h3v3h-3zM289 171h3v3h-3zM354 169h3v3h-3zM442 173h3v3h-3z" fill="#ffab6c" opacity=".64"/>
+<path d="M100 179h3v3h-3zM258 172h3v3h-3zM289 165h3v3h-3zM326 175h3v3h-3zM361 175h3v3h-3zM404 176h3v3h-3zM449 173h3v3h-3z" fill="#f6f1e7" opacity=".52"/>
+<path d="M76 202v-13h28v-6h26v9h28v-10l10-6 10 6v10h24v-11h26v9h30v-6h30v-5h28v12h28v-8h30v-3l10-6 10 6v11h28v-7h30v6h24v-8h30V202z" fill="#133a4b"/>
+<g fill="#2b7582"><circle cx="114" cy="196" r="7"/><circle cx="154" cy="195" r="7.5"/><circle cx="468" cy="195" r="7.5"/><circle cx="496" cy="196" r="6.5"/></g>
+<g fill="#4ca3a0"><circle cx="123" cy="197" r="5.5"/><circle cx="146" cy="197" r="5"/><circle cx="477" cy="197" r="5.5"/></g>
+<rect y="200" width="520" height="70" fill="#143b4d"/>
+<path d="M20 200.5h496" stroke="#317f8d" opacity=".55"/>
+<path d="M136 175v30m0-26h10m332-4v30m-10-26h10" fill="none" stroke="#3c8d98" stroke-width="1.3" stroke-linecap="round"/>
+<path d="M20 175Q78 179 136 175Q307 180 478 175Q498 177 516 175" fill="none" stroke="#5fb5b2" stroke-width=".7" opacity=".38"/>
+<path d="M20 179h496" stroke="#8fd4ca" stroke-width=".9" opacity=".55"/>
+<rect x="20" y="225" width="496" height="13" fill="#0d2432" opacity=".62"/>
+<path d="M20 231h496" stroke="#8fd4ca" stroke-width="1.4" opacity=".78"/>
+<path d="M20 235.5h496" stroke="#4ca3a0" opacity=".48"/>
+<path d="M451 220l55-7v19l-55-8z" fill="url(#vista-bm)"/>
+<rect x="169" y="229" width="282" height="5" rx="2.5" fill="#07151f" opacity=".72"/>
+<path d="M253 196l-13-8.5 16-8" fill="none" stroke="#bce9de" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M248 179h16" stroke="#f6f1e7" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M196 193h44v3.5h-44zM348 193h56v3.5h-56z" fill="#c8dfdc"/>
+<g fill="#1b4e63" stroke="#6db3b0" stroke-width=".9"><circle cx="226" cy="227.6" r="3.3"/><circle cx="256" cy="227.6" r="3.3"/><circle cx="364" cy="227.6" r="3.3"/><circle cx="394" cy="227.6" r="3.3"/></g>
+<rect x="304" y="197" width="12" height="31" fill="#13384a"/>
+<path d="M177 196H305v32.5h-36l-2-3h-52l-2 3h-43q-2 0-2-2.5l-1-13q0-4 3-8l4-7q1-2 3-2zM315 196h128q2 0 3 2l4 7q3 4 3 8l-1 13q0 2.5-2 2.5h-43l-2-3h-52l-2 3H315z" fill="#f6f1e7"/>
+<path d="M168 222H305v6.5h-36l-2-3h-52l-2 3h-43q-2 0-2-2.5zM315 222h137v4q0 2.5-2 2.5h-43l-2-3h-52l-2 3H315z" fill="#dce7e5"/>
+<path d="M168 218h137v2.4H168zM315 218h137v2.4H315z" fill="#ffab6c"/>
+<path d="M169 221.3h136v1.2H169zM315 221.3h136v1.2H315z" fill="#5fb5b2"/>
+<path d="M177 200h16v14h-22l3-10zM427 200h16l3 4 3 10h-22zM199 200h15v24h-15zM220 200h37v14h-37zM263 200h36v14h-36zM321 200h36v14h-36zM363 200h37v14h-37zM406 200h15v24h-15z" fill="#102c3b"/>
+<path d="M221 201h35v12h-35zM264 201h34v12h-34zM322 201h34v12h-34zM364 201h35v12h-35z" fill="#ffab6c" opacity=".16"/>
+<path d="M228 200h7l-6 14h-7zM270 200h7l-6 14h-7zM328 200h7l-6 14h-7zM372 200h7l-6 14h-7zM434 200h6l-5 14h-6z" fill="#8fd4ca" opacity=".22"/>
+<path d="M206.5 200.5v23m207-23v23" fill="none" stroke="#246075" stroke-width=".9"/>
+<circle cx="448.5" cy="222.5" r="3" fill="#ffab6c" opacity=".45"/>
+<circle cx="448.5" cy="222.5" r="1.6" fill="#fffcf5"/>
+<circle cx="171.5" cy="222.5" r="1.5" fill="#eb683f"/>
+<rect width="152" height="270" fill="url(#vista-fl)"/>
+<rect x="492" width="28" height="270" fill="url(#vista-fr)"/>
+<rect y="236" width="520" height="34" fill="url(#vista-fb)"/>
+</svg>
+
+<div class="eyebrow">時系列分析レポート　2026.12.13</div>
+<h1>富山の人流は、<br>どこまで予測できる？</h1>
+<p>富山市のAIカメラが記録した延べ通過数を使い、翌日の各地点を1時間に何人が通るか予測しました。</p>
+</header>
+<div class="eyebrow">01　翌日予測の比較　／　過去データでの検証</div>
+<h2>Chronos-3 Mini は過去4週平均より正確だった</h2>
+<div class="results">
+<div><div class="sub">平均絶対誤差（MAE）</div><div class="stat"><b>10.4</b><span>%</span> 減</div>
+<p>1地点・1時間あたりのずれが、平均で<b>約7.2人</b>縮まりました。比較できた<b>26地点すべて</b>で改善しました。</p></div>
+<div>
+<div class="score head"><span>予測方法　／　短いほど正確</span><span>MAE</span><span>WAPE</span></div>
+<div class="score"><span>前週の同じ時刻</span><i style="--v:93.50%"></i><b>84.15</b><span>35.69%</span></div>
+<div class="score orange"><b>過去4週の平均</b><i style="--v:77.25%;--c:#dc7c45"></i><b>69.52</b><span>29.48%</span></div>
+<div class="score"><span>平均と2日前の値</span><i style="--v:76.73%"></i><b>69.05</b><span>29.28%</span></div>
+<div class="score teal"><b>Chronos-3 Mini</b><i style="--v:69.23%;--c:var(--sea)"></i><b>62.30</b><span>26.42%</span></div>
+<figcaption>2026年11月1日〜12月5日、5〜23時台の共通14,820枠。1枠は1地点の1時間。棒は0〜90人。過去4週の同曜日・同時刻の平均を基準にしました。</figcaption>
+</div></div>
+<div class="note"><b>深夜は結果が逆転。</b> 0〜4時台の3,900枠では、過去4週平均の誤差は1.07人、Chronosは4.56人でした。時間帯を分けて予測方法を選ぶ必要があります。</div>
+<p class="foot"><b>数字の読み方</b>　MAEは予測と実測の差を絶対値にして平均した人数です。実測100人に対し、予測80人でも120人でも誤差は20人です。WAPEは絶対誤差の合計を実測の合計で割った割合です。どちらも小さいほど正確です。</p>
+</section>
+<section id="model">
+<div class="eyebrow">02　ゼロショット予測</div>
+<h2>富山の人流を、追加学習なしで予測する</h2>
+<p class="lead">Amazonのオープンソース時系列モデル <b>Chronos-3</b>（2026年12月発表）の軽量版「Mini」を使いました。<b>ゼロショット予測</b>の「ゼロ」は、富山のデータでモデルを追加学習する回数です。過去の通過数は、予測のたびに入力します。</p>
+<div class="flow">
+<div><h3>① 過去28日を入力</h3><p>地点ごとに1時間単位の通過数を672時間分並べます。観測できなかった時間は空けておきます。</p></div>
+<div><h3>② 学習済みのモデルで推論</h3><p>事前に学んだ時系列のパターンを使い、直近の増減や繰り返しを踏まえて、先の人数を見積もります。</p></div>
+<div><h3>③ 翌日24時間を取り出す</h3><p>前日夜には2日前までの実測がある想定です。48時間先まで予測し、後半24時間の各時刻で予測分布の中央値を使います。</p></div>
+</div>
+<figure class="chart">
+<div class="flex"><h3>12月5日（土）の予測と実測</h3>
+<select id="site" aria-label="観測地点を選ぶ"></select></div>
+<div class="flex"><small>2026年・1時間あたりの延べ通過数（人）</small><div class="legend"><span>実測</span><span class="orange">過去4週平均</span><span class="teal">Chronos</span></div></div>
+<svg id="lines" role="img" aria-label="時刻ごとの延べ通過数"></svg>
+<div class="hour"><b id="which"></b><input id="hour" type="range" aria-label="比較する時台" min="5" max="23" value="17"></div>
+<div id="readout" aria-live="polite" class="readout"></div>
+</figure>
+<p class="sub"><span class="print-hide">地点を選び、グラフを押すかスライダーを動かすと、時間ごとの数値が読めます。</span>過去4週平均は11月7・14・21・28日の土曜の同時刻の実測から求めました。表示は四捨五入しています。1日の例なので、全期間の傾向とは異なる場合があります。</p>
+</section>
+<section id="rain">
+<div class="eyebrow">03　翌日予測の改善</div>
+<h2>雨の日に増える場所と、減る場所を分けて考える</h2>
+<p class="lead">富山駅周辺で雨が降り始めた47日のうち、42日で地下道南口の通過数が増え、マリエ富山西側では減りました。そこで着目したのが、降水予報を使って地点ごとに予測を補正する方法です。</p>
+<div class="weather">
+<div class="wet">
+<h3>降り始めの1時間の変化</h3>
+<div class="flex">富山駅地下道南口<b>＋89.8%</b></div>
+<div class="flex">マリエ富山西側<b class="down">−36.0%</b></div>
+<div class="sub">2026年4月1日〜12月12日の観測。直前2時間に降水がなく、1時間に0.5 mm以上降ったときと、同じ曜日・時刻の雨のない日を比較しました。</div>
+</div>
+<figure>
+<h3>同じ14,820枠で比べた誤差</h3>
+<div class="bar orange">過去4週平均<i style="--v:86.90%;--c:#dc7c45"></i><b>69.52</b></div>
+<div class="bar">Chronos単体<i style="--v:77.88%;--c:#425f76"></i><b>62.30</b></div>
+<div class="bar">従来の組み合わせ<i style="--v:73.74%;--c:#608a99"></i><b>58.99</b></div>
+<div class="bar teal">降水予報＋地点補正<i style="--v:66.50%;--c:var(--sea)"></i><b>53.20</b></div>
+<figcaption>11月1日〜12月5日、5〜23時台のMAE（人）。棒は0〜80人。最後の方法は過去4週平均に比べて<b class="teal">23.5%減</b>。複数の変更を合わせた結果です。</figcaption>
+</figure></div>
+<div class="two">
+<div><div class="label">手順 1　異なる予測を組み合わせる</div><h3>曜日や前年の動きも生かす</h3><p>人流、カレンダー、52週前の通過数から予測する別のモデル（LightGBM）を富山のデータで学習し、Chronosの予測と半分ずつ混ぜました。これが「従来の組み合わせ」です。</p></div>
+<div><div class="label">手順 2　天気の影響を地点別に見積もる</div><h3>降水予報を2通りに使う</h3><p>従来の予測を、予報と過去の通過数の関係から地点別に増減させます。さらに、降水予報を入力して平日・休日ごとの平常値からのずれを学んだLightGBMの予測と平均しました。</p></div>
+</div>
+<div class="note"><b>別の週でも改善しました。</b> 10月に選んだ方法を12月6〜12日にも試すと、従来の組み合わせで52.33人だったMAEが51.20人に減少。3,458枠で比べ、26地点中23地点で改善しました。</div>
+<p class="foot">11月1日〜12月12日を通した18,278枠では、従来の組み合わせの57.73人から52.82人へ、8.5%減。予測に使ったのは過去の降水予報です。降り始めの観測結果は、後から傾向を調べたものです。</p>
+</section>
+<section id="holiday" class="study">
+<div class="eyebrow">04　休日　／　翌日予測</div>
+<h2>月曜が祝日だと伝えると、予測はどう変わる？</h2>
+<p class="lead">11月の祝日では、Chronosに土日祝の情報を加えると誤差が<b class="teal">20.5%減りました。</b>一方、祝日のない12月の追加週は、土日の誤差が増え、週全体でもわずかに悪化しました。</p>
+<div class="two">
+<div><div class="label">入力の工夫</div><h3>通過数にカレンダーを添える</h3><p>過去28日と予測する48時間に、平日は「0」、土・日・祝日は「1」を付けました。たとえば11月23日（月）は祝日なので「1」です。Chronosの追加学習はしていません。</p></div>
+<div class="calendar" role="img" aria-label="2026年11月20日から24日までのカレンダー。金曜と火曜は0、土曜と日曜と祝日の月曜は1。">
+<div class="label">2026年11月の入力例</div>
+<div class="days"><div>20（金）<b>0</b></div><div class="off">21（土）<b>1</b></div><div class="off">22（日）<b>1</b></div><div class="off marked">23（月・祝）<b>1</b></div><div>24（火）<b>0</b></div></div></div>
+</div>
+<h3 class="tabletitle">人流だけで予測した場合との比較</h3>
+<table><thead><tr><th>期間と条件</th><th>比較枠</th><th>人流のみ</th><th>土日祝を追加</th><th>誤差の変化</th></tr></thead>
+<tbody>
+<tr><td>10/1〜10/31　候補選び</td><td>15,143</td><td>57.21</td><td>53.15</td><td class="teal">7.1%減</td></tr>
+<tr><td>11/1〜12/5　全日</td><td>14,820</td><td>62.30</td><td>60.64</td><td class="teal">2.7%減</td></tr>
+<tr class="focus"><td>　うち祝日</td><td>988</td><td>89.86</td><td>71.48</td><td>20.5%減</td></tr>
+<tr><td>12/6〜12/12　追加週</td><td>3,458</td><td>54.41</td><td>54.62</td><td class="orange">0.4%増</td></tr>
+<tr><td>　うち土日</td><td>988</td><td>70.86</td><td>72.41</td><td class="orange">2.2%増</td></tr>
+</tbody></table>
+<p class="sub">2026年の5〜23時台。数値は1地点・1時間あたりの平均絶対誤差（MAE、人）。10月に13通りを比べて選んだ方法を、その後の期間で検証しました。</p>
+<div class="note"><b>次の検証は祝日と週末を分けます。</b> 追加週は26地点中19地点で改善したものの、全体の誤差を2%以上減らすという目標には届きませんでした。追加週には祝日がなく、祝日での改善が続くかは未確認です。</div>
+</section>
+<section id="snow" class="study">
+<div class="eyebrow">05　雪　／　冬の翌日予測</div>
+<h2>雪が降っているときと、積もっているときの違い</h2>
+<p class="lead">降水予報に降雪予報と前日の積雪を加えると、雪が降っている時間は誤差が<b class="teal">2.41%減少</b>。雪が積もっていても降水がない時間は0.29%減、冬全体では0.18%減にとどまりました。</p>
+<div class="weather">
+<div class="wet"><h3>雪が降ると通過数はどう変わる？</h3>
+<div class="flex">富山駅地下道南口<b>＋63.2%</b></div><div class="flex">マリエ富山西側<b class="down">−65.0%</b></div>
+<div class="sub">2025年12月〜2026年3月の21日・84時間。同じ曜日・時刻で雪も降水もない時間と比べました。</div></div>
+<div><div class="label">観測から分かったこと</div><h3>84時間のうち78時間で、地下道側は増加し、マリエ側は減少</h3>
+<p>そこで、地点ごとに雪の日の外れ方を調べました。予測には前日までに分かると想定した情報を使い、予測の評価では、当日の雪の実測を結果の分類だけに使いました。</p></div>
+</div>
+<h3 class="tabletitle">降水予報に、降雪予報と前日15時の積雪を加えた結果</h3>
+<table><thead><tr><th>観測条件</th><th>比較枠</th><th>降水補正</th><th>雪も追加</th><th>誤差の変化</th></tr></thead>
+<tbody><tr class="focus"><td>降雪中</td><td>2,659</td><td>55.66</td><td>54.32</td><td>2.41%減</td></tr>
+<tr><td>積雪のみ</td><td>11,705</td><td>56.64</td><td>56.48</td><td class="teal">0.29%減</td></tr>
+<tr><td>雪・降水なし</td><td>24,235</td><td>53.42</td><td>53.53</td><td class="orange">0.20%増</td></tr>
+<tr><td>冬全体（雨なども含む）</td><td>45,049</td><td>54.04</td><td>53.95</td><td>0.18%減</td></tr></tbody></table>
+<p class="sub">2026年1〜3月、5〜23時台のMAE（人）。冬のChronos単体に地点別の降水補正を加えた値が基準です。降雪中は1時間に1 cm以上、積雪のみは積雪1 cm以上かつ降水・降雪なしです。</p>
+<div class="note"><b>次の冬は降雪日に注目します。</b> 雪の情報で改善した日は冬全体で88日中44日、降雪中に限ると24日中17日でした。降雪予報が出た日に補正前後の予測を残し、実測と比べるのが次の検証です。</div>
+</section>
+<section id="events" class="study">
+<div class="eyebrow">06　イベント　／　翌日予測</div>
+<h2>催事では改善し、バスケの試合では誤差が増えた</h2>
+<p class="lead">富山駅周辺のイベント予定を使って、第3章の降水予報を含むモデルを補正しました。催事と試合では誤差の変化が逆になり、全時間の平均は52.82人から52.84人とほぼ同じでした。</p>
+<div class="contrast">
+<div><div class="label">催事　／　4日間・119枠</div><h3>時間帯に応じて人数を増やす</h3><p>すし駅弁サミットやBOOK DAYとやま駅などで、開催中は10%増やし、大規模な催事の前後各2時間は20%増やしました。</p><div class="delta">325.9 → 298.4人 <b>8.4%減</b></div></div>
+<div><div class="label">バスケ　／　4試合・168枠</div><h3>過去の試合でのずれを反映する</h3><p>10月のホーム6試合から、開始時刻の前後で何人外したかを地点別に計算。少ない例に左右されすぎないよう、ずれの中央値の6割を加えました。</p><div class="delta">148.1 → 169.7人 <b>14.6%増</b></div></div>
+</div>
+<h3 class="tabletitle">同じ駅でも、場所と時間で結果が分かれる</h3>
+<table><thead><tr><th>地点・場面</th><th>比較枠</th><th>補正前</th><th>補正後</th><th>誤差の変化</th></tr></thead><tbody>
+<tr><td>南北自由通路・催事</td><td>37</td><td>601</td><td>466</td><td class="teal">135人減</td></tr>
+<tr><td>駅構内南側・催事</td><td>33</td><td>404</td><td>441</td><td class="orange">37人増</td></tr>
+<tr><td>南北自由通路・試合開始前の2時間</td><td>8</td><td>267.2</td><td>597.5</td><td class="orange">330.3人増</td></tr>
+<tr><td>南北自由通路・試合開始の2〜3時間後</td><td>8</td><td>352.5</td><td>341.3</td><td class="teal">11.2人減</td></tr>
+</tbody></table>
+<p class="sub">2026年11月1日〜12月12日、5〜23時台のMAE（人）。全18,278枠のうち、催事と試合が重なる時間は試合に含めました。表は一部の地点と時間を抜き出したものです。</p>
+<div class="note"><b>次は催事と会場の組み合わせを絞ります。</b> 南北自由通路では催事の人数を平均463人少なく、駅構内南側では190人多く見積もっていました。自由通路での催事に限った補正が次の候補です。</div>
+</section>
+<section id="route" class="study">
+<div class="eyebrow">07　富山駅南口　／　地下道側の通過割合</div>
+<h2>雨が続くと、地下道側の割合はどう変わる？</h2>
+<p class="lead">地下道南口とマリエ富山西側の通過数を合わせ、そのうち地下道側が占める割合を予測しました。前後の降水予報も使って割合を直接予測すると、誤差は全体で<b class="teal">10.8%減りました。</b></p>
+<aside class="spot">
+<div><div class="label">割合の読み方　／　計算例</div><h3>地下道南口が200人、マリエ西側が800人なら</h3><b>200 ÷ 1,000 ＝ 20%</b><p>実測が20%で予測が25%なら、誤差は5ポイントです。</p></div>
+<div><div class="label">比較した2つの方法</div><h3>人数を予測してから割るか、割合を直接予測するか</h3><p>従来は朝の天気と予報で補正した2地点の予測人数を使いました。新しい方法では、Chronosの予測や曜日、朝の降水量に加え、対象時刻の前後2時間の降水予報もLightGBMに渡しました。</p></div>
+</aside>
+<h3 class="tabletitle">割合の平均絶対誤差（ポイント）</h3>
+<table><thead><tr><th>条件</th><th>比較枠</th><th>人数から計算</th><th>割合を直接予測</th></tr></thead><tbody>
+<tr class="focus"><td>全体</td><td>1,408</td><td>5.81</td><td>5.19</td></tr>
+<tr><td>1時間に0.5 mm以上の降水予報</td><td>236</td><td>12.76</td><td>11.23</td></tr>
+<tr><td>　うち3時間連続で同じ条件</td><td>120</td><td>15.67</td><td>12.34</td></tr>
+<tr><td>8〜9月</td><td>671</td><td>3.83</td><td class="orange">4.02</td></tr>
+<tr><td>10月〜12月12日</td><td>737</td><td>7.62</td><td class="teal">6.25</td></tr></tbody></table>
+<p class="sub">2026年8月1日〜12月12日のうち、2地点を比較できた128日、13〜23時台。1枠は2地点の同じ1時間です。3時間連続は対象時刻とその後の2時間で判定しました。</p>
+<div class="note"><b>季節による違いが残りました。</b> 8〜9月は従来の計算のほうが正確でした。また、カメラが測るのは延べ通過数です。同じ人が地下道に経路を変えたかどうかは分かりません。</div>
+</section>
+<section id="update">
+<div class="eyebrow">08　当日更新と事前発行</div>
+<h2>前日の実測が届いたら、予測を更新する</h2>
+<p class="lead">過去検証では、朝に前日分の人流をChronos-3 Miniに取り込むと、前日夜の予測より<b class="teal">誤差が7.5%縮まりました。</b></p>
+<div class="flow">
+<div><h3>前日夜　MAE 61.9人</h3><p>一昨日までの履歴で予測します。翌日分を発行し、あとから成績を確かめられるよう元の予測を保存します。</p></div>
+<div><h3>当日朝　MAE 57.2人</h3><p>昨日までの28日間で予測し直すと、26地点中24地点で改善しました。今日の人流はまだ入力していません。</p></div>
+<div><h3>観測後　実測と照合</h3><p>2026年11月1日〜12月5日のうち、両方がそろう31日、5〜23時台の15,314枠で比較。初回の4方式比較とは対象が異なります。</p></div>
+</div>
+<h3>午後の予測には、朝の天気と降水予報のどちらが役立つか</h3>
+<p class="sub" style="margin:5px 0 10px">当日13〜23時台のMAE（人）。朝の観測には降水量・積雪・気温を、予報には午後の時間別降水量を使いました。</p>
+<table>
+<thead><tr><th>比較条件</th><th>Chronos<br>単体</th><th>朝の観測<br>のみ</th><th>降水予報<br>のみ</th><th>朝の観測<br>＋予報</th></tr></thead>
+<tbody><tr><td>全体・81,048枠</td><td>56.72</td><td>56.24</td><td class="teal"><b>54.03</b></td><td>54.35</td></tr>
+<tr><td>朝は少雨、午後に降水予報・6,025枠</td><td>71.55</td><td>75.21</td><td class="teal"><b>56.31</b></td><td>60.45</td></tr></tbody>
+</table>
+<p class="sub" style="margin-top:9px">2025年11月〜2026年3月、6〜7月、10月〜12月12日の計275日。下段は朝8〜11時の降水量が計0.5 mm未満、午後の対象時間に0.5 mm以上の予報があった場合です。気象を使う3方式には地点・時間帯ごとの偏り補正も含みます。</p>
+<div class="note"><b>次は実際に発行した予測で検証します。</b> 12月13日15時51分、14日分の前週値・過去4週平均・Chronos単体を保存しました。実測の公開待ちです。降水予報やイベントを使う研究モデルはこの発行に含めていません。</div>
+<div class="sources">
+<b>検証条件と限界</b>　時刻は日本時間。初回は前日21時の予測を再現し、10月のデータで候補を比較しました。11月1日〜12月5日の27地点×35日×19時間から、原本なし1,026枠、注記のない終日ゼロ627枠、出力不足1,482枠を除外。正常な実測ゼロは残しました。中央通り西口は有効な実測がありません。後日取得した予報や催事の公表記録では、当時の配信遅延や訂正を完全には再現できません。<br>
+<b>データとモデル</b>　<a href="https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html">富山市 AIカメラ人流データ</a>、<a href="https://www.data.jma.go.jp/risk/obsdl/">気象庁の観測値</a>、<a href="https://open-meteo.com/en/docs/single-runs-api">Open-Meteo（気象庁 MSM・ECMWF IFS）</a> の予報（<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>）を加工・集計。非商用の研究。<a href="https://aws.amazon.com/jp/blogs/news/introducing-chronos-3/">AWSによる紹介</a> ／ <a href="https://huggingface.co/amazon/chronos-3-mini">Amazon 公式モデルカード</a> ／ <a href="https://github.com/amazon-science/chronos-forecasting">Chronos 公式実装</a><br>
+<b>検証記録</b>　<a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-backtest.md">初回比較</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-rain.md">降水</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/weather-routes.md">地点差</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-events.md">催事</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/snow-study.md">雪</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/route-share.md">地下道</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/morning-weather.md">午後予測</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-daily.md">発行手順</a>
+</div>
+</section>
+</main>
+<script>
+const stations={"01":{"name":"親水広場","hist":[[2.0,4.0,5.0,18.0,21.0,45.0,30.0,48.0,90.0,77.0,38.0,66.0,47.0,29.0,7.0,12.0,11.0,7.0,4.0],[5.0,16.0,36.0,47.0,53.0,72.0,88.0,74.0,91.0,98.0,110.0,92.0,46.0,71.0,16.0,29.0,29.0,5.0,3.0],[0.0,2.0,6.0,14.0,8.0,13.0,72.0,117.0,189.0,29.0,9.0,10.0,2.0,11.0,11.0,6.0,3.0,3.0,0.0],[0.0,1.0,3.0,17.0,15.0,12.0,19.0,19.0,22.0,19.0,7.0,5.0,0.0,2.0,0.0,2.0,2.0,3.0,2.0]],"rows":[[1.0,1.75,1.06591],[9.0,5.75,4.05966],[17.0,12.5,10.69127],[19.0,24.0,18.57647],[17.0,24.25,19.35306],[32.0,35.5,22.22278],[30.0,52.25,25.40204],[33.0,64.5,28.51224],[53.0,98.0,28.59981],[42.0,55.75,25.33099],[54.0,41.0,23.28036],[57.0,43.25,22.76071],[35.0,23.75,18.21646],[33.0,28.25,13.28066],[11.0,8.5,9.03682],[15.0,12.25,5.92964],[11.0,11.25,3.54226],[0.0,4.5,1.9696],[0.0,2.25,1.37507]]},"02":{"name":"アーバンプレイス前","hist":[[4.0,9.0,29.0,72.0,63.0,113.0,112.0,208.0,182.0,237.0,268.0,182.0,225.0,199.0,132.0,89.0,54.0,50.0,8.0],[9.0,20.0,59.0,134.0,250.0,202.0,225.0,416.0,245.0,315.0,291.0,326.0,254.0,157.0,138.0,117.0,63.0,45.0,26.0],[1.0,6.0,24.0,45.0,46.0,76.0,183.0,190.0,308.0,93.0,82.0,122.0,65.0,45.0,134.0,81.0,47.0,7.0,3.0],[1.0,10.0,24.0,47.0,43.0,66.0,61.0,104.0,127.0,93.0,70.0,28.0,30.0,37.0,26.0,21.0,19.0,7.0,7.0]],"rows":[[5.0,3.75,2.42142],[15.0,11.25,9.03941],[24.0,34.0,34.43143],[34.0,74.5,67.20551],[45.0,100.5,78.33675],[62.0,114.25,94.63561],[114.0,145.25,125.19376],[132.0,229.5,180.04391],[117.0,215.5,166.63495],[168.0,184.5,150.85088],[190.0,177.75,154.24983],[147.0,164.5,154.62863],[146.0,143.5,134.53346],[131.0,109.5,105.81525],[96.0,107.5,97.05447],[87.0,77.0,66.45634],[70.0,45.75,37.79734],[22.0,27.25,15.71947],[4.0,11.0,6.52853]]},"03":{"name":"富山駅北口(西側)","hist":[[9.0,29.0,38.0,79.0,93.0,187.0,122.0,241.0,220.0,271.0,194.0,170.0,32.0,29.0,34.0,60.0,103.0,52.0,19.0],[12.0,23.0,96.0,147.0,211.0,203.0,284.0,425.0,393.0,501.0,421.0,517.0,343.0,180.0,203.0,119.0,71.0,60.0,24.0],[0.0,16.0,21.0,70.0,62.0,57.0,183.0,197.0,192.0,132.0,73.0,87.0,27.0,32.0,93.0,50.0,34.0,6.0,0.0],[1.0,2.0,18.0,37.0,322.0,118.0,100.0,103.0,135.0,79.0,55.0,22.0,7.0,13.0,12.0,12.0,12.0,9.0,3.0]],"rows":[[2.0,5.5,2.43079],[32.0,17.5,9.49195],[32.0,43.25,29.70797],[56.0,83.25,63.09196],[68.0,172.0,92.16489],[75.0,141.25,100.57444],[133.0,172.25,130.23135],[234.0,241.5,183.07248],[200.0,235.0,166.42781],[286.0,245.75,158.2063],[361.0,185.75,133.87123],[238.0,199.0,128.27124],[178.0,102.25,64.13972],[222.0,63.5,42.51664],[129.0,85.5,50.66264],[114.0,60.25,36.28741],[60.0,55.0,29.1498],[27.0,31.75,12.47028],[8.0,11.5,5.85253]]},"04":{"name":"富山駅北口(中央)","hist":[[18.0,103.0,19.0,37.0,82.0,174.0,278.0,324.0,380.0,356.0,332.0,405.0,260.0,261.0,131.0,113.0,161.0,69.0,48.0],[31.0,43.0,95.0,273.0,267.0,369.0,434.0,522.0,416.0,599.0,620.0,673.0,676.0,379.0,276.0,355.0,213.0,168.0,72.0],[0.0,13.0,20.0,57.0,36.0,79.0,193.0,204.0,193.0,32.0,42.0,33.0,62.0,95.0,149.0,48.0,53.0,6.0,0.0],[0.0,1.0,9.0,19.0,68.0,110.0,68.0,116.0,149.0,90.0,29.0,8.0,3.0,29.0,14.0,11.0,41.0,15.0,12.0]],"rows":[[10.0,12.25,3.46904],[40.0,40.0,19.87864],[46.0,35.75,42.81063],[95.0,96.5,82.27086],[160.0,113.25,93.19518],[263.0,183.0,116.02382],[235.0,243.25,155.03694],[221.0,291.5,191.29022],[265.0,284.5,178.92967],[301.0,269.25,172.2043],[291.0,255.75,181.99933],[350.0,279.75,200.70682],[417.0,250.25,192.98535],[341.0,191.0,141.71429],[266.0,142.5,116.24434],[294.0,131.75,94.74688],[171.0,117.0,66.76642],[44.0,64.5,25.37081],[6.0,33.0,13.36514]]},"05":{"name":"富山駅北口(東側)","hist":[[6.0,25.0,49.0,59.0,34.0,21.0,18.0,30.0,41.0,26.0,38.0,42.0,44.0,19.0,60.0,21.0,21.0,15.0,7.0],[17.0,28.0,61.0,60.0,49.0,58.0,45.0,52.0,52.0,41.0,49.0,51.0,65.0,38.0,13.0,25.0,26.0,15.0,19.0],[9.0,20.0,51.0,47.0,16.0,13.0,38.0,42.0,18.0,10.0,15.0,14.0,17.0,19.0,16.0,14.0,12.0,7.0,3.0],[7.0,29.0,39.0,54.0,30.0,23.0,21.0,34.0,24.0,10.0,17.0,12.0,8.0,7.0,6.0,8.0,11.0,9.0,4.0]],"rows":[[20.0,9.75,7.57452],[27.0,25.5,21.47145],[50.0,50.0,43.30998],[46.0,55.0,43.14898],[43.0,32.25,27.63047],[55.0,28.75,23.35145],[35.0,30.5,24.14227],[49.0,39.5,33.08073],[33.0,33.75,29.26252],[28.0,21.75,22.57812],[35.0,29.75,26.79448],[29.0,29.75,29.02678],[27.0,33.5,28.18828],[34.0,20.75,23.09813],[19.0,23.75,21.19185],[24.0,17.0,17.25746],[13.0,17.5,14.55967],[12.0,11.5,8.94991],[2.0,8.25,4.30392]]},"06":{"name":"富山駅構内(南側)","hist":[[216.0,96.0,119.0,143.0,263.0,505.0,544.0,663.0,975.0,1079.0,875.0,851.0,569.0,402.0,63.0,124.0,507.0,663.0,416.0],[47.0,117.0,382.0,261.0,645.0,686.0,548.0,540.0,518.0,450.0,441.0,1018.0,1469.0,1300.0,879.0,765.0,574.0,594.0,419.0],[130.0,640.0,1146.0,1262.0,1979.0,2145.0,1827.0,1708.0,1259.0,1172.0,1041.0,956.0,907.0,959.0,890.0,1241.0,635.0,380.0,370.0],[1.0,6.0,13.0,33.0,92.0,73.0,166.0,226.0,171.0,131.0,87.0,402.0,1014.0,905.0,709.0,692.0,447.0,493.0,362.0]],"rows":[[147.0,98.5,55.77582],[248.0,214.75,128.16629],[500.0,415.0,427.84232],[690.0,424.75,461.02768],[911.0,744.75,672.7887],[1406.0,852.25,786.70197],[2664.0,771.25,772.91907],[1933.0,784.25,810.16516],[1849.0,730.75,794.02454],[2279.0,708.0,762.56543],[2140.0,611.0,749.02032],[1476.0,806.75,851.80176],[1257.0,989.75,924.57178],[1064.0,891.5,826.61365],[801.0,635.25,650.78162],[721.0,705.5,543.30731],[651.0,540.75,430.73602],[447.0,532.5,339.23563],[358.0,391.75,222.97842]]},"07":{"name":"富山駅構内(南北自由通路)","hist":[[339.0,921.0,1644.0,1934.0,2612.0,2850.0,3315.0,4198.0,3773.0,3162.0,3408.0,3444.0,3282.0,2919.0,2542.0,1498.0,1033.0,933.0,752.0],[350.0,763.0,1308.0,1909.0,2161.0,2522.0,2822.0,2997.0,2692.0,2763.0,2366.0,2626.0,2554.0,2045.0,1689.0,1424.0,1155.0,1130.0,640.0],[272.0,837.0,1497.0,2206.0,3376.0,4426.0,4500.0,4413.0,4355.0,4273.0,4119.0,2726.0,2105.0,2237.0,2392.0,2578.0,1930.0,1448.0,871.0],[437.0,1006.0,2041.0,2339.0,2861.0,4119.0,3896.0,3965.0,3695.0,4226.0,3440.0,2614.0,2620.0,1678.0,1354.0,1254.0,1096.0,1388.0,897.0]],"rows":[[208.0,349.5,292.78094],[494.0,881.75,824.74512],[1074.0,1622.5,1580.70483],[1282.0,2097.0,1912.84277],[1558.0,2752.5,2353.69629],[1806.0,3479.25,2891.79492],[2097.0,3633.25,3112.28662],[2176.0,3893.25,3242.89624],[1856.0,3628.75,3271.58789],[2125.0,3606.0,3188.5918],[1730.0,3333.25,2880.41089],[2007.0,2852.5,2729.17798],[2272.0,2640.25,2419.65503],[1876.0,2219.75,2072.46509],[1392.0,1994.25,1752.04102],[1302.0,1688.5,1415.14893],[1418.0,1303.5,1109.9978],[1123.0,1224.75,878.5686],[966.0,790.0,497.05115]]},"08":{"name":"富山駅地下道南口","hist":[[10.0,17.0,49.0,90.0,127.0,154.0,156.0,275.0,131.0,81.0,109.0,103.0,95.0,103.0,94.0,77.0,59.0,53.0,20.0],[4.0,11.0,36.0,58.0,51.0,76.0,58.0,97.0,101.0,106.0,127.0,102.0,84.0,86.0,103.0,70.0,38.0,37.0,18.0],[18.0,42.0,74.0,81.0,213.0,217.0,210.0,356.0,402.0,349.0,260.0,469.0,267.0,139.0,197.0,131.0,92.0,110.0,79.0],[15.0,25.0,55.0,74.0,68.0,105.0,100.0,96.0,157.0,340.0,338.0,321.0,371.0,272.0,172.0,187.0,140.0,75.0,58.0]],"rows":[[7.0,11.75,8.88736],[16.0,23.75,21.29665],[25.0,53.5,72.22626],[50.0,75.75,93.37099],[46.0,114.75,109.60838],[38.0,138.0,129.07271],[71.0,131.0,134.59943],[53.0,206.0,172.75523],[72.0,197.75,168.55452],[114.0,219.0,177.28616],[113.0,208.5,182.14902],[109.0,248.75,191.87753],[101.0,204.25,168.01193],[121.0,150.0,141.11359],[53.0,141.5,126.66287],[96.0,116.25,105.84135],[54.0,82.25,77.33274],[57.0,68.75,55.43819],[73.0,43.75,29.50393]]},"09":{"name":"富山駅南口ロータリー西側(マルート前)","hist":[[2.0,28.0,39.0,144.0,106.0,404.0,457.0,547.0,579.0,808.0,765.0,975.0,699.0,728.0,562.0,359.0,197.0,119.0,80.0],[0.0,39.0,122.0,254.0,367.0,666.0,791.0,982.0,919.0,983.0,1037.0,1122.0,834.0,854.0,672.0,483.0,359.0,208.0,89.0],[0.0,6.0,49.0,88.0,81.0,302.0,428.0,414.0,405.0,266.0,263.0,198.0,109.0,140.0,175.0,88.0,77.0,5.0,7.0],[0.0,3.0,15.0,79.0,291.0,524.0,595.0,639.0,657.0,394.0,313.0,109.0,8.0,70.0,24.0,7.0,36.0,26.0,12.0]],"rows":[[0.0,0.5,2.67975],[16.0,19.0,8.74602],[83.0,56.25,41.94385],[169.0,141.25,114.67259],[233.0,211.25,170.22864],[460.0,474.0,334.81512],[585.0,567.75,438.31354],[750.0,645.5,506.91617],[714.0,640.0,488.25089],[782.0,612.75,524.54614],[807.0,594.5,541.37701],[849.0,601.0,524.86536],[648.0,412.5,410.6788],[517.0,448.0,365.40955],[440.0,358.25,316.45807],[266.0,234.25,196.09392],[146.0,167.25,108.15802],[82.0,89.5,39.17863],[17.0,47.0,18.7175]]},"10":{"name":"富山駅南口ロータリー西側(ロータリー横)","hist":[[3.0,16.0,30.0,57.0,62.0,184.0,134.0,220.0,209.0,300.0,309.0,335.0,375.0,272.0,298.0,273.0,198.0,149.0,129.0],[9.0,54.0,125.0,255.0,301.0,389.0,384.0,483.0,445.0,542.0,494.0,654.0,479.0,434.0,318.0,379.0,258.0,191.0,131.0],[0.0,11.0,29.0,67.0,17.0,57.0,186.0,103.0,98.0,48.0,58.0,52.0,84.0,68.0,106.0,44.0,32.0,7.0,3.0],[0.0,4.0,9.0,49.0,149.0,136.0,210.0,243.0,259.0,140.0,59.0,12.0,4.0,38.0,14.0,11.0,41.0,25.0,16.0]],"rows":[[0.0,3.0,5.11446],[23.0,21.25,7.98855],[92.0,48.25,24.00729],[180.0,107.0,57.25664],[195.0,132.25,84.00067],[296.0,191.5,134.85909],[263.0,228.5,170.08366],[363.0,262.25,205.95958],[414.0,252.75,204.72491],[447.0,257.5,209.19202],[435.0,230.0,201.88763],[498.0,263.25,207.45259],[721.0,235.5,206.30788],[626.0,203.0,173.56717],[434.0,184.0,165.12851],[428.0,176.75,144.65375],[260.0,132.25,104.5331],[76.0,93.0,50.98441],[10.0,69.75,26.84708]]},"11":{"name":"マリエ富山西側","hist":[[26.0,224.0,340.0,539.0,534.0,616.0,756.0,838.0,957.0,1000.0,1080.0,1134.0,894.0,1073.0,867.0,731.0,550.0,474.0,187.0],[65.0,311.0,608.0,894.0,1174.0,1351.0,1547.0,1681.0,1668.0,1465.0,1680.0,1544.0,1263.0,1077.0,945.0,885.0,570.0,502.0,254.0],[8.0,48.0,214.0,414.0,273.0,362.0,782.0,739.0,668.0,363.0,364.0,314.0,358.0,418.0,405.0,350.0,329.0,114.0,140.0],[53.0,28.0,174.0,371.0,752.0,699.0,794.0,1029.0,1011.0,687.0,398.0,248.0,252.0,325.0,193.0,189.0,168.0,175.0,121.0]],"rows":[[19.0,38.0,28.25244],[127.0,152.75,55.47879],[465.0,334.0,203.31233],[685.0,554.5,383.85965],[825.0,683.25,497.10339],[791.0,757.0,557.38434],[963.0,969.75,709.45898],[1128.0,1071.75,843.55634],[1078.0,1076.0,829.00549],[1225.0,878.75,722.32507],[1272.0,880.5,670.83148],[1077.0,810.0,604.99933],[923.0,691.75,534.40625],[974.0,723.25,536.9187],[704.0,602.5,463.51611],[674.0,538.75,393.28748],[547.0,404.25,304.16199],[430.0,316.25,187.66592],[127.0,175.5,94.07706]]},"12":{"name":"CICビル東側","hist":[[70.0,74.0,128.0,211.0,227.0,356.0,358.0,550.0,575.0,636.0,651.0,731.0,782.0,796.0,461.0,700.0,577.0,318.0,290.0],[137.0,84.0,198.0,377.0,467.0,540.0,581.0,669.0,638.0,690.0,790.0,1135.0,785.0,831.0,749.0,767.0,685.0,438.0,297.0],[12.0,36.0,110.0,161.0,110.0,202.0,275.0,295.0,288.0,212.0,242.0,267.0,296.0,280.0,238.0,315.0,273.0,72.0,42.0],[8.0,20.0,86.0,157.0,345.0,330.0,391.0,422.0,467.0,307.0,303.0,211.0,170.0,204.0,203.0,214.0,321.0,170.0,144.0]],"rows":[[64.0,56.75,35.61818],[78.0,53.5,46.25125],[157.0,130.5,117.9543],[230.0,226.5,194.46651],[300.0,287.25,235.97145],[348.0,357.0,290.34982],[465.0,401.25,338.14575],[626.0,484.0,416.10297],[631.0,492.0,425.52914],[642.0,461.25,423.20276],[743.0,496.5,440.39716],[874.0,586.0,471.05658],[768.0,508.25,464.96088],[744.0,527.75,440.27228],[656.0,412.75,393.30618],[765.0,499.0,453.30597],[554.0,464.0,383.52405],[346.0,249.5,190.4308],[118.0,193.25,114.56523]]},"13":{"name":"パティオさくら前","hist":[[37.0,74.0,85.0,119.0,126.0,170.0,173.0,201.0,237.0,279.0,309.0,306.0,447.0,440.0,355.0,409.0,323.0,341.0,219.0],[30.0,90.0,152.0,196.0,202.0,315.0,324.0,369.0,424.0,441.0,398.0,540.0,578.0,529.0,444.0,424.0,406.0,357.0,296.0],[3.0,23.0,54.0,86.0,54.0,95.0,201.0,266.0,135.0,88.0,87.0,95.0,159.0,207.0,226.0,198.0,212.0,66.0,55.0],[6.0,19.0,47.0,100.0,184.0,204.0,176.0,207.0,229.0,125.0,73.0,37.0,92.0,76.0,129.0,130.0,174.0,190.0,159.0]],"rows":[[39.0,19.0,12.01198],[53.0,51.5,35.25191],[75.0,84.5,74.08661],[170.0,125.25,110.61244],[176.0,141.5,129.08736],[200.0,196.0,146.1339],[197.0,218.5,161.41838],[264.0,260.75,184.95975],[296.0,256.25,185.5845],[296.0,233.25,175.19623],[443.0,216.75,169.45793],[454.0,244.5,185.12956],[504.0,319.0,218.32097],[592.0,313.0,224.35638],[378.0,288.5,222.91029],[450.0,290.25,224.88699],[388.0,278.75,206.07648],[311.0,238.5,161.49324],[124.0,182.25,101.78561]]},"14":{"name":"市民プラザ前（東西歩道前）","hist":[[0.0,8.0,5.0,2.0,20.0,50.0,37.0,68.0,65.0,142.0,155.0,102.0,25.0,6.0,2.0,6.0,0.0,0.0,0.0],[0.0,3.0,13.0,22.0,70.0,90.0,93.0,119.0,105.0,126.0,165.0,169.0,18.0,11.0,13.0,1.0,3.0,0.0,0.0],[0.0,0.0,1.0,6.0,2.0,8.0,37.0,65.0,36.0,15.0,12.0,5.0,1.0,0.0,0.0,1.0,0.0,0.0,0.0],[0.0,0.0,3.0,9.0,67.0,79.0,119.0,156.0,125.0,78.0,33.0,1.0,2.0,1.0,0.0,0.0,0.0,0.0,0.0]],"rows":[[0.0,0.0,0.50356],[1.0,2.75,0.97793],[8.0,5.5,2.89863],[21.0,9.75,22.51939],[31.0,39.75,27.87054],[48.0,56.75,41.94006],[150.0,71.5,59.84005],[138.0,102.0,86.6949],[127.0,82.75,71.53569],[139.0,90.25,63.30369],[154.0,91.25,63.56839],[124.0,69.25,42.14484],[23.0,11.5,5.43454],[10.0,4.5,1.81425],[16.0,3.75,1.03779],[0.0,2.0,0.56463],[9.0,0.75,0.58519],[1.0,0.0,0.42978],[0.0,0.0,0.4898]]},"15":{"name":"NPC駐車場前","hist":[[3.0,6.0,5.0,12.0,16.0,29.0,47.0,45.0,59.0,107.0,91.0,82.0,46.0,26.0,19.0,26.0,31.0,3.0,5.0],[2.0,6.0,24.0,68.0,62.0,78.0,90.0,73.0,95.0,94.0,134.0,110.0,69.0,80.0,34.0,29.0,26.0,9.0,6.0],[1.0,1.0,8.0,9.0,16.0,30.0,121.0,128.0,199.0,67.0,54.0,58.0,52.0,37.0,7.0,8.0,3.0,3.0,1.0],[0.0,2.0,2.0,10.0,43.0,46.0,62.0,85.0,46.0,30.0,22.0,7.0,10.0,6.0,6.0,2.0,4.0,3.0,8.0]],"rows":[[3.0,1.5,2.11487],[5.0,3.75,4.08531],[13.0,9.75,13.8273],[34.0,24.75,28.15149],[33.0,34.25,33.31134],[67.0,45.75,41.42639],[122.0,80.0,52.38045],[125.0,82.75,61.63863],[134.0,99.75,58.842],[135.0,74.5,56.72894],[107.0,75.25,56.98281],[82.0,64.25,50.53508],[79.0,44.25,36.12338],[41.0,37.25,23.45393],[16.0,16.5,13.70634],[50.0,16.25,9.09247],[9.0,16.0,6.40488],[3.0,4.5,3.83396],[4.0,5.0,2.95579]]},"16":{"name":"ユウタウン総曲輪駐車場入口前","hist":[[53.0,168.0,83.0,141.0,210.0,298.0,369.0,438.0,481.0,555.0,516.0,518.0,395.0,365.0,171.0,230.0,118.0,66.0,71.0],[73.0,276.0,101.0,117.0,252.0,382.0,480.0,490.0,522.0,523.0,564.0,609.0,398.0,425.0,269.0,156.0,171.0,69.0,74.0],[34.0,160.0,75.0,167.0,293.0,546.0,547.0,607.0,475.0,497.0,465.0,447.0,390.0,279.0,200.0,125.0,111.0,73.0,42.0],[59.0,134.0,63.0,122.0,228.0,372.0,528.0,568.0,564.0,539.0,546.0,364.0,398.0,247.0,176.0,169.0,165.0,116.0,77.0]],"rows":[[20.0,54.75,34.88547],[40.0,184.5,106.3265],[80.0,80.5,104.66956],[166.0,136.75,151.26341],[219.0,245.75,241.68143],[511.0,399.5,384.41809],[829.0,481.0,466.4317],[673.0,525.75,529.28296],[650.0,510.5,525.49829],[1140.0,528.5,518.23376],[722.0,522.75,496.36771],[556.0,484.5,455.88004],[924.0,395.25,370.71356],[378.0,329.0,297.95767],[314.0,204.0,208.35928],[465.0,170.0,152.90727],[116.0,141.25,114.74084],[73.0,81.0,62.81941],[227.0,66.0,35.81439]]},"17":{"name":"総曲輪フェリオ北西側","hist":[[66.0,111.0,129.0,144.0,209.0,410.0,526.0,565.0,647.0,706.0,684.0,548.0,564.0,412.0,264.0,188.0,145.0,76.0,74.0],[36.0,48.0,80.0,139.0,248.0,522.0,651.0,674.0,673.0,764.0,741.0,719.0,710.0,545.0,328.0,173.0,92.0,86.0,46.0],[98.0,131.0,123.0,177.0,294.0,544.0,593.0,745.0,624.0,777.0,708.0,711.0,546.0,436.0,303.0,207.0,160.0,63.0,59.0],[60.0,109.0,130.0,129.0,216.0,448.0,621.0,688.0,734.0,799.0,702.0,566.0,653.0,468.0,276.0,201.0,224.0,170.0,97.0]],"rows":[[23.0,65.0,62.47128],[59.0,99.75,99.70198],[70.0,115.5,120.62187],[136.0,147.25,146.76285],[206.0,241.75,247.14587],[589.0,481.0,465.27667],[846.0,597.75,609.24561],[878.0,668.0,692.98486],[885.0,669.5,726.43408],[1171.0,761.5,772.36389],[985.0,708.75,720.52985],[823.0,636.0,642.72595],[799.0,618.25,558.05054],[459.0,465.25,433.34558],[420.0,292.75,305.7955],[320.0,192.25,193.1105],[147.0,155.25,125.59529],[106.0,98.75,72.81668],[135.0,69.0,43.05774]]},"18":{"name":"エルサカエ前","hist":[[66.0,117.0,148.0,160.0,255.0,626.0,884.0,796.0,895.0,906.0,805.0,536.0,568.0,391.0,200.0,133.0,111.0,62.0,38.0],[37.0,47.0,69.0,116.0,274.0,599.0,745.0,824.0,804.0,974.0,883.0,768.0,658.0,542.0,249.0,140.0,87.0,68.0,35.0],[96.0,135.0,139.0,240.0,363.0,721.0,860.0,911.0,886.0,1065.0,979.0,969.0,645.0,555.0,233.0,180.0,128.0,86.0,68.0],[67.0,127.0,138.0,130.0,225.0,577.0,803.0,797.0,1002.0,940.0,973.0,894.0,704.0,542.0,301.0,198.0,188.0,83.0,91.0]],"rows":[[22.0,66.5,71.14252],[56.0,106.5,112.97716],[59.0,123.5,129.40619],[137.0,161.5,160.4198],[254.0,279.25,277.51547],[644.0,630.75,594.56775],[908.0,823.0,821.0191],[1183.0,832.0,861.22766],[1206.0,896.75,938.12665],[1287.0,971.25,972.33459],[1037.0,910.0,904.93597],[926.0,791.75,777.68335],[792.0,643.75,625.73694],[472.0,507.5,479.36511],[298.0,245.75,266.4942],[199.0,162.75,157.42873],[130.0,128.5,108.18686],[81.0,74.75,62.01215],[110.0,58.0,40.84541]]},"19":{"name":"SOGAWA BASE（旧富山西武）南側","hist":[[71.0,110.0,157.0,138.0,259.0,371.0,522.0,550.0,613.0,577.0,546.0,420.0,436.0,340.0,224.0,141.0,110.0,58.0,24.0],[30.0,49.0,76.0,115.0,241.0,396.0,573.0,495.0,511.0,655.0,651.0,543.0,419.0,510.0,284.0,144.0,101.0,93.0,38.0],[80.0,142.0,152.0,225.0,302.0,449.0,585.0,580.0,600.0,635.0,595.0,582.0,426.0,394.0,250.0,177.0,127.0,59.0,64.0],[71.0,131.0,151.0,117.0,168.0,307.0,475.0,452.0,520.0,509.0,577.0,528.0,474.0,383.0,292.0,200.0,142.0,86.0,87.0]],"rows":[[19.0,63.0,66.04115],[64.0,108.0,106.22754],[70.0,134.0,140.38847],[118.0,148.75,164.22675],[189.0,242.5,234.52722],[348.0,380.75,357.62665],[455.0,538.75,499.32697],[627.0,519.25,528.78027],[650.0,561.0,564.11096],[663.0,594.0,586.40906],[651.0,592.25,569.88483],[600.0,518.25,503.70557],[480.0,438.75,434.45444],[395.0,406.75,377.90155],[287.0,262.5,269.64117],[202.0,165.5,167.9243],[150.0,120.0,110.43963],[92.0,74.0,58.74731],[82.0,53.25,35.4899]]},"21":{"name":"北陸銀行本店北側","hist":[[72.0,164.0,167.0,170.0,195.0,229.0,239.0,301.0,255.0,288.0,297.0,256.0,271.0,176.0,181.0,106.0,110.0,38.0,20.0],[38.0,55.0,84.0,100.0,156.0,255.0,352.0,255.0,266.0,353.0,326.0,274.0,284.0,378.0,208.0,129.0,216.0,114.0,39.0],[96.0,195.0,192.0,205.0,259.0,255.0,296.0,293.0,255.0,245.0,295.0,285.0,255.0,234.0,120.0,168.0,94.0,63.0,56.0],[88.0,226.0,188.0,176.0,180.0,222.0,255.0,249.0,278.0,294.0,267.0,224.0,250.0,222.0,146.0,104.0,96.0,48.0,55.0]],"rows":[[21.0,73.5,72.87247],[61.0,160.0,149.71149],[79.0,157.75,180.56799],[126.0,162.75,197.40326],[154.0,197.5,206.59628],[231.0,240.25,224.70882],[271.0,285.5,255.1808],[306.0,274.5,261.86621],[298.0,263.5,257.89563],[318.0,295.0,271.87274],[309.0,296.25,271.61938],[306.0,259.75,254.26251],[259.0,265.0,253.25772],[204.0,252.5,217.41199],[123.0,163.75,160.7041],[81.0,126.75,128.58493],[77.0,129.0,94.3385],[69.0,65.75,42.42278],[50.0,42.5,27.14363]]},"22":{"name":"旧P.O.BOX前","hist":[[36.0,150.0,129.0,103.0,148.0,172.0,205.0,243.0,92.0,70.0,156.0,99.0,156.0,150.0,137.0,72.0,42.0,18.0,20.0],[25.0,40.0,66.0,58.0,84.0,143.0,204.0,149.0,124.0,175.0,174.0,162.0,178.0,165.0,94.0,59.0,60.0,27.0,12.0],[46.0,117.0,155.0,135.0,195.0,126.0,172.0,150.0,141.0,132.0,161.0,156.0,172.0,132.0,84.0,99.0,42.0,23.0,17.0],[74.0,154.0,149.0,141.0,115.0,128.0,166.0,137.0,154.0,199.0,160.0,146.0,195.0,161.0,108.0,52.0,63.0,31.0,31.0]],"rows":[[9.0,45.25,49.06334],[54.0,115.25,101.77055],[44.0,124.75,138.61865],[63.0,109.25,139.73051],[91.0,135.5,130.15384],[136.0,142.25,128.53156],[172.0,186.75,151.81458],[186.0,169.75,155.64987],[187.0,127.75,143.24655],[183.0,144.0,146.79092],[144.0,162.75,147.34155],[182.0,140.75,142.15723],[155.0,175.25,153.26064],[106.0,152.0,144.86917],[98.0,105.75,116.26816],[46.0,70.5,80.57696],[137.0,51.75,47.15518],[91.0,24.75,21.48154],[27.0,20.0,12.02695]]},"23":{"name":"マツイ電器店前","hist":[[0.0,8.0,37.0,42.0,55.0,90.0,154.0,127.0,198.0,159.0,143.0,145.0,168.0,137.0,84.0,70.0,28.0,26.0,16.0],[5.0,8.0,29.0,63.0,154.0,177.0,186.0,210.0,233.0,239.0,262.0,216.0,209.0,157.0,113.0,111.0,39.0,40.0,40.0],[5.0,4.0,20.0,13.0,30.0,48.0,46.0,77.0,87.0,54.0,74.0,80.0,79.0,76.0,55.0,48.0,17.0,5.0,10.0],[3.0,2.0,17.0,17.0,61.0,65.0,126.0,208.0,166.0,100.0,57.0,53.0,56.0,52.0,39.0,80.0,11.0,13.0,7.0]],"rows":[[3.0,3.25,1.8503],[9.0,5.5,5.52624],[20.0,25.75,33.16577],[69.0,33.75,52.62453],[120.0,75.0,71.74599],[118.0,95.0,88.73486],[204.0,128.0,111.40339],[219.0,155.5,138.19695],[228.0,171.0,144.83885],[220.0,138.0,134.95306],[218.0,134.0,124.45944],[183.0,123.5,121.64722],[184.0,128.0,124.57785],[197.0,105.5,100.52257],[90.0,72.75,75.06735],[83.0,77.25,50.06403],[81.0,23.75,17.32944],[46.0,21.0,10.20882],[18.0,18.25,8.59277]]},"24":{"name":"旧メンズトゥモローパートⅡ前","hist":[[0.0,32.0,30.0,42.0,87.0,95.0,136.0,89.0,110.0,114.0,111.0,127.0,76.0,64.0,67.0,49.0,43.0,35.0,7.0],[1.0,28.0,34.0,33.0,82.0,126.0,147.0,121.0,114.0,171.0,144.0,142.0,148.0,116.0,111.0,69.0,58.0,35.0,13.0],[0.0,29.0,26.0,47.0,69.0,104.0,113.0,108.0,100.0,127.0,136.0,103.0,109.0,64.0,78.0,31.0,25.0,20.0,7.0],[1.0,31.0,51.0,62.0,58.0,96.0,99.0,106.0,101.0,86.0,95.0,83.0,69.0,68.0,44.0,45.0,30.0,13.0,14.0]],"rows":[[0.0,0.5,1.92467],[14.0,30.0,18.69477],[36.0,35.25,40.77486],[42.0,46.0,51.35835],[76.0,74.0,74.70489],[105.0,105.25,101.8638],[122.0,123.75,114.79559],[116.0,106.0,106.18949],[130.0,106.25,103.05109],[123.0,124.5,115.44746],[111.0,121.5,115.18069],[103.0,113.75,110.18945],[109.0,100.5,97.09383],[89.0,78.0,79.27704],[72.0,75.0,72.81441],[82.0,48.5,47.77995],[45.0,39.0,35.25638],[13.0,25.75,21.14165],[10.0,10.25,6.1003]]},"25":{"name":"インフェイズ前","hist":[[6.0,22.0,12.0,38.0,96.0,178.0,310.0,230.0,295.0,374.0,356.0,293.0,237.0,163.0,125.0,82.0,49.0,42.0,17.0],[15.0,51.0,52.0,92.0,223.0,353.0,399.0,357.0,389.0,467.0,458.0,368.0,299.0,218.0,148.0,88.0,70.0,36.0,40.0],[1.0,16.0,19.0,36.0,52.0,132.0,216.0,263.0,151.0,88.0,137.0,73.0,74.0,91.0,101.0,26.0,16.0,8.0,3.0],[1.0,4.0,15.0,22.0,173.0,251.0,242.0,310.0,281.0,179.0,99.0,39.0,15.0,38.0,16.0,11.0,11.0,22.0,22.0]],"rows":[[5.0,5.75,3.53239],[27.0,23.25,8.45908],[52.0,24.5,23.16409],[127.0,47.0,55.93241],[207.0,136.0,119.09447],[311.0,228.5,187.35806],[436.0,291.75,236.97061],[484.0,290.0,251.10846],[447.0,279.0,244.78036],[568.0,277.0,242.62866],[525.0,262.5,228.65781],[416.0,193.25,196.10089],[346.0,156.25,160.60695],[230.0,127.5,129.93509],[160.0,97.5,100.11045],[93.0,51.75,43.45797],[46.0,36.5,22.36376],[28.0,27.0,12.56192],[14.0,20.5,10.21751]]},"26":{"name":"千石町通り商店街北側入口","hist":[[0.0,5.0,2.0,4.0,4.0,10.0,25.0,22.0,18.0,20.0,17.0,11.0,29.0,17.0,21.0,15.0,12.0,12.0,2.0],[3.0,10.0,8.0,15.0,28.0,18.0,29.0,38.0,41.0,39.0,42.0,32.0,35.0,29.0,29.0,30.0,11.0,6.0,3.0],[1.0,0.0,1.0,2.0,1.0,4.0,8.0,18.0,5.0,15.0,3.0,0.0,4.0,9.0,2.0,5.0,6.0,0.0,0.0],[0.0,0.0,2.0,1.0,11.0,16.0,18.0,24.0,26.0,12.0,5.0,0.0,2.0,3.0,1.0,0.0,2.0,0.0,0.0]],"rows":[[3.0,1.0,0.25947],[3.0,3.75,1.67187],[19.0,3.25,3.96324],[19.0,5.5,6.95656],[10.0,11.0,8.6836],[16.0,12.0,11.20671],[21.0,20.0,15.34727],[42.0,25.5,18.08851],[43.0,22.5,17.69191],[33.0,21.5,15.48768],[42.0,16.75,13.48195],[27.0,10.75,12.22079],[38.0,17.5,11.6779],[26.0,14.5,10.71979],[26.0,13.25,9.6184],[14.0,12.5,7.40352],[11.0,7.75,4.69399],[4.0,4.5,1.74463],[0.0,1.25,0.71639]]},"27":{"name":"まちなかミニ工房前","hist":[[4.0,17.0,32.0,41.0,109.0,206.0,204.0,187.0,171.0,167.0,158.0,162.0,151.0,140.0,126.0,88.0,46.0,38.0,21.0],[2.0,19.0,53.0,60.0,160.0,225.0,238.0,212.0,181.0,195.0,227.0,237.0,231.0,195.0,160.0,106.0,61.0,43.0,41.0],[2.0,9.0,29.0,52.0,129.0,190.0,192.0,193.0,152.0,162.0,212.0,137.0,144.0,81.0,87.0,47.0,37.0,15.0,16.0],[1.0,2.0,29.0,34.0,128.0,169.0,194.0,197.0,144.0,148.0,148.0,111.0,67.0,98.0,51.0,44.0,17.0,31.0,17.0]],"rows":[[2.0,2.25,2.25116],[11.0,11.75,7.84348],[23.0,35.75,35.09623],[53.0,46.75,56.41317],[128.0,131.5,115.92974],[157.0,197.5,162.95923],[313.0,207.0,180.27815],[201.0,197.25,172.51025],[188.0,162.0,149.44913],[188.0,168.0,153.94844],[194.0,186.25,163.21939],[182.0,161.75,158.19336],[139.0,148.25,141.79579],[147.0,128.5,122.03322],[107.0,106.0,97.5874],[83.0,71.25,61.32565],[40.0,40.25,31.9835],[32.0,31.75,16.98127],[29.0,23.75,12.17677]]}};
+const byId=id=>document.getElementById(id),site=byId("site"),range=byId("hour"),chart=byId("lines");
+for(const id of Object.keys(stations).sort())site.add(new Option(id+'　'+stations[id].name,id));
+site.value="07";
+const fmt=x=>x===null?'欠測':Math.round(x).toLocaleString('ja-JP');
+let frame;
+function render(){
+ const data=stations[site.value],rows=data.rows,h=Number(range.value),n=h-5;
+ const w=Math.max(280,Math.round(chart.getBoundingClientRect().width)),H=w<550?212:225,L=w<550?38:46,R=w-16,T=13,B=H-26;
+ const peak=Math.max(...rows.flat()),unit=10**Math.floor(Math.log10(peak/4)),step=Math.ceil(peak/4/unit)*unit;
+ const X=i=>L+i*(R-L)/18,Y=v=>B-(B-T)*v/(step*4);
+ frame={w,L,R};
+ const colors=['#102c3b','#bf5419','#008476'];
+ const points=k=>rows.map((r,i)=>X(i)+','+Y(r[k])).join(' ');
+ let markup='<g fill="#496271" font-size="12">';
+ for(let j=0;j<=4;j++){
+  const y=Y(j*step);
+  markup+='<path d="M'+L+' '+y+'H'+R+'" stroke="#d2e0e1"/><text text-anchor="end" x="'+(L-6)+'" y="'+(y+4)+'">'+fmt(j*step)+'</text>';
+ }
+ for(let i=0;i<19;i+=w<550?3:2)markup+='<text text-anchor="middle" x="'+X(i)+'" y="'+(B+20)+'">'+(i+5)+'時</text>';
+ markup+='</g><polygon points="'+L+','+B+' '+points(0)+' '+R+','+B+'" fill="#102c3b" opacity=".05"/>';
+ markup+='<path d="M'+X(n)+' '+T+'V'+B+'" stroke="#6a8387" stroke-dasharray="3 3"/>';
+ for(const k of [0,1,2])markup+='<polyline points="'+points(k)+'" fill="none" stroke="'+colors[k]+'" stroke-width="'+(k===2?3:2.3)+'" stroke-linejoin="round" '+(k===1?'stroke-dasharray="6 4"':'')+'/>';
+ for(const k of [0,1,2])markup+='<circle cx="'+X(n)+'" cy="'+Y(rows[n][k])+'" r="4.7" fill="'+colors[k]+'" stroke="white" stroke-width="1.6"/>';
+ chart.setAttribute('viewBox',[0,0,w,H].join(' '));chart.innerHTML=markup;
+ const vals=rows[n],actual=vals[0],dif=k=>fmt(Math.abs(actual-vals[k]));
+ byId('which').textContent=h+'時台';
+ range.setAttribute('aria-valuetext',h+'時台');
+ chart.setAttribute('aria-label',data.name+'、5〜23時台の推移。'+h+'時台の実測は'+fmt(actual)+'人、過去4週平均は'+fmt(vals[1])+'人、Chronosの予測は'+fmt(vals[2])+'人。');
+ byId("readout").innerHTML='<div class="orange"><b>過去4週平均</b><strong>'+fmt(vals[1])+' 人</strong>　誤差 '+dif(1)+' 人<small>土曜4回分　'+data.hist.map(r=>fmt(r[n])).join(' ／ ')+'</small></div><div class="teal"><b>Chronos-3 Mini</b><strong>'+fmt(vals[2])+' 人</strong><small>誤差 '+dif(2)+' 人</small></div><div><b>当日の実測</b><strong>'+fmt(actual)+' 人</strong><small>12月5日 '+h+'時台</small></div>';
+}
+function point(e){const box=chart.getBoundingClientRect();range.value=5+Math.round(18*((e.clientX-box.left)*frame.w/box.width-frame.L)/(frame.R-frame.L));render()}
+chart.addEventListener('pointerdown',point);
+chart.addEventListener('pointermove',e=>{if(e.buttons===1)point(e)});
+site.addEventListener('change',render);range.addEventListener('input',render);
+window.addEventListener('resize',render);window.addEventListener('beforeprint',render);window.addEventListener('afterprint',render);
+const sections=[...document.querySelectorAll('section')],tabs=[...document.querySelectorAll('.tabs a')];
+sections.forEach((s,i)=>s.insertAdjacentHTML('beforeend','<div class="pg">TOYAMA PULSE　 /　0'+(i+1)+'　—　'+String(sections.length).padStart(2,'0')+'</div>'));
+function active(){let ix=sections.reduce((a,s,i)=>s.getBoundingClientRect().top<=130?i:a,0);if(window.scrollY+innerHeight>=document.documentElement.scrollHeight-5)ix=sections.length-1;tabs.forEach((t,i)=>i===ix?t.setAttribute('aria-current','location'):t.removeAttribute('aria-current'))}
+window.addEventListener('scroll',active,{passive:true});render();active();
+</script>
+</html>
