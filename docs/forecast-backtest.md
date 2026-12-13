@@ -4,7 +4,9 @@
 
 [収集済みの人流](forecast-data.md) を使った再現実験。出典は [富山市 AI カメラの公開統計](https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html)。時間ごとの延べ通過数を扱う。前日中に実際に発行した [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) の予測と集計を分ける。
 
-追加実験は[降水予報を使った地点別の補正](forecast-rain.md)を参照。前回のChronos予測を固定し、先に選んだ候補で後続期間の精度を比べる。
+[Base と Mini の追加比較](forecast-study.html#base)では、両モデルの予測と実測がそろう 16,302 枠で MAE が 64.04 人から 62.03 人に下がった。初回の 4 方式がそろう 14,820 枠に限ると、Mini は 62.30 人、Base は 60.72 人だった。いずれも 05〜23 時台の未補正の過去検証。実際に前日中に発行した予測は[別に照合する](forecast-daily.md)。
+
+気象の追加実験は[降水予報を使った地点別の補正](forecast-rain.md)を参照。前回のChronos予測を固定し、先に選んだ候補で後続期間の精度を比べる。
 
 ## 実験前に固定する条件
 

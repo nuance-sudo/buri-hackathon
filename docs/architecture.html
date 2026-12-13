@@ -188,6 +188,7 @@ footer .wrap,footer nav{gap:15px;flex-wrap:wrap}
 <div class="print"></div>
 <details class="panel" id="compare" open>
 <summary>今の構成から何が変わる？</summary>
+<div class="compare-row" data-status="0"><span>翌日の人流予測</span><span>→</span><b>東京の AWS で稼働中</b><p>一時 GPU で Base と Strands Decider を実行。CPU Lambda が発行・照合し、非公開 S3 に保存します。地図への配信は今後の作業です。 <a href="forecast-flow.md">日次運用</a></p></div>
 <div class="compare-row" data-status="1"><span>ローカルの画面</span><span>→</span><b>Amplify Gen 3</b><p>React と Vite は継続。PR ごとの確認用 URL と展示用の配信先を分けます。 <a href="https://github.com/nuance-sudo/buri-hackathon/issues/47">#47</a></p></div>
 <div class="compare-row" data-status="1"><span>DuckDB と旧 Fabric 用 ETL</span><span>→</span><b>S3 ＋ Glue ＋ Athena</b><p>実 Fabric への配備を見送り、既存のデータ契約と独立したローカル照合を残します。 <a href="https://github.com/nuance-sudo/buri-hackathon/issues/45">#45</a></p></div>
 <div class="compare-row" data-status="2"><span>API Gateway ＋ Lambda</span><span>⇄</span><b>Lambda Web Functions</b><p>同じ 12 経路で応答・料金・権限を比較。移行条件を満たさなければ現在の方式を使います。 <a href="https://github.com/nuance-sudo/buri-hackathon/issues/46">#46</a></p></div>
@@ -214,7 +215,7 @@ footer .wrap,footer nav{gap:15px;flex-wrap:wrap}
 <p class="desc">追加の AWS 利用料の目安です。実際の請求額は利用量で変わり、既存の開発環境は別に確認します。Athena のスキャン量と AI の呼び出し回数を制限し、予算を超えそうなときは実験を止めます。新規有料リソースは承認後に作成します。</p>
 </section></div>
 </main>
-<footer><div class="wrap"><span>TOYAMA PULSE　 /　設計時点 2026.12.11</span><nav aria-label="プロジェクト資料"><a href="adr/0008-aws-hackathon.md">設計方針</a><a href="../HANDOFF.md">開発順序</a><a href="loop-harness.md">検証手順</a><a href="https://github.com/nuance-sudo/buri-hackathon/issues">GitHub Issues ↗</a></nav></div></footer>
+<footer><div class="wrap"><span>TOYAMA PULSE　 /　2026.12.13 更新</span><nav aria-label="プロジェクト資料"><a href="adr/0008-aws-hackathon.md">設計方針</a><a href="../HANDOFF.md">開発順序</a><a href="loop-harness.md">検証手順</a><a href="https://github.com/nuance-sudo/buri-hackathon/issues">GitHub Issues ↗</a></nav></div></footer>
 <script>
 const icons={
 grid:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
@@ -254,12 +255,12 @@ const screens=[
 ['chart','地図で比較','波紋・路線・推移',0,'選択時刻の通行量と、同じ時間帯の路面電車の予定本数を地図に重ねます。富山駅と総曲輪のピークの違いを確認できます。','異なるデータの関係を観察する画面です。電車の増便が通行量を変えたとは断定できません。',[10,11]],
 ['check','通信断に備える','展示用の固定版',1,'会場で通信が切れた場合は、事前に準備した版と外部タイルに依存しない地図をローカルで起動します。','展示前に通信を切った端末で実際に操作します。自動での切替は未実装です。',[14,15]]
 ]],
-['trend','翌日を予測','前日に予測を出し、公開後の実測と照合する','目標は 27 地点 × 翌日 24 時間。実際に事前発行できた日数と比較可能な件数を示します。',[
-['clock','入力を確定','発行時点までの情報',1,'過去の人流、発行前に入手した天気予報、ダイヤやイベントの予定を使います。予報履歴がそろうまでは人流だけで始めます。','翌日の実測気象は後で分かる情報です。過去の検証でも予報の代わりには使用しません。',[29,30,31,26]],
-['chart','基準を作る','前週値・4 週平均',1,'同じ地点の同じ曜日・時刻で、前週の実測値と直近 4 週の平均を計算します。学習モデルの効果を判断する基準です。','欠測と実測ゼロを分けます。観測可能な時間帯と実際に比較に使えた件数を併記します。',[27]],
-['ai','モデルを比較','Chronos-3 Mini',2,'まずローカル CPU で数値の時系列だけを使い、同じ時点・地点で基準モデルと比較します。改善の有無は未確認です。','推論時間とメモリも記録します。モデル比較の完了を待たずに、基準モデルで事前予測を始められます。',[27]],
-['layers','前日に発行','gold_forecast',1,'翌日の予測値を前日中に発行し、発行時刻、対象時刻、地点、モデルと入力の版を記録します。','発行済みの値は上書きしません。S3 Tables を試す場合も過去の予測を行として残します。',[28,49]],
-['check','実測と照合','MAE / WAPE',1,'実測が公開されたら、平均絶対誤差と、誤差の絶対値の合計を実測合計で割った割合を算出します。実測合計がゼロのとき、後者は未定義です。','未到着や欠測は件数を明示し、過去データの再現実験は前日発行の実績と分けます。',[28]],
+['trend','翌日を予測','前日に予測を出し、公開後の実測と照合する','東京で 27 地点 × 翌日 24 時間の予測を運用。12 月 14 日分は Mini、15 日分から Base を優先します。',[
+['clock','入力を確定','発行時点までの情報',0,'直近 28 日分の人流と発行時点の気象予報、対象行事の予定と前年実績を使います。予定ダイヤは別途検証します。','翌日の実測気象は後で分かる情報です。過去の検証でも予報の代わりには使用しません。',[29,30,31,26]],
+['chart','基準を作る','前週値・4 週平均',0,'同じ地点の同じ曜日・時刻で、前週の実測値と直近 4 週の平均を計算します。学習モデルの効果を判断する基準です。','欠測と実測ゼロを分けます。観測可能な時間帯と実際に比較に使えた件数を併記します。',[27]],
+['ai','翌日を推論','Chronos-3 Base',0,'18 時に Step Functions が一時 GPU を確保し、Base で通過数を予測します。Strands Decider は BuriKaigi の告知から会場環境と参加形式を分類します。','推論後は GPU を解放します。発行時に Base が未着、または入力や予測範囲が合わないときは CPU で Mini を使います。',[27,28,31]],
+['layers','前日に発行','CPU Lambda → S3',0,'21 時 10 分に翌日の初回版と雨・雪・行事を考慮した予測を発行。22 時 10 分に未発行分を再試行します。','採用したモデルと入力の版を記録し、発行済みの値を保持します。翌日 12 時 10 分の午後版は新しい実測を使う Mini で別に作ります。',[28,49]],
+['check','実測と照合','MAE / WAPE',0,'実測が公開されたら、平均絶対誤差と、誤差の絶対値の合計を実測合計で割った割合を算出します。実測合計がゼロのとき、後者は未定義です。','12 月 14 日分の実測は 15 日以降に照合します。前日発行分と午後の更新分を分け、過去検証は実績に含めません。',[28]],
 ['map','地図へ反映','FORECAST',1,'予測値と実測値の差を、地点・時間帯ごとに確認できるようにします。配信は既存の版付き S3 と API を拡張します。','実測未到着・欠測・予測未発行を区別します。予測がなくても PULSE と TRAM は使えるようにします。',[35,15]]
 ]],
 ['chat','AI に質問','質問から出典付きの回答まで','「雪の日、通行量が落ちにくい地点は？」を例にした開発案です。実際の AI 呼び出しは行いません。',[

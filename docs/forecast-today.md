@@ -2,7 +2,7 @@
 
 [富山市 AI カメラシステム](https://toyama-ai.com/toyama_aicamera/) の公開予定は観測の翌日 01 時（日本時間）です。2026 年 12 月 13 日昼に富山駅構内・南北自由通路と SOGAWA BASE 南側で確認したところ、当日分の日次 CSV は HTTP 404 で、[検索用 CSV](https://toyama-ai.com/toyama_aicamera/db/) でも最新は 12 月 12 日でした。観測時間は 05〜23 時台。利用時には [富山市のデータを利用している旨を表示](https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html) します。
 
-[前日夜の予測](forecast-backtest.md) は一昨日までの通行量から翌日分を推定します。当日版は前日の実測が届き次第、同じ Chronos-3 Mini の入力を 1 日進めます。今日の朝の混雑はこの公開データからは分かりません。これは [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) の当日更新用のローカル処理です。前日発行の件数や評価とは分けて扱います。
+[前日夜の予測](forecast-daily.md#翌日版の基準モデル) は対象日の 2 日前までの通行量を使い、12 月 15 日分から Chronos-3 Base を優先します。当日版では前日の実測が届き次第、Chronos-3 Mini で先の時間帯を予測し直します。今日の朝の混雑はこの公開データからは分かりません。[AWS の日次運用](forecast-flow.md)に組み込んだ [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) の当日更新を、以下の手順でローカルでも確認できます。前日発行の件数や評価とは分けて扱います。
 
 ## 実行
 
