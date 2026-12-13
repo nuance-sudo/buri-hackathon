@@ -170,6 +170,7 @@ interface Props {
   focusPoint?: { longitude: number; latitude: number; key: number };
   selectSite: (id: string) => void;
   synthetic: boolean;
+  readingKind?: "予測" | "実測" | "予測差";
   tram: {
     show: boolean;
     mode: TramMode;
@@ -231,6 +232,14 @@ function placeLabels(map: maplibre.Map, items: MarkerItem[], tramItems: MarkerIt
       [-w / 2, -h - fixedDistance],
       [-w / 2, fixedDistance],
     ];
+    // Forecast sites are tightly clustered around the station. Give the selected
+    // label a second ring of positions before hiding it behind another marker.
+    if (index === 0 && ordered[0].site.locationId === primaryId && map.getContainer().closest(".forecast-map")) {
+      for (const distance of [32, 48]) {
+        offsets.push([distance, -h / 2], [-distance - w, -h / 2],
+          [-w / 2, -h - distance], [-w / 2, distance]);
+      }
+    }
     if (index >= items.length) {
       // Major stops can use diagonal positions around the point when camera labels occupy the nearer slots.
       offsets.push([fixedDistance, -h - fixedDistance], [-w - fixedDistance, -h - fixedDistance],
@@ -251,7 +260,7 @@ function placeLabels(map: maplibre.Map, items: MarkerItem[], tramItems: MarkerIt
 
 export function PulseMap(props: Props) {
   const { sites, samples, mode, tilted, reduced, maxValue, basemap, setBasemap, primary,
-    comparisonId, radius, activeEvents, focusPoint, selectSite, synthetic, tram } = props;
+    comparisonId, radius, activeEvents, focusPoint, selectSite, synthetic, readingKind, tram } = props;
   const host = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<maplibre.Map>();
   const [ready, setReady] = useState(false);
@@ -582,10 +591,10 @@ export function PulseMap(props: Props) {
       button.dataset.schedule = count === null ? "missing" : count === 0 ? "zero" : "active";
       button.style.setProperty("--tram-color", densityColorHex(count));
       button.style.setProperty("--tram-fill", `${Math.min(count ?? 0, 32) / 32 * 100}%`);
-      reading.textContent = count === null ? "データなし" : `${count}本/時`;
-      button.setAttribute("aria-label", `${site.displayName} · GTFS 予定発車 ${reading.textContent}`);
+      reading.textContent = count === null ? (readingKind ? "電停" : "データなし") : `${count}本/時`;
+      button.setAttribute("aria-label", `${site.displayName} · GTFS 予定発車 ${count === null ? "データなし" : reading.textContent}`);
     }
-  }, [map, tram.show, tram.network, tram.stops, departures]);
+  }, [map, tram.show, tram.network, tram.stops, departures, readingKind]);
 
   // Update text and colors on hourly change WITHOUT reshuffling label positions
   useEffect(() => {
@@ -600,6 +609,7 @@ export function PulseMap(props: Props) {
       const state = observationState(value);
       const readingText = mode === "difference"
         ? `${signed(change.delta)} · ${rateLabel(change)}`
+        : readingKind === "予測" ? value === null ? "予測なし" : Math.round(value).toLocaleString("ja-JP")
         : observationLabel(value);
       const color = mode === "difference" ? diffColor(change.delta, change.rate) : volumeColor(value, maxValue);
       const rank = site.locationId === primary?.locationId ? 3 : site.locationId === comparisonId ? 2 : 1;
@@ -609,9 +619,9 @@ export function PulseMap(props: Props) {
       button.dataset.focus = rank === 3 ? "primary" : rank === 2 ? "comparison" : "";
       button.style.zIndex = String(rank);
       reading.textContent = readingText;
-      button.setAttribute("aria-label", `${site.displayName} ${readingText}`);
+      button.setAttribute("aria-label", [site.displayName, readingKind, readingText].filter(Boolean).join(" "));
     }
-  }, [map, samples, mode, maxValue, primary, comparisonId]);
+  }, [map, samples, mode, maxValue, primary, comparisonId, readingKind]);
 
   // Re-run label collision placement ONLY on stable structural changes (NOT hourly value ticks)
   useEffect(() => {

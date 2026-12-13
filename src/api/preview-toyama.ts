@@ -247,9 +247,12 @@ function prototypeEvents(html: string): { events: Event[]; venues: Location[] } 
 
 function withPrototypeEvents(base: AnalyticsRepository, html: string): AnalyticsRepository {
   const extra = prototypeEvents(html);
-  const proxy = Object.create(base) as AnalyticsRepository;
-  proxy.listEvents = async (filter: DateRange = {}): Promise<AnalyticsResult<Event>> => {
-    const original = await base.listEvents(filter);
+  // Keep a single receiver for every query. Inheriting a live DuckDB connection
+  // via Object.create would split its pending queue when switching views.
+  const listEvents = base.listEvents.bind(base);
+  const listLocations = base.listLocations.bind(base);
+  base.listEvents = async (filter: DateRange = {}): Promise<AnalyticsResult<Event>> => {
+    const original = await listEvents(filter);
     const existingNames = new Set(original.items.map((item) => item.eventName));
     const added = extra.events
       .filter((item) => !existingNames.has(item.eventName))
@@ -261,20 +264,21 @@ function withPrototypeEvents(base: AnalyticsRepository, html: string): Analytics
       .filter((item) => item.sessions.length > 0);
     return { ...original, items: [...original.items, ...added] };
   };
-  proxy.listLocations = async (filter: LocationFilter = {}): Promise<AnalyticsResult<Location>> => {
-    const original = await base.listLocations(filter);
+  base.listLocations = async (filter: LocationFilter = {}): Promise<AnalyticsResult<Location>> => {
+    const original = await listLocations(filter);
     if (filter.locationType && filter.locationType !== LocationType.EVENT_VENUE) return original;
     if (filter.areaId && filter.areaId !== "toyama") return original;
     const existingIds = new Set(original.items.map((item) => item.locationId));
     const added = extra.venues.filter((venue) => !existingIds.has(venue.locationId));
     return { ...original, items: [...original.items, ...added] };
   };
-  return proxy;
+  return base;
 }
 
 const { values } = parseArgs({ options: {
   port: { type: "string", default: "4174" },
   "from-prototype": { type: "boolean" },
+  "forecast-root": { type: "string" },
 } });
 const port = Number(values.port);
 if (!/^\d+$/.test(values.port!) || port > 65535) throw new Error("Expected --port from 0 to 65535");
@@ -307,7 +311,7 @@ const { server, origin } = await startLocalServer({
   sourceMode: "local-duckdb",
   provider: { async getRepository() { return { version: fromFabric ? "toyama-fabric" : "toyama-prototype", repository }; } },
   logError: (error) => console.error(error),
-}, { port, webRoot: resolve("apps/web/dist") });
+}, { port, webRoot: resolve("apps/web/dist"), forecastRoot: values["forecast-root"] });
 console.log(origin);
 const close = () => server.close(() => { void baseRepository.close(); });
 process.once("SIGTERM", close);

@@ -14,6 +14,7 @@ import { S3SnapshotRepositoryProvider } from "../adapters/s3-snapshot.js";
 import { SnapshotIntegrityError, SnapshotUnavailableError } from "../adapters/snapshot-errors.js";
 import { ANALYTICS_PATHS, handleAnalyticsRequest } from "./router.js";
 import type { AnalyticsService } from "./types.js";
+import { readLocalForecast } from "./local-forecast.js";
 
 const CONTENT_TYPES: Record<string, string> = {
   html: "text/html; charset=utf-8",
@@ -46,11 +47,36 @@ async function serveAsset(path: string, root: string, response: ServerResponse):
   }
 }
 
-export async function startLocalServer(service: AnalyticsService, options: { port?: number; webRoot?: string } = {}) {
+export async function startLocalServer(service: AnalyticsService, options: { port?: number; webRoot?: string; forecastRoot?: string } = {}) {
   const webRoot = options.webRoot ? await realpath(options.webRoot) : undefined;
   const server = createServer(async (request, response) => {
     const requestId = randomUUID();
     const [path, ...query] = (request.url ?? "/").split("?");
+    if (path === "/forecast") {
+      const headers = {
+        "content-type": "application/json; charset=utf-8",
+        "x-content-type-options": "nosniff",
+        "cache-control": "no-store",
+      };
+      const fail = (status: number, code: string, message: string) => {
+        response.writeHead(status, headers).end(JSON.stringify({ error: { code, message }, requestId }));
+      };
+      if (request.method !== "GET") {
+        response.setHeader("allow", "GET");
+        fail(405, "METHOD_NOT_ALLOWED", "Use GET for the local forecast.");
+      } else if (query.some(Boolean)) {
+        fail(400, "INVALID_QUERY_PARAMETER", "The local forecast accepts no query parameters.");
+      } else {
+        try {
+          const forecast = await readLocalForecast(options.forecastRoot);
+          response.writeHead(200, headers).end(JSON.stringify(forecast));
+        } catch (error) {
+          service.logError?.(error, requestId);
+          fail(500, "SNAPSHOT_INTEGRITY_ERROR", "予測の保存データを読み込めませんでした。");
+        }
+      }
+      return;
+    }
     try {
       if (webRoot && request.method === "GET" && !ANALYTICS_PATHS.includes(path) &&
           await serveAsset(path, webRoot, response)) return;
@@ -80,10 +106,11 @@ async function main() {
     source: { type: "string" }, format: { type: "string", default: "duckdb" },
     version: { type: "string", default: "local" },
     port: { type: "string", default: "4174" }, web: { type: "string" },
+    "forecast-root": { type: "string" },
   } });
   const { source, format, version, port, web } = values;
   if (!source || (format !== "duckdb" && format !== "delivery" && format !== "fabric")) {
-    throw new Error("Usage: npm run api:local -- --source DIR [--format duckdb|fabric|delivery] [--port PORT] [--web DIR]");
+    throw new Error("Usage: npm run api:local -- --source DIR [--format duckdb|fabric|delivery] [--port PORT] [--web DIR] [--forecast-root DIR]");
   }
   if (!/^[0-9]+$/.test(port!) || Number(port) > 65535) throw new Error("Port must be an integer from 0 to 65535");
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(version!)) throw new Error("Invalid local snapshot version");
@@ -114,7 +141,7 @@ async function main() {
     provider, sourceMode: format === "delivery" ? "local-delivery" : "local-duckdb",
     allowedOrigin: process.env.ALLOWED_ORIGIN,
     logError: (error, requestId) => console.error({ requestId, error }),
-  }, { port: Number(port), webRoot: web });
+  }, { port: Number(port), webRoot: web, forecastRoot: values["forecast-root"] });
   console.log(origin);
   const close = () => server.close(() => { void repository?.close(); });
   process.once("SIGTERM", close);

@@ -1,0 +1,93 @@
+.forecast-panel,
+.forecast-map {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.forecast-panel { display: grid; gap: 8px; }
+.forecast-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 3px 8px; }
+.forecast-row span, .forecast-panel p { color: var(--muted); font-size: .75rem; line-height: 1.5; }
+.forecast-panel p { margin-top: 7px; overflow-wrap: anywhere; }
+.forecast-panel .segment { display: grid; grid-template-columns: 1fr 1fr 1.5fr; }
+.forecast-panel .segment button { padding: 6px 3px; }
+.forecast-panel[data-layer="observed"] .segment button[aria-pressed="true"] {
+  color: var(--amber);
+  border-color: var(--amber);
+  background: #382d21;
+  box-shadow: none;
+}
+.forecast-reading {
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: linear-gradient(115deg, #163532, #11252c 95%);
+}
+.forecast-reading select { margin-bottom: 7px; font-size: .82rem; font-weight: 650; }
+.forecast-reading .forecast-row b { font-size: .8rem; }
+.forecast-count { margin: 2px 0 7px; color: var(--mint); }
+.forecast-count strong { font-size: 1.9rem; letter-spacing: -.035em; line-height: 1.15; }
+.forecast-count b { font-size: 1.1rem; }
+.forecast-pair { display: grid; grid-template-columns: 1fr 1fr; color: var(--muted); font-size: .73rem; }
+.forecast-pair b { display: block; margin-top: 3px; font-size: .85rem; color: var(--amber); }
+.forecast-pair > div + div { border-left: 1px solid #385151; padding-left: 12px; }
+.forecast-pair > div + div b { color: white; }
+.forecast-panel details { border-top: 1px solid var(--border); }
+.forecast-panel summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 7px;
+  font-size: .81rem;
+  font-weight: 650;
+}
+.forecast-panel summary span { color: var(--muted); font-weight: 500; }
+.forecast-panel details[open] summary svg { transform: rotate(180deg); }
+.forecast-panel table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: .73rem; }
+.forecast-panel :is(th, td) { text-align: right; padding: 4px 1px; border-bottom: 1px solid var(--border); }
+.forecast-panel th:first-child { text-align: left; font-weight: 500; }
+.forecast-panel thead { color: var(--mint); }
+
+.forecast-map {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--panel);
+}
+.forecast-map > .map-frame { min-height: 0; border-width: 1px 0 0; border-radius: 0; }
+.forecast-map[data-layer="predicted"] { --reading-color: var(--mint); --reading-line: dashed; }
+.forecast-map[data-layer="observed"] { --reading-color: var(--amber); --reading-line: solid; }
+/* The label border distinguishes prediction from observation. */
+.forecast-map .map-point .site-label { border-style: var(--reading-line, solid); }
+.forecast-map .map-point[data-focus="primary"] .site-label {
+  background: #112831;
+  color: var(--reading-color, white);
+  border-color: currentColor;
+}
+.forecast-map .map-point[data-state="missing"] .site-label {
+  color: #b2bdc5;
+  background: #202c33;
+  border: 1px solid #59656b;
+}
+.forecast-map-title { padding: 8px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 12px; }
+.forecast-map-title h2 { font-size: .89rem; }
+.forecast-map-title h2 span { color: var(--reading-color, white); }
+.forecast-map:is([data-layer="predicted"], [data-layer="observed"]) .forecast-map-title h2 span::before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-top: 2px var(--reading-line) currentColor;
+}
+.forecast-map-title strong { font-size: .77rem; font-weight: 650; }
+.forecast-map-title > span { margin-left: auto; font-size: .75rem; color: var(--muted); }
+
+@media (max-width: 790px) {
+  .forecast-panel { grid-column: span 2; }
+}
+@media (max-width: 470px) {
+  .forecast-map-title { padding: 7px 8px; gap: 3px 8px; }
+  .forecast-map-title h2 { font-size: .8rem; }
+  .forecast-map-title strong, .forecast-map-title > span { font-size: .7rem; }
+}
