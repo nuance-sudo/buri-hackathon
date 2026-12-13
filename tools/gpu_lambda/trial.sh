@@ -169,14 +169,13 @@ check_quota
 cloud cloudformation update-stack --stack-name "$stack" --capabilities CAPABILITY_IAM \
     --use-previous-template --parameters "$params" --query StackId --output text >/dev/null
 timeout 850 aws --region "$region" --no-cli-pager cloudformation wait stack-update-complete --stack-name "$stack"
-version=$(cloud cloudformation describe-stacks --stack-name "$stack" \
-    --query 'Stacks[0].Outputs[?OutputKey==`Version`].OutputValue | [0]' --output text)
-[[ "$version" =~ ^[0-9]+$ ]]
-# Waking from zero may reject requests before they are admitted. Never repeat a model failure.
+# Managed Instances create $LATEST.PUBLISHED automatically and keep one environment ready.
+# A separately published version would compete for the same GPU quota.
+# Retry only requests that the service did not admit while preparing the environment.
 export AWS_MAX_ATTEMPTS=1
 for attempt in {1..24}; do
     check_quota
-    if cloud lambda invoke --function-name "$name" --qualifier "$version" --cli-read-timeout 330 \
+    if cloud lambda invoke --function-name "$name" --qualifier '$LATEST.PUBLISHED' --cli-read-timeout 330 \
         --cli-binary-format raw-in-base64-out --payload '{"action":"smoke"}' \
         "$work/result.json" > "$work/invoke.json" 2>"$work/invoke.err"; then
         python3 - "$work" <<'PY'

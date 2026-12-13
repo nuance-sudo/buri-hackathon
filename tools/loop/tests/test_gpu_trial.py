@@ -39,11 +39,11 @@ case "$1 $2" in
         [[ "$OUTCOME" != update_failed ]] || exit 43
         echo stack-id ;;
     "lambda invoke")
+        [[ "$5" == --qualifier && "$6" == '$LATEST.PUBLISHED' ]]
         echo '{"StatusCode":200}'
         echo '{"chronos":{"finite":true},"decider":{"classifications":{"setting":{}}}}' > "${!#}" ;;
     "cloudformation describe-stacks")
-        if [[ "$*" == *Outputs* ]]; then echo 1
-        elif [[ "$OUTCOME" == absent_* ]]; then
+        if [[ "$OUTCOME" == absent_* ]]; then
             msg="An error occurred (ValidationError) when calling the DescribeStacks operation: Stack with id $4 does not exist"
             if [[ "$OUTCOME" == absent_stderr ]]; then echo "$msg" >&2; else echo "$msg"; fi
             exit 254
@@ -82,6 +82,12 @@ case "$1" in
     *) exit 99 ;;
 esac
 """
+
+
+def test_template_does_not_allocate_a_second_version():
+    # CloudFormation already publishes $LATEST.PUBLISHED, which occupies the one L4.
+    template = SCRIPT.with_name("smoke.yaml").read_text()
+    assert "AWS::Lambda::Version" not in template
 
 
 def run_trial(tmp_path, *, quota="4", quota_change="0", match="yes", outcome="success", stack_status="", stack_sequence=""):

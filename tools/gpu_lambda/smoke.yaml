@@ -82,15 +82,3 @@ Resources:
           CapacityProviderArn: !GetAtt Capacity.Arn
           ExecutionEnvironmentMemoryGiBPerVCpu: 4
           PerExecutionEnvironmentMaxConcurrency: 1
-  SmokeVersion:
-    Condition: DeployFunction
-    Type: AWS::Lambda::Version
-    Properties:
-      FunctionName: !Ref Inference
-      FunctionScalingConfig:
-        MinExecutionEnvironments: 0
-        MaxExecutionEnvironments: 1
-Outputs:
-  Version:
-    Condition: DeployFunction
-    Value: !GetAtt SmokeVersion.Version
