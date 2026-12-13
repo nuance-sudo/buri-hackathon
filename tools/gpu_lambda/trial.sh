@@ -37,6 +37,10 @@ case "${1:-check}" in
     *) exit 2 ;;
 esac
 
+guard_name=toyama-gpu-guard
+guard_function_arn="arn:aws:lambda:$region:$account:function:$guard_name"
+guard_topic_arn="arn:aws:sns:$region:$account:$guard_name"
+guard_tag="Key=ToyamaGpuGuard,Value=v1"
 name="toyama-gpu-$(python3 -c 'import secrets; print(secrets.token_hex(6))')"
 work="$PWD/.artifacts/gpu/$name"
 mkdir -p "$work"
@@ -46,9 +50,49 @@ uri="$registry/$name"
 # Record ownership before either create call. Even a lost API response must lead to cleanup.
 owner=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
 printf '%s\n' "$owner" > "$work/owner"
+trial_tag="Key=TrialId,Value=$owner"
 stack_attempted=0
 repo_attempted=0
 cleanup_cloud() { timeout 30 aws --region "$region" --no-cli-pager "$@"; }
+check_guard() {
+    local response stack_arn stack_status guard_version
+    local rule_arn rule_state schedule target_count function_arn function_state
+    response=$(cleanup_cloud cloudformation describe-stacks --stack-name "$guard_name" \
+        --query 'Stacks[0].[StackId, StackStatus, Outputs[?OutputKey==`GuardVersion`].OutputValue | [0]]' \
+        --output text 2>/dev/null) || return 1
+    IFS=$'\t' read -r stack_arn stack_status guard_version <<< "$response"
+    [[ "$stack_arn" == "arn:aws:cloudformation:$region:$account:stack/$guard_name/"?* &&
+       ( "$stack_status" == CREATE_COMPLETE || "$stack_status" == UPDATE_COMPLETE ) &&
+       "$guard_version" == 1 ]] || return 1
+    response=$(cleanup_cloud events describe-rule --name "$guard_name" \
+        --query '[Arn,State,ScheduleExpression]' --output text 2>/dev/null) || return 1
+    IFS=$'\t' read -r rule_arn rule_state schedule <<< "$response"
+    [[ "$rule_arn" == "arn:aws:events:$region:$account:rule/$guard_name" &&
+       "$rule_state" == ENABLED && "$schedule" == "rate(2 minutes)" ]] || return 1
+    target_count=$(cleanup_cloud events list-targets-by-rule --rule "$guard_name" \
+        --query "length(Targets[?Arn=='$guard_function_arn'])" --output text 2>/dev/null) || return 1
+    [[ "$target_count" =~ ^[1-9][0-9]*$ ]] || return 1
+    response=$(cleanup_cloud lambda get-function-configuration --function-name "$guard_name" \
+        --query '[FunctionArn,State]' --output text 2>/dev/null) || return 1
+    IFS=$'\t' read -r function_arn function_state <<< "$response"
+    [[ "$function_arn" == "$guard_function_arn" && "$function_state" == Active ]] || return 1
+    cleanup_cloud lambda invoke --function-name "$guard_name" --payload '{"action":"check"}' \
+        --cli-binary-format raw-in-base64-out --output json "$work/guard-response.json" \
+        > "$work/guard-invoke.json" 2>/dev/null || return 1
+    python3 - "$work" 2>/dev/null <<'PYCODE'
+import json, sys
+from pathlib import Path
+work = Path(sys.argv[1])
+status = json.loads((work / "guard-invoke.json").read_text())
+response = json.loads((work / "guard-response.json").read_text())
+if (status.get("StatusCode") != 200 or "FunctionError" in status
+        or response.get("ready") is not True or response.get("version") != "1"):
+    raise SystemExit(1)
+PYCODE
+}
+require_guard() {
+    check_guard || { echo "The Tokyo GPU guard or its alert delivery is not ready. Trial blocked." >&2; exit 5; }
+}
 delete_stack() {
     local response actual status
     local stack_ref=${stack:-$name}
@@ -112,6 +156,10 @@ delete_repository() {
 }
 cleanup() {
     local rc=$?
+    local cleanup_status="not needed"
+    if (( stack_attempted || repo_attempted )); then
+        cleanup_status=complete
+    fi
     trap - EXIT
     trap '' INT TERM
     export AWS_MAX_ATTEMPTS=3
@@ -121,14 +169,24 @@ cleanup() {
         if (( repo_attempted )); then
             echo "Retained image for stack recovery. Verify repository removal after the stack is gone: $name" >&2
         fi
+        cleanup_status=incomplete
         rc=1
-    elif (( repo_attempted )); then
-        delete_repository || { echo "Verify repository removal: $name" >&2; rc=1; }
+    elif (( repo_attempted )) && ! delete_repository; then
+        echo "Verify repository removal: $name" >&2
+        cleanup_status=incomplete
+        rc=1
+    fi
+    if (( rc != 0 )); then
+        # Notify after attempting cleanup, with no SDK errors or request details in the message.
+        AWS_MAX_ATTEMPTS=1 cleanup_cloud sns publish --topic-arn "$guard_topic_arn" \
+            --subject "Toyama GPU trial failed" --message "Trial $name failed. Cleanup: $cleanup_status." \
+            >/dev/null 2>&1 || echo "GPU trial failure notification could not be sent." >&2
     fi
     exit "$rc"
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
+require_guard
 # Prove that Lambda accepts the capacity provider before uploading the image.
 capacity_params=$(python3 - "$vpc" "$subnets" <<'PYCODE'
 import json, sys
@@ -137,14 +195,14 @@ print(json.dumps([{"ParameterKey": key, "ParameterValue": value}
 PYCODE
 )
 stack_attempted=1
-stack=$(cloud cloudformation create-stack --tags "Key=TrialId,Value=$owner" --stack-name "$name" --capabilities CAPABILITY_IAM \
+stack=$(cloud cloudformation create-stack --tags "$trial_tag" "$guard_tag" --stack-name "$name" --capabilities CAPABILITY_IAM \
     --timeout-in-minutes 12 --on-failure DELETE --template-body file://tools/gpu_lambda/smoke.yaml \
     --parameters "$capacity_params" --query StackId --output text)
 echo "$stack" > "$work/stack-id"
 timeout 850 aws --region "$region" --no-cli-pager cloudformation wait stack-create-complete --stack-name "$stack"
 echo "Capacity provider ready. Uploading the trial image."
 repo_attempted=1
-repo=$(cloud ecr create-repository --tags "Key=TrialId,Value=$owner" --repository-name "$name" --image-tag-mutability IMMUTABLE \
+repo=$(cloud ecr create-repository --tags "$trial_tag" "$guard_tag" --repository-name "$name" --image-tag-mutability IMMUTABLE \
     --query repository.repositoryUri --output text)
 [[ "$repo" == "$uri" ]]
 # Use a temporary Docker config so the ECR password does not persist.
@@ -166,8 +224,9 @@ print(json.dumps([{"ParameterKey": "ImageUri", "ParameterValue": sys.argv[1]},
 PYCODE
 )
 check_quota
+require_guard
 cloud cloudformation update-stack --stack-name "$stack" --capabilities CAPABILITY_IAM \
-    --use-previous-template --parameters "$params" --query StackId --output text >/dev/null
+    --use-previous-template --tags "$trial_tag" "$guard_tag" --parameters "$params" --query StackId --output text >/dev/null
 timeout 850 aws --region "$region" --no-cli-pager cloudformation wait stack-update-complete --stack-name "$stack"
 # Managed Instances create $LATEST.PUBLISHED automatically and keep one environment ready.
 # A separately published version would compete for the same GPU quota.

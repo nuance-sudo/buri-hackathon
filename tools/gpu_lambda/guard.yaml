@@ -1,0 +1,171 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Independent Tokyo watchdog for tagged Toyama GPU trials.
+Resources:
+  Alerts:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: toyama-gpu-guard
+  AlertPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref Alerts]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: cloudwatch.amazonaws.com}
+            Action: sns:Publish
+            Resource: !Ref Alerts
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnEquals:
+                aws:SourceArn:
+                  - !Sub 'arn:aws:cloudwatch:ap-northeast-1:${AWS::AccountId}:alarm:toyama-gpu-guard-errors'
+                  - !Sub 'arn:aws:cloudwatch:ap-northeast-1:${AWS::AccountId}:alarm:toyama-gpu-guard-heartbeat'
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/toyama-gpu-guard
+      RetentionInDays: 7
+  GuardRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ReleaseTaggedTrials
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt Logs.Arn
+              - Effect: Allow
+                Action: [sns:Publish, sns:ListSubscriptionsByTopic]
+                Resource: !Ref Alerts
+              - Effect: Allow
+                Action: [cloudwatch:DescribeAlarms, cloudformation:ListStacks, ecr:DescribeRepositories,
+                         ec2:DescribeNetworkInterfaces, ec2:DescribeInstances, ec2:DescribeSecurityGroups]
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    aws:RequestedRegion: ap-northeast-1
+              - Effect: Allow
+                Action: [cloudformation:DescribeStacks]
+                Resource: !Sub 'arn:aws:cloudformation:ap-northeast-1:${AWS::AccountId}:stack/toyama-gpu-????????????/*'
+              - Effect: Allow
+                Action: [cloudformation:CancelUpdateStack, cloudformation:DeleteStack]
+                Resource: !Sub 'arn:aws:cloudformation:ap-northeast-1:${AWS::AccountId}:stack/toyama-gpu-????????????/*'
+                Condition:
+                  StringEquals:
+                    aws:ResourceTag/ToyamaGpuGuard: v1
+              - Effect: Allow
+                Action: ecr:ListTagsForResource
+                Resource: !Sub 'arn:aws:ecr:ap-northeast-1:${AWS::AccountId}:repository/toyama-gpu-????????????'
+              - Effect: Allow
+                Action: ecr:DeleteRepository
+                Resource: !Sub 'arn:aws:ecr:ap-northeast-1:${AWS::AccountId}:repository/toyama-gpu-????????????'
+                Condition:
+                  StringEquals:
+                    aws:ResourceTag/ToyamaGpuGuard: v1
+              # CloudFormation uses the caller's permissions when deleting a stack without a service role.
+              - Effect: Allow
+                Action: [lambda:GetFunction, lambda:GetFunctionConfiguration, lambda:GetCapacityProvider,
+                         lambda:ListTags, iam:GetRole, iam:ListAttachedRolePolicies, iam:ListRolePolicies, iam:ListRoleTags]
+                Resource:
+                  - !Sub 'arn:aws:lambda:ap-northeast-1:${AWS::AccountId}:function:toyama-gpu-????????????'
+                  - !Sub 'arn:aws:lambda:ap-northeast-1:${AWS::AccountId}:capacity-provider:toyama-gpu-????????????'
+                  - !Sub 'arn:aws:iam::${AWS::AccountId}:role/toyama-gpu-????????????-Operator-*'
+                  - !Sub 'arn:aws:iam::${AWS::AccountId}:role/toyama-gpu-????????????-Execution-*'
+              - Effect: Allow
+                Action: [lambda:DeleteFunction, lambda:DeleteCapacityProvider, iam:DeleteRole,
+                         iam:DetachRolePolicy, iam:DeleteRolePolicy, iam:TagRole, iam:UntagRole, ec2:DeleteSecurityGroup]
+                Resource:
+                  - !Sub 'arn:aws:lambda:ap-northeast-1:${AWS::AccountId}:function:toyama-gpu-????????????'
+                  - !Sub 'arn:aws:lambda:ap-northeast-1:${AWS::AccountId}:capacity-provider:toyama-gpu-????????????'
+                  - !Sub 'arn:aws:iam::${AWS::AccountId}:role/toyama-gpu-????????????-Operator-*'
+                  - !Sub 'arn:aws:iam::${AWS::AccountId}:role/toyama-gpu-????????????-Execution-*'
+                  - !Sub 'arn:aws:ec2:ap-northeast-1:${AWS::AccountId}:security-group/*'
+                Condition:
+                  StringEquals:
+                    aws:ResourceTag/ToyamaGpuGuard: v1
+                  ForAnyValue:StringEquals:
+                    aws:CalledVia: cloudformation.amazonaws.com
+  Watchdog:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: toyama-gpu-guard
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !GetAtt GuardRole.Arn
+      MemorySize: 128
+      Timeout: 60
+      Environment:
+        Variables:
+          TOPIC_ARN: !Ref Alerts
+      Code:
+        ZipFile: |
+          # INSERT_GUARD_PY
+  Schedule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: toyama-gpu-guard
+      ScheduleExpression: rate(2 minutes)
+      State: ENABLED
+      Targets:
+        - Id: Expiry
+          Arn: !GetAtt Watchdog.Arn
+          RetryPolicy: {MaximumEventAgeInSeconds: 120, MaximumRetryAttempts: 1}
+  Invoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Watchdog
+      Principal: events.amazonaws.com
+      Action: lambda:InvokeFunction
+      SourceArn: !GetAtt Schedule.Arn
+  Errors:
+    Type: AWS::CloudWatch::Alarm
+    DependsOn: AlertPolicy
+    Properties:
+      AlarmName: toyama-gpu-guard-errors
+      AlarmDescription: Check /aws/lambda/toyama-gpu-guard for errors and manually verify trial cleanup in Tokyo.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref Watchdog
+      Period: 300
+      EvaluationPeriods: 1
+      Statistic: Sum
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 1
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+  Heartbeat:
+    Type: AWS::CloudWatch::Alarm
+    DependsOn: AlertPolicy
+    Properties:
+      AlarmName: toyama-gpu-guard-heartbeat
+      AlarmDescription: No GPU guard invocations. Check EventBridge and trial cleanup in Tokyo.
+      Namespace: AWS/Events
+      MetricName: SuccessfulInvocationAttempts
+      Dimensions:
+        - Name: RuleName
+          Value: !Ref Schedule
+      Period: 300
+      EvaluationPeriods: 2
+      Statistic: Sum
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      TreatMissingData: breaching
+      AlarmActions: [!Ref Alerts]
+Outputs:
+  GuardVersion:
+    Value: '1'
+  Topic:
+    Value: !Ref Alerts
