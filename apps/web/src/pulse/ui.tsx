@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 const icons: Record<string, ReactNode> = {
+  trend: <path d="M3 18 10 11l4 4 7-9m-6 0h6v6" />,
   pulse: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5.5" /><circle cx="12" cy="12" r="2" /></>,
   heat: <path d="M13 2c2 5-3 6-2 9 1 1 3 0 4-2 3 3 5 6 3 9-3 5-11 5-14 0-2-4 1-7 3-10 0 3 1 4 2 4 0-4 3-6 4-10Z" />,
   difference: <><path d="M19 10c0 5-7 11-7 11s-7-6-7-11a7 7 0 1 1 14 0Z" /><circle cx="12" cy="10" r="2" /></>,

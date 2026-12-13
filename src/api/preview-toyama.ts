@@ -275,6 +275,7 @@ function withPrototypeEvents(base: AnalyticsRepository, html: string): Analytics
 const { values } = parseArgs({ options: {
   port: { type: "string", default: "4174" },
   "from-prototype": { type: "boolean" },
+  "forecast-root": { type: "string" },
 } });
 const port = Number(values.port);
 if (!/^\d+$/.test(values.port!) || port > 65535) throw new Error("Expected --port from 0 to 65535");
@@ -307,7 +308,7 @@ const { server, origin } = await startLocalServer({
   sourceMode: "local-duckdb",
   provider: { async getRepository() { return { version: fromFabric ? "toyama-fabric" : "toyama-prototype", repository }; } },
   logError: (error) => console.error(error),
-}, { port, webRoot: resolve("apps/web/dist") });
+}, { port, webRoot: resolve("apps/web/dist"), forecastRoot: values["forecast-root"] });
 console.log(origin);
 const close = () => server.close(() => { void baseRepository.close(); });
 process.once("SIGTERM", close);

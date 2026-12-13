@@ -3,6 +3,8 @@ import type {
   AnalyticsResult, Event, Location, LocationContextResult, PedestrianCount, PedestrianDateSummary,
   PedestrianProfile, TramAccess, TramNetwork, TransitHourResponse, WeatherHour,
 } from "../../../src/contracts/models.js";
+import type { ReactNode } from "react";
+import { ForecastView } from "./forecast/ForecastView.js";
 import { useApi } from "./api/client.js";
 import { averageSlots, difference, fmt, measuredSlots, slotAt, uniqueSources } from "./pulse/analysis.js";
 import { initialBasemap } from "./pulse/basemaps.js";
@@ -33,16 +35,57 @@ const unavailable = "このスナップショットには準静的都市特徴�
 const sameDay = (date: string) => ({ dateFrom: date, dateTo: date });
 
 export function App() {
+  const [forecast, setForecast] = useState(params.get("view") === "forecast");
+  const locations = useApi<AnalyticsResult<Location>>("locations", { locationType: "camera" });
+  const sites = locations?.result?.items ?? emptySites;
+  const synthetic = locations?.result?.dataClassification === "synthetic_fixture";
+  const [mapChoice, setMapChoice] = useState<Basemap>();
+  const [hour, setHour] = useState(fixedHour);
+  const [primaryId, setPrimary] = useState("");
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (forecast) url.searchParams.set("view", "forecast");
+    else url.searchParams.delete("view");
+    window.history.replaceState(null, "", url);
+    document.title = (forecast ? "人流予測" : "人流観測") + " | TOYAMA PULSE";
+  }, [forecast]);
+  const navigation = <>
+    <div className="brand-mark" aria-hidden="true"><i /><i /><i /></div>
+    <div className="brand"><strong>TOYAMA PULSE</strong><span>富山駅 – 総曲輪・西町</span></div>
+    <nav className="section-switch" aria-label="画面切替">
+      <button type="button" aria-pressed={!forecast} onClick={() => setForecast(false)}>
+        <Icon name="pulse" /><b>PULSE · TRAM</b> 人流・路面電車</button>
+      <button type="button" aria-pressed={forecast} onClick={() => setForecast(true)}>
+        <Icon name="trend" /><b>FORECAST</b> 人流予測</button>
+    </nav>
+  </>;
+  const common = { navigation, sites, hour, setHour, primaryId, setPrimary, mapChoice, setMapChoice };
+  if (forecast) return <ForecastView {...common} synthetic={synthetic} date={params.get("view") === "forecast" ? fixedDate : null} reduced={reducedMotion}
+    basemap={mapChoice ?? initialBasemap(params.get("basemap"), import.meta.env.VITE_DEFAULT_BASEMAP, synthetic)}
+    loading={!locations} locationError={locations?.error} />;
+  return <Pulse {...common} locations={locations} />;
+}
+
+export interface ViewState {
+  navigation: ReactNode;
+  sites: readonly Location[];
+  hour: number;
+  setHour: React.Dispatch<React.SetStateAction<number>>;
+  primaryId: string;
+  setPrimary: (id: string) => void;
+  mapChoice?: Basemap;
+  setMapChoice: (map: Basemap) => void;
+}
+
+function Pulse({ navigation, sites, hour, setHour, primaryId, setPrimary, mapChoice, setMapChoice, locations }:
+  ViewState & { locations: ReturnType<typeof useApi<AnalyticsResult<Location>>> }) {
   const [mode, setMode] = useState<Mode>("pulse");
   const [dayMode, setDayMode] = useState<DayMode>("date");
-  const [hour, setHour] = useState(fixedHour);
-  const [first, setFirst] = useState<0 | 5>(fixedHour < 5 ? 0 : 5);
+  const [first, setFirst] = useState<0 | 5>(hour < 5 ? 0 : 5);
   const [playing, setPlaying] = useState(false);
   const [view, setView] = useState<"flat" | "tilted">("tilted");
-  const [mapChoice, setMapChoice] = useState<Basemap>();
   const [dateChoice, setDateChoice] = useState("");
   const [baselineChoice, setBaselineChoice] = useState("");
-  const [primaryId, setPrimary] = useState("");
   const [otherId, setOther] = useState("");
   const [drawer, setDrawer] = useState(false);
   const [tab, setTab] = useState<Tab>("context");
@@ -54,11 +97,9 @@ export function App() {
   const [focusedStop, setFocusedStop] = useState<{ stop: Location; key: number }>();
   const [focusPoint, setFocusPoint] = useState<{ longitude: number; latitude: number; key: number }>();
 
-  const locations = useApi<AnalyticsResult<Location>>("locations", { locationType: "camera" });
   const venueLocations = useApi<AnalyticsResult<Location>>("locations", { locationType: "event_venue" });
   const eventsApi = useApi<AnalyticsResult<Event>>("events");
   const dates = useApi<AnalyticsResult<PedestrianDateSummary>>("pedestrian-dates");
-  const sites = locations?.result?.items ?? emptySites;
   const venues = venueLocations?.result?.items ?? emptySites;
   const eventList = eventsApi?.result?.items ?? [];
   const dayList = dates?.result?.items ?? [];
@@ -167,9 +208,7 @@ export function App() {
 
   return <>
     <header className="topbar">
-      <div className="brand-mark" aria-hidden="true"><i /><i /><i /></div>
-      <div className="brand"><strong>TOYAMA PULSE</strong><span>富山駅 – 総曲輪・西町</span></div>
-      <div className="section-name"><b>PULSE · TRAM</b> 人流・路面電車</div>
+      {navigation}
       <div className="header-actions">
         <button type="button" className="detail-toggle" aria-expanded={drawer} disabled={!primary}
           onClick={() => { if (!drawer) setTab("context"); setDrawer(!drawer); }}>

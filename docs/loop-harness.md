@@ -72,6 +72,25 @@ npm run preview:toyama
 
 人口・施設圏域は `.artifacts/issue-32/gold/`、都市構造は `.artifacts/issue-33/gold/` の生成済み JSON を参照し、富山市内電車の重複排除物理軌道 39 区間・6 系統は [toyama_tram_network.json](../data/reference/toyama_tram_network.json)、2026 年 19 件の公式イベントと開催地座標は地図プロトタイプから読み込みます。選択地点の 250m／500m 直線距離リングと右側ドロワーで居住人口の 5 年推移・Overture POI／歩行者系道路・最寄り電停の直線距離と予定発車本数を比較でき、実データプレビューの既定は調光した空中写真です（地図左上から PMTiles ダーク、淡色地図、経緯度グリッドに切替可能）。 [地図プロトタイプ](map-prototype.html) · [MESH＋調査](data-mesh-plus.md) · [都市構造台帳](data-urban-structure.md) · [路線形状の出典](../data/reference/README.md#富山市内電車の路線形状)
 
+### FORECAST で発行済みの人流予測を見る
+
+[予測地図 #35](https://github.com/nuance-sudo/buri-hackathon/issues/35) のローカル版。上のプレビューを停止して、非公開の発行済みデータを指定して起動します。予測の再計算や AWS への接続は行いません。
+
+```sh
+# 例として共通の walkthrough に保存した 12 月 14 日分を指定
+main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+npm run preview:toyama -- --forecast-root "$main/walkthrough/forecast-aws-20261214"
+```
+
+1. [ローカルの人流予測](http://127.0.0.1:4174/?view=forecast) を開きます。Studio ではポート 4174 のプレビューから「人流予測」を選びます。`?view=forecast&basemap=offline-grid&motion=reduce` で外部地図を使わずに確認できます。
+2. 既定は最新の発行日です。対象日と地図の地点を選び、下のスライダーで 0〜23 時台を切り替えます。表示例は `?view=forecast&date=2026-12-14&hour=12`。未発行の日付を指定したときは、発行済みの日を選び直せます。
+3. 「発行版」は前日中に保存した追加版、降水版、前年行事補正版、初回版の基準モデルの順に選びます。採用モデルはその日の記録に従います。比較用の Base を選んでも発行版は変わりません。当日午後版は対象日の 13〜23 時台に限る別の系列です。
+4. 「予測 − 実測」は正なら過大、負なら過小です。実測ゼロと欠測、ファイル未到着を区別します。「実測との照合」は 05〜23 時台に実測と全ての前日予測がそろった地点・時間の組で MAE と WAPE を集計します。実測合計が 0 の場合、WAPE は未定義です。午後版と過去検証は集計から外します。
+
+`--forecast-root` には `gold_forecast.json` のある単日フォルダ、または [日次台帳](forecast-daily.md) を展開したルートを指定できます。後者では `day-ahead/YYYY-MM-DD/`、同日の `evaluations/` の最新照合、`intraday/YYYY-MM-DD/` の午後版を読み込みます。データの更新後は画面を再読み込みします。合成データでの動作確認は `make verify` で行います。
+
+ローカルサーバーの `GET /forecast` は[表示用の型](../src/contracts/forecast.ts)で時刻別の人数、採用モデルと各版の発行時刻・版を返します。指定なしなら空の一覧です。ファイル名やパスはリクエストで指定できません。発行版のハッシュや対象日に不整合があるときは予測の表示を止めます。発行に使っていない比較用 GPU 結果だけが壊れている場合は、その比較を除外します。地図の地点は同じオリジンの `GET /locations` から取得します。元の台帳は公開ディレクトリに置かず、外部に配信しないでください。クラウド版の配信契約と AI 連携は別途検証します。
+
 ## Stage 2 を手元で再現する
 
 公式 AWS Emulator を Linux に用意し、PATH に追加するか、`AWS_EMULATOR_BIN` に実行ファイルのパスを設定します。依存取得が済めば、検証時の接続先はループバックです。 [導入手順](aws-emulator-spike.md#バージョンと導入)
