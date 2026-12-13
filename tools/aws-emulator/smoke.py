@@ -26,7 +26,7 @@ def require(condition, message):
         raise SystemExit(message)
 
 
-def emulator_session(port, directory):
+def emulator_session(port, directory, *, region=REGION):
     require(1 <= port <= 65535, "Use an Emulator port between 1 and 65535.")
     ca_file = directory / "ca.pem"
     credentials_file = directory / "emulator_credentials"
@@ -52,7 +52,7 @@ def emulator_session(port, directory):
         AWS_EC2_METADATA_DISABLED="true",
     )
     endpoint = f"https://127.0.0.1:{port}"
-    session = boto3.Session(aws_access_key_id=key, aws_secret_access_key=secret, region_name=REGION)
+    session = boto3.Session(aws_access_key_id=key, aws_secret_access_key=secret, region_name=region)
 
     def check_destination(request, **_kwargs):
         target = urlsplit(request.url)

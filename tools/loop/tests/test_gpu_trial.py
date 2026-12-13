@@ -21,10 +21,10 @@ if [[ "${4-}" == toyama-gpu-guard ]]; then
         "cloudformation describe-stacks")
             case "$failure" in
                 absent) exit 254 ;;
-                version) printf 'arn:aws:cloudformation:ap-northeast-1:000000000000:stack/toyama-gpu-guard/test\tCREATE_COMPLETE\t2\n' ;;
-                stack_status) printf 'arn:aws:cloudformation:ap-northeast-1:000000000000:stack/toyama-gpu-guard/test\tUPDATE_IN_PROGRESS\t1\n' ;;
-                account) printf 'arn:aws:cloudformation:ap-northeast-1:111111111111:stack/toyama-gpu-guard/test\tCREATE_COMPLETE\t1\n' ;;
-                *) printf 'arn:aws:cloudformation:ap-northeast-1:000000000000:stack/toyama-gpu-guard/test\tCREATE_COMPLETE\t1\n' ;;
+                version) printf 'arn:aws:cloudformation:ap-northeast-1:000000000000:stack/toyama-gpu-guard/test\tCREATE_COMPLETE\t1\n' ;;
+                stack_status) printf 'arn:aws:cloudformation:ap-northeast-1:000000000000:stack/toyama-gpu-guard/test\tUPDATE_IN_PROGRESS\t2\n' ;;
+                account) printf 'arn:aws:cloudformation:ap-northeast-1:111111111111:stack/toyama-gpu-guard/test\tCREATE_COMPLETE\t2\n' ;;
+                *) printf 'arn:aws:cloudformation:ap-northeast-1:000000000000:stack/toyama-gpu-guard/test\tCREATE_COMPLETE\t2\n' ;;
             esac ;;
         "events describe-rule")
             schedule='rate(2 minutes)'
@@ -47,10 +47,10 @@ if [[ "${4-}" == toyama-gpu-guard ]]; then
                 *) echo '{"StatusCode":200}' ;;
             esac
             case "$failure" in
-                not_ready) echo '{"ready":false,"version":"1"}' ;;
-                invoke_version) echo '{"ready":true,"version":"2"}' ;;
+                not_ready) echo '{"ready":false,"version":"2"}' ;;
+                invoke_version) echo '{"ready":true,"version":"1"}' ;;
                 invalid_json) echo '<invalid>' ;;
-                *) echo '{"ready":true,"version":"1"}' ;;
+                *) echo '{"ready":true,"version":"2"}' ;;
             esac > "${!#}" ;;
         *) exit 99 ;;
     esac
@@ -87,6 +87,10 @@ case "$1 $2" in
         echo stack-id ;;
     "lambda invoke")
         [[ "$5" == --qualifier && "$6" == '$LATEST.PUBLISHED' ]]
+        if [[ "$OUTCOME" == retry_near_deadline ]]; then
+            echo 'ResourceNotReadyException' >&2
+            exit 47
+        fi
         echo '{"StatusCode":200}'
         echo '{"chronos":{"finite":true},"decider":{"classifications":{"setting":{}}}}' > "${!#}" ;;
     "cloudformation describe-stacks")
@@ -128,6 +132,18 @@ case "$1 $2" in
     *) exit 99 ;;
 esac
 """
+TIMEOUT_STUB = r"""#!/usr/bin/env bash
+set -eu
+if [[ "$1" == --signal=KILL ]]; then
+    printf '%s %s %s\n' "${2%s}" "$7" "$8" >> "$TRACE.deadline"
+    if [[ "$DEADLINE_COMMAND" == "$7 $8" ]]; then exit 124; fi
+    if [[ "$DEADLINE_TEST_DELAYS" == yes && "$7" == cloudformation ]]; then /usr/bin/sleep 1; fi
+    shift 2
+else
+    shift
+fi
+exec "$@"
+"""
 DOCKER_STUB = """#!/usr/bin/env bash
 case "$1" in
     image) echo sha256:test ;;
@@ -147,11 +163,18 @@ def test_template_does_not_allocate_a_second_version():
 def run_trial(
     tmp_path, *, quota="4", quota_change="0", match="yes", outcome="success", stack_status="", stack_sequence="",
     guard_failure="", guard_phase="1", sns_fail="no", command="run-once",
+    deadline_command="", deadline_test_delays="no", near_deadline=False,
 ):
     folder = tmp_path / "tools" / "gpu_lambda"
     folder.mkdir(parents=True)
     script = shutil.copy(SCRIPT, folder)
-    for name, contents in [("aws", AWS_STUB), ("docker", DOCKER_STUB), ("sleep", "#!/bin/sh\nexit 0\n")]:
+    if near_deadline:
+        # Use the production deadline logic with an artificially short window in this copy.
+        script_path = Path(script)
+        script_path.write_text(script_path.read_text().replace("SECONDS + 45 * 60", "SECONDS + 10"))
+    for name, contents in [
+        ("aws", AWS_STUB), ("docker", DOCKER_STUB), ("sleep", "#!/bin/sh\nexit 0\n"), ("timeout", TIMEOUT_STUB),
+    ]:
         program = tmp_path / name
         program.write_text(contents)
         program.chmod(0o755)
@@ -161,6 +184,7 @@ def run_trial(
         "EXPECTED_ACCOUNT": "000000000000", "TRACE": str(trace), "QUOTA": quota, "MATCH": match,
         "OUTCOME": outcome, "QUOTA_CHANGE": quota_change, "STACK_STATUS": stack_status, "STACK_SEQUENCE": stack_sequence,
         "GUARD_FAILURE": guard_failure, "GUARD_PHASE": guard_phase, "SNS_FAIL": sns_fail,
+        "DEADLINE_COMMAND": deadline_command, "DEADLINE_TEST_DELAYS": deadline_test_delays,
     }
     result = subprocess.run(["bash", script, command], env=env, cwd=tmp_path, timeout=10)
     return result.returncode, trace.read_text().splitlines()
@@ -295,3 +319,32 @@ def test_check_does_not_call_guard_or_modify_aws(tmp_path):
         "sts get-caller-identity", "service-quotas get-service-quota", "ec2 describe-vpcs",
         "ec2 describe-instance-type-offerings", "ec2 describe-subnets",
     ]
+
+
+def test_update_wait_and_inference_share_one_45_minute_budget(tmp_path):
+    result, calls = run_trial(tmp_path, deadline_test_delays="yes")
+    assert result == 0
+    deadlines = [line.split(" ", 1) for line in (tmp_path / "trace.deadline").read_text().splitlines()]
+    assert [command for _, command in deadlines] == [
+        "cloudformation update-stack", "cloudformation wait", "service-quotas get-service-quota", "lambda invoke",
+    ]
+    update, wait, quota, invoke = (int(duration) for duration, _ in deadlines)
+    assert 2700 >= update > wait > quota >= invoke > 0
+
+
+@pytest.mark.parametrize("command", [
+    "cloudformation update-stack", "cloudformation wait", "service-quotas get-service-quota", "lambda invoke",
+])
+def test_deadline_releases_resources_and_skips_inference_retries(tmp_path, command):
+    result, calls = run_trial(tmp_path, deadline_command=command)
+    assert result == 124
+    assert "lambda invoke" not in calls  # The timeout stub ends the command before it can run.
+    assert calls.index("cloudformation delete-stack") < calls.index("ecr delete-repository") < calls.index("sns publish")
+    assert (tmp_path / "trace.notification").read_text().endswith("Cleanup: complete.\n")
+
+
+def test_readiness_rejection_near_deadline_is_not_retried(tmp_path):
+    result, calls = run_trial(tmp_path, outcome="retry_near_deadline", near_deadline=True)
+    assert result == 124
+    assert calls.count("lambda invoke") == 1
+    assert calls.index("lambda invoke") < calls.index("cloudformation delete-stack") < calls.index("ecr delete-repository")

@@ -8,14 +8,14 @@ import sys
 from tempfile import TemporaryDirectory, mkdtemp
 
 import run
-from smoke import emulator_session, require
+from smoke import ACCOUNT, emulator_session, require
 
 sys.path.insert(0, str(run.ROOT))
 from tools.gpu_lambda import guard
 
 
 def verify(client):
-    cfn, ecr, sns, sqs = (client(service) for service in ("cloudformation", "ecr", "sns", "sqs"))
+    cfn, ecr, sns, sqs, ec2 = (client(service) for service in ("cloudformation", "ecr", "sns", "sqs", "ec2"))
     name = "toyama-gpu-1234567890ac"
     tags = [{"Key": "TrialId", "Value": "a" * 32}, {"Key": "ToyamaGpuGuard", "Value": "v1"}]
     template = json.dumps({"Description": guard.DESCRIPTION, "Resources": {"Dummy": {"Type": "AWS::S3::Bucket"}}})
@@ -33,10 +33,19 @@ def verify(client):
     sns.subscribe(TopicArn=topic, Protocol="sqs", Endpoint=arn)
     require(not guard.ready(sns, topic), "A queue must not count as a confirmed email.")
     now = datetime.now(timezone.utc)
-    guard.sweep(cfn, ecr, sns, topic, now)
+    require(guard.first_launch(ec2, ACCOUNT, name, now) is None, "Unexpected managed GPU.")
+    # Exercise the clock storage and SNS path without launching any instances.
+    repo = ecr.create_repository(repositoryName=name, tags=tags)["repository"]["repositoryArn"]
+    start = now - timedelta(minutes=20)
+    launch = now - timedelta(minutes=12)
+    ecr.tag_resource(resourceArn=repo, tags=[{"Key": "ToyamaGpuLaunch", "Value": launch.isoformat()}])
+    trial = {"StackName": name, "Tags": tags, "LastUpdatedTime": start}
+    require(guard.trial_clock(ecr, ec2, ACCOUNT, trial, now) == (launch, repo, False),
+            "The saved clock was not recovered.")
+    guard.sweep(cfn, ecr, sns, topic, now, ec2)
     require(cfn.describe_stacks(StackName=ref)["Stacks"][0]["StackStatus"] == "CREATE_COMPLETE",
             "Unexpected cleanup of a fresh stack.")
-    guard.sweep(cfn, ecr, sns, topic, now + timedelta(minutes=65))
+    guard.sweep(cfn, ecr, sns, topic, now + timedelta(minutes=65), ec2)
     cfn.get_waiter("stack_delete_complete").wait(StackName=ref, WaiterConfig=wait)
     messages = sqs.receive_message(QueueUrl=queue, WaitTimeSeconds=5).get("Messages", [])
     require(any(name in json.loads(message["Body"])["Message"] for message in messages), "Missing SNS alert.")
@@ -54,6 +63,6 @@ if __name__ == "__main__":
                                              "--auth", "on", "--telemetry", "off"], run.child_env(work))
         try:
             port, run_dir = harness.health(emulator, work)
-            verify(emulator_session(port, run_dir)[0])
+            verify(emulator_session(port, run_dir, region="ap-northeast-1")[0])
         finally:
             run.stop(emulator)

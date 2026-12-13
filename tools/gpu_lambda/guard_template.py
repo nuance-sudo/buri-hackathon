@@ -9,6 +9,8 @@ def render():
     if template.count(marker) != 1:
         raise ValueError("Missing unique guard source marker")
     source = Path(__file__).with_name("guard.py").read_text()
+    # Keep Japanese string literals intact across CloudFormation's inline-code transport.
+    source = source.encode("ascii", "backslashreplace").decode("ascii")
     return template.replace(marker, indent(source.rstrip(), " " * 10))
 
 

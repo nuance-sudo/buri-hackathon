@@ -11,8 +11,8 @@ if [[ ! "$account" =~ ^[0-9]{12}$ || "$account" != "${EXPECTED_ACCOUNT:-}" ]]; t
     exit 2
 fi
 check_quota() {
-    local quota
-    quota=$(cloud service-quotas get-service-quota --service-code ec2 --quota-code L-DB2E81BA \
+    local quota client=${1:-cloud}
+    quota=$("$client" service-quotas get-service-quota --service-code ec2 --quota-code L-DB2E81BA \
         --query Quota.Value --output text)
     if [[ ! "$quota" =~ ^4([.]0+)?$ ]]; then
         echo "G/VT On-Demand quota is $quota vCPU. This single-instance trial requires an effective quota of exactly 4." >&2
@@ -63,7 +63,7 @@ check_guard() {
     IFS=$'\t' read -r stack_arn stack_status guard_version <<< "$response"
     [[ "$stack_arn" == "arn:aws:cloudformation:$region:$account:stack/$guard_name/"?* &&
        ( "$stack_status" == CREATE_COMPLETE || "$stack_status" == UPDATE_COMPLETE ) &&
-       "$guard_version" == 1 ]] || return 1
+       "$guard_version" == 2 ]] || return 1
     response=$(cleanup_cloud events describe-rule --name "$guard_name" \
         --query '[Arn,State,ScheduleExpression]' --output text 2>/dev/null) || return 1
     IFS=$'\t' read -r rule_arn rule_state schedule <<< "$response"
@@ -86,7 +86,7 @@ work = Path(sys.argv[1])
 status = json.loads((work / "guard-invoke.json").read_text())
 response = json.loads((work / "guard-response.json").read_text())
 if (status.get("StatusCode") != 200 or "FunctionError" in status
-        or response.get("ready") is not True or response.get("version") != "1"):
+        or response.get("ready") is not True or response.get("version") != "2"):
     raise SystemExit(1)
 PYCODE
 }
@@ -225,16 +225,34 @@ PYCODE
 )
 check_quota
 require_guard
-cloud cloudformation update-stack --stack-name "$stack" --capabilities CAPABILITY_IAM \
+trial_cloud() {
+    local remaining=$((trial_deadline - SECONDS)) rc
+    if (( remaining > 0 )); then
+        if timeout --signal=KILL "${remaining}s" aws --region "$region" --no-cli-pager "$@"; then
+            return 0
+        else
+            rc=$?
+        fi
+        if (( SECONDS < trial_deadline && rc != 124 )); then
+            return "$rc"
+        fi
+    fi
+    echo "Local 45-minute GPU trial deadline reached." >&2
+    return 124
+}
+# Share one deadline across the update, readiness wait, and all inference attempts.
+# The EXIT trap has its own time limit so it can still release resources.
+trial_deadline=$((SECONDS + 45 * 60))
+trial_cloud cloudformation update-stack --stack-name "$stack" --capabilities CAPABILITY_IAM \
     --use-previous-template --tags "$trial_tag" "$guard_tag" --parameters "$params" --query StackId --output text >/dev/null
-timeout 850 aws --region "$region" --no-cli-pager cloudformation wait stack-update-complete --stack-name "$stack"
+trial_cloud cloudformation wait stack-update-complete --stack-name "$stack"
 # Managed Instances create $LATEST.PUBLISHED automatically and keep one environment ready.
 # A separately published version would compete for the same GPU quota.
 # Retry only requests that the service did not admit while preparing the environment.
 export AWS_MAX_ATTEMPTS=1
 for attempt in {1..24}; do
-    check_quota
-    if cloud lambda invoke --function-name "$name" --qualifier '$LATEST.PUBLISHED' --cli-read-timeout 330 \
+    check_quota trial_cloud
+    if trial_cloud lambda invoke --function-name "$name" --qualifier '$LATEST.PUBLISHED' --cli-read-timeout 330 \
         --cli-binary-format raw-in-base64-out --payload '{"action":"smoke"}' \
         "$work/result.json" > "$work/invoke.json" 2>"$work/invoke.err"; then
         python3 - "$work" <<'PY'
@@ -248,9 +266,19 @@ if status.get("FunctionError") or not result["chronos"]["finite"] or not result[
 print(json.dumps(result, ensure_ascii=False, indent=2))
 PY
         exit 0
+    else
+        invoke_status=$?
+    fi
+    if (( invoke_status == 124 )); then
+        cat "$work/invoke.err" >&2
+        exit 124
     fi
     grep -Eq 'TooManyRequestsException|ResourceNotReadyException' "$work/invoke.err" ||
         { cat "$work/invoke.err" >&2; exit 1; }
+    if (( trial_deadline - SECONDS <= 15 )); then
+        echo "Local 45-minute GPU trial deadline leaves no time for another retry." >&2
+        exit 124
+    fi
     sleep 15
 done
 echo "No ready environment after 24 attempts." >&2
