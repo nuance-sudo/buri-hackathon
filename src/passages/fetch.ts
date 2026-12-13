@@ -10,6 +10,7 @@ const USER_AGENT = "TOYAMA-PULSE/1.0 (+https://github.com/nuance-sudo/buri-hacka
 
 interface FetchOptions {
   refresh?: boolean;
+  deadlineMs?: number;
   request?: typeof fetch;
   now?: () => number;
   wait?: (ms: number) => Promise<void>;
@@ -64,7 +65,17 @@ export async function fetchPassages(root: string, targets: readonly Target[], op
 
     let finalReceipt: Receipt | undefined;
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      // Leave time to persist the ledger and run inference even when a source is slow.
+      const deadline = options.deadlineMs ?? Infinity;
+      if (Math.max(now(), notBefore) + REQUEST_TIMEOUT_MS > deadline) {
+        stopped = "Daily acquisition budget reached";
+        break;
+      }
       if (now() < notBefore) await wait(notBefore - now());
+      if (now() + REQUEST_TIMEOUT_MS > deadline) {
+        stopped = "Daily acquisition budget reached";
+        break;
+      }
       notBefore = now() + MIN_REQUEST_INTERVAL_MS;
       let response: Response | undefined;
       let bytes: Uint8Array | undefined;
@@ -105,6 +116,7 @@ export async function fetchPassages(root: string, targets: readonly Target[], op
       if (!retry) break;
       notBefore = Math.max(notBefore, now() + Math.max(requestedDelay, 1000 * 2 ** attempt));
     }
+    if (!finalReceipt && stopped) break;
     if (!finalReceipt) throw new Error("No acquisition attempt was persisted");
     counts[finalReceipt.status]++;
     const failed = !isCompletedAcquisition(finalReceipt.status);
