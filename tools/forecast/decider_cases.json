@@ -1,0 +1,34 @@
+[
+  {
+    "id": "basketball-game",
+    "state": "青波スポーツセンターの屋内競技場でバスケットボールの親善試合を開催します。観客はチケットに記載された座席で試合を観戦します。13時開場、14時開始です。",
+    "expected": {
+      "setting": "indoor",
+      "format": "seated"
+    }
+  },
+  {
+    "id": "passage-book-fair",
+    "state": "白帆駅の屋根付き自由通路で古本市を開きます。会場は両端が外に開いた通路です。10時から16時の間にお越しいただけます。来場者は自由に入退場して売り場を回れます。",
+    "expected": {
+      "setting": "covered",
+      "format": "walk_in"
+    }
+  },
+  {
+    "id": "outdoor-craft-market",
+    "state": "風見公園の屋根のない芝生広場で手工芸市を開催します。11時から17時まで入退場は自由です。来場者は各ブースを好きな順に見て回れます。",
+    "expected": {
+      "setting": "outdoor",
+      "format": "walk_in"
+    }
+  },
+  {
+    "id": "unannounced-format",
+    "state": "春の交流イベントは4月12日に開催します。会場と当日の参加方法は後日お知らせします。",
+    "expected": {
+      "setting": "unknown",
+      "format": "unknown"
+    }
+  }
+]
