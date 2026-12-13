@@ -127,23 +127,17 @@ select{font-size:14px;width:100%}.bar{grid-template-columns:135px 1fr 49px;gap:8
 th,td{padding:8px 3px;font-size:13px}.row .numbers{padding:12px}.numbers b{font-size:15px}
 .numbers .flex{gap:5px}.sub,.foot,figcaption,small{font-size:13px}.spot{gap:14px}
 }
-.study .two{margin:22px 0}
-.study .two>div{border-top:none;padding:0}
 .study .tabletitle{margin:24px 0 9px}
 .study table+.sub{margin-top:9px}
 .study .focus{font-weight:bold;color:#00645e;background:var(--wash)}
 .study td:last-child{font-weight:bold}
-.days,.contrast{display:grid;gap:8px;grid-template-columns:repeat(5,1fr)}
-.days>div{border-radius:6px;background:#f1f5f5;font-size:14px;text-align:center;padding:11px 0;color:var(--muted)}
-.days .off{color:var(--teal);background:var(--wash)}
-.days b{font-size:26px;display:block}
-.days .marked{background:var(--teal);color:white}
-.contrast{grid-template-columns:1fr 1fr;gap:22px}
+.contrast{display:grid;grid-template-columns:1fr 1fr;gap:22px}
 .contrast>div{border-radius:10px;background:var(--wash);padding:20px 24px;display:flex;flex-direction:column}
 .contrast>div+div{background:#fff2e8}
 .contrast p,.study .weather p{font-size:15px;line-height:1.7;margin:6px 0 12px}
 .delta{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;font-size:20px;font-weight:bold;color:var(--teal)}
 .delta b{font-size:26px}
+#events .note p{margin-top:6px}
 .contrast>div+div .delta,.contrast>div+div .label{color:var(--orange)}
 @media screen and (max-width:900px){
 .tabs{gap:10px}.tabs a{white-space:nowrap;font-size:13px}nav>div{gap:8px;padding-inline:3%}
@@ -154,8 +148,6 @@ th,td{padding:8px 3px;font-size:13px}.row .numbers{padding:12px}.numbers b{font-
 .tabs a{line-height:26px;font-size:14px}
 nav>div{padding:9px 4% 5px}html{scroll-padding-top:103px}
 .contrast{grid-template-columns:1fr;gap:12px}
-.days{grid-template-columns:1fr 1fr 1fr 1.42fr 1fr;gap:3px}
-.days>div{font-size:12px}.days b{font-size:21px}
 .study .tabletitle{margin-top:21px}
 .study table{table-layout:fixed}
 .study td,.study th{font-size:12px;line-height:1.45;padding:8px 2px}
@@ -165,17 +157,21 @@ nav>div{padding:9px 4% 5px}html{scroll-padding-top:103px}
 #events th:first-child{width:30%}
 #events th:nth-child(2){width:13%}
 #events th:last-child{width:25%}
-#holiday th:last-child,#snow th:last-child{width:22%}
-#holiday th:nth-child(2),#snow th:nth-child(2){width:17%}
+#snow th:last-child{width:22%}
+#snow th:nth-child(2){width:17%}
 .study th{word-break:keep-all;overflow-wrap:anywhere}
 }
 @media print{
 .study .tabletitle{margin:18px 0 7px}
 .study td,.study th{padding-block:7px}
 .study .weather{margin:14px 0}
-.study .two{margin:16px 0}
 .contrast>div,.study .wet{padding:15px 21px}
 .study .note{padding:13px 20px}
+#events .note{font-size:14px;line-height:1.55;margin-top:12px}
+#events .note h3{font-size:17px}
+#events .note p{margin-top:3px}
+#events .tabletitle{margin-top:12px}
+#events td,#events th{padding-block:5px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 @page{size:A4 landscape;margin:0}
@@ -193,7 +189,7 @@ h2{font-size:32px}h3{font-size:19px}.lead{margin:8px 0 16px;font-size:16px}
 </style>
 <nav aria-label="章の移動"><div>
 <div class="brand"><svg width="33" height="22" viewBox="0 0 33 22" aria-hidden="true"><path d="M0 12H6L10 4L15 19L21 2L25 12H33" stroke="#65ebc8" stroke-width="2.7" fill="none" stroke-linejoin="round"/></svg> TOYAMA PULSE</div>
-<div class="tabs"><a href="#result" aria-current="location">比較結果</a><a href="#model">仕組み</a><a href="#rain">降水予報</a><a href="#holiday">休日</a><a href="#snow">雪</a><a href="#events">イベント</a><a href="#route">地下道</a><a href="#update">当日更新</a></div>
+<div class="tabs"><a href="#result" aria-current="location">比較結果</a><a href="#model">仕組み</a><a href="#rain">降水予報</a><a href="#snow">雪</a><a href="#events">イベント</a><a href="#route">地下道</a><a href="#update">当日更新</a></div>
 <button onclick="window.print()">印刷 / PDF</button>
 </div></nav>
 <main>
@@ -328,30 +324,8 @@ h2{font-size:32px}h3{font-size:19px}.lead{margin:8px 0 16px;font-size:16px}
 <div class="note"><b>別の週でも改善しました。</b> 10月に選んだ方法を12月6〜12日にも試すと、従来の組み合わせで52.33人だったMAEが51.20人に減少。3,458枠で比べ、26地点中23地点で改善しました。</div>
 <p class="foot">11月1日〜12月12日を通した18,278枠では、従来の組み合わせの57.73人から52.82人へ、8.5%減。予測に使ったのは過去の降水予報です。降り始めの観測結果は、後から傾向を調べたものです。</p>
 </section>
-<section id="holiday" class="study">
-<div class="eyebrow">04　休日　／　翌日予測</div>
-<h2>月曜が祝日だと伝えると、予測はどう変わる？</h2>
-<p class="lead">11月の祝日では、Chronosに土日祝の情報を加えると誤差が<b class="teal">20.5%減りました。</b>一方、祝日のない12月の追加週は、土日の誤差が増え、週全体でもわずかに悪化しました。</p>
-<div class="two">
-<div><div class="label">入力の工夫</div><h3>通過数にカレンダーを添える</h3><p>過去28日と予測する48時間に、平日は「0」、土・日・祝日は「1」を付けました。たとえば11月23日（月）は祝日なので「1」です。Chronosの追加学習はしていません。</p></div>
-<div class="calendar" role="img" aria-label="2026年11月20日から24日までのカレンダー。金曜と火曜は0、土曜と日曜と祝日の月曜は1。">
-<div class="label">2026年11月の入力例</div>
-<div class="days"><div>20（金）<b>0</b></div><div class="off">21（土）<b>1</b></div><div class="off">22（日）<b>1</b></div><div class="off marked">23（月・祝）<b>1</b></div><div>24（火）<b>0</b></div></div></div>
-</div>
-<h3 class="tabletitle">人流だけで予測した場合との比較</h3>
-<table><thead><tr><th>期間と条件</th><th>比較枠</th><th>人流のみ</th><th>土日祝を追加</th><th>誤差の変化</th></tr></thead>
-<tbody>
-<tr><td>10/1〜10/31　候補選び</td><td>15,143</td><td>57.21</td><td>53.15</td><td class="teal">7.1%減</td></tr>
-<tr><td>11/1〜12/5　全日</td><td>14,820</td><td>62.30</td><td>60.64</td><td class="teal">2.7%減</td></tr>
-<tr class="focus"><td>　うち祝日</td><td>988</td><td>89.86</td><td>71.48</td><td>20.5%減</td></tr>
-<tr><td>12/6〜12/12　追加週</td><td>3,458</td><td>54.41</td><td>54.62</td><td class="orange">0.4%増</td></tr>
-<tr><td>　うち土日</td><td>988</td><td>70.86</td><td>72.41</td><td class="orange">2.2%増</td></tr>
-</tbody></table>
-<p class="sub">2026年の5〜23時台。数値は1地点・1時間あたりの平均絶対誤差（MAE、人）。10月に13通りを比べて選んだ方法を、その後の期間で検証しました。</p>
-<div class="note"><b>次の検証は祝日と週末を分けます。</b> 追加週は26地点中19地点で改善したものの、全体の誤差を2%以上減らすという目標には届きませんでした。追加週には祝日がなく、祝日での改善が続くかは未確認です。</div>
-</section>
 <section id="snow" class="study">
-<div class="eyebrow">05　雪　／　冬の翌日予測</div>
+<div class="eyebrow">04　雪　／　冬の翌日予測</div>
 <h2>雪が降っているときと、積もっているときの違い</h2>
 <p class="lead">降水予報に降雪予報と前日の積雪を加えると、雪が降っている時間は誤差が<b class="teal">2.41%減少</b>。雪が積もっていても降水がない時間は0.29%減、冬全体では0.18%減にとどまりました。</p>
 <div class="weather">
@@ -371,9 +345,9 @@ h2{font-size:32px}h3{font-size:19px}.lead{margin:8px 0 16px;font-size:16px}
 <div class="note"><b>次の冬は降雪日に注目します。</b> 雪の情報で改善した日は冬全体で88日中44日、降雪中に限ると24日中17日でした。降雪予報が出た日に補正前後の予測を残し、実測と比べるのが次の検証です。</div>
 </section>
 <section id="events" class="study">
-<div class="eyebrow">06　イベント　／　翌日予測</div>
+<div class="eyebrow">05　イベント　／　翌日予測</div>
 <h2>催事では改善し、バスケの試合では誤差が増えた</h2>
-<p class="lead">富山駅周辺のイベント予定を使って、第3章の降水予報を含むモデルを補正しました。催事と試合では誤差の変化が逆になり、全時間の平均は52.82人から52.84人とほぼ同じでした。</p>
+<p class="lead">富山駅周辺の予定表で「一般の催事」「大規模な催事」「試合」を区別し、第3章の予測を補正しました。全時間の平均絶対誤差は52.82人から52.84人とほぼ同じでした。</p>
 <div class="contrast">
 <div><div class="label">催事　／　4日間・119枠</div><h3>時間帯に応じて人数を増やす</h3><p>すし駅弁サミットやBOOK DAYとやま駅などで、開催中は10%増やし、大規模な催事の前後各2時間は20%増やしました。</p><div class="delta">325.9 → 298.4人 <b>8.4%減</b></div></div>
 <div><div class="label">バスケ　／　4試合・168枠</div><h3>過去の試合でのずれを反映する</h3><p>10月のホーム6試合から、開始時刻の前後で何人外したかを地点別に計算。少ない例に左右されすぎないよう、ずれの中央値の6割を加えました。</p><div class="delta">148.1 → 169.7人 <b>14.6%増</b></div></div>
@@ -386,10 +360,14 @@ h2{font-size:32px}h3{font-size:19px}.lead{margin:8px 0 16px;font-size:16px}
 <tr><td>南北自由通路・試合開始の2〜3時間後</td><td>8</td><td>352.5</td><td>341.3</td><td class="teal">11.2人減</td></tr>
 </tbody></table>
 <p class="sub">2026年11月1日〜12月12日、5〜23時台のMAE（人）。全18,278枠のうち、催事と試合が重なる時間は試合に含めました。表は一部の地点と時間を抜き出したものです。</p>
-<div class="note"><b>次は催事と会場の組み合わせを絞ります。</b> 南北自由通路では催事の人数を平均463人少なく、駅構内南側では190人多く見積もっていました。自由通路での催事に限った補正が次の候補です。</div>
+<aside class="note">
+<h3>Strands Decider で実際の告知を分類すると、予測は改善する？</h3>
+<p>公開告知9件を調べ、同じ書式の4試合を1種類と数えました。会場名から屋根の有無などを推定した参照値では<b>全6種類</b>、抜粋に明記された情報だけを正解とすると<b>1種類のみ</b>で、会場と参加形式の両方が一致しました。</p>
+<p>Deciderが「不明」とした4試合の補正を見送ると、イベント対象287枠の誤差は<b>223.08人から210.46人</b>に減りました。試合の補正を一律に見送る方法でも同じ予測が得られ、Deciderを使う追加効果は確認できませんでした。</p>
+</aside>
 </section>
 <section id="route" class="study">
-<div class="eyebrow">07　富山駅南口　／　地下道側の通過割合</div>
+<div class="eyebrow">06　富山駅南口　／　地下道側の通過割合</div>
 <h2>雨が続くと、地下道側の割合はどう変わる？</h2>
 <p class="lead">地下道南口とマリエ富山西側の通過数を合わせ、そのうち地下道側が占める割合を予測しました。前後の降水予報も使って割合を直接予測すると、誤差は全体で<b class="teal">10.8%減りました。</b></p>
 <aside class="spot">
@@ -407,7 +385,7 @@ h2{font-size:32px}h3{font-size:19px}.lead{margin:8px 0 16px;font-size:16px}
 <div class="note"><b>季節による違いが残りました。</b> 8〜9月は従来の計算のほうが正確でした。また、カメラが測るのは延べ通過数です。同じ人が地下道に経路を変えたかどうかは分かりません。</div>
 </section>
 <section id="update">
-<div class="eyebrow">08　当日更新と事前発行</div>
+<div class="eyebrow">07　当日更新と事前発行</div>
 <h2>前日の実測が届いたら、予測を更新する</h2>
 <p class="lead">過去検証では、朝に前日分の人流をChronos-3 Miniに取り込むと、前日夜の予測より<b class="teal">誤差が7.5%縮まりました。</b></p>
 <div class="flow">
@@ -427,7 +405,7 @@ h2{font-size:32px}h3{font-size:19px}.lead{margin:8px 0 16px;font-size:16px}
 <div class="sources">
 <b>検証条件と限界</b>　時刻は日本時間。初回は前日21時の予測を再現し、10月のデータで候補を比較しました。11月1日〜12月5日の27地点×35日×19時間から、原本なし1,026枠、注記のない終日ゼロ627枠、出力不足1,482枠を除外。正常な実測ゼロは残しました。中央通り西口は有効な実測がありません。後日取得した予報や催事の公表記録では、当時の配信遅延や訂正を完全には再現できません。<br>
 <b>データとモデル</b>　<a href="https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html">富山市 AIカメラ人流データ</a>、<a href="https://www.data.jma.go.jp/risk/obsdl/">気象庁の観測値</a>、<a href="https://open-meteo.com/en/docs/single-runs-api">Open-Meteo（気象庁 MSM・ECMWF IFS）</a> の予報（<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>）を加工・集計。非商用の研究。<a href="https://aws.amazon.com/jp/blogs/news/introducing-chronos-3/">AWSによる紹介</a> ／ <a href="https://huggingface.co/amazon/chronos-3-mini">Amazon 公式モデルカード</a> ／ <a href="https://github.com/amazon-science/chronos-forecasting">Chronos 公式実装</a><br>
-<b>検証記録</b>　<a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-backtest.md">初回比較</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-rain.md">降水</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/weather-routes.md">地点差</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-events.md">催事</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/snow-study.md">雪</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/route-share.md">地下道</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/morning-weather.md">午後予測</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-daily.md">発行手順</a>
+<b>検証記録</b>　<a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-backtest.md">初回比較</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-rain.md">降水</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/weather-routes.md">地点差</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-events.md">催事</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/ccae476a5e3b06863a6ab23577ca316b84d08987/docs/forecast-decider.md#公開されたイベント告知での検証">告知文の分類</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/snow-study.md">雪</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/route-share.md">地下道</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/morning-weather.md">午後予測</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-daily.md">発行手順</a>
 </div>
 </section>
 </main>
