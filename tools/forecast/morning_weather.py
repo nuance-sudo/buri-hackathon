@@ -130,22 +130,23 @@ def predict(fitted, location, hour, base, weather):
     return result
 
 
-def summarize(rows):
+def summarize(rows, *, models=MODELS, reference="calibrated", candidate="combined"):
     """Pair all models by target. Resample complete days to preserve correlations within a day."""
-    daily = defaultdict(lambda: [0, 0., *([0.] * len(MODELS))])
+    daily = defaultdict(lambda: [0, 0., *([0.] * len(models))])
     for row, forecasts in rows:
         sums = daily[row.day]
         sums[0] += 1
         sums[1] += row.actual
-        for i, name in enumerate(MODELS, 2):
+        for i, name in enumerate(models, 2):
             sums[i] += abs(forecasts[name] - row.actual)
     if not daily:
         return {"days": 0, "slots": 0}
     totals = [sum(column) for column in zip(*daily.values())]
     count, total = totals[:2]
     scores = {name: {"mae": err / count, "wape": err / total if total else None}
-              for name, err in zip(MODELS, totals[2:], strict=True)}
-    pairs = [(v[0], v[3] - v[-1]) for _, v in sorted(daily.items())]
+              for name, err in zip(models, totals[2:], strict=True)}
+    before, after = models.index(reference) + 2, models.index(candidate) + 2
+    pairs = [(v[0], v[before] - v[after]) for _, v in sorted(daily.items())]
     rng = random.Random(28)
     bounds = None
     if len(pairs) >= 2:
@@ -155,7 +156,7 @@ def summarize(rows):
             draws.append(sum(gains) / sum(n))
         draws.sort()
         bounds = [draws[49], draws[1949]]
-    return dict(days=len(pairs), slots=count, models=scores, gain_vs_calibrated_ci95=bounds,
+    return dict(days=len(pairs), slots=count, models=scores, **{f"gain_vs_{reference}_ci95": bounds},
                 improved_days=sum(gain > 0 for _, gain in pairs))
 
 
