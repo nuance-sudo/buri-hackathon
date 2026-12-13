@@ -20,7 +20,7 @@
 [初回の過去検証結果と再現手順](forecast-backtest.md) に、基準モデルと Chronos-3 Mini の比較を記録した。
 
 1. **過去検証を始める**　[#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) で評価期間と欠測の扱いを先に固定する。前週値・過去 4 週の同曜日同時刻平均を基準に、過去の人流を使うモデルと Chronos-3 Mini をローカル CPU で比較する。各回の予測時点より前の履歴だけを入力する。一括取得した履歴からは当時の公開時刻や訂正前の値を確定できないため、公開遅延の仮定を明記する。
-2. **日々の入力を整える**　[#29](https://github.com/nuance-sudo/buri-hackathon/issues/29) で 12/6 以降の人流と未取得分を確認し、取得時刻・遅延・訂正を版ごとに残す。2023-02-25〜2025 年の取得可能な履歴は別途拡張する。[#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) では予測発行時点に取得済みの人流と曜日から始める。
+2. **日々の入力を整える**　[#29](https://github.com/nuance-sudo/buri-hackathon/issues/29) で 12/6 以降の人流と未取得分を確認し、取得時刻・遅延・訂正を版ごとに残す。2023-02-25〜2025 年の取得可能な履歴は別途拡張する。[#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) では予測発行時点に取得済みの人流と曜日から始める。 [日次取得と版付き Parquet の生成手順](passages-update.md) を参照してください。
 3. **基準モデルで発行する**　[#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) で前日中に発行時刻・対象時刻・地点・入力版・モデル版・予測値を固定し、実測公開後に照合する。過去検証や後日補った日を事前予測の実績に含めない。Chronos-3 Mini の採否、過年度の追加、AWS 配備は並行して進める。
 
 ## 追加データの扱い
