@@ -30,6 +30,33 @@ python -m tools.forecast.event_adjust walkthrough/calendar.json walkthrough/rows
 - 既定の `strict` は公表と取得の両方が締切以前の版だけを使う。`published` は公表日時のみによる過去再現で、本文の事後更新を排除できない。`exploratory` はさらに公表日不明で内容に相違のない単一予定を補う。取得時刻はこのモードでも必須。
 - 人流 CSV は `date,location_id,hour,actual,combined`。日付は YYYY-MM-DD、地点は文字列、時は 0〜23。欠測は空欄とし、実測のゼロを残す。入力は地点・日・時ごとに 1 行とする。`combined` は各発行時点までの情報で別途算出した基準予測。欠測なら出力しない。入力予測の作成時刻や実測の品質は上流で確認する。
 
+## 予測前に前年の開催実績を調べる
+
+[実績検索](../tools/forecast/event_history.py) は、翌日の予定と前年の開催結果を照合する。主催者や自治体の実績を確認したら、下の合成例のように JSON 配列に追記する。予定と実績の両方に、年をまたいで共通の `series_id`（試合なら対戦カードまで）、`venue_id`、`metric`、`duration_days`（全開催日数、省略時は 1）を付ける。表記揺れのある名称で自動的に同一視しない。
+
+```json
+[{
+  "id": "market-2025", "name": "テスト市", "date": "2025-11-03",
+  "series_id": "annual-market", "venue_id": "station-square",
+  "metric": "visits", "duration_days": 1, "value": 1200,
+  "published_at": "2025-11-06T23:59:59+09:00",
+  "fetched_at": "2025-11-07T10:30:00+09:00",
+  "source": "https://example.test/market/report"
+}]
+```
+
+```sh
+data_dir="$(git worktree list --porcelain | sed -n '1s/^worktree //p')/walkthrough"
+python -m tools.forecast.event_history "$data_dir/calendar.json" "$data_dir/event-history.json" \
+  --target 2026-11-02
+python -m pytest -q tools/loop/tests/test_event_history.py
+```
+
+- 上の予定例にこの実績と同じ4項目を加えると、`matched` と参考値 1,200 が返る。実績の `date` は開催初日、`value` は全期間の人数。入場者数（`attendance`）、延べ人数（`visits`）、出走者数（`starters`）を分ける。複数日分を各日の人数として足し込まない。
+- 予定と実績は前日21時（日本時間）までに公表・取得したものに限定する。実績は開催回・指標ごとに一意の ID を使い、訂正は同じ ID で追記する。公表日しか分からない場合はその日の 23:59:59、日時不明なら `null` として検索から除外する。取得日を過去に戻さない。
+- 予定は既存の strict モードで選ぶ。実績は ID ごとに最新公表・最新取得の順で版を決め、対象日の前年（暦年）かつ4項目が一致するものを探す。該当なし（`no_match`）、複数候補（`ambiguous`）、照合キー不足（`missing_key`）では `reference_value` を `null` とする。記録上の 0 人は保持する。
+- `matches` の原典、会場、対象範囲を確認し、1件なら前年と同規模と仮定した目安にできる。駅の時間別通行人数への換算は未検証で、基準予測や既存の補正処理は変更しない。実績台帳は対象が限られ、未収録は開催なしを意味しない。再配布条件を確認できていない原典の実績はローカルで管理し、Git には合成例のみ含める。
+
 ## 同じ地点と時刻で比べる候補
 
 [補正スクリプト](../tools/forecast/event_adjust.py) の出力には、基準予測 `base`、対象の予定 ID 群 `events`、試合開始からの相対時刻 `offset`、学習例数 `samples` が含まれる。予定を見つけられなかった枠では全候補が基準予測と一致する。未収録の行事があるため開催の有無は断定できない。
