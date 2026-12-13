@@ -16,27 +16,55 @@ MAX_EXPANDED = 384 * 1024**2
 
 
 def accepted(path):
-    parts = PurePosixPath(path).parts
-    return bool(parts and parts[0] in ("bronze", "day-ahead", "intraday", "network-paused.json")
-                and all(not part.startswith(".") for part in parts)
-                and path.endswith((".json", ".csv")))
+    member = PurePosixPath(path)
+    parts = member.parts
+    if not parts or member.is_absolute() or any(part.startswith(".") for part in parts):
+        return False
+    if parts[0] == "annual":
+        return (
+            parts == ("annual", "annual-events.json")
+            or (parts[:3] == ("annual", "bronze", "receipts") and len(parts) == 6 and member.suffix == ".json")
+            or (parts[:3] == ("annual", "bronze", "originals") and len(parts) == 4 and member.suffix == ".csv")
+        )
+    return (parts[0] in ("bronze", "day-ahead", "intraday", "network-paused.json")
+            and member.suffix in (".json", ".csv"))
 
 
-def pack(root):
+def ledger_files(root, annual_root):
+    """Attach the annual history at a fixed path in the state archive."""
+    if annual_root is None:
+        annual_root = root / "annual"
+    elif not (annual_root / "annual-events.json").is_file():
+        raise ValueError("Expected annual-events.json in the annual history directory")
+    if annual_root.is_symlink():
+        raise ValueError("Unexpected link in the annual history")
+    annual_path = annual_root.resolve()
+    for source, prefix in ((root, ""), (annual_root, "annual/")):
+        source_path = source.resolve()
+        for file in source.rglob("*"):
+            relative = file.relative_to(source)
+            if not prefix and (relative.parts[0] == "annual" or
+                               (source_path != annual_path and annual_path in (source_path / relative).parents)):
+                continue
+            name = prefix + relative.as_posix()
+            if not accepted(name):
+                continue
+            if file.is_symlink() or source_path not in file.resolve().parents:
+                raise ValueError("Unexpected link in the ledger")
+            if file.is_file():
+                yield PurePosixPath(name), file
+
+
+def pack(root, annual_root=None):
     """Stable bytes let an unchanged run skip the S3 write."""
     output = BytesIO()
     size = 0
     with ZipFile(output, "w") as archive:
-        for file in sorted(root.rglob("*")):
-            name = file.relative_to(root).as_posix()
-            if not accepted(name) or not file.is_file():
-                continue
-            if file.is_symlink() or root.resolve() not in file.resolve().parents:
-                raise ValueError("Unexpected link in the ledger")
+        for name, file in sorted(ledger_files(root, annual_root)):
             size += file.stat().st_size
             if size > MAX_EXPANDED:
                 raise ValueError("Ledger exceeds the trial size limit")
-            archive.writestr(ZipInfo(name), file.read_bytes(), compress_type=ZIP_DEFLATED)
+            archive.writestr(ZipInfo(name.as_posix()), file.read_bytes(), compress_type=ZIP_DEFLATED)
     if output.tell() > MAX_ARCHIVE:
         raise ValueError("Archive exceeds the trial size limit")
     return output.getvalue()
@@ -55,6 +83,26 @@ def restore(data, root):
                 out.write(archive.read(entry))
     if not (root / "bronze/receipts").is_dir():
         raise ValueError("Seed the ledger with verified camera receipts first")
+
+
+def trial_inputs(root, check):
+    """Replay with frozen models, weather inputs and any previously saved GPU inference."""
+    (root / "bronze").rename(check / "bronze")
+    if (root / "annual").exists():
+        (root / "annual").rename(check / "annual")
+    for pattern in ("snow-model.json", "pm-model.json", "*/snow-inputs.json", "*/gpu.json"):
+        for source in (root / "day-ahead").glob(pattern):
+            target = check / source.relative_to(root)
+            target.parent.mkdir(exist_ok=True, parents=True)
+            source.rename(target)
+    model = root / "day-ahead/weather-model.json"
+    if model.is_file():
+        (check / "day-ahead").mkdir(exist_ok=True)
+        model.rename(check / "day-ahead/weather-model.json")
+        for run in (root / "day-ahead").glob("*/weather-run.json"):
+            target = check / run.relative_to(root)
+            target.parent.mkdir(exist_ok=True)
+            run.rename(target)
 
 
 def run_node(root, through, mode):
@@ -83,9 +131,11 @@ def run(s3, bucket, through, mode, cycle=run_node):
             # Do not let an already-issued forecast skip the model check.
             check = root / "trial"
             check.mkdir()
-            (root / "bronze").rename(check / "bronze")
+            trial_inputs(root, check)
             root = check
         result = cycle(root, through, mode)
+        if mode in ("gpu-input", "gpu-status"):
+            return result  # No writes or logging raw inputs.
         if mode == "smoke":
             # A smoke invocation may exercise issuing, but must never publish a trial.
             result["committed"] = False
@@ -108,6 +158,17 @@ def run(s3, bucket, through, mode, cycle=run_node):
 
 def handler(event, context):
     import boto3
+    if event in ({"action": "gpu-input"}, {"action": "gpu-status"}) or (
+            isinstance(event, dict) and set(event) == {"action", "meta", "output"} and event["action"] == "gpu-save"):
+        def gpu_cycle(root, through, mode):
+            if mode == "gpu-status":
+                day = (datetime.now(JST).date() + timedelta(days=1)).isoformat()
+                return {"skip": day > through or (root / "day-ahead" / day / "gpu.json").is_file()}
+            env = {k: v for k, v in os.environ.items() if not k.startswith("AWS_")}
+            output = subprocess.check_output(["node", "dist/passages/gpu-cycle.js", str(root), through],
+                                             env=env, input=json.dumps(event), text=True, timeout=65)
+            return {**json.loads(output), "errors": []}
+        return run(boto3.client("s3"), os.environ["BUCKET"], os.environ["THROUGH"], event["action"], gpu_cycle)
     if event not in ({}, {"action": "smoke"}):
         raise ValueError("Unexpected daily event")
     return run(boto3.client("s3"), os.environ["BUCKET"], os.environ["THROUGH"],
@@ -119,8 +180,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Package a local ledger to seed S3 once")
     parser.add_argument("root", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--annual-root", type=Path, help="Directory with the annual calendar and bronze history")
     args = parser.parse_args()
-    data = pack(args.root)
+    data = pack(args.root, annual_root=args.annual_root)
     with TemporaryDirectory() as folder:
         restore(data, Path(folder))
     with args.output.open("xb") as output:

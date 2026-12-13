@@ -2,8 +2,10 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isIsoDate } from "../contracts/dates.js";
 import { issueTomorrow, readDayAhead } from "./day-ahead.js";
+import { issueWeather } from "./weather-daily.js";
 import { evaluateDay } from "./evaluate.js";
 import { fetchPassages } from "./fetch.js";
+import { issueAfternoon, issueOutlook } from "./outlook.js";
 import { expectedAt, history, rangeTargets, selectVersion, timestampJst } from "./receipts.js";
 import type { Camera } from "./receipts.js";
 import { updateToday } from "./update-today.js";
@@ -21,6 +23,7 @@ interface DailyOptions {
   through?: string;
   offline?: boolean;
   hourlyDir?: string;
+  annualRoot?: string;
   issueNow?: boolean;
   request?: typeof fetch;
 }
@@ -38,6 +41,10 @@ export async function dailyTick(options: DailyOptions) {
   const attempt = async <T>(name: string, run: () => Promise<T> | T) => {
     try { return await run(); }
     catch (error) { errors.push(name + ": " + (error instanceof Error ? error.message : String(error))); }
+  };
+  const reportGpuError = (day: string) => (error: unknown) => {
+    const message = "GPU input " + day + ": " + (error instanceof Error ? error.message : String(error));
+    if (!errors.includes(message)) errors.push(message);
   };
   const tomorrow = shift(today, 1);
   const archive = (day: string) => existsSync(join(root, "day-ahead", day, "gold_forecast.json"));
@@ -67,11 +74,20 @@ export async function dailyTick(options: DailyOptions) {
   if (dayAt(now()) !== today) throw new Error("Date changed during daily acquisition");
   const hour = Number(timestampJst(new Date(start).toISOString()).slice(11, 13));
   const forecast = (!through || tomorrow <= through) && (issueNow || hour >= 21 || archive(tomorrow))
-    ? await attempt("forecast", () => issueTomorrow({ root, cameras, predict, now })) : undefined;
+    ? await attempt("forecast", () => issueTomorrow({
+      root, cameras, predict, now, annualRoot: options.annualRoot,
+      onGpuError: reportGpuError(tomorrow),
+      onMiniError: error => errors.push("Mini: " + (error instanceof Error ? error.message : String(error))),
+      onAnnualError: error => errors.push("annual event: " + (error instanceof Error ? error.message : String(error))),
+    })) : undefined;
+  const weather = forecast ? await attempt("weather", () =>
+    issueWeather(root, tomorrow, cameras, now, offline, request)) : undefined;
+  const outlook = forecast && (issueNow || hour >= 21)
+    ? await attempt("outlook", () => issueOutlook(root, tomorrow, now, offline, undefined, reportGpuError(tomorrow))) : undefined;
   const evaluations = [];
   for (const day of released.filter(archive)) {
     const result = await attempt("evaluate " + day, () => evaluateDay({
-      root, cameras, forecast: readDayAhead(root, day), now,
+      root, cameras, forecast: readDayAhead(root, day), now, onGpuError: reportGpuError(day),
     }));
     if (result) evaluations.push(result);
   }
@@ -79,5 +95,10 @@ export async function dailyTick(options: DailyOptions) {
     ? await attempt("intraday", () => updateToday({
       root, cameras, predict, offline: true, hourlyDir: options.hourlyDir, now,
     })) : undefined;
-  return { day: today, finished: false, acquisition, forecast, evaluations, intraday, errors };
+  const afternoon = hour === 12 && (!through || today <= through)
+    ? await attempt("afternoon", () => issueAfternoon(root, today, cameras, now, offline)) : undefined;
+  if (afternoon && afternoon.errors && Object.keys(afternoon.errors).length) {
+    errors.push("afternoon weather: " + JSON.stringify(afternoon.errors));
+  }
+  return { day: today, finished: false, acquisition, forecast, weather, outlook, evaluations, intraday, afternoon, errors };
 }

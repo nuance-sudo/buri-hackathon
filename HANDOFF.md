@@ -1,16 +1,31 @@
 # TOYAMA PULSE — 開発セッション引き継ぎ
 
-2026-12-11 更新。次の目標は 2027-01-09 のぶり会議で PULSE と TRAM を来場者が操作できる展示にすること。実装済みの範囲と移行計画は [README](README.md)、技術選定と予算は [ADR 0008](docs/adr/0008-aws-hackathon.md)、実行手順は [AGENTS.md](AGENTS.md) を参照する。
+2026-12-13 夜（JST）更新。次の目標は 2027-01-09 のぶり会議で PULSE と TRAM を来場者が操作できる展示にすること。実装済みの範囲と移行計画は [README](README.md)、技術選定と予算は [ADR 0008](docs/adr/0008-aws-hackathon.md)、実行手順は [AGENTS.md](AGENTS.md) を参照する。
+
+## 日次予測の運用状況
+
+東京リージョンの予測専用環境で、翌日予測の発行と実測との照合を運用する。12 月 13 日に 14 日分を Mini で先に発行した。12 月 15 日分からは、締切までに Base の結果が届き、人流入力と予測範囲がそろえば Base を優先する。GPU 未着や入力の不一致時は Mini で発行する。当日版・午後版は新着の実測を使える Mini で更新する。展示全体の AWS 統合試験は引き続き #14 で扱う。 [PR #67](https://github.com/nuance-sudo/buri-hackathon/pull/67) · [モデルの選択条件](docs/forecast-daily.md#翌日版の基準モデル) · [展示の実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
+
+| 時刻（JST） | 処理 |
+| --- | --- |
+| 01:10、03:10、08:10 | 前日までの人流を取得し、観測日ごとに発行済み予測と照合。新着分があれば当日の残り時間を更新 |
+| 12:10 | 朝の気象観測と午後の降水予報で 13〜23 時台の午後版を発行 |
+| 18:00 | 一時 GPU の Lambda で翌日の Base と Strands Decider の告知分類を実行し、終了後に GPU を解放 |
+| 21:10、22:10 | 翌日の初回版と降水・雪・行事を含む追加版を順に発行。22:10 は未発行分を再試行 |
+
+- 運用台帳の正本は専用 S3 の `forecast/state.zip`。発行済みの版を保持し、照合結果は別に保存する。ローカルで台帳への書き込みを再開するときは、AWS 側の予定を停止して処理の終了を確認し、S3 の最新版から再開する。 [発行・停止の手順](docs/forecast-daily.md#東京への配備と停止) · [GPU・午後版の手順](docs/forecast-flow.md)
+- AWS の非保存試験で初回版・降水版・追加版の Base 採用を確認し、通常の再実行で 12 月 14 日分の発行時刻と台帳を維持した。次は 12 月 14 日の初回午後版と 15 日分の Base の定刻発行を確認し、実測が届いた枠で MAE・WAPE・照合件数を集計する。気象・行事補正を含めた精度はこの実測照合で判断する。 [評価項目](docs/forecast-daily.md) · [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28)
+- GPU の最終定刻実行は 2027 年 1 月 8 日 18:00、最終予測対象日は 1 月 9 日、最終照合日は 1 月 12 日。1 月 13 日 01:00 に台帳を退避し予測専用リソースを撤収する設定で、削除を伴わない事前検査は完了。退避と撤収の結果は実行後に確認する。 [運用の終了条件](docs/forecast-flow.md)
 
 ## 次に進める作業
 
-[開発ロードマップ](docs/roadmap.html) の 01 と 02 は並行して進める。P0 は展示に向けて先行する作業。予測の実績は後から作れないため、画面・AWS の準備と並行して発行を始める。P1 の結果を P0 の開始条件にしない。最新の状態は [GitHub Issues](https://github.com/nuance-sudo/buri-hackathon/issues) を確認する。
+[開発ロードマップ](docs/roadmap.html) の 01 と 02 は並行して進める。P0 は展示に向けて先行する作業。事前に発行した予測は、画面と展示の AWS 環境を準備しながら継続して照合する。P1 の結果を P0 の開始条件にしない。最新の状態は [GitHub Issues](https://github.com/nuance-sudo/buri-hackathon/issues) を確認する。
 
 | 優先 | 順序と担当 | 受け渡すもの |
 | --- | --- | --- |
-| P0 | [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) 過去検証 | [手元の人流](docs/forecast-data.md) で前週値・過去 4 週平均と Chronos-3 Mini の比較を開始。過年度の追加や AWS 配備を待つ必要はない。 |
-| P0 | [#29](https://github.com/nuance-sudo/buri-hackathon/issues/29) → [#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) と [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) の基準モデル → [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) | 12/6 以降の差分と未取得分を確認。発行時点の人流と曜日で翌日分を前日中に発行し、公開後に実測と照合する。 |
-| P0 | [#30](https://github.com/nuance-sudo/buri-hackathon/issues/30) と [#31](https://github.com/nuance-sudo/buri-hackathon/issues/31) を並行 | 予報の履歴は早めに保存。気象の実測、予報、予定ダイヤ、イベント、祝日を区別し、[#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) に結合する。[#32](https://github.com/nuance-sudo/buri-hackathon/issues/32) [#33](https://github.com/nuance-sudo/buri-hackathon/issues/33) の既存成果は追加実験に使う。 |
+| P0 | [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) 過去検証 | 過去 33 日・26 地点で Mini と Base を比較。MAE は 64.04 人から 62.03 人へ 3.13% 低下した。次は運用で両モデルがそろった枠を使い、地点別・先行時間別に照合する。 [比較条件と採用の根拠](docs/adr/0008-aws-hackathon.md) |
+| P0 | [#29](https://github.com/nuance-sudo/buri-hackathon/issues/29) → [#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) と [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) の基準モデル → [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) | 日次の自動取得で未着や部分到着を追跡する。発行記録を照合済み・未着に分け、実測が到着して評価できた件数を展示準備に渡す。 [照合手順](docs/forecast-daily.md) |
+| P0 | [#30](https://github.com/nuance-sudo/buri-hackathon/issues/30) と [#31](https://github.com/nuance-sudo/buri-hackathon/issues/31) を並行 | 日次予測で保存した予報の発行時刻と対象時刻を点検する。気象の実測、予報、予定ダイヤ、イベント、祝日を区別し、[#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) に結合する。[#32](https://github.com/nuance-sudo/buri-hackathon/issues/32) [#33](https://github.com/nuance-sudo/buri-hackathon/issues/33) の既存成果は追加実験に使う。 |
 | P0 | [#45](https://github.com/nuance-sudo/buri-hackathon/issues/45) と [#48](https://github.com/nuance-sudo/buri-hackathon/issues/48) | 取得台帳、通常 S3 の Parquet、Glue・Athena、配信版の生成。DuckDB の期待値と Emulator の対応操作を別々に検証する。 |
 | P0 | [#46](https://github.com/nuance-sudo/buri-hackathon/issues/46) と [#47](https://github.com/nuance-sudo/buri-hackathon/issues/47) → [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) | API は現行経路と Web Functions を比較。画面は Amplify Gen 3 Basic で PR ごとに確認する。[#45](https://github.com/nuance-sudo/buri-hackathon/issues/45) [#48](https://github.com/nuance-sudo/buri-hackathon/issues/48) の結果を合わせ、実環境で権限・更新・費用・切戻しを確認する。 |
 | P0 | [#15](https://github.com/nuance-sudo/buri-hackathon/issues/15) を準備し [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で通し確認 | 12/27 の中間報告に向けてチーム・登録と公開条件を確認する。1/9 の展示は富山駅と総曲輪を選ぶ → 時間帯を動かす → 電車の予定本数と比べる。固定版で通信断の練習も行う。 |
@@ -21,10 +36,10 @@
 ### 再開時の注意
 
 - [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) の当初目標は 12/11〜1/9 の最大 30 日。実際の前日発行記録を確認し、未発行日を事後予測で補わない。展示には当日までの照合済み件数と未着分を出し、最終照合は 1/10 以降に分ける。
-- 人流の原本は `.artifacts/real-2026-full/` にある。2026-01-01〜12-05 の 27 地点で 9,018 件の CSV を確認した。全地点で欠けた 5 日と終日ゼロは区別する。[集計と照合手順](docs/forecast-data.md) を確認してから差分を取得する。
+- 初回の過去検証に使ったローカル版は `.artifacts/real-2026-full/` にある。2026-01-01〜12-05 の 27 地点で 9,018 件の CSV を確認した。全地点で欠けた 5 日と終日ゼロは区別する。[集計と照合手順](docs/forecast-data.md) を確認してから差分を取得する。
 - 開発中のローカル表示は [27 地点プレビュー](docs/loop-harness.md#富山-27-地点をローカルで確認する) で再現する。プロトタイプ由来の人流は 05〜23 時のみ。日付ごとの欠測もある。24 時間分の実測がそろうとは限らない。
 - [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) と [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) の旧コメントにある Fabric 容量・認証・OneLake 接続、および Zenn コンテスト投稿は取り下げた。既存の Notebook や `fabric` 形式のファイルは独立照合と過去版の読み取りに使える。旧版に由来不明の気象が混じらないよう [ADR 0005](docs/adr/0005-weather-obsdl-unification.md) を確認する。
-- AWS 実配備、予測運用の実績、Web Functions の採否、PR プレビューでの API 分離、S3 Tables の費用、Context の利用条件は未確認。新規有料リソースは事前承認を得る。まちナビのコード流用は主催者への確認まで保留。
+- 展示全体の AWS 実配備（#14）、Base の定刻発行から実測照合までの実績、Web Functions の採否、PR プレビューでの API 分離、S3 Tables の費用、Context の利用条件は未確認。新規有料リソースは事前承認を得る。まちナビのコード流用は主催者への確認まで保留。
 
 ## 完了済みの作業と証跡
 

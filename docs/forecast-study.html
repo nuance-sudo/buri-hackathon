@@ -45,6 +45,7 @@ h3{font-size:20px;line-height:1.55}
 .stat{display:flex;align-items:baseline;color:var(--teal);line-height:1.12;gap:4px;font-weight:bold;font-size:21px;margin:3px 0 12px}
 .stat b{font-size:clamp(60px,6.35vw,80px);letter-spacing:-.05em}
 .stat span{font-size:36px}
+#base .note+h3{margin-top:18px}
 .score{display:grid;grid-template-columns:155px 1fr 62px 80px;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--sub);font-size:16px}
 .score>:nth-child(n+3),.score>span{text-align:right}
 .score>span:first-child{text-align:left}
@@ -189,7 +190,7 @@ h2{font-size:32px}h3{font-size:19px}.lead{margin:8px 0 16px;font-size:16px}
 </style>
 <nav aria-label="章の移動"><div>
 <div class="brand"><svg width="33" height="22" viewBox="0 0 33 22" aria-hidden="true"><path d="M0 12H6L10 4L15 19L21 2L25 12H33" stroke="#65ebc8" stroke-width="2.7" fill="none" stroke-linejoin="round"/></svg> TOYAMA PULSE</div>
-<div class="tabs"><a href="#result" aria-current="location">比較結果</a><a href="#model">仕組み</a><a href="#rain">降水予報</a><a href="#snow">雪</a><a href="#events">イベント</a><a href="#route">地下道</a><a href="#update">当日更新</a></div>
+<div class="tabs"><a href="#result" aria-current="location">比較結果</a><a href="#model">仕組み</a><a href="#rain">降水予報</a><a href="#snow">雪</a><a href="#events">イベント</a><a href="#route">地下道</a><a href="#update">当日更新</a><a href="#base">Base採用</a></div>
 <button onclick="window.print()">印刷 / PDF</button>
 </div></nav>
 <main>
@@ -261,7 +262,7 @@ h2{font-size:32px}h3{font-size:19px}.lead{margin:8px 0 16px;font-size:16px}
 
 <div class="eyebrow">時系列分析レポート　2026.12.13</div>
 <h1>富山の人流は、<br>どこまで予測できる？</h1>
-<p>富山市のAIカメラが記録した延べ通過数を使い、翌日の各地点を1時間に何人が通るか予測しました。</p>
+<p>富山市のAIカメラで翌日の通過数を予測。最終章では、MiniとBaseを同じ条件で比べ、日次予測に使うモデルを選びます。</p>
 </header>
 <div class="eyebrow">01　翌日予測の比較　／　過去データでの検証</div>
 <h2>Chronos-3 Mini は過去4週平均より正確だった</h2>
@@ -401,12 +402,34 @@ h2{font-size:32px}h3{font-size:19px}.lead{margin:8px 0 16px;font-size:16px}
 <tr><td>朝は少雨、午後に降水予報・6,025枠</td><td>71.55</td><td>75.21</td><td class="teal"><b>56.31</b></td><td>60.45</td></tr></tbody>
 </table>
 <p class="sub" style="margin-top:9px">2025年11月〜2026年3月、6〜7月、10月〜12月12日の計275日。下段は朝8〜11時の降水量が計0.5 mm未満、午後の対象時間に0.5 mm以上の予報があった場合です。気象を使う3方式には地点・時間帯ごとの偏り補正も含みます。</p>
-<div class="note"><b>次は実際に発行した予測で検証します。</b> 12月13日15時51分、14日分の前週値・過去4週平均・Chronos単体を保存しました。実測の公開待ちです。降水予報やイベントを使う研究モデルはこの発行に含めていません。</div>
+<div class="note"><b>当日午後の更新は別に評価します。</b> 朝に届くのは前日の人流です。12時10分に朝の気象と午後の予報を使い、13〜23時台を更新します。前日夜に発行した予測も残します。</div>
 <div class="sources">
 <b>検証条件と限界</b>　時刻は日本時間。初回は前日21時の予測を再現し、10月のデータで候補を比較しました。11月1日〜12月5日の27地点×35日×19時間から、原本なし1,026枠、注記のない終日ゼロ627枠、出力不足1,482枠を除外。正常な実測ゼロは残しました。中央通り西口は有効な実測がありません。後日取得した予報や催事の公表記録では、当時の配信遅延や訂正を完全には再現できません。<br>
 <b>データとモデル</b>　<a href="https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html">富山市 AIカメラ人流データ</a>、<a href="https://www.data.jma.go.jp/risk/obsdl/">気象庁の観測値</a>、<a href="https://open-meteo.com/en/docs/single-runs-api">Open-Meteo（気象庁 MSM・ECMWF IFS）</a> の予報（<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>）を加工・集計。非商用の研究。<a href="https://aws.amazon.com/jp/blogs/news/introducing-chronos-3/">AWSによる紹介</a> ／ <a href="https://huggingface.co/amazon/chronos-3-mini">Amazon 公式モデルカード</a> ／ <a href="https://github.com/amazon-science/chronos-forecasting">Chronos 公式実装</a><br>
 <b>検証記録</b>　<a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-backtest.md">初回比較</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-rain.md">降水</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/weather-routes.md">地点差</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-events.md">催事</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/ccae476a5e3b06863a6ab23577ca316b84d08987/docs/forecast-decider.md#公開されたイベント告知での検証">告知文の分類</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/snow-study.md">雪</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/route-share.md">地下道</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/morning-weather.md">午後予測</a> ／ <a href="https://github.com/nuance-sudo/buri-hackathon/blob/d2d32b9e23fce27aaab2228bc67c95864d42f031/docs/forecast-daily.md">発行手順</a>
 </div>
+</section>
+<section id="base">
+<div class="eyebrow">08　翌日のモデル選定とAWSでの運用</div>
+<h2>翌日の予測には Chronos-3 Base を優先</h2>
+<p class="lead">MiniとBaseに同じ28日分の人流を入力しました。1地点・1時間あたりの予測のずれは、Baseで平均<b class="teal">約2人</b>小さくなりました。</p>
+<div class="results">
+<div><div class="sub">MiniからのMAE改善率</div><div class="stat"><b>3.13</b><span>%</span> 減</div>
+<p>26地点中<b>23地点</b>で、Baseの誤差が小さくなりました。</p></div>
+<div>
+<div class="score head"><span>予測方法　／　短いほど正確</span><span>MAE</span><span>WAPE</span></div>
+<div class="score"><b>Chronos-3 Mini</b><i style="--v:80.05%"></i><b>64.04</b><span>26.85%</span></div>
+<div class="score teal"><b>Chronos-3 Base</b><i style="--v:77.54%;--c:var(--sea)"></i><b>62.03</b><span>26.01%</span></div>
+<figcaption>2026年11月1日〜12月5日のうち33日 × 26地点 × 5〜23時台の19時間。共通16,302枠をCPUで比較しました。棒は0〜80人。気象・行事の補正前の値です。</figcaption>
+</div></div>
+<div class="note"><b>第1章でMiniが62.30人だった理由</b>　4方式すべてを比べられる14,820枠に絞ったためです。その枠にそろえるとBaseは60.72人で、Miniより2.54%改善しました。改善率は丸める前の値で計算しています。</div>
+<h3>12月15日分からの予測の流れ（日本時間）</h3>
+<div class="flow">
+<div><h3>前日 18時</h3><p>一時的にGPUを確保してBaseで予測します。Strands Deciderはぶり会議の告知から会場環境と参加形式を分類します。</p></div>
+<div><h3>前日 21時10分</h3><p>Baseが未着、または入力や予測範囲が合わない日はMiniを使います。雨・雪・前年の行事の補正にもその日の採用モデルを使います。</p></div>
+<div><h3>当日と観測後</h3><p>当日午後は新しい実測を取り込んだMiniで更新します。観測日の翌日から、前日版と午後版を分けて実測と照合します。</p></div>
+</div>
+<p class="foot"><b>12月13日夜の状況</b>　14日分はMiniで発行済みです。降水版・追加版の発行後にBaseが届いたため、この日のBaseは比較用です。日次運用での補正後の精度は、これから確かめます。 <a href="https://github.com/nuance-sudo/buri-hackathon/blob/b45275a/docs/forecast-flow.md">AWSの日次処理</a></p>
 </section>
 </main>
 <script>

@@ -21,11 +21,17 @@ def check(client, base):
     receipts = seed / "bronze/receipts"
     receipts.mkdir(parents=True)
     (receipts / "synthetic.json").write_text("{}")
-    state = app.pack(seed)
+    annual = base / "annual-history"
+    (annual / "bronze/receipts/2026-01-09/14").mkdir(parents=True)
+    (annual / "bronze/receipts/2026-01-09/14/prior.json").write_text("{}")
+    (annual / "annual-events.json").write_text("[]")
+    state = app.pack(seed, annual_root=annual)
     initial = s3.put_object(Bucket=bucket, Key=app.KEY, Body=state, IfNoneMatch="*")
 
     def cycle(folder, through, mode):
         assert (folder / "bronze/receipts/synthetic.json").read_text() == "{}"
+        assert (folder / "annual/annual-events.json").read_text() == "[]"
+        assert (folder / "annual/bronze/receipts/2026-01-09/14/prior.json").read_text() == "{}"
         target = folder / "day-ahead/2099-01-01/gold_forecast.json"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text('{"fixture":1}')
