@@ -1,0 +1,49 @@
+# GPU Lambda で予測とイベント分類を 1 回試す
+
+[#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) の東京での技術検証。対象は [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) と [#31](https://github.com/nuance-sudo/buri-hackathon/issues/31) の推論だけ。[ハンドラー](../tools/gpu_lambda/app.py) は固定の合成入力に限定し、実データ・外部 API・学習・公開 URL・定期実行は使わない。
+
+## 検証内容
+
+[Lambda Managed Instances の GPU 対応](https://docs.aws.amazon.com/lambda/latest/dg/lambda-managed-instances-gpu.html) を使い、同じ実行環境に両モデルを保持する。[CloudFormation](../tools/gpu_lambda/smoke.yaml) は G6.xlarge（NVIDIA L4、24 GB）のみを許可し、上限を 4 vCPU にする。1 実行環境・同時 1 リクエスト。最小数は 0。モデルをイメージに同梱して関数からの外部通信を不要にする。実行ロールにはデータアクセス権限を付けず、容量プロバイダーには専用の [オペレーターロール](https://docs.aws.amazon.com/lambda/latest/dg/lambda-managed-instances-getting-started.html) を使う。診断には呼び出し結果と CloudFormation のイベントを利用する。
+
+- [Chronos-3 Base](https://huggingface.co/amazon/chronos-3-base) で 2 地点の過去 168 時間から 24 時間を予測する。各地点の分位点ごとの形状と有限性を確認し、中央値の先頭 3 時間を返す。
+- [Strands Decider 2B](https://huggingface.co/StrandsAgents/strands-decider-2B-qwen3.5-v1-2610) と [Qwen3.5-2B-Base](https://huggingface.co/Qwen/Qwen3.5-2B-Base) で日本語の架空の試合告知を分類する。会場と参加形式の選択値・信頼度を返す。期待は indoor と seated。2 つの推論は独立しており、人流予測への改善効果は測らない。
+- [イメージ](../tools/gpu_lambda/Dockerfile) は AWS 提供の GPU 用 PyTorch ベースをダイジェストで固定する。[重みの取得](../tools/gpu_lambda/models.py) はビルド時だけ。モデルの版と主な重みのハッシュを照合する。実行時は CUDA とネイティブ BF16 を必須とする。
+
+## 配備前の確認
+
+以下はリポジトリのルートで実行する。ローカルの合成テストは Docker、重み、認証情報なしで実行できる。既存の make verify-emulator は分析 API の試験で、GPU や容量プロバイダーの起動は検証しない。
+
+```sh
+.venv/bin/python -m pytest -q tools/loop/tests/test_gpu_lambda.py tools/loop/tests/test_gpu_trial.py
+bash -n tools/gpu_lambda/trial.sh
+aws cloudformation validate-template --region ap-northeast-1 --template-body file://tools/gpu_lambda/smoke.yaml
+```
+
+Linux x86_64 の Docker でビルドする。SageMaker Studio の Docker プロキシでは次の指定を使う。通常の Linux Docker ではネットワーク指定を外す。モデル、CUDA と依存ライブラリが大きいため空き容量に注意する。
+
+```sh
+DOCKER_BUILDKIT=0 docker build --network sagemaker -t toyama-gpu:smoke tools/gpu_lambda
+aws sts get-caller-identity --region ap-northeast-1
+tools/gpu_lambda/trial.sh check
+```
+
+[試験スクリプト](../tools/gpu_lambda/trial.sh) の実行前に、承認済みの 12 桁のアカウント番号を EXPECTED_ACCOUNT に設定する。check は書き込みを行わない。東京の EC2 オンデマンド G/VT 枠（L-DB2E81BA）が 4 未満なら終了コード 3。利用中の G/VT があると残り枠が不足することがある。申請受理だけでは起動できない。デフォルト VPC のうち G6.xlarge の提供がある AZ の既定サブネットを使う。実際の空き容量、権限、イメージの起動時間は実機で確認する。
+
+## 費用と実行
+
+[東京の EC2 料金表](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/current/ap-northeast-1/index.csv) の Linux 共有オンデマンド G6.xlarge（SKU ZEHXGXZKA86RDSNK）は 2026-12-13 確認時に 1.1672 USD/時。[管理料 9.75%](https://aws.amazon.com/about-aws/whats-new/2026/11/aws-lambda-gpu-managed-instances/) を加えて約 1.28 USD/時。インスタンスが 15 分なら約 0.32 USD。起動・停止、リクエスト、ECR 保管なども見込む。請求の上限ではない。[ADR 0008](adr/0008-aws-hackathon.md) の月 1,000 円目標と AWS Budgets の通知先・閾値を確認し、課金の承認後にだけ run-once を実行する。通知は自動停止を保証しない。
+
+```sh
+tools/gpu_lambda/trial.sh run-once
+```
+
+最初に出力された toyama-gpu- で始まる一意名を控える。一時 ECR を作成し、ダイジェスト指定でスタックを作成する。新規の専用ロールを作るため CAPABILITY_IAM が必要。関数の公開バージョンを指定し、起動待ちのスロットリング等は最大 24 回まで再試行する。推論失敗は再実行しない。結果は .artifacts/gpu/ の試験名別フォルダーに保存する。モデルの初回ロード、推論時間と GPU メモリを記録する。イメージ取得・環境準備を含む時間は別に確認する。
+
+## 停止と復旧
+
+正常終了、失敗、割り込み時にスタックを削除して完了を待ち、今回作成した ECR を削除する。応答を失った場合も試験名と TrialId タグを照合する。強制終了や認証切れで撤収に失敗した場合は、次の手順で確認する。
+
+1. 東京の CloudFormation と ECR で控えた試験名を探す。タグ TrialId が .artifacts/gpu/ の同名フォルダー内の owner と一致することを確認する。他のリソースには触れない。
+2. 試験スタックを削除する。DELETE_FAILED ならイベントの理由を確認し、必要な権限を復旧して削除を再試行する。関数と容量プロバイダーの消滅、EC2 の終了を確認する。停止完了まで課金が続く可能性がある。
+3. 専用 ECR の試験イメージとリポジトリを削除する。予算通知と実際の請求を確認する。枠の緩和は試験用リソースと別に残る。
