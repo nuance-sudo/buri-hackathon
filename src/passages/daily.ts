@@ -5,6 +5,7 @@ import { issueTomorrow, readDayAhead } from "./day-ahead.js";
 import { issueWeather } from "./weather-daily.js";
 import { evaluateDay } from "./evaluate.js";
 import { fetchPassages } from "./fetch.js";
+import { issueAfternoon, issueOutlook } from "./outlook.js";
 import { expectedAt, history, rangeTargets, selectVersion, timestampJst } from "./receipts.js";
 import type { Camera } from "./receipts.js";
 import { updateToday } from "./update-today.js";
@@ -75,6 +76,8 @@ export async function dailyTick(options: DailyOptions) {
     })) : undefined;
   const weather = forecast ? await attempt("weather", () =>
     issueWeather(root, tomorrow, cameras, now, offline, request)) : undefined;
+  const outlook = forecast && (issueNow || hour >= 21)
+    ? await attempt("outlook", () => issueOutlook(root, tomorrow, now, offline)) : undefined;
   const evaluations = [];
   for (const day of released.filter(archive)) {
     const result = await attempt("evaluate " + day, () => evaluateDay({
@@ -86,5 +89,10 @@ export async function dailyTick(options: DailyOptions) {
     ? await attempt("intraday", () => updateToday({
       root, cameras, predict, offline: true, hourlyDir: options.hourlyDir, now,
     })) : undefined;
-  return { day: today, finished: false, acquisition, forecast, weather, evaluations, intraday, errors };
+  const afternoon = hour === 12 && (!through || today <= through)
+    ? await attempt("afternoon", () => issueAfternoon(root, today, cameras, now, offline)) : undefined;
+  if (afternoon && afternoon.errors && Object.keys(afternoon.errors).length) {
+    errors.push("afternoon weather: " + JSON.stringify(afternoon.errors));
+  }
+  return { day: today, finished: false, acquisition, forecast, weather, outlook, evaluations, intraday, afternoon, errors };
 }

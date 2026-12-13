@@ -150,7 +150,7 @@ Resources:
       GroupName: !Ref ScheduleGroup
       State: !Ref ScheduleState
       EndDate: !Ref ScheduleEnd
-      ScheduleExpression: 'cron(10 1,3,8,21,22 * * ? *)'
+      ScheduleExpression: 'cron(10 1,3,8,12,21,22 * * ? *)'
       ScheduleExpressionTimezone: Asia/Tokyo
       FlexibleTimeWindow:
         Mode: 'OFF'

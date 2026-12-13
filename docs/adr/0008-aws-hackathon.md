@@ -27,6 +27,7 @@
 - [#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) で発行時点までに取得したデータだけを結合する。対象時刻の実測天候を予報の代用にしない。27 地点×翌日 24 時間を目標とし、観測可能時間と有効件数を併記する。
 - [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) は前週値と直近 4 週の同曜日・同時刻平均を基準とし、過去人流ラグ、Chronos-3 Mini のローカル CPU 推論を比較する。時系列分割・同一発行条件と評価集合で MAE、WAPE（実測合計ゼロは未定義）、カバレッジ、時間、メモリを記録する。気象、予定、都市特徴量、イベント文は段階的に試す。改善は未確認。
 - [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) は基準モデルから先行可能。前日中に発行し、地点・対象時刻・発行時刻・モデル版・入力版を保存する。発行済み予測は上書きせず、照合結果と集計を別に保つ。実績日数のみを報告し、過去検証は別に示す。
+- 2026-12-13 に [日次の追加検証](../forecast-flow.md)を決定した。CPU Lambda で取得と発行を継続し、Step Functions から一時的に GPU Lambda を起動して Chronos-3 Base と Strands Decider を同居させる。GPU の確保失敗で翌日版の発行を止めず、事前発行された Mini と Base の精度を別々に照合できる。朝の観測による午後の更新も前日版とは別に評価する。
 - [#49](https://github.com/nuance-sudo/buri-hackathon/issues/49) で S3 Tables を `fact_pedestrian_hourly` と `gold_forecast` に限定して検証する。実測の MERGE と再処理、予測の不変性、監視・圧縮料金、権限、通常 Parquet への復帰を比較して表単位で決める。Iceberg のスナップショットが期限切れになっても予測の行は残す。
 - [#12](https://github.com/nuance-sudo/buri-hackathon/issues/12) は読み取り専用ツールと固定応答から始め、Strands TypeScript と Bedrock を候補にする。[#50](https://github.com/nuance-sudo/buri-hackathon/issues/50) の AWS Context は、東京での提供とオントロジーの状態を再確認し、別リージョンで試す場合も合成データだけで用語定義の有無を比較する。実データは移さない。
 - 常時稼働の推論エンドポイント、Aurora / DSQL、分散 Spark は今回の初期構成から外す。任意機能の障害時も PULSE・TRAM を利用できるようにする。

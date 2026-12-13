@@ -90,9 +90,14 @@ def trial_inputs(root, check):
     (root / "bronze").rename(check / "bronze")
     if (root / "annual").exists():
         (root / "annual").rename(check / "annual")
+    for pattern in ("snow-model.json", "pm-model.json", "*/snow-inputs.json"):
+        for source in (root / "day-ahead").glob(pattern):
+            target = check / source.relative_to(root)
+            target.parent.mkdir(exist_ok=True, parents=True)
+            source.rename(target)
     model = root / "day-ahead/weather-model.json"
     if model.is_file():
-        (check / "day-ahead").mkdir()
+        (check / "day-ahead").mkdir(exist_ok=True)
         model.rename(check / "day-ahead/weather-model.json")
         for run in (root / "day-ahead").glob("*/weather-run.json"):
             target = check / run.relative_to(root)
@@ -129,6 +134,8 @@ def run(s3, bucket, through, mode, cycle=run_node):
             trial_inputs(root, check)
             root = check
         result = cycle(root, through, mode)
+        if mode in ("gpu-input", "gpu-status"):
+            return result  # No writes or logging raw inputs.
         if mode == "smoke":
             # A smoke invocation may exercise issuing, but must never publish a trial.
             result["committed"] = False
@@ -151,6 +158,17 @@ def run(s3, bucket, through, mode, cycle=run_node):
 
 def handler(event, context):
     import boto3
+    if event in ({"action": "gpu-input"}, {"action": "gpu-status"}) or (
+            isinstance(event, dict) and set(event) == {"action", "meta", "output"} and event["action"] == "gpu-save"):
+        def gpu_cycle(root, through, mode):
+            if mode == "gpu-status":
+                day = (datetime.now(JST).date() + timedelta(days=1)).isoformat()
+                return {"skip": day > through or (root / "day-ahead" / day / "gpu.json").is_file()}
+            env = {k: v for k, v in os.environ.items() if not k.startswith("AWS_")}
+            output = subprocess.check_output(["node", "dist/passages/gpu-cycle.js", str(root), through],
+                                             env=env, input=json.dumps(event), text=True, timeout=65)
+            return {**json.loads(output), "errors": []}
+        return run(boto3.client("s3"), os.environ["BUCKET"], os.environ["THROUGH"], event["action"], gpu_cycle)
     if event not in ({}, {"action": "smoke"}):
         raise ValueError("Unexpected daily event")
     return run(boto3.client("s3"), os.environ["BUCKET"], os.environ["THROUGH"],
