@@ -100,18 +100,7 @@ function result(status: "published" | "unchanged", path: string, forecast: DayAh
     slots: forecast.rows.length, available: forecast.rows.filter(row => row.predicted_count !== null).length };
 }
 
-export function issueTomorrow({ root, cameras, predict, annualRoot, onAnnualError, now = Date.now }: Options) {
-  const clock = () => timestampJst(new Date(now()).toISOString());
-  const cutoff = clock();
-  const today = cutoff.slice(0, 10);
-  const day = shift(today, 1);
-  const path = forecastPath(root, day);
-  const existing = loadForecast(root, day);
-  if (existing) {
-    if (timestampJst(existing.issued_at_jst) > cutoff) throw new Error("Clock precedes forecast issue");
-    return result("unchanged", path, existing);
-  }
-
+export function dayAheadInputs(root: string, cameras: readonly Camera[], today: string, cutoff: string) {
   const targets = rangeTargets({ from: shift(today, -CONTEXT_DAYS), to: shift(today, -1) }, cameras);
   const locationIds = [...cameras].map(camera => camera.location_id).sort();
   const contexts: Record<string, (number | null)[]> = Object.fromEntries(locationIds.map(id => [id, []]));
@@ -133,6 +122,23 @@ export function issueTomorrow({ root, cameras, predict, annualRoot, onAnnualErro
   if (!Object.values(contexts).some(values => values.some(value => value !== null))) {
     throw new Error("No usable measurements acquired by the cutoff");
   }
+
+  return { locationIds, contexts, inputs };
+}
+
+export function issueTomorrow({ root, cameras, predict, annualRoot, onAnnualError, now = Date.now }: Options) {
+  const clock = () => timestampJst(new Date(now()).toISOString());
+  const cutoff = clock();
+  const today = cutoff.slice(0, 10);
+  const day = shift(today, 1);
+  const path = forecastPath(root, day);
+  const existing = loadForecast(root, day);
+  if (existing) {
+    if (timestampJst(existing.issued_at_jst) > cutoff) throw new Error("Clock precedes forecast issue");
+    return result("unchanged", path, existing);
+  }
+
+  const { locationIds, contexts, inputs } = dayAheadInputs(root, cameras, today, cutoff);
 
   let event: AnnualEvent | undefined;
   try {

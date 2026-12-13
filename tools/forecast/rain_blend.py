@@ -16,28 +16,39 @@ CANDIDATES = [
 ]
 
 
-def factors(frame: pd.DataFrame, rain: np.ndarray, start: pd.Timestamp) -> pd.Series:
-    """Estimate each camera's response from historical forecast bins through D-2."""
+def forecast_bins(frame: pd.DataFrame, rain: np.ndarray) -> pd.Series:
     score = pd.Series(rain, index=frame.index)
     # Keep the three-hour window inside the same forecast run at day boundaries.
     groups = score.groupby([frame.date, frame.location_id])
     smoothed = (groups.shift(1).fillna(score) + 2 * score + groups.shift(-1).fillna(score)) / 4
-    bins = pd.cut(smoothed, [-1, .05, .3, .7, 1], labels=False)
+    return pd.cut(smoothed, [-1, .05, .3, .7, 1], labels=False)
+
+
+def calibration_history(frame: pd.DataFrame, rain: np.ndarray) -> pd.DataFrame:
     history = frame.groupby(["location_id", "hour"]).actual
     weeks = pd.concat([history.shift(7 * k) for k in range(1, 9)], axis=1)
     typical = weeks.median(axis=1).where(weeks.count(axis=1) >= 4)
     ratios = (frame.actual + 10) / (typical + 10)
-    data = frame[["date", "location_id", "hour"]].assign(bin=bins, ratio=ratios)
-    data = data.loc[(data.hour >= 5) & data.bin.notna()]
+    data = frame[["date", "location_id", "hour"]].assign(bin=forecast_bins(frame, rain), ratio=ratios)
+    return data.loc[(data.hour >= 5) & data.bin.notna()]
+
+
+def calibration_factors(data: pd.DataFrame) -> pd.Series:
+    stats = data.groupby(["location_id", "bin"]).ratio.agg(["median", "count"])
+    # Shrink sparse cells toward no change, with the weight of 32 observations.
+    weight = stats["count"] / (stats["count"] + 32)
+    return (1 + (stats["median"] - 1) * weight).clip(.4, 2.).rename("factor")
+
+
+def factors(frame: pd.DataFrame, rain: np.ndarray, start: pd.Timestamp) -> pd.Series:
+    """Estimate each camera's response from historical forecast bins through D-2."""
+    data = calibration_history(frame, rain)
     adjustment = pd.Series(1., index=frame.index)
-    keys = ["location_id", "bin"]
     for day, today in data.loc[data.date >= start].groupby("date"):
         known = data.loc[data.date <= day - pd.Timedelta(days=LABEL_DELAY)]
-        stats = known.groupby(keys).ratio.agg(["median", "count"])
-        # Shrink sparse cells toward no change, with the weight of 32 observations.
-        weight = stats["count"] / (stats["count"] + 32)
-        change = (1 + (stats["median"] - 1) * weight).clip(.4, 2.)
-        adjustment.loc[today.index] = today.join(change.rename("factor"), on=keys).factor.fillna(1.)
+        adjustment.loc[today.index] = today.join(
+            calibration_factors(known), on=["location_id", "bin"],
+        ).factor.fillna(1.)
     return adjustment
 
 

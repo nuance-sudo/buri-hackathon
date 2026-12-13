@@ -16,6 +16,12 @@ const PROGRAMMES = {
   burikaigi: { days: 2, firstHour: 9, lastHour: 19 },
 } as const;
 type Series = keyof typeof PROGRAMMES;
+export function isAnnualHour(id: string, hour: number) {
+  if (!Object.hasOwn(PROGRAMMES, id)) throw new Error("Unknown annual event");
+  const { firstHour, lastHour } = PROGRAMMES[id as Series];
+  return firstHour <= hour && hour <= lastHour;
+}
+
 interface Edition {
   series_id: Series;
   date: string;
@@ -113,7 +119,6 @@ export function annualForDay(root: string, day: string, cutoff: string): AnnualE
   const path = join(root, "annual-events.json");
   if (!match || !existsSync(path)) return;
   const { series, start, previous, index } = match;
-  const { firstHour, lastHour } = PROGRAMMES[series];
   const asOf = timestampJst(cutoff);
   const rows = JSON.parse(readFileSync(path, "utf8")) as Edition[];
   if (!Array.isArray(rows)) throw new Error("Expected an annual event calendar");
@@ -154,7 +159,7 @@ export function annualForDay(root: string, day: string, cutoff: string): AnnualE
     }
     if (controls.length < 3) continue;
     offsets[camera.location_id] = actual.map((value, h) =>
-      h < firstHour || h > lastHour ? 0 : (value - median(controls.map(values => values[h]))) / 2);
+      !isAnnualHour(series, h) ? 0 : (value - median(controls.map(values => values[h]))) / 2);
   }
   if (!Object.keys(offsets).length) return;
   return {

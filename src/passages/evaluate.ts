@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, w
 import { join } from "node:path";
 import { CORE_HOURS, hourStart } from "../contracts/constants.js";
 import { PedestrianQualityFlag } from "../contracts/enums.js";
+import { readWeather } from "./weather-daily.js";
 import { DAY_AHEAD_MODELS } from "./day-ahead.js";
 import type { DayAhead } from "./day-ahead.js";
 import { ATTRIBUTION, SOURCE_PAGE, digest, expectedAt, history, normalize, rangeTargets, selectVersion, timestampJst } from "./receipts.js";
@@ -143,10 +144,20 @@ export function evaluateDay({ root, cameras, forecast, now = Date.now }: Options
   if (Boolean(eventVersion) !== Boolean(forecast.annual_event)) {
     throw new Error("Expected both annual event metadata and a version for chronos_event");
   }
-  const models = eventVersion ? [...DAY_AHEAD_MODELS, "chronos_event"] : DAY_AHEAD_MODELS;
+  const models: string[] = eventVersion ? [...DAY_AHEAD_MODELS, "chronos_event"] : [...DAY_AHEAD_MODELS];
+  const supplement = readWeather(root, forecast);
+  const predictions: {location_id: string; target_at_jst: string; model: string; model_version: string;
+    predicted_count: number | null}[] = [...forecast.rows];
+  if (supplement) {
+    for (const model of ["chronos_weather", "latest"] as const) {
+      models.push(model);
+      for (const row of supplement.rows) predictions.push({ model, location_id: row.location_id,
+        target_at_jst: row.target_at_jst, predicted_count: row[model], model_version: model + "-v1-" + supplement.model_sha256 });
+    }
+  }
   const key = (location: string, hour: string, model: string) => JSON.stringify([location, hour, model]);
-  const forecasts = new Map(forecast.rows.map(row => [key(row.location_id, timestampJst(row.target_at_jst), row.model), row]));
-  if (forecasts.size !== targets.length * HOURS.length * models.length || forecasts.size !== forecast.rows.length) {
+  const forecasts = new Map(predictions.map(row => [key(row.location_id, timestampJst(row.target_at_jst), row.model), row]));
+  if (forecasts.size !== targets.length * HOURS.length * models.length || forecasts.size !== predictions.length) {
     throw new Error("Expected one prediction per camera, hour, and model");
   }
   const modelVersions = new Map<string, string>();
@@ -173,7 +184,8 @@ export function evaluateDay({ root, cameras, forecast, now = Date.now }: Options
       ...prediction, target_at_jst: target, observed_count: observed, quality_flag: quality,
       absolute_error: observed !== null && prediction.predicted_count !== null
         ? Math.abs(observed - prediction.predicted_count) : null,
-      lead_minutes: (Date.parse(target) - issuance) / 60_000,
+      lead_minutes: (Date.parse(target) - (supplement && ["chronos_weather", "latest"].includes(prediction.model)
+        ? Date.parse(supplement.issued_at_jst) : issuance)) / 60_000,
       is_core_observation_hour: CORE.has(hour),
       in_common_set: common,
     }));
@@ -182,6 +194,7 @@ export function evaluateDay({ root, cameras, forecast, now = Date.now }: Options
   const inputs = {
     format: FORMAT, day, issued_at_jst, cutoff_jst, input_id,
     forecast_sha256: digest(JSON.stringify(forecast)),
+    ...(supplement && { weather_sha256: supplement.content_sha256, weather_issued_at_jst: supplement.issued_at_jst }),
     source_page: SOURCE_PAGE, attribution: ATTRIBUTION, scheduled_available_at_jst: scheduled,
     // Repeated failed requests do not generate new versions with the same coverage.
     observations: selection.map(({ rows, ...source }) => source),

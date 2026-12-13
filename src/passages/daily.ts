@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isIsoDate } from "../contracts/dates.js";
 import { issueTomorrow, readDayAhead } from "./day-ahead.js";
+import { issueWeather } from "./weather-daily.js";
 import { evaluateDay } from "./evaluate.js";
 import { fetchPassages } from "./fetch.js";
 import { expectedAt, history, rangeTargets, selectVersion, timestampJst } from "./receipts.js";
@@ -72,6 +73,8 @@ export async function dailyTick(options: DailyOptions) {
       root, cameras, predict, now, annualRoot: options.annualRoot,
       onAnnualError: error => errors.push("annual event: " + (error instanceof Error ? error.message : String(error))),
     })) : undefined;
+  const weather = forecast ? await attempt("weather", () =>
+    issueWeather(root, tomorrow, cameras, now, offline, request)) : undefined;
   const evaluations = [];
   for (const day of released.filter(archive)) {
     const result = await attempt("evaluate " + day, () => evaluateDay({
@@ -83,5 +86,5 @@ export async function dailyTick(options: DailyOptions) {
     ? await attempt("intraday", () => updateToday({
       root, cameras, predict, offline: true, hourlyDir: options.hourlyDir, now,
     })) : undefined;
-  return { day: today, finished: false, acquisition, forecast, evaluations, intraday, errors };
+  return { day: today, finished: false, acquisition, forecast, weather, evaluations, intraday, errors };
 }

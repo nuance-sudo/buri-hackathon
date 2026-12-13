@@ -14,6 +14,8 @@ COPY --from=node /build/node_modules ./node_modules
 COPY models/ /opt/chronos/
 COPY tools/forecast/chronos.py tools/forecast/intraday.py ./tools/forecast/
 RUN python3 -c 'from tools.forecast.chronos import load_chronos_medians, REVISION; load_chronos_medians(REVISION)' && node --version
+RUN dnf install -y libgomp && dnf clean all && python3 -m pip install --no-cache-dir lightgbm==4.7.0 pandas==2.3.3 numpy==2.2.6 && python3 -c "import lightgbm,pandas,numpy"
+COPY tools/forecast/rain_model.py tools/forecast/rain_blend.py tools/forecast/rain_daily.py ./tools/forecast/
 COPY data/reference/toyama_ai_camera_locations.json ./data/reference/
 COPY dist/ ./dist/
 # Lambda can use a numeric UID with no passwd entry. Torch needs a user name for its cache.

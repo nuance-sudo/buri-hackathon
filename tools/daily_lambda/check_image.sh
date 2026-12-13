@@ -25,9 +25,7 @@ with TemporaryDirectory() as folder:
     # Use only history to force a fresh inference in an isolated second directory.
     target = root / "scratch"
     target.mkdir()
-    (root / "bronze").rename(target / "bronze")
-    if (root / "annual").exists():
-        (root / "annual").rename(target / "annual")
+    app.trial_inputs(root, target)
     tomorrow = (datetime.now(app.JST).date() + timedelta(days=1)).isoformat()
     through = sys.argv[2] or tomorrow
     result = app.run_node(target, through, "smoke")
@@ -35,7 +33,7 @@ with TemporaryDirectory() as folder:
     forecast = result["forecast"]
     assert forecast["day"] == tomorrow and forecast["slots"] in (1944, 2592) and forecast["available"] > 0
     assert app.run_node(target, through, "smoke")["forecast"]["status"] == "unchanged"
-    print(json.dumps({"annual_profiles": result["annual_profiles"], "rows":forecast["slots"], "available":forecast["available"],
+    print(json.dumps({"weather":result.get("weather"), "annual_profiles": result["annual_profiles"], "rows":forecast["slots"], "available":forecast["available"],
                       "elapsed_s":time.monotonic()-start,
                       "peak_child_kib":resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss}))
 ' "$size" "${2:-}" < "$1"

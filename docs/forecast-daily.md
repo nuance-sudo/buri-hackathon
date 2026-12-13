@@ -4,7 +4,7 @@
 
 ## 予測の時計と対象
 
-日付は JST。例えば 12 月 13 日に 14 日分を発行するときは、12 日までの 28 日間に限定し、締切時点で取得済みの版を使う。終日ゼロで注記なし・障害・欠測は空欄、品質が正常な観測ゼロは 0 のままにする。前週同時刻、直近 4 週の同曜日同時刻の有効値平均、固定版 Chronos-3 Mini の 3 モデルを並走させる。Chronos は当日と翌日の 48 時間を推論し、後半 24 時間を取り出す。夜間の予測も保存し、05〜23 時台と分けて集計する。予定を確認した 5 行事にはローカルで補正版を追加できる。気象・経路配分の研究モデルは定期処理に含めない。
+日付は JST。例えば 12 月 13 日に 14 日分を発行するときは、12 日までの 28 日間に限定し、締切時点で取得済みの版を使う。終日ゼロで注記なし・障害・欠測は空欄、品質が正常な観測ゼロは 0 のままにする。前週同時刻、直近 4 週の同曜日同時刻の有効値平均、固定版 Chronos-3 Mini の 3 モデルを並走させる。Chronos は当日と翌日の 48 時間を推論し、後半 24 時間を取り出す。夜間の予測も保存し、05〜23 時台と分けて集計する。これらを初回版として保存し、条件が揃う日に年次行事の補正版、降水予報を使った更新版も比較する。
 
 | タイミング | 動作 |
 | --- | --- |
@@ -25,7 +25,7 @@ npm run forecast:daily -- --root .artifacts/passages --offline
 npm run forecast:daily -- --root .artifacts/passages --watch --through 2027-01-09
 ```
 
-- 既定は単発。初日だけ 21 時前に発行するには単発で `--issue-now` を指定する。その日の夜の版は追加発行しない。`--offline` は公開サイトへの照会を止める。別途提供された当日入力は `--hourly-dir` で受け取る。
+- 既定は単発。初日だけ 21 時前に発行するには単発で `--issue-now` を指定する。夜も初回版は再発行しない。降水予報付きの更新版が未発行なら追加を試みる。`--offline` は公開サイトへの照会を止める。別途提供された当日入力は `--hourly-dir` で受け取る。
 - `--watch` は 15 分おき。最終予測対象日を `--through` で指定し、その 3 日後まで照合する。端末の割り込みで停止。Studio 停止中は動かない。再開は同じ台帳とコマンドを使う。未発行の過去日に遡らない。
 - 実行結果の JSON の errors と標準エラーを確認する。長時間の Retry-After や 429 の繰り返しでは台帳直下の network-paused.json を残し、その後も外部照会を止める。再開は指定の待機時間と配布元の状態を確認し、記録を台帳外へ退避した後に行う。未着と訂正の追加取得は監視を停止して [日次収集の手順](passages-update.md) で行う。
 
@@ -35,9 +35,37 @@ npm run forecast:daily -- --root .artifacts/passages --watch --through 2027-01-0
 - `gold_model_metrics.json` は日別のモデル別・地点別集計。24 時間、05〜23 時、それぞれの共通枠を分ける。matched_coverage は評価可能枠数を対象枠数で割った割合。WAPE は絶対誤差合計を実測合計で割った割合。実測合計ゼロでは null。
 - `manifest.json` に評価した時刻とハッシュを保存する。観測や発行済み予測が同一なら再実行で評価版を増やさない。
 
+## 降水予報付きの更新版
+
+[過去の比較](forecast-study.html#rain)で選んだ [combined の計算](forecast-rain.md) を前日発行で検証する。2026 年 11 月 1 日〜12 月 12 日の共通 18,278 枠では、Chronos と従来の LightGBM の平均に比べ、MAE は 57.73 人から 52.82 人に下がった。これは過去の予報を使った再現実験。今回の運用ではモデルと地点倍率を固定し、実測が届いてから改めて評価する。
+
+- 初回の人流入力と締切を再現する。[Open-Meteo の気象庁 MSM](https://open-meteo.com/en/docs/single-runs-api) から富山駅周辺の代表点の時間降水量を取得し、前日 15 時、12 時、9 時 JST 初期値の順に利用可能な 1 版を選ぶ。実際に前日中に取得できた値だけを使う。時台の終わりに対応する値を使い、1 mm 以上はモデル入力では 1 とする。降水確率とは異なる。
+- 05〜23 時台は Chronos と従来の LightGBM の平均を過去の地点別の降水反応に応じて増減し、気象付き LightGBM の予測と平均する。平日・休日、時刻、52 週前の人流、過去 42 日分の予報別の人流も使う。運用開始後の予報履歴は対象日の 2 日前までの保存済み予報を使う。屋根や経路の直接指定、降雪・積雪の追加補正、当日朝・午後の気象更新は今回の対象外。
+- `chronos_weather` は 0〜4 時台と予報欠測の枠で Chronos 単体を維持する。人流の予測不能は空欄を維持する。`latest` は年次行事の対象地点・時台だけ行事補正を優先し、それ以外は `chronos_weather` を使う。二重に補正しない。
+- 予報原本は対象日ディレクトリの `weather-run.json`、更新版は `gold_weather.json` に一度だけ保存する。更新版には実際の発行時刻、初回版・モデル・予報のハッシュ、各枠の採用方法が入る。先行時間も更新版の発行時刻から数える。年次版を含め、初回版を上書きしない。
+- 全版の予報が未着なら `weather.status=no_forecast`。通信・推論の失敗は `errors` に残る。初回版は保持し、同じ日の次の実行で更新版を再試行する。更新版がなければ行事対象には `chronos_event`、通常時には `chronos_mini` を参照する。破損した更新版がある場合は照合を止め、S3 の検証済みの版から復旧する。
+- 出典は Open-Meteo と気象庁。時間の対応付け・地点補正を実施。[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) と [API の利用条件](https://open-meteo.com/en/terms) に従い、今回は個人の非商用研究に限る。展示利用は #30 で別途確認する。
+
+### 気象モデルの準備
+
+[学習用 CSV と予報版の台帳](forecast-rain.md#予報版と入力)、年次人流の NPZ（連続日付の dates、日付 × 地点番号順 × 24 時間の flow）、除外する地点日の CSV（observed_date_jst、location_id）、[内閣府の祝日 CSV](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html) を用意する。Python 3.13、LightGBM 4.7.0、pandas 2.3.3、NumPy 2.2.6 を使用。モデルを用意しなければ従来どおり気象の通信・計算を行わない。
+
+```sh
+export RAIN_PYTHON=python3
+mkdir -p .artifacts/passages/day-ahead
+"$RAIN_PYTHON" -m tools.forecast.rain_daily train \
+  --input input.csv --rain rain.csv --rain-ledger rain.runs.json \
+  --flow flow.npz --flow-quality excluded.csv --holidays cabinet-holidays.csv \
+  --first 2026-12-14 --last 2027-01-09 --cutoff 2026-12-12 \
+  --output .artifacts/passages/day-ahead/weather-model.json
+"$RAIN_PYTHON" -m unittest tools.forecast.test_rain_daily tools.forecast.test_rain_model tools.forecast.test_rain_blend
+```
+
+この学習処理は登録前に 1 回だけ実行する。LightGBM の学習期間は 2026 年 2 月 1 日から 12 月 12 日まで。Chronos-3 Mini の重みは変更しない。台帳と一緒にモデルを ZIP に入れ、Lambda でも同じ予測処理を使う。単発の非保存試験ではモデルと保存済みの予報原本のみを気象入力として渡し、新規に推論する。原本がなければ外部には取りに行かない。
+
 ## 年次行事の翌日予測
 
-開催予定と前年実績を照合できた日だけ、ローカルの翌日発行に比較用の `chronos_event` を追加する。通常の 3 モデルと当日更新は変えない。以下は補正できる期間であり、将来の開催を保証するものではない。
+開催予定と前年実績を照合できた日だけ、翌日発行に比較用の `chronos_event` を追加する。通常の 3 モデルと当日更新は変えない。以下は補正できる期間であり、将来の開催を保証するものではない。
 
 | 行事 | series_id | 対象日 | 補正する時台（JST）・地点 |
 | --- | --- | --- | --- |
@@ -79,7 +107,7 @@ npm run forecast:daily -- --root .artifacts/passages --annual-root .artifacts/an
 - `date` は会期初日。行事と年を固定し、変更は全項目を含む版を追記する。締切までに公表・取得済みの最新版を選ぶ。中止は `status: "cancelled"`、一部中止は `cancelled_days: [2]` のように 1 始まりの会期順を指定する。同年内の延期で定例日から動いた場合は補正を止める。翌年に延期した場合は元年の中止も登録する。
 - `exclude_dates` は前年の比較から外す日付。[国民の祝日・休日](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html)や他の行事日を含める。4 月 29 日〜5 月 5 日、8 月 13〜16 日、12 月 29 日〜1 月 3 日は自動で除外する。
 - 実測は締切までに受領した版に限定。注記・終日ゼロ・一部時刻の欠測がある地点日は比較に使わない。前年の同じ会期順・地点・時刻で、その前 8 週の同じ曜日から直近 4 日（最低 3 日）の中央値を引き、差の半分を Chronos に足す。例えば前年の実測 500、通常 300、今年の Chronos が 350 なら、補正版は 450。負の予測は 0 に丸める。
-- 対象外の時刻・地点と履歴不足の地点は Chronos の値を維持し、欠測は欠測のまま。全地点で履歴不足、予定がない、未確認、中止のときは 3 モデルだけ発行する。入力破損や最新公表版の矛盾は日次結果の `errors` に残し、通常版を発行する。発行後の再実行では補正を後付けしない。
+- 対象外の時刻・地点と履歴不足の地点は Chronos の値を維持し、欠測は欠測のまま。全地点で履歴不足、予定がない、未確認、中止のときは初回版に 3 モデルだけを入れる。入力破損や最新公表版の矛盾は日次結果の `errors` に残し、通常版を発行する。初回版への行事補正は後付けしない。
 - `gold_forecast.json` の `annual_event` に行事 ID、会期順、地点別の時刻ごとの加算値、予定・実績と採用した入力を照合するハッシュを保存。実測到着後は通常版と同様に評価する。曖昧な同名行事や他会場には適用しない。CPU Lambda は状態 ZIP の `annual/` から予定表と前年台帳を読み取る。
 
 ### 採用根拠と限界
@@ -122,11 +150,11 @@ make verify
 
 ## 東京への配備と停止
 
-[CloudFormation テンプレート](../tools/daily_lambda/daily.yaml) は CPU 版 3,072 MB、タイムアウト 600 秒。EventBridge Scheduler は 01:10、03:10、08:10、21:10、22:10 JST。配備時は無効。Scheduler からの送信失敗は最大 1 回再試行、関数エラーの非同期再試行は 0 回。失敗時はキューに残り、SQS と CloudWatch Logs の保持は 7 日間。メール通知は設定しない。
+[CloudFormation テンプレート](../tools/daily_lambda/daily.yaml) は CPU 版 3,008 MB、タイムアウト 600 秒。EventBridge Scheduler は 01:10、03:10、08:10、21:10、22:10 JST。配備時は無効。Scheduler からの送信失敗は最大 1 回再試行、関数エラーの非同期再試行は 0 回。失敗時はキューに残り、SQS と CloudWatch Logs の保持は 7 日間。メール通知は設定しない。
 
 1. 対象アカウントと東京の認証を確認する。同一アカウント・リージョンの非公開 ECR にイメージを push し、タグから取得したダイジェストを ImageUri として固定する。[Lambda の ECR 読み取り権限](https://docs.aws.amazon.com/lambda/latest/dg/images-create.html#images-create-permissions) を対象リポジトリで確認する。自動追加を使う場合、配備者には GetRepositoryPolicy と SetRepositoryPolicy も必要。
 2. 下記の例は最終予測対象日を 1 月 9 日、最終照合日を 1 月 12 日に固定する。ローカル監視の更新処理と重ならないように、最新の台帳から新規の seed.zip を作る。非公開・暗号化・版管理ありの S3 に初回だけ登録する。台帳を初期化し直さない。
-3. 単発試験では実際の保存版と分離して推論し、外部取得・書き戻しを止める。戻り値の FunctionError がなく、forecast.available が正、errors が空、committed が false であることを確認する。`annual_profiles` とローカル試験の結果を照合する。定期実行の承認と試験に成功した場合に限り、ローカル監視を止めて台帳が初回登録時と同じことを確認し、同じパラメータで ScheduleState を ENABLED に更新する。台帳に差があれば更新を保留し、最新の S3 版を取得して差分を確認する。
+3. 単発試験では実際の保存版と分離して推論し、外部取得・書き戻しを止める。戻り値の FunctionError がなく、forecast.available が正、errors が空、committed が false であることを確認する。`annual_profiles` とローカル試験の結果を照合する。翌日分の降水予報を同梱した場合は `weather` のモデルハッシュ、予報初期時刻、有効枠数も照合する。定期実行の承認と試験に成功した場合に限り、ローカル監視を止めて台帳が初回登録時と同じことを確認し、同じパラメータで ScheduleState を ENABLED に更新する。台帳に差があれば更新を保留し、最新の S3 版を取得して差分を確認する。
 
 ```sh
 export AWS_REGION=ap-northeast-1
@@ -135,7 +163,7 @@ aws cloudformation validate-template --template-body file://tools/daily_lambda/d
 aws cloudformation deploy --stack-name toyama-daily --capabilities CAPABILITY_IAM \
   --template-file tools/daily_lambda/daily.yaml \
   --parameter-overrides ImageUri="${IMAGE_URI:?}" Through=2027-01-09 \
-    ScheduleState=DISABLED ScheduleEnd=2027-01-12T14:59:59Z
+    ScheduleState=DISABLED ScheduleEnd=2027-01-12T14:59:59.000Z
 bucket=$(aws cloudformation describe-stacks --stack-name toyama-daily \
   --query 'Stacks[0].Outputs[?OutputKey==`Bucket`].OutputValue | [0]' --output text)
 aws s3api put-object --bucket "$bucket" --key forecast/state.zip --if-none-match '*' --body .artifacts/seed.zip
@@ -151,4 +179,4 @@ S3 では試験期間に限り、原本・台帳と結果を `forecast/state.zip
 
 早期停止には同じ CloudFormation 設定で ScheduleState を DISABLED に戻し、進行中の実行の完了を確認する。終了時刻を過ぎると新規の定期起動は止まる。スタック削除後も S3 と別途作成した ECR は残る。S3 の旧版は非現行になって 7 日で失効する。保存費用が続くため、必要な結果の退避と保管期間を確認して整理する。
 
-2026 年 12 月 13 日に確認した[東京の Lambda 単価](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSLambda/current/ap-northeast-1/index.json) で、3 GB × 平均 60 秒 × 5 回 × 30 日は計算料が約 0.45 米ドル。全回 600 秒では約 4.50 米ドル。[東京の ECR](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonECR/current/ap-northeast-1/index.json) は標準保管で 1 GB 月あたり 0.10 米ドル。無料枠、再試行、手動実行、リクエスト料、S3、ログ、通信、税などを含まない概算であり、請求額の上限ではない。
+2026 年 12 月 13 日に確認した[東京の Lambda 単価](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSLambda/current/ap-northeast-1/index.json) で、3,008 MB × 平均 60 秒 × 5 回 × 30 日は計算料が約 0.44 米ドル。全回 600 秒では約 4.41 米ドル。[東京の ECR](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonECR/current/ap-northeast-1/index.json) は標準保管で 1 GB 月あたり 0.10 米ドル。無料枠、再試行、手動実行、リクエスト料、S3、ログ、通信、税などを含まない概算であり、請求額の上限ではない。

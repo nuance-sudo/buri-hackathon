@@ -85,6 +85,21 @@ def restore(data, root):
         raise ValueError("Seed the ledger with verified camera receipts first")
 
 
+def trial_inputs(root, check):
+    """Share only the frozen model and raw run with a disposable offline inference."""
+    (root / "bronze").rename(check / "bronze")
+    if (root / "annual").exists():
+        (root / "annual").rename(check / "annual")
+    model = root / "day-ahead/weather-model.json"
+    if model.is_file():
+        (check / "day-ahead").mkdir()
+        model.rename(check / "day-ahead/weather-model.json")
+        for run in (root / "day-ahead").glob("*/weather-run.json"):
+            target = check / run.relative_to(root)
+            target.parent.mkdir(exist_ok=True)
+            run.rename(target)
+
+
 def run_node(root, through, mode):
     # Only this parent process needs S3 permissions. Model weights come from the image.
     env = {k: v for k, v in os.environ.items() if not k.startswith("AWS_")}
@@ -111,9 +126,7 @@ def run(s3, bucket, through, mode, cycle=run_node):
             # Do not let an already-issued forecast skip the model check.
             check = root / "trial"
             check.mkdir()
-            (root / "bronze").rename(check / "bronze")
-            if (root / "annual").exists():
-                (root / "annual").rename(check / "annual")
+            trial_inputs(root, check)
             root = check
         result = cycle(root, through, mode)
         if mode == "smoke":
