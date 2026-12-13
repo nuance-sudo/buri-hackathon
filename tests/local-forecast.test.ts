@@ -179,3 +179,39 @@ describe("local forecast", () => {
     }
   });
 });
+
+it("replays only a matching rain blend on the same inputs, preserving the original publication", async () => {
+  const gpu = baseOnly(20);
+  const baseline = seal({ ...initial(), cutoff_jst: gpu.cutoff_jst, rows: initial().rows.map(row =>
+    ({ ...row, predicted_count: row.model === "chronos_mini" ? 12 : row.predicted_count })) });
+  const model = { version: "toyama-rain-combined-v1", first: day, last: day, factors: { "01": { "3": 1.25 } } };
+  const rain = hours.map(h => h === 12 ? 2 : h === 13 ? null : 0);
+  const weather = seal({
+    day, issued_at_jst: issued, baseline_sha256: baseline.content_sha256, rain,
+    model_sha256: hash(JSON.stringify(model) + "\n"),
+    rows: grid().map(row => ({ ...row, latest: 16, chronos_weather: 16 })),
+  });
+  const outlook = seal({
+    day, issued_at_jst: issued, baseline_sha256: baseline.content_sha256, weather_sha256: weather.content_sha256,
+    snow_model_sha256: "a".repeat(64), event_decision: { decision: "no_event" },
+    rows: grid().map(row => ({ ...row, latest: 8, factor: .5 })),
+  });
+  await save(root, "gold_forecast.json", baseline);
+  await save(root, "gold_weather.json", weather);
+  await save(root, "gold_outlook.json", outlook);
+  await save(root, "gpu.json", gpu);
+  await save(root, "rain-model.json", model);
+  const [forecast] = (await readLocalForecast(root)).days;
+  expect(forecast.primary).toBe("chronos_mini");
+  expect(forecast.sites[0].predictions.latest[12]).toBe(8);
+  const replay = forecast.sites[0].predictions.base_replay;
+  expect(replay[4]).toBe(20);
+  expect(replay[11]).toBe(9);
+  expect(replay[12]).toBe(9.25);
+  expect(replay[13]).toBe(20);
+  await save(root, "rain-model.json", { ...model, version: "other" });
+  const [skipped] = (await readLocalForecast(root)).days;
+  expect(skipped.replayUnavailable).toBe(true);
+  expect(skipped.sites[0].predictions.base_replay).toBeUndefined();
+  expect(skipped.sites[0].predictions.latest[12]).toBe(8);
+});

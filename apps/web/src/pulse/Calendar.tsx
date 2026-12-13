@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Event, EventSession, Location, PedestrianDateSummary } from "../../../../src/contracts/models.js";
 import { compactDayTotal, fmt, shortEventLabel } from "./analysis.js";
+import "./calendar.css";
 
 const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"] as const;
 
@@ -14,6 +15,8 @@ interface Props {
   days: readonly PedestrianDateSummary[];
   events: readonly Event[];
   venues: readonly Location[];
+  today: string;
+  forecastDates: readonly string[];
   selectedDate: string;
   baselineDate: string;
   onSelect: (date: string) => void;
@@ -28,8 +31,9 @@ function formatSessionWindow(session: EventSession): string {
   return "終日 / 時刻枠未記載";
 }
 
-export function Calendar({ days, events, venues, selectedDate, baselineDate, onSelect, onFocusVenue }: Props) {
+export function Calendar({ days, events, venues, today, forecastDates, selectedDate, baselineDate, onSelect, onFocusVenue }: Props) {
   const byDate = useMemo(() => new Map(days.map((day) => [day.observedDateJst, day])), [days]);
+  const forecastByDate = useMemo(() => new Set(forecastDates), [forecastDates]);
   const venueById = useMemo(() => new Map(venues.map((venue) => [venue.locationId, venue])), [venues]);
   const eventsByDate = useMemo(() => {
     const map = new Map<string, DayEventEntry[]>();
@@ -44,16 +48,18 @@ export function Calendar({ days, events, venues, selectedDate, baselineDate, onS
     return map;
   }, [events, venueById]);
 
-  const months = useMemo(() => [...new Set(days.map((day) => day.observedDateJst.slice(0, 7)))].sort(), [days]);
-  const selectedMonth = selectedDate.slice(0, 7);
-  const [month, setMonth] = useState(selectedMonth || months.at(-1) || "");
+  const months = useMemo(() => {
+    const dates = [...byDate.keys(), ...eventsByDate.keys(), ...forecastByDate, today, selectedDate, baselineDate];
+    return [...new Set(dates.filter(Boolean).map((date) => date.slice(0, 7)))].sort();
+  }, [byDate, eventsByDate, forecastByDate, today, selectedDate, baselineDate]);
+  const selectedMonth = (selectedDate || today).slice(0, 7);
+  const [displayedMonth, setMonth] = useState(selectedMonth);
 
   useEffect(() => {
-    if (selectedMonth && months.includes(selectedMonth)) setMonth(selectedMonth);
-    else if (!months.includes(month) && months.length) setMonth(months.at(-1)!);
-  }, [selectedMonth, months]);
+    setMonth(selectedMonth);
+  }, [selectedMonth]);
 
-  if (!month) return null;
+  const month = months.includes(displayedMonth) ? displayedMonth : selectedMonth;
   const monthIndex = months.indexOf(month);
   const [yearNum, monthNum] = month.split("-").map(Number);
   const firstWeekday = new Date(Date.UTC(yearNum, monthNum - 1, 1)).getUTCDay();
@@ -93,8 +99,18 @@ export function Calendar({ days, events, venues, selectedDate, baselineDate, onS
         >
           ›
         </button>
+        <button
+          type="button"
+          className="cal-today"
+          onClick={() => {
+            setMonth(today.slice(0, 7));
+            onSelect(today);
+          }}
+        >
+          今日
+        </button>
       </div>
-      <div className="calendar-grid" role="group" aria-label={`${yearNum}年${monthNum}月の観測日`}>
+      <div className="calendar-grid" role="group" aria-label={`${yearNum}年${monthNum}月の日付`}>
         {WEEKDAYS.map((weekday, idx) => (
           <span key={weekday} className="calendar-weekday" data-weekend={idx === 0 || idx === 6 ? "" : undefined}>
             {weekday}
@@ -106,7 +122,11 @@ export function Calendar({ days, events, venues, selectedDate, baselineDate, onS
           const key = `${month}-${String(day).padStart(2, "0")}`;
           const entry = byDate.get(key);
           const dayEvents = eventsByDate.get(key) ?? [];
-          if (!entry) {
+          const isToday = key === today;
+          const isSelected = key === selectedDate;
+          const isBaseline = key === baselineDate;
+          const hasForecast = forecastByDate.has(key);
+          if (!entry && !isToday && !isSelected && !isBaseline && !hasForecast && !dayEvents.length) {
             return (
               <span key={key} className="calendar-date calendar-empty">
                 <span className="day-number">{day}</span>
@@ -115,14 +135,19 @@ export function Calendar({ days, events, venues, selectedDate, baselineDate, onS
               </span>
             );
           }
-          const totalText = entry.totalPassingCount === null
-            ? "全地点欠測"
-            : `延べ ${fmt(entry.totalPassingCount)} 通過`;
+          const observationPending = !entry && (isToday || hasForecast);
+          const weekday = idx % 7;
+          const isWeekend = entry?.isWeekend ?? (weekday === 0 || weekday === 6);
+          const observationLabel = entry
+            ? entry.totalPassingCount === null ? "全地点欠測" : `延べ ${fmt(entry.totalPassingCount)} 通過`
+            : observationPending ? "観測未着" : "観測なし";
           const label = [
-            `${key}（${entry.dayOfWeekJa}${entry.isNationalHoliday ? "・祝" : ""}）`,
+            `${key}（${entry?.dayOfWeekJa ?? WEEKDAYS[weekday]}${entry?.isNationalHoliday ? "・祝" : ""}）`,
+            isToday ? "今日" : "",
             ...dayEvents.map((e) => e.event.eventName),
-            key === baselineDate ? "比較基準日" : "",
-            totalText,
+            isBaseline ? "比較基準日" : "",
+            observationLabel,
+            hasForecast ? "予測あり" : "",
           ].filter(Boolean).join(" · ");
           return (
             <button
@@ -131,18 +156,20 @@ export function Calendar({ days, events, venues, selectedDate, baselineDate, onS
               className="calendar-date"
               data-date={key}
               data-event={dayEvents.length ? "" : undefined}
-              data-baseline={key === baselineDate ? "" : undefined}
-              data-weekend={entry.isWeekend || entry.isNationalHoliday ? "" : undefined}
-              data-holiday={entry.isNationalHoliday ? "" : undefined}
-              data-missing={entry.totalPassingCount === null ? "" : undefined}
-              aria-pressed={key === selectedDate}
+              data-baseline={isBaseline ? "" : undefined}
+              data-weekend={isWeekend || entry?.isNationalHoliday ? "" : undefined}
+              data-holiday={entry?.isNationalHoliday ? "" : undefined}
+              data-missing={entry?.totalPassingCount === null ? "" : undefined}
+              data-forecast={hasForecast ? "" : undefined}
+              aria-current={isToday ? "date" : undefined}
+              aria-pressed={isSelected}
               aria-label={label}
               title={label}
               onClick={() => onSelect(key)}
             >
               <span className="day-number">
                 {day}
-                {entry.isNationalHoliday && <i>祝</i>}
+                {entry?.isNationalHoliday && <i>祝</i>}
               </span>
               <span className="day-event">
                 {dayEvents.length > 0 && (
@@ -152,7 +179,9 @@ export function Calendar({ days, events, venues, selectedDate, baselineDate, onS
                   </>
                 )}
               </span>
-              <span className="day-total">{compactDayTotal(entry.totalPassingCount)}</span>
+              <span className="day-total">
+                {entry ? compactDayTotal(entry.totalPassingCount) : observationPending ? "未着" : ""}
+              </span>
             </button>
           );
         })}
@@ -160,7 +189,8 @@ export function Calendar({ days, events, venues, selectedDate, baselineDate, onS
       <p className="calendar-key">
         <span><b className="evt-key">催事</b> イベント日</span>
         <span><b className="sel-key">■</b> 選択日</span>
-        <span><b className="base-key">┄</b> 基準日</span>
+        {baselineDate && <span><b className="base-key">┄</b> 基準日</span>}
+        {forecastDates.length > 0 && <span><i className="forecast-key" aria-hidden="true" /> 予測あり</span>}
       </p>
       {selectedEvents.length > 0 && (
         <div className="event-summary" aria-label="選択日のイベント">

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { commonScores } from "../apps/web/src/forecast/analysis.js";
+import { adjustedBaseDays, commonScores } from "../apps/web/src/forecast/analysis.js";
 import type { ForecastDay } from "../src/contracts/forecast.js";
 
 const day: ForecastDay = {
@@ -27,4 +27,19 @@ it("keeps a measured zero and leaves WAPE undefined when the total is zero", () 
   expect(commonScores(input).rows[0]).toMatchObject({ mae: 12, wape: null });
   input.sites[0].observations = null;
   expect(commonScores(input).rows[0]).toMatchObject({ mae: null, wape: null });
+});
+
+it("shows only adjusted Base, never silently substituting Mini, raw Base or a comparison", () => {
+  const adjusted = { ...day, publishedAs: "outlook" };
+  const mini = { ...adjusted, primary: "chronos_mini" as const };
+  const result = adjustedBaseDays([day, mini, adjusted]);
+  expect(result).toHaveLength(1);
+  expect(result[0].models.map(model => model.id)).toEqual(["latest"]);
+  expect(Object.keys(result[0].sites[0].predictions)).toEqual(["latest"]);
+  const replay = adjustedBaseDays([{
+    ...mini, models: [...mini.models, { ...mini.models[0], id: "base_replay" }],
+    sites: mini.sites.map(row => ({ ...row, predictions: { ...row.predictions, base_replay: Array(24).fill(15) } })),
+  }]);
+  expect(replay[0].recalculated).toBe(true);
+  expect(replay[0].sites[0].predictions.latest[12]).toBe(15);
 });

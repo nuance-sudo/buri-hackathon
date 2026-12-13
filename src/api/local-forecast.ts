@@ -165,6 +165,44 @@ async function readObservations(directory: string, baseline: Artifact, locations
   return measured;
 }
 
+// Legacy days may have a separate Base run on the same inputs. Only the
+// Chronos term changes in rain_daily.predict. Never transfer event offsets.
+function replayBase(raw: string, baseline: Artifact, weather: Artifact, outlook: Artifact, gpu: Artifact,
+                    mini: Grid, base: Grid, slotsLatest: Grid, rain: Count[]): Grid {
+  if (hash(raw) !== weather.model_sha256 || gpu.input_sha256 !== artifactHash(baseline.inputs) ||
+      gpu.cutoff_jst !== baseline.cutoff_jst || baseline.annual_event != null ||
+      document(outlook.event_decision).decision !== "no_event") return invalid("Incompatible Base replay inputs");
+  const model = document(JSON.parse(raw));
+  if (model.version !== "toyama-rain-combined-v1" || !isIsoDate(model.first) || !isIsoDate(model.last) ||
+      baseline.day < model.first || baseline.day > model.last) return invalid("Incompatible rain model");
+  const factors = document(model.factors);
+  const adjusted = slots(objects(weather.rows), baseline.day, [...mini.keys()], "chronos_weather");
+  const snow = slots(objects(outlook.rows), baseline.day, [...mini.keys()], "factor");
+  const score = rain.map(value => value == null ? null : Math.min(1, value));
+  const result: Grid = new Map();
+  for (const [location, values] of base) {
+    const bands = document(factors[location] ?? {});
+    result.set(location, values.map((value, h) => {
+      const initial = mini.get(location)![h];
+      const corrected = adjusted.get(location)![h];
+      const factor = snow.get(location)![h];
+      if ((value === null) !== (initial === null) || (initial === null) !== (corrected === null) ||
+          !factor || (corrected === null ? null : corrected * factor) !== slotsLatest.get(location)![h]) {
+        return invalid("Inconsistent correction grid");
+      }
+      const current = score[h];
+      if (value === null || initial === null || corrected === null || h < 5 || current === null) return value;
+      // Same-day three-hour smoothing and right-closed bands from rain_blend.forecast_bins.
+      const smooth = ((score[h - 1] ?? current) + 2 * current + (score[h + 1] ?? current)) / 4;
+      const band = smooth <= .05 ? 0 : smooth <= .3 ? 1 : smooth <= .7 ? 2 : 3;
+      const multiplier = count(bands[band] ?? 1);
+      if (!multiplier) return invalid("Invalid rain multiplier");
+      return count((corrected + (value - initial) * multiplier / 4) * factor);
+    }));
+  }
+  return result;
+}
+
 async function readDay(directory: string, initial: Document, expectedDay: string | undefined,
                        ledger: string | undefined): Promise<ForecastDay> {
   const day = initial.day;
@@ -286,12 +324,27 @@ async function readDay(directory: string, initial: Document, expectedDay: string
   const observations = await readObservations(directory, baseline, locations, evaluatedModel,
     observedSource.grid, observedSource.metadata.version);
   const latest = models.get("outlook") ?? models.get("weather") ?? models.get("chronos_event") ?? initialPrimary;
+  const rain = Array.isArray(weather?.rain) && weather.rain.length === HOURS ? weather.rain.map(count) : undefined;
+  const base = models.get("chronos_base");
+  let replayUnavailable = false;
+  if (primary === "chronos_mini" && weather && outlook && rain && gpu && base) {
+    // An optional replay cannot invalidate a verified publication or other days.
+    try {
+      const raw = await readOptional(join(directory, "rain-model.json"));
+      if (raw !== undefined) {
+        const grid = replayBase(raw, baseline, weather, outlook, gpu, initialPrimary.grid, base.grid, latest.grid, rain);
+        add("base_replay", "Base 補正版（ローカル再計算）", gpu.issued_at_jst, base.metadata.version, grid);
+      }
+    } catch {
+      replayUnavailable = true;
+    }
+  }
   const publication = { metadata: { ...latest.metadata, id: "latest", label: "発行版" }, grid: latest.grid };
   // The last supplement is already represented by latest. Keep the raw primary
   // as a separate option even on days without a supplement.
   const modelList = [publication, ...[...models.values()].filter(m => m !== latest || m === initialPrimary)];
   return {
-    day, primary, publishedAs: latest.metadata.id, comparisonUnavailable,
+    day, primary, publishedAs: latest.metadata.id, comparisonUnavailable, replayUnavailable, rain,
     models: modelList.map(model => model.metadata),
     sites: locations.map(locationId => ({
       locationId,

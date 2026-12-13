@@ -63,8 +63,6 @@ select { min-width: 0; max-width: 100%; width: 100%; padding: 6px; border: 1px s
 .sidebar section { padding: 14px 16px; border-bottom: 1px solid var(--border); }
 .sidebar section:last-child { border-bottom: 0; }
 .sidebar h1 { font-size: clamp(1.25rem, 1.65vw, 2rem); line-height: 1.35; letter-spacing: -.035em; }
-.sidebar-title { padding-top: 17px !important; }
-.sidebar-title p { color: var(--muted); margin-top: 5px; font-size: .83rem; }
 .section-heading, .view-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .section-heading { margin-bottom: 8px; }
 .section-heading span, .legend p { color: var(--muted); font-size: .77rem; }
@@ -332,11 +330,8 @@ td small { display: block; }
   .brand-mark { width: 54px; height: 54px; padding: 14px; }
 }
 @media (max-width: 790px) {
-  .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 43vh auto; }
-  .sidebar { grid-row: auto; display: grid; grid-template-columns: 1fr 1fr; }
-  .sidebar-title, .context-controls { grid-column: span 2; }
+  .workspace { grid-template-columns: minmax(0, 1fr); }
   .map-frame { min-height: 290px; }
-  .workspace { grid-template-rows: auto minmax(290px, 43vh) auto; }
   .drawer { position: fixed; top: 70px; bottom: 8px; right: 8px; width: min(465px, calc(100% - 16px)); }
   .section-name { display: none; }
 }
@@ -349,7 +344,6 @@ td small { display: block; }
   .classification { padding-inline: 4px; }
   .workspace { padding-inline: 8px; gap: 8px; }
   .sidebar section { padding: 8px; }
-  .legend { grid-column: span 2; }
   .timeline { grid-template-columns: minmax(0, 1fr); }
   .gauges { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .gauges strong { font-size: 1rem; }
@@ -375,7 +369,7 @@ td small { display: block; }
   font-size: .68rem; white-space: nowrap; pointer-events: auto;
 }
 .tram-label:hover { background: #203754; color: #fff; }
-.tram-label[data-schedule="missing"] { border-style: dashed; color: #afbdc6; }
+.tram-label[data-schedule="missing"] { border-color: #59656b; color: #afbdc6; }
 .tram-label[data-schedule="zero"] { color: #b8c6cf; }
 .tram-meter { width: 23px; height: 4px; border-radius: 5px; background: #3a5166; }
 .tram-meter > i { display: block; height: 100%; width: var(--tram-fill); background: var(--tram-color); border-radius: inherit; }
@@ -399,4 +393,35 @@ td small { display: block; }
 }
 @media (max-width: 470px) {
   .gauges > .tram-gauge { grid-column: 1 / -1; }
+}
+
+/* One calendar and one MapLibre canvas for observations and issued forecasts. */
+.observation-map { display: grid; min-width: 0; }
+.workspace .sidebar .day-settings h1 { font-size: 1rem; }
+.workspace[data-forecast="true"] .tram-label[data-schedule="missing"] .tram-meter { display: none; }
+.forecast-note { font-size: .78rem; color: var(--muted); }
+.forecast-note button { margin-top: 7px; font-size: .8rem; }
+.workspace .forecast-panel { grid-template-columns: minmax(0, 1fr); }
+.workspace .forecast-panel select { width: 100%; }
+@media (min-width: 791px) {
+  .workspace[data-forecast="true"] { grid-template-columns: clamp(304px, 25vw, 450px) minmax(0, 1fr); }
+  .workspace[data-forecast="true"] .sidebar section { padding: 10px 14px; }
+  .workspace[data-forecast="true"] .date-card summary { padding: 7px 10px; }
+  .workspace[data-forecast="true"] .weather-line { margin-top: 3px; }
+}
+@media (max-width: 790px) {
+  .workspace { grid-template-rows: auto minmax(330px, 47dvh) auto; padding: 8px; gap: 8px; }
+  .workspace .sidebar { display: contents; }
+  .workspace .sidebar > section {
+    min-width: 0; order: 2; grid-column: 1; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 10px;
+  }
+  .workspace .sidebar > .day-settings { order: 0; }
+  .workspace .sidebar > :is(.forecast-panel,.forecast-note) { order: 1; }
+}
+@media (max-width: 420px) {
+  .topbar .brand-mark, .topbar .classification { display: none; }
+  .detail-toggle { font-size: .68rem; }
+  .detail-toggle > span { display: none; }
+  .time-controls .segment button { padding-inline: 3px; }
 }

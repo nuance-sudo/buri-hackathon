@@ -75,7 +75,7 @@
 
 .forecast-timeline .forecast-timeline-controls {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 28px;
+  grid-template-columns: 28px 28px minmax(0, 1fr) 28px;
   align-items: center;
   gap: 5px;
 }

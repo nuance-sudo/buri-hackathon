@@ -3,10 +3,10 @@ import { Segment } from "../pulse/ui.js";
 import { densityColorHex, feedLabel } from "./analysis.js";
 import type { TramFeed, TramMode } from "./analysis.js";
 
-export function TramPanel({ show, setShow, mode, setMode, accessLine, setAccessLine, hasCamera, network, feed, reference }: {
+export function TramPanel({ show, setShow, mode, setMode, accessLine, setAccessLine, hasCamera, network, feed, reference, scheduleMissing }: {
   show: boolean; setShow: (show: boolean) => void; mode: TramMode; setMode: (mode: TramMode) => void;
   accessLine: boolean; setAccessLine: (show: boolean) => void; hasCamera: boolean;
-  network?: TramNetwork; feed: TramFeed; reference?: string;
+  network?: TramNetwork; feed: TramFeed; reference?: string; scheduleMissing: boolean;
 }) {
   const groups = new Map<string, { color: string; labels: Set<string> }>();
   for (const route of network?.routes ?? []) {
@@ -21,7 +21,8 @@ export function TramPanel({ show, setShow, mode, setMode, accessLine, setAccessL
       value={mode} choose={setMode} />
     <label><input type="checkbox" checked={accessLine} disabled={!show || !hasCamera}
       onChange={(event) => setAccessLine(event.target.checked)} />最寄り電停への直線アクセス線</label>
-    {show && mode === "density" && network &&
+    {show && scheduleMissing && <p className="tram-warning">この日の発車予定は未収録です。</p>}
+    {show && mode === "density" && network && !scheduleMissing &&
       <div className="tram-density-key" aria-label="予定発車本数の凡例">
         {[0, 4, 14, 25].map((count) => <span key={count}><i style={{ color: densityColorHex(count) }} />
           {count === 0 ? "0 点線" : count === 25 ? "25+ 本/時" : count}</span>)}

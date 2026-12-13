@@ -591,10 +591,10 @@ export function PulseMap(props: Props) {
       button.dataset.schedule = count === null ? "missing" : count === 0 ? "zero" : "active";
       button.style.setProperty("--tram-color", densityColorHex(count));
       button.style.setProperty("--tram-fill", `${Math.min(count ?? 0, 32) / 32 * 100}%`);
-      reading.textContent = count === null ? "データなし" : `${count}本/時`;
-      button.setAttribute("aria-label", `${site.displayName} · GTFS 予定発車 ${reading.textContent}`);
+      reading.textContent = count === null ? (readingKind ? "電停" : "データなし") : `${count}本/時`;
+      button.setAttribute("aria-label", `${site.displayName} · GTFS 予定発車 ${count === null ? "データなし" : reading.textContent}`);
     }
-  }, [map, tram.show, tram.network, tram.stops, departures]);
+  }, [map, tram.show, tram.network, tram.stops, departures, readingKind]);
 
   // Update text and colors on hourly change WITHOUT reshuffling label positions
   useEffect(() => {
