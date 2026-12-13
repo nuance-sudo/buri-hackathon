@@ -1,5 +1,7 @@
 # 人流の過去検証（#27）
 
+[Chronos-3 Mini の研究レポートを開く](chronos-report.html)　HTML ファイルをダウンロードしてブラウザで開くと、地点別に実測と予測を比較できます。
+
 [収集済みの人流](forecast-data.md) を使った再現実験。出典は [富山市 AI カメラの公開統計](https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html)。時間ごとの延べ通過数を扱う。前日中に実際に発行した [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) の予測と集計を分ける。
 
 ## 実験前に固定する条件
