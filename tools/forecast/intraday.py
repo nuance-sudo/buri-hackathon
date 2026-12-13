@@ -1,4 +1,4 @@
-"""Predict the remaining hours with the pinned CPU Chronos-3 Mini model."""
+"""Predict the remaining hours or the next two days with the pinned CPU Chronos-3 Mini model."""
 
 import argparse
 import json
@@ -12,8 +12,8 @@ def parse_request(payload):
     if not isinstance(payload, dict) or payload.keys() != {"contexts", "horizon"}:
         raise ValueError("Expected a JSON object with contexts and horizon")
     horizon = payload["horizon"]
-    if type(horizon) is not int or not 1 <= horizon <= 24:
-        raise ValueError("horizon must be an integer from 1 to 24")
+    if type(horizon) is not int or not (1 <= horizon <= 24 or horizon == 48):
+        raise ValueError("horizon must be an integer from 1 to 24, or 48")
     contexts = payload["contexts"]
     if not isinstance(contexts, dict) or not contexts:
         raise ValueError("contexts must contain at least one location")

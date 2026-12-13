@@ -48,7 +48,11 @@ def test_context_with_only_missing_hours_skips_prediction():
     assert intraday.predict_contexts({"01": [None]}, 1, predict) == {"01": [None]}
 
 
-@pytest.mark.parametrize("horizon", [0, 25, True, 2.0, "2"])
+def test_day_ahead_needs_two_full_days():
+    assert intraday.parse_request({"contexts": {"01": [10]}, "horizon": 48}) == ({"01": [10]}, 48)
+
+
+@pytest.mark.parametrize("horizon", [0, 25, 47, 49, True, 2.0, "2"])
 def test_invalid_horizon(horizon):
     with pytest.raises(ValueError, match="horizon"):
         intraday.parse_request({"contexts": {"01": [3]}, "horizon": horizon})
