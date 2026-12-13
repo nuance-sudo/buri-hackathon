@@ -59,3 +59,5 @@ python -m tools.forecast.rain_windows --input observations.csv --output windows.
 ```
 
 前者は weights.csv に選択値・縮小後の強さ、forecasts.csv に評価枠ごとの予測を追加する。後者は最初の適格な降り始めに比較日が足りない日を除き、時差ごとの実測、比較日平均と日付を保存する。出力先は新規にする。上の表と追加集計の再現スクリプトはローカルの研究データ一式に含めた。
+
+次の実験では [地下道南口とマリエ富山西側の通過割合](route-share.md) を予測した。
