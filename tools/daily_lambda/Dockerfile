@@ -16,5 +16,7 @@ COPY tools/forecast/chronos.py tools/forecast/intraday.py ./tools/forecast/
 RUN python3 -c 'from tools.forecast.chronos import load_chronos_medians, REVISION; load_chronos_medians(REVISION)' && node --version
 COPY data/reference/toyama_ai_camera_locations.json ./data/reference/
 COPY dist/ ./dist/
+# Lambda can use a numeric UID with no passwd entry. Torch needs a user name for its cache.
+ENV USER=lambda HOME=/tmp
 COPY tools/daily_lambda/app.py ./
 CMD ["app.handler"]

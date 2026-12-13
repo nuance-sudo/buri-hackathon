@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 size=$(stat -c %s "${1:?Pass a seed zip path}")
-docker run --rm -i --network "${BUILD_NETWORK:-none}" --entrypoint /var/lang/bin/python3 toyama-daily:cpu -c '
+docker run --rm -i --user 1000:1000 --read-only --tmpfs /tmp --network "${BUILD_NETWORK:-none}" --entrypoint /var/lang/bin/python3 toyama-daily:cpu -c '
 import app, json, resource, sys, time, signal
 signal.alarm(560)
 import boto3
