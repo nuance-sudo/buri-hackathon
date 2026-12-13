@@ -16,27 +16,55 @@ MAX_EXPANDED = 384 * 1024**2
 
 
 def accepted(path):
-    parts = PurePosixPath(path).parts
-    return bool(parts and parts[0] in ("bronze", "day-ahead", "intraday", "network-paused.json")
-                and all(not part.startswith(".") for part in parts)
-                and path.endswith((".json", ".csv")))
+    member = PurePosixPath(path)
+    parts = member.parts
+    if not parts or member.is_absolute() or any(part.startswith(".") for part in parts):
+        return False
+    if parts[0] == "annual":
+        return (
+            parts == ("annual", "annual-events.json")
+            or (parts[:3] == ("annual", "bronze", "receipts") and len(parts) == 6 and member.suffix == ".json")
+            or (parts[:3] == ("annual", "bronze", "originals") and len(parts) == 4 and member.suffix == ".csv")
+        )
+    return (parts[0] in ("bronze", "day-ahead", "intraday", "network-paused.json")
+            and member.suffix in (".json", ".csv"))
 
 
-def pack(root):
+def ledger_files(root, annual_root):
+    """Attach the annual history at a fixed path in the state archive."""
+    if annual_root is None:
+        annual_root = root / "annual"
+    elif not (annual_root / "annual-events.json").is_file():
+        raise ValueError("Expected annual-events.json in the annual history directory")
+    if annual_root.is_symlink():
+        raise ValueError("Unexpected link in the annual history")
+    annual_path = annual_root.resolve()
+    for source, prefix in ((root, ""), (annual_root, "annual/")):
+        source_path = source.resolve()
+        for file in source.rglob("*"):
+            relative = file.relative_to(source)
+            if not prefix and (relative.parts[0] == "annual" or
+                               (source_path != annual_path and annual_path in (source_path / relative).parents)):
+                continue
+            name = prefix + relative.as_posix()
+            if not accepted(name):
+                continue
+            if file.is_symlink() or source_path not in file.resolve().parents:
+                raise ValueError("Unexpected link in the ledger")
+            if file.is_file():
+                yield PurePosixPath(name), file
+
+
+def pack(root, annual_root=None):
     """Stable bytes let an unchanged run skip the S3 write."""
     output = BytesIO()
     size = 0
     with ZipFile(output, "w") as archive:
-        for file in sorted(root.rglob("*")):
-            name = file.relative_to(root).as_posix()
-            if not accepted(name) or not file.is_file():
-                continue
-            if file.is_symlink() or root.resolve() not in file.resolve().parents:
-                raise ValueError("Unexpected link in the ledger")
+        for name, file in sorted(ledger_files(root, annual_root)):
             size += file.stat().st_size
             if size > MAX_EXPANDED:
                 raise ValueError("Ledger exceeds the trial size limit")
-            archive.writestr(ZipInfo(name), file.read_bytes(), compress_type=ZIP_DEFLATED)
+            archive.writestr(ZipInfo(name.as_posix()), file.read_bytes(), compress_type=ZIP_DEFLATED)
     if output.tell() > MAX_ARCHIVE:
         raise ValueError("Archive exceeds the trial size limit")
     return output.getvalue()
@@ -84,6 +112,8 @@ def run(s3, bucket, through, mode, cycle=run_node):
             check = root / "trial"
             check.mkdir()
             (root / "bronze").rename(check / "bronze")
+            if (root / "annual").exists():
+                (root / "annual").rename(check / "annual")
             root = check
         result = cycle(root, through, mode)
         if mode == "smoke":
@@ -119,8 +149,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Package a local ledger to seed S3 once")
     parser.add_argument("root", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--annual-root", type=Path, help="Directory with the annual calendar and bronze history")
     args = parser.parse_args()
-    data = pack(args.root)
+    data = pack(args.root, annual_root=args.annual_root)
     with TemporaryDirectory() as folder:
         restore(data, Path(folder))
     with args.output.open("xb") as output:

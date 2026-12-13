@@ -26,13 +26,16 @@ with TemporaryDirectory() as folder:
     target = root / "scratch"
     target.mkdir()
     (root / "bronze").rename(target / "bronze")
-    through = (datetime.now(app.JST).date() + timedelta(days=1)).isoformat()
+    if (root / "annual").exists():
+        (root / "annual").rename(target / "annual")
+    tomorrow = (datetime.now(app.JST).date() + timedelta(days=1)).isoformat()
+    through = sys.argv[2] or tomorrow
     result = app.run_node(target, through, "smoke")
     assert not result["errors"], result
     forecast = result["forecast"]
-    assert forecast["day"] == through and forecast["slots"] == 1944 and forecast["available"] > 0
+    assert forecast["day"] == tomorrow and forecast["slots"] in (1944, 2592) and forecast["available"] > 0
     assert app.run_node(target, through, "smoke")["forecast"]["status"] == "unchanged"
-    print(json.dumps({"rows":forecast["slots"], "available":forecast["available"],
+    print(json.dumps({"annual_profiles": result["annual_profiles"], "rows":forecast["slots"], "available":forecast["available"],
                       "elapsed_s":time.monotonic()-start,
                       "peak_child_kib":resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss}))
-' "$size" < "$1"
+' "$size" "${2:-}" < "$1"

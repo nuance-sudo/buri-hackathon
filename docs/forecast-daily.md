@@ -80,7 +80,7 @@ npm run forecast:daily -- --root .artifacts/passages --annual-root .artifacts/an
 - `exclude_dates` は前年の比較から外す日付。[国民の祝日・休日](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html)や他の行事日を含める。4 月 29 日〜5 月 5 日、8 月 13〜16 日、12 月 29 日〜1 月 3 日は自動で除外する。
 - 実測は締切までに受領した版に限定。注記・終日ゼロ・一部時刻の欠測がある地点日は比較に使わない。前年の同じ会期順・地点・時刻で、その前 8 週の同じ曜日から直近 4 日（最低 3 日）の中央値を引き、差の半分を Chronos に足す。例えば前年の実測 500、通常 300、今年の Chronos が 350 なら、補正版は 450。負の予測は 0 に丸める。
 - 対象外の時刻・地点と履歴不足の地点は Chronos の値を維持し、欠測は欠測のまま。全地点で履歴不足、予定がない、未確認、中止のときは 3 モデルだけ発行する。入力破損や最新公表版の矛盾は日次結果の `errors` に残し、通常版を発行する。発行後の再実行では補正を後付けしない。
-- `gold_forecast.json` の `annual_event` に行事 ID、会期順、地点別の時刻ごとの加算値、予定・実績と採用した入力を照合するハッシュを保存。実測到着後は通常版と同様に評価する。曖昧な同名行事や他会場には適用しない。現在の CPU Lambda の状態 ZIP はこの予定表を含まない。
+- `gold_forecast.json` の `annual_event` に行事 ID、会期順、地点別の時刻ごとの加算値、予定・実績と採用した入力を照合するハッシュを保存。実測到着後は通常版と同様に評価する。曖昧な同名行事や他会場には適用しない。CPU Lambda は状態 ZIP の `annual/` から予定表と前年台帳を読み取る。
 
 ### 採用根拠と限界
 
@@ -109,20 +109,24 @@ make setup-emulator
 make verify-emulator
 tools/aws-emulator/.venv/bin/python tools/daily_lambda/check_emulator.py
 bash tools/daily_lambda/build.sh
-python3 tools/daily_lambda/app.py .artifacts/passages .artifacts/seed.zip
-bash tools/daily_lambda/check_image.sh .artifacts/seed.zip
+python3 tools/daily_lambda/app.py .artifacts/passages .artifacts/seed.zip --annual-root .artifacts/annual-history
+bash tools/daily_lambda/check_image.sh .artifacts/seed.zip 2027-01-09
 make verify
 ```
 
 [コンテナ](../tools/daily_lambda/Dockerfile) の内部で Python と Node.js を併用し、モデルと設定のハッシュを検査する。[専用の Emulator 検証](../tools/daily_lambda/check_emulator.py) は一時的なループバック環境に合成ファイルを投入し、S3 の読み書き、非保存試験、同一状態での再実行、古い ETag での書き込み拒否を確認する。Emulator の標準テレメトリーをこの検証では無効化する。実際の IAM、コンテナ起動、Scheduler はこの検証の対象外。
+
+`--annual-root` には [行事の入力](#入力の用意)を準備したディレクトリを指定する。ZIP の `annual/` には `annual-events.json`、`bronze/receipts/<日付>/<地点>/*.json`、`bronze/originals/*.csv` だけを入れる。日次の `bronze/` と分けて保管し、再保存時も保持する。行事補正を使わない場合は省略できる。既存の ZIP を展開し直した場合は台帳内の `annual/` を自動で引き継ぐ。
+
+イメージ検証の第 2 引数は最終予測対象日で、省略すると翌日までを確認する。単発試験の応答 `annual_profiles` は翌日から最終予測対象日まで（最大 366 日間）で、試験時点の開催予定と前年実績から補正を計算できた日、行事 ID、地点 ID、照合用ハッシュを示す。試験での将来日の計算は補正量の確認に限定し、台帳には発行しない。BuriKaigi 2027 は開催前に 1 月 8・9 日、地点 14・15 の両方をローカルと照合する。
 
 ## 東京への配備と停止
 
 [CloudFormation テンプレート](../tools/daily_lambda/daily.yaml) は CPU 版 3,072 MB、タイムアウト 600 秒。EventBridge Scheduler は 01:10、03:10、08:10、21:10、22:10 JST。配備時は無効。Scheduler からの送信失敗は最大 1 回再試行、関数エラーの非同期再試行は 0 回。失敗時はキューに残り、SQS と CloudWatch Logs の保持は 7 日間。メール通知は設定しない。
 
 1. 対象アカウントと東京の認証を確認する。同一アカウント・リージョンの非公開 ECR にイメージを push し、タグから取得したダイジェストを ImageUri として固定する。[Lambda の ECR 読み取り権限](https://docs.aws.amazon.com/lambda/latest/dg/images-create.html#images-create-permissions) を対象リポジトリで確認する。自動追加を使う場合、配備者には GetRepositoryPolicy と SetRepositoryPolicy も必要。
-2. 下記の例は最終予測対象日を 1 月 9 日、最終照合日を 1 月 12 日に固定する。実行中のローカル監視を止め、最新の台帳で新規の seed.zip を作る。非公開・暗号化・版管理ありの S3 に初回だけ登録する。台帳を初期化し直さない。
-3. 単発試験では実際の保存版と分離して推論し、外部取得・書き戻しを止める。戻り値の FunctionError がなく、forecast.available が正、errors が空、committed が false であることを確認する。定期実行の承認と確認に成功した場合に限り、同じパラメータで ScheduleState を ENABLED に更新する。
+2. 下記の例は最終予測対象日を 1 月 9 日、最終照合日を 1 月 12 日に固定する。ローカル監視の更新処理と重ならないように、最新の台帳から新規の seed.zip を作る。非公開・暗号化・版管理ありの S3 に初回だけ登録する。台帳を初期化し直さない。
+3. 単発試験では実際の保存版と分離して推論し、外部取得・書き戻しを止める。戻り値の FunctionError がなく、forecast.available が正、errors が空、committed が false であることを確認する。`annual_profiles` とローカル試験の結果を照合する。定期実行の承認と試験に成功した場合に限り、ローカル監視を止めて台帳が初回登録時と同じことを確認し、同じパラメータで ScheduleState を ENABLED に更新する。台帳に差があれば更新を保留し、最新の S3 版を取得して差分を確認する。
 
 ```sh
 export AWS_REGION=ap-northeast-1
@@ -138,6 +142,10 @@ aws s3api put-object --bucket "$bucket" --key forecast/state.zip --if-none-match
 aws lambda invoke --function-name toyama-daily-forecast --cli-read-timeout 630 \
   --cli-binary-format raw-in-base64-out --payload '{"action":"smoke"}' .artifacts/invoke.json
 ```
+
+旧版から移す場合も、定期実行を停止して処理の終了を待ち、まず新イメージへ更新する。最新の S3 版を展開して `--annual-root` で履歴を追加し、下記の条件付き保存と単発試験を行う。年次対応前のイメージは `annual/` を含む ZIP や 4 モデルの予測を読めない。障害時にイメージだけを旧版に戻さず、最新の発行済み予測を読める版で復旧する。
+
+予定表は手動管理する。配備後に予定が変わった場合は定期実行を止め、実行中の処理がないことを確認する。S3 の最新 ZIP と ETag を同時に取得し、新しいディレクトリに展開する。`annual/annual-events.json` に改訂版を追記し、台帳全体を再梱包する。変更対象以外が同一であることを照合してから元の ETag を `--if-match` に指定して保存し、単発試験後に定期実行を再開する。
 
 S3 では試験期間に限り、原本・台帳と結果を `forecast/state.zip` の 1 オブジェクトで管理する。展開後 384 MiB、圧縮後 128 MiB が上限。[実行処理](../tools/daily_lambda/app.py) は変更のある回だけ元の ETag を条件に一括保存する。競合時は最新の版から再試行する。時間切れ前に保存できなかった場合は元の S3 版が残る。障害時にはスタックの出力にあるキュー、ログと S3 の版を確認し、欠落や破損があれば自動実行を止めて検証済みの版から復旧する。ローカルに戻す場合も S3 の最新版を新規ディレクトリに展開してから再開する。
 
