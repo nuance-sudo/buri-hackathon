@@ -1,4 +1,4 @@
-"""Optional numerical Chronos-3 Mini comparator. No network or ML imports in Stage 1."""
+"""Pinned CPU Chronos-3 models for daily forecasting and historical comparison. No network or ML imports in Stage 1."""
 from datetime import timedelta
 import hashlib
 from importlib.metadata import version
@@ -10,6 +10,11 @@ REVISION = "5cb6b99d5bc3d8c2817dd54045e683835aba4746"
 FILES = {
     "config.json": "3cef5aa4c2a8621292c12b2918b43a817a303efca30af38859726c4245a7b014",
     "model.safetensors": "dc42c2b3f18cfac3838af76fc325a54a88ddf44b170268a80f719b133504ca4c",
+}
+SMALL_REVISION = "807c03969daac1d7048aa2af2b7dadcee11d4747"
+SMALL_FILES = {
+    "config.json": "a250272645e33769f07cd73f9c4abd369c95abad4f6dc07f1481bf0f6ea8dd5b",
+    "model.safetensors": "db823149c223b1c164acac77a93ad1878589a5ba95d89d74ca56c6f2e97dd6d4",
 }
 CONTEXT_DAYS = 28
 
@@ -41,10 +46,14 @@ def forecast(history, target_day, locations, predict_medians):
 
 def load_chronos_medians(revision: str):
     """Load the pinned offline CPU model and return its hourly predictor and metadata."""
-    if revision != REVISION:
-        raise ValueError(f"Expected amazon/chronos-3-mini revision {REVISION}")
+    if revision == SMALL_REVISION:
+        model_id, files = "amazon/chronos-3-small", SMALL_FILES
+    elif revision == REVISION:
+        model_id, files = "amazon/chronos-3-mini", FILES
+    else:
+        raise ValueError("Unknown Chronos model revision")
     model_path = Path(os.environ.get("CHRONOS_MODEL_DIR", ".artifacts/chronos"))
-    for name, expected in FILES.items():
+    for name, expected in files.items():
         with (model_path / name).open("rb") as source:
             if hashlib.file_digest(source, "sha256").hexdigest() != expected:
                 raise ValueError(f"Chronos file does not match {revision}: {name}")
@@ -69,7 +78,7 @@ def load_chronos_medians(revision: str):
             return [output[0, median].tolist() for output in outputs]
 
     metadata = {
-        "model": "amazon/chronos-3-mini", "revision": revision, "sha256": FILES,
+        "model": model_id, "revision": revision, "sha256": files,
         "context_days": CONTEXT_DAYS, "seed": 0, "device": "cpu", "threads": 1,
         "quantile": 0.5, "dtype": "float32", "cross_learning": False,
         "context_upsampling": False, "snap_integers": False,

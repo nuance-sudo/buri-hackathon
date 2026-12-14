@@ -11,7 +11,7 @@ import type { Predict } from "../src/passages/update-today.js";
 const cameras = [{ location_id: "07", supports_attributes: false }];
 const through = "2027-01-09";
 const predict: Predict = ({ horizon }) => ({
-  metadata: { revision: "synthetic" },
+  metadata: { model: "amazon/chronos-3-small", revision: "synthetic" },
   predictions: { "07": Array.from({ length: horizon }, (_, i) => i) },
 });
 const hours = Array.from({ length: 24 }, (_, h) => h + ":00");
@@ -54,7 +54,7 @@ it("issues once after 21 JST, updates separately, evaluates delayed counts, and 
   const dir = ready.evaluations?.[0]?.directory;
   if (!dir) throw new Error("Missing evaluation output");
   const scores = JSON.parse(readFileSync(join(dir, "gold_model_metrics.json"), "utf8"));
-  expect(scores.by_model.chronos_mini.core_05_23).toMatchObject({ matched: 19, mae: 13 });
+  expect(scores.by_model.chronos_small.core_05_23).toMatchObject({ matched: 19, mae: 13 });
   expect((await run("2027-01-11T08:10")).evaluations?.[0]?.status).toBe("unchanged");
   expect(readDayAhead(root, through)).toEqual(forecast);
   expect((await run("2027-01-13T01:10")).finished).toBe(true);

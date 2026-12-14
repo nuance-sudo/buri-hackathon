@@ -118,12 +118,13 @@ export async function updateToday(options: Options) {
   for (const values of Object.values(contexts)) values.push(...Array(elapsed).fill(null));
   for (const row of valid) contexts[row.location_id][WINDOW + Number(row.observed_at_jst.slice(11, 13))] = row.passing_count;
   for (const id of Object.keys(contexts)) contexts[id] = contexts[id].slice(-WINDOW);
-  const inputId = digest(JSON.stringify({ format: "intraday-mini-v1", day, receipts, hourly }));
+  const inputId = digest(JSON.stringify({ format: "intraday-small-v1", day, receipts, hourly }));
   const summary = { day, daily_date: yesterday, daily_received: received, today_observations: valid.length, latest };
   if (previous?.input_id === inputId) return { ...summary, status: "unchanged", issued_at_jst: previous.issued_at_jst };
 
   const horizon = HOURS - elapsed;
   const { metadata, predictions } = predict({ contexts, horizon });
+  if (metadata?.model !== "amazon/chronos-3-small") throw new Error("Expected Chronos-3 Small for intraday forecasting");
   const issued = clock();
   if (issued < cutoff) throw new Error("Clock moved backwards");
   if (!issued.startsWith(day) || Number(issued.slice(11, 13)) === 23) return { status: "day_finished", day };

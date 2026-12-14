@@ -2,23 +2,24 @@
 
 [日次予測](forecast-daily.md)の追加検証。日々の取得・推論・保存・照合はすべて AWS 東京で行う。ローカルで学習して固定した気象補正係数と、ビルド時に固定したモデルを使用する。手元の PC や Studio の起動は不要。
 
+2026 年 12 月 14 日に 18 時の定期実行を停止し、GPU 専用の `toyama-daily-flow` と [監視スタック](gpu-guard.md) `toyama-gpu-guard`、GPU 用の ECR イメージを削除した。GPU 上の Chronos-3 Base 推論と Strands Decider による告知分類は日次運用から外した。12 月 14 日分は Chronos-3 Mini で発行済み。GPU は手動でも起動しない。CPU での動作検証を経て、Small を同梱したイメージに切り替えた。[CPU Lambda の配備手順](forecast-daily.md#東京への配備と停止)
+
 ## どの値を見るか
 
 | 日本時間 | 実行する処理 | 対象日と出力 |
 | --- | --- | --- |
 | 01:10、03:10、08:10 | CPU Lambda で前日までの人流を取得し、当日予測と照合を更新 | 当日のまだ始まっていない時間 |
 | 12:10 | 同じ CPU Lambda で朝のアメダスと午後の降水予報を取得 | 当日 13〜23 時台の `intraday/YYYY-MM-DD/gold_afternoon.json` の `latest` |
-| 18:00 | Step Functions から一時 GPU を確保し、Chronos-3 Base と Strands Decider を順に実行 | 翌日の `day-ahead/YYYY-MM-DD/gpu.json` に翌日版の基準候補となる人数と告知の分類 |
-| 21:10、22:10 | CPU Lambda で初回版・降水版・追加版の未発行分を処理 | 翌日の同ディレクトリの `gold_outlook.json` の `latest` |
+| 21:10、22:10 | CPU Lambda で初回版・降水版・追加版の未発行分を処理 | 翌日の `day-ahead/YYYY-MM-DD/gold_outlook.json` の `latest` |
 
-上の時刻は起動予定。実際の発行時刻は各ファイルに記録する。CPU は 6 回とも日次処理の共通入口を使う。前日の人流が朝に届いても、当日途中のカメラ実測を受信したとはみなさない。午後版がない場合は既存の当日予測を参照する。
+上の時刻は起動予定。実際の発行時刻は各ファイルに記録する。CPU は 6 回とも日次処理の共通入口を使い、切り替え後の初回版・補正版・当日版・午後版は Chronos-3 Small を基準にする。前日の人流が朝に届いても、当日途中のカメラ実測を受信したとはみなさない。午後版がない場合は既存の当日予測を参照する。
 
 ### 翌日版
 
-- GPU は [CPU が用意した](../src/passages/gpu.ts)直近 28 日分の人流を使い、当日と翌日の 48 時間を推論し、後半 24 時間の中央値を保存する。初回版が既にあれば同じ締切を使う。18 時と 21 時の入力が一致すれば Base を優先する。履歴がない地点は欠測とする。
-- CPU が [2026 年](https://burikaigi.dev/2026/)と[2027 年](https://burikaigi.dev/)の公式告知を取得し、年・会場を確認した短い抜粋を GPU に渡す。Decider の役割は屋内外と参加形式の分類。BuriKaigi の両年で同じ項目に明確な違いが出たら、その年次加算を外す。欠測・不明時には開催予定・同会場・前年実績による既存の判断を維持する。告知だけで人数や開催可否を決めない。
+- Chronos-3 Small は直近 28 日分の人流を使い、当日と翌日の 48 時間を推論し、後半 24 時間の中央値を保存する。履歴がない地点は欠測とする。
+- BuriKaigi の年次補正は台帳の開催予定、同会場での前年開催、前年の実測に基づいて判断する。追加版では [OpenAI による告知分類](forecast-decider.md#日次運用の告知分類) で会場環境か参加形式に明確な差が出た場合に限り、加算を外す。[年次補正の条件](forecast-daily.md#年次行事の翌日予測)
 - [降雪・積雪](snow-study.md)には Open-Meteo 経由の ECMWF IFS（前日 09 時初期値）と富山アメダスの前日 15 時の積雪を使う。降水補正済みの 05〜23 時台に限り、雪を含む倍率を降水だけの倍率で割って適用する。雪の条件がなければ倍率は 1。年次補正を採用する枠では行事を優先し、足し重ねない。
-- GPU が失敗しても Mini による発行は独立して進む。追加版がなければ降水版、続いて初回版を参照する。一度発行した追加版を遅れて届いた GPU 結果で変更しない。[初回発行時の選択条件](forecast-daily.md#翌日版の基準モデル)に従い、降水・雪・年次補正の基準も固定する。
+- 初回版の Small 推論が失敗した回は未発行とし、21:10 の未発行分を 22:10 に再試行する。追加版がなければ降水版、続いて初回版を参照する。発行済みの版はそのまま保持して照合する。[翌日版の基準モデル](forecast-daily.md#翌日版の基準モデル)
 
 ### 当日午後版
 
@@ -43,22 +44,12 @@ python3 -m tools.forecast.pm_live train --input "$DATA/weather/train.csv" \
   --output "$LEDGER/day-ahead/pm-model.json"
 ```
 
-1. [日次 CPU の手順](forecast-daily.md)で 2 モデルも含めて状態 ZIP を更新する。S3 の旧版を保持し、ETag を条件に保存する。単発試験とハッシュの確認後に定期実行を有効にする。
-2. [GPU 試験](gpu-lambda-trial.md)のイメージと[第 2 版の監視](gpu-guard.md)を確認する。下記で日次用イメージとテンプレートを作り、専用の非公開 ECR に固有のタグで登録する。
+[日次 CPU の手順](forecast-daily.md)で 2 モデルも含めて状態 ZIP を更新する。S3 の旧版を保持し、ETag を条件に保存する。単発試験とハッシュの確認後に CPU の定期実行を有効にする。
 
-```sh
-tar -C tools/gpu_lambda -cf - forecast.py forecast.Dockerfile |
-  docker build --platform linux/amd64 -t toyama-gpu:daily -f forecast.Dockerfile -
-python3 tools/gpu_lambda/flow_template.py > "$DATA/flow.json"
-```
-
-3. 東京の CloudFormation に `toyama-daily-flow` として登録する。パラメーターは `Image` に toyama-daily のダイジェスト URI、`Vpc` と `Subnets` に G6.xlarge を提供するゾーンのネットワーク、`TimerState` に DISABLED。IAM 作成権限を明示し、試験識別タグ Trial=daily-20270112 を設定する。
-4. 対象日前日の 17〜22 時台に同名のステートマシンを空の JSON オブジェクトで試す。S3 の新しい版と GPU 一時スタックの削除を確認してから TimerState を ENABLED にする。GPU 用スケジュールは 2027 年 1 月 8 日まで。最終予測対象は 1 月 9 日、照合は 12 日まで。13 日 01 時の退避・撤収対象に両スタックと追加イメージが含まれることを確認する。
+最終予測対象は 2027 年 1 月 9 日、照合は 1 月 12 日まで。1 月 13 日 01 時に台帳を退避し、`toyama-daily` スタックと予測専用の S3、ECR を撤収する予定。撤収用 Lambda の登録内容と権限は CPU 構成に合わせ、GPU 撤収後に削除を伴わない事前検査を実施した。OpenAI のシークレットは撤収対象外。
 
 ## 失敗時の確認
 
-[制御用 Lambda](../tools/gpu_lambda/controller.py)は、発行済みなら確保前に終了する。東京の G/VT 枠が 4 vCPU で監視が有効なときだけ 1 台分を要求する。実行ごとに作る空の ECR リポジトリには監視用の時刻タグを記録し、共通の推論イメージは別に保持する。GPU 関数は S3 や外部 API にアクセスしない。
+CPU Lambda の実行ログと失敗キューを確認する。翌日の初回版が未発行なら 22:10 に再試行する。告知分類だけに失敗した場合は、予定表と前年実績による判定を維持する。処理を早期停止するときは [CPU の定期実行を無効化](forecast-daily.md#東京への配備と停止) し、進行中の処理が終了してから台帳を確認する。
 
-成功時も失敗時も一時スタックを撤収し、消滅を確認してから空のリポジトリを消す。監視は 2 分ごとに動作し、確保待ち 30 分、確保後 10 分で警告、15 分で撤収要求、更新から通算 45 分を上限とする。削除完了までの時間は別途かかる。手動でステートマシンを止めると撤収処理を通らないため、失敗時は実行履歴、CloudFormation イベント、容量プロバイダー、管理対象インスタンスと監視ログを確認する。定期実行の停止は両方の予定を無効化し、進行中の撤収を見届ける。
-
-気象データは気象庁および Open-Meteo / ECMWF IFS を加工。[利用条件](https://open-meteo.com/en/terms)と [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) に従う。個人の非商用研究に限定し、予報原本・告知抜粋・人流台帳は公開しない。
+気象データは気象庁および Open-Meteo / ECMWF IFS を加工。[利用条件](https://open-meteo.com/en/terms)と [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) に従う。個人の非商用研究に限定し、予報原本・保存済みの告知抜粋・人流台帳は公開しない。

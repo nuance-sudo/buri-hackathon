@@ -2,16 +2,16 @@
 
 [富山市 AI カメラシステム](https://toyama-ai.com/toyama_aicamera/) の公開予定は観測の翌日 01 時（日本時間）です。2026 年 12 月 13 日昼に富山駅構内・南北自由通路と SOGAWA BASE 南側で確認したところ、当日分の日次 CSV は HTTP 404 で、[検索用 CSV](https://toyama-ai.com/toyama_aicamera/db/) でも最新は 12 月 12 日でした。観測時間は 05〜23 時台。利用時には [富山市のデータを利用している旨を表示](https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html) します。
 
-[前日夜の予測](forecast-daily.md#翌日版の基準モデル) は対象日の 2 日前までの通行量を使い、12 月 15 日分から Chronos-3 Base を優先します。当日版では前日の実測が届き次第、Chronos-3 Mini で先の時間帯を予測し直します。今日の朝の混雑はこの公開データからは分かりません。[AWS の日次運用](forecast-flow.md)に組み込んだ [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) の当日更新を、以下の手順でローカルでも確認できます。前日発行の件数や評価とは分けて扱います。
+[前日夜の予測](forecast-daily.md#翌日版の基準モデル) は対象日の 2 日前までの通行量を使います。切り替え後の前日夜の初回版と補正版、当日版、午後版は CPU Lambda の Chronos-3 Small を基準にします。当日版では前日の実測が届き次第、Small で先の時間帯を予測し直します。今日の朝の混雑はこの公開データからは分かりません。[AWS の日次運用](forecast-flow.md)に組み込んだ [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) の当日更新を、以下の手順でローカルでも確認できます。前日発行の件数や評価とは分けて扱います。
 
 ## 実行
 
-Linux の flock、Node.js、[CPU 推論の環境とモデル](forecast-backtest.md#再現手順) を使います。[日次収集](passages-update.md) で直近 28 日分の原本と台帳を準備し、同じ保存先を指定します。履歴を用意しない場合は、取得できた日だけを使い、過去の空きは欠測のままになります。
+Linux の flock、Node.js、[CPU 推論環境](forecast-backtest.md#再現手順) と [Small のモデルファイル](forecast-daily.md#small-のモデルファイル) を使います。[日次収集](passages-update.md) で直近 28 日分の原本と台帳を準備し、同じ保存先を指定します。履歴を用意しない場合は、取得できた日だけを使い、過去の空きは欠測のままになります。
 
 ```sh
 npm run build
 export CHRONOS_PYTHON="$PWD/.artifacts/forecast-env/bin/python"
-export CHRONOS_MODEL_DIR="$PWD/.artifacts/chronos"
+export CHRONOS_MODEL_DIR="$PWD/.artifacts/chronos-small"
 npm run forecast:today -- --root .artifacts/passages
 ```
 

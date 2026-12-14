@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#102c3b">
-<title>富山の人流は、どこまで予測できる？｜TOYAMA PULSE　時系列分析 2026.12.13</title>
+<title>富山の人流は、どこまで予測できる？｜TOYAMA PULSE　時系列分析 2026.12.14</title>
 <style>
 :root{--ink:#102c3b;--muted:#496271;--sub:#d9e4e4;--teal:#006e66;--mint:#65ebc8;--orange:#b04b15;--wash:#e8f6f2;--sea:#0a8176}
 *{box-sizing:border-box}
@@ -190,7 +190,7 @@ h2{font-size:32px}h3{font-size:19px}.lead{margin:8px 0 16px;font-size:16px}
 </style>
 <nav aria-label="章の移動"><div>
 <div class="brand"><svg width="33" height="22" viewBox="0 0 33 22" aria-hidden="true"><path d="M0 12H6L10 4L15 19L21 2L25 12H33" stroke="#65ebc8" stroke-width="2.7" fill="none" stroke-linejoin="round"/></svg> TOYAMA PULSE</div>
-<div class="tabs"><a href="#result" aria-current="location">比較結果</a><a href="#model">仕組み</a><a href="#rain">降水予報</a><a href="#snow">雪</a><a href="#events">イベント</a><a href="#route">地下道</a><a href="#update">当日更新</a><a href="#base">Base採用</a></div>
+<div class="tabs"><a href="#result" aria-current="location">比較結果</a><a href="#model">仕組み</a><a href="#rain">降水予報</a><a href="#snow">雪</a><a href="#events">イベント</a><a href="#route">地下道</a><a href="#update">当日更新</a><a href="#base">モデル選定</a></div>
 <button onclick="window.print()">印刷 / PDF</button>
 </div></nav>
 <main>
@@ -260,9 +260,9 @@ h2{font-size:32px}h3{font-size:19px}.lead{margin:8px 0 16px;font-size:16px}
 <rect y="236" width="520" height="34" fill="url(#vista-fb)"/>
 </svg>
 
-<div class="eyebrow">時系列分析レポート　2026.12.13</div>
+<div class="eyebrow">時系列分析レポート　2026.12.14</div>
 <h1>富山の人流は、<br>どこまで予測できる？</h1>
-<p>富山市のAIカメラで翌日の通過数を予測。最終章では、MiniとBaseを同じ条件で比べ、日次予測に使うモデルを選びます。</p>
+<p>富山市のAIカメラで翌日の通過数を予測。最終章では、Mini、Small、Baseを同じ条件で比べ、日次予測に使うモデルを選びます。</p>
 </header>
 <div class="eyebrow">01　翌日予測の比較　／　過去データでの検証</div>
 <h2>Chronos-3 Mini は過去4週平均より正確だった</h2>
@@ -411,25 +411,26 @@ h2{font-size:32px}h3{font-size:19px}.lead{margin:8px 0 16px;font-size:16px}
 </section>
 <section id="base">
 <div class="eyebrow">08　翌日のモデル選定とAWSでの運用</div>
-<h2>翌日の予測には Chronos-3 Base を優先</h2>
-<p class="lead">MiniとBaseに同じ28日分の人流を入力しました。1地点・1時間あたりの予測のずれは、Baseで平均<b class="teal">約2人</b>小さくなりました。</p>
+<h2>日次予測は CPU で動く Chronos-3 Small に統一</h2>
+<p class="lead">直近28日分の通過数を入力すると、Smallの平均絶対誤差はMiniより1地点・1時間あたり<b class="teal">約1.37人</b>小さくなりました。東京のCPU Lambdaで翌日分を試算し、日々の発行にSmallを選びました。</p>
 <div class="results">
-<div><div class="sub">MiniからのMAE改善率</div><div class="stat"><b>3.13</b><span>%</span> 減</div>
-<p>26地点中<b>23地点</b>で、Baseの誤差が小さくなりました。</p></div>
+<div><div class="sub">SmallのMAE改善率（対Mini）</div><div class="stat"><b>2.13</b><span>%</span> 減</div>
+<p>26地点中<b>20地点</b>、33日中<b>22日</b>でSmallの誤差がMiniを下回りました。</p></div>
 <div>
 <div class="score head"><span>予測方法　／　短いほど正確</span><span>MAE</span><span>WAPE</span></div>
 <div class="score"><b>Chronos-3 Mini</b><i style="--v:80.05%"></i><b>64.04</b><span>26.85%</span></div>
-<div class="score teal"><b>Chronos-3 Base</b><i style="--v:77.54%;--c:var(--sea)"></i><b>62.03</b><span>26.01%</span></div>
+<div class="score teal"><b>Chronos-3 Small</b><i style="--v:78.35%;--c:var(--sea)"></i><b>62.68</b><span>26.28%</span></div>
+<div class="score"><b>Chronos-3 Base</b><i style="--v:77.54%"></i><b>62.03</b><span>26.01%</span></div>
 <figcaption>2026年11月1日〜12月5日のうち33日 × 26地点 × 5〜23時台の19時間。共通16,302枠をCPUで比較しました。棒は0〜80人。気象・行事の補正前の値です。</figcaption>
 </div></div>
 <div class="note"><b>第1章でMiniが62.30人だった理由</b>　4方式すべてを比べられる14,820枠に絞ったためです。その枠にそろえるとBaseは60.72人で、Miniより2.54%改善しました。改善率は丸める前の値で計算しています。</div>
 <h3>12月15日分からの予測の流れ（日本時間）</h3>
 <div class="flow">
-<div><h3>前日 18時</h3><p>一時的にGPUを確保してBaseで予測します。Strands Deciderはぶり会議の告知から会場環境と参加形式を分類します。</p></div>
-<div><h3>前日 21時10分</h3><p>Baseが未着、または入力や予測範囲が合わない日はMiniを使います。雨・雪・前年の行事の補正にもその日の採用モデルを使います。</p></div>
-<div><h3>当日と観測後</h3><p>当日午後は新しい実測を取り込んだMiniで更新します。観測日の翌日から、前日版と午後版を分けて実測と照合します。</p></div>
+<div><h3>前日 21時10分</h3><p>CPUでSmallを実行し、翌日24時間の予測を作ります。雨・雪・前年の行事実績を反映した版も保存します。</p></div>
+<div><h3>前日 22時10分</h3><p>未発行の版を再試行します。発行済みの値と時刻はそのまま残します。</p></div>
+<div><h3>当日と観測後</h3><p>当日午後は新しい実測を取り込んだSmallで更新します。観測日の翌日から、前日版と午後版を分けて実測と照合します。</p></div>
 </div>
-<p class="foot"><b>12月13日夜の状況</b>　14日分はMiniで発行済みです。降水版・追加版の発行後にBaseが届いたため、この日のBaseは比較用です。日次運用での補正後の精度は、これから確かめます。 <a href="https://github.com/nuance-sudo/buri-hackathon/blob/b45275a/docs/forecast-flow.md">AWSの日次処理</a></p>
+<p class="foot"><b>12月14日の運用判断</b>　GPUの容量不足が続き、翌日分のBaseは推論開始前に失敗しました。以降のGPU定期実行を停止しました。上の数値は過去検証で、日次予測の精度は実測の到着後に評価します。 <a href="forecast-flow.md">AWSの日次処理</a></p>
 </section>
 </main>
 <script>

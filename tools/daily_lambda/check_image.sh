@@ -22,7 +22,7 @@ with TemporaryDirectory() as folder:
     signal.alarm(540)
     app.restore(data, root)
     print("Checking offline inference", flush=True)
-    # Re-run CPU publication in isolation, retaining available GPU inputs.
+    # Re-run CPU Small publication in isolation. Stored GPU output must not be adopted.
     target = root / "scratch"
     target.mkdir()
     app.trial_inputs(root, target)
@@ -32,18 +32,13 @@ with TemporaryDirectory() as folder:
     assert not result["errors"], result
     forecast = result["forecast"]
     primary = forecast["primary_model"]
-    assert primary in {"chronos_mini", "chronos_base"}
-    slots = (2592, 3240) if primary == "chronos_base" else (1944, 2592)
-    assert forecast["day"] == tomorrow and forecast["slots"] in slots and forecast["available"] > 0
+    assert primary == "chronos_small", primary
+    assert forecast["day"] == tomorrow and forecast["slots"] in (1944, 2592) and forecast["available"] > 0
     directory = target / "day-ahead" / tomorrow
     initial = json.loads((directory / "gold_forecast.json").read_bytes())
-    if primary == "chronos_base":
-        gpu = json.loads((directory / "gpu.json").read_bytes())
-        assert initial["gpu_sha256"] == gpu["content_sha256"]
-        base_rows = [r for r in initial["rows"] if r["model"] == primary]
-        assert len(base_rows) == 648
-        for r in base_rows:
-            assert r["predicted_count"] == gpu["predictions"][r["location_id"]][int(r["target_at_jst"][11:13])]
+    assert "gpu_sha256" not in initial and "chronos_base" not in initial["models"]
+    assert not any(r["model"] == "chronos_base" for r in initial["rows"])
+    assert len([r for r in initial["rows"] if r["model"] == primary]) == 648
     for name in ("gold_weather.json", "gold_outlook.json"):
         if (directory / name).is_file():
             assert json.loads((directory / name).read_bytes())["primary_model"] == primary

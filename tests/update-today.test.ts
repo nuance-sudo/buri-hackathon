@@ -19,7 +19,7 @@ const csv = (n: number) => iconv.encode([
 ].map(row => row.join(",")).join("\r\n"), "cp932");
 const header = "location_id,observed_at_jst,fetched_at_jst,passing_count\n";
 const predict = vi.fn<Predict>(({ contexts, horizon }) => ({
-  metadata: { model: "synthetic" },
+  metadata: { model: "amazon/chronos-3-small" },
   predictions: { "07": Array.from({ length: horizon }, (_, h) => (contexts["07"].at(-1) ?? 0) + h) },
 }));
 
@@ -117,7 +117,10 @@ describe("intraday publication", () => {
     writeFileSync(incoming, header + line + "6");
     await expect(run()).rejects.toThrow("Conflicting");
     writeFileSync(incoming, header + line.replace("11:01", "12:01") + "6");
-    await expect(run({ predict: () => ({ predictions: { "07": [] } }) })).rejects.toThrow("length");
+    await expect(run({ predict: () => ({ metadata: { model: "amazon/chronos-3-mini" }, predictions: {} }) }))
+      .rejects.toThrow("Expected Chronos-3 Small");
+    await expect(run({ predict: () => ({ metadata: { model: "amazon/chronos-3-small" }, predictions: { "07": [] } }) }))
+      .rejects.toThrow("length");
     expect(latest()).toEqual(original);
   });
 

@@ -46,6 +46,19 @@ beforeEach(async () => { root = await mkdtemp(join(tmpdir(), "toyama-local-forec
 afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 
 describe("local forecast", () => {
+  it("serves the published Small model with its own version and no GPU artifact", async () => {
+    const first = initial();
+    await save(root, "gold_forecast.json", seal({
+      ...first, primary_model: "chronos_small", models: { prior_week: "week-v1", chronos_small: "small-v1" },
+      rows: first.rows.map(row => row.model === "chronos_mini"
+        ? { ...row, model: "chronos_small", model_version: "small-v1" } : row),
+    }));
+    const [forecast] = (await readLocalForecast(root)).days;
+    expect(forecast).toMatchObject({ primary: "chronos_small", publishedAs: "chronos_small" });
+    expect(forecast.models[0]).toMatchObject({ id: "latest", version: "small-v1" });
+    expect(forecast.sites[0].predictions.latest[12]).toBe(12);
+  });
+
   it("serves the latest published forecast with the later Base comparison kept separate", async () => {
     const baseline = seal(initial());
     const weather = seal({
@@ -180,7 +193,7 @@ describe("local forecast", () => {
   });
 });
 
-it("replays only a matching rain blend on the same inputs, preserving the original publication", async () => {
+it("keeps the published Mini outlook without recalculating Base in legacy preview directories", async () => {
   const gpu = baseOnly(20);
   const baseline = seal({ ...initial(), cutoff_jst: gpu.cutoff_jst, rows: initial().rows.map(row =>
     ({ ...row, predicted_count: row.model === "chronos_mini" ? 12 : row.predicted_count })) });
@@ -204,14 +217,6 @@ it("replays only a matching rain blend on the same inputs, preserving the origin
   const [forecast] = (await readLocalForecast(root)).days;
   expect(forecast.primary).toBe("chronos_mini");
   expect(forecast.sites[0].predictions.latest[12]).toBe(8);
-  const replay = forecast.sites[0].predictions.base_replay;
-  expect(replay[4]).toBe(20);
-  expect(replay[11]).toBe(9);
-  expect(replay[12]).toBe(9.25);
-  expect(replay[13]).toBe(20);
-  await save(root, "rain-model.json", { ...model, version: "other" });
-  const [skipped] = (await readLocalForecast(root)).days;
-  expect(skipped.replayUnavailable).toBe(true);
-  expect(skipped.sites[0].predictions.base_replay).toBeUndefined();
-  expect(skipped.sites[0].predictions.latest[12]).toBe(8);
+  expect(forecast.sites[0].predictions.base_replay).toBeUndefined();
+  expect(forecast.sites[0].predictions.chronos_base[12]).toBe(20);
 });

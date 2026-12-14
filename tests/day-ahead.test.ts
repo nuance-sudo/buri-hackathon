@@ -19,7 +19,7 @@ const csv = (value: number, withZero = false) => iconv.encode([
 ].map(row => row.join(",")).join("\r\n"), "cp932");
 
 const synthetic: Predict = ({ contexts, horizon }) => ({
-  metadata: { model: "synthetic", revision: "test-rev" },
+  metadata: { model: "amazon/chronos-3-small", revision: "test-rev" },
   predictions: Object.fromEntries(Object.entries(contexts).map(([id, history]) => [
     id, Array.from({ length: horizon }, (_, offset) => history.some(value => value !== null) ? offset : null),
   ])),
@@ -78,7 +78,7 @@ describe("day-ahead publication", () => {
 
     const hour5 = artifact.rows.filter(row => row.location_id === "07" && row.target_at_jst.endsWith("05:00:00+09:00"));
     expect(hour5.map(row => [row.model, row.predicted_count])).toEqual([
-      ["prior_week", 0], ["same_weekday_mean", 10], ["chronos_mini", 29],
+      ["prior_week", 0], ["same_weekday_mean", 10], ["chronos_small", 29],
     ]);
     expect(hour5[2].model_version).toBe("test-rev");
     expect(new Set(artifact.rows.map(row => row.target_at_jst)).size).toBe(24);
@@ -106,6 +106,14 @@ describe("day-ahead publication", () => {
     save("2026-12-12", time("21:00"), 4);
     expect(() => run()).toThrow("No usable measurements");
     expect(predict).not.toHaveBeenCalled();
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("rejects a different model before publishing a Small forecast", () => {
+    save("2026-12-12", time("10:00"), 10);
+    expect(() => run(input => ({
+      ...synthetic(input), metadata: { model: "amazon/chronos-3-mini", revision: "mini" },
+    }))).toThrow("Expected Chronos-3 Small");
     expect(existsSync(file)).toBe(false);
   });
 

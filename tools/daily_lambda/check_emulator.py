@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from botocore.exceptions import ClientError
 
@@ -14,6 +15,14 @@ from smoke import emulator_session
 
 
 def check(client, base):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from tools.forecast.event_decisions import read_api_key
+
+    secrets = client("secretsmanager")
+    arn = secrets.create_secret(Name="fixture/openai", SecretString='{"OPENAI_API_KEY":"synthetic"}')["ARN"]
+    with patch("boto3.client", return_value=secrets):
+        assert read_api_key(arn) == "synthetic"
+    print("Read a synthetic API key from the loopback Secrets Manager")
     bucket = "forecast-synthetic"
     s3 = client("s3")
     s3.create_bucket(Bucket=bucket)

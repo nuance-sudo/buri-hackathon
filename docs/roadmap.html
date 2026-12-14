@@ -213,7 +213,7 @@ footer .wrap,footer nav{flex-wrap:wrap;gap:14px}
 <aside aria-live="polite" aria-label="選択したフェーズの詳細" id="detail"></aside>
 </div>
 <div class="milestones">
-<article class="card"><time datetime="2026-12-13">12 / 13　AWS で運用開始</time><h3>翌日分を発行、実測を待つ</h3><p>14 日分は Mini で発行済み。15 日分から Base を優先します。実測は観測日の翌日に取得し、発行済みの予測と照合します。</p></article>
+<article class="card"><time datetime="2026-12-13">12 / 13　AWS で運用開始</time><h3>翌日分を発行、実測を待つ</h3><p>14 日分を Mini で発行しました。15 日分から CPU で Small を実行し、観測翌日に実測と照合します。</p></article>
 <article class="card"><time datetime="2026-12-27">12 / 27　中間報告</time><h3>予測と実測を地図で比較</h3><p>照合できた地点と日数を示します。予測地図が間に合わなければ、実装済みの PULSE と TRAM で紹介します。チームと参加登録も確認します。</p></article>
 <article class="card"><time datetime="2027-01-09">01 / 09　ぶり会議</time><h3>来場者が時間を動かす</h3><p>富山駅と総曲輪を選び、通行量と電車の予定本数を見比べる 1 分デモ。通信が切れても、固定版の地図で続けます。</p></article>
 </div>
@@ -223,7 +223,7 @@ footer .wrap,footer nav{flex-wrap:wrap;gap:14px}
 <div class="eyebrow">DEPENDENCIES</div><h2>次の作業と依存関係</h2>
 <div class="rail" style="--color:var(--teal);--tint:#e4f5f2">
 <h3>過去検証</h3><div class="stops" data-route="27"></div>
-<p>26 地点の過去検証で平均絶対誤差は Mini の 64.04 人から Base の 62.03 人に減りました。<a href="forecast-study.html#base">比較条件と結果</a>を実運用の成績と分けて示します。</p>
+<p>26 地点の過去検証で平均絶対誤差は Mini の 64.04 人から Small の 62.68 人に減りました。<a href="forecast-study.html#base">比較条件と結果</a>を実運用の成績と分けて示します。</p>
 </div>
 <div class="rail" style="--color:var(--teal);--tint:#e4f5f2">
 <h3>事前予測</h3><div class="stops" data-route="29,26+27,28,35"></div>
@@ -253,7 +253,7 @@ footer .wrap,footer nav{flex-wrap:wrap;gap:14px}
 </div>
 </section>
 </main>
-<footer><div class="wrap"><span>TOYAMA PULSE　 /　2026.12.13 更新</span><nav aria-label="関連資料"><a href="forecast-flow.md">予測の運用</a><a href="architecture.html">AWS 構成図</a><a href="adr/0008-aws-hackathon.md">設計方針</a><a href="../HANDOFF.md">引き継ぎ</a><a href="https://github.com/nuance-sudo/buri-hackathon/issues">GitHub Issues ↗</a></nav></div></footer>
+<footer><div class="wrap"><span>TOYAMA PULSE　 /　2026.12.14 更新</span><nav aria-label="関連資料"><a href="forecast-flow.md">予測の運用</a><a href="architecture.html">AWS 構成図</a><a href="adr/0008-aws-hackathon.md">設計方針</a><a href="../HANDOFF.md">引き継ぎ</a><a href="https://github.com/nuance-sudo/buri-hackathon/issues">GitHub Issues ↗</a></nav></div></footer>
 <script>
 const phases = [
   {
@@ -264,7 +264,7 @@ const phases = [
   },
   {
     name:'予測の検証と発行', short:'毎日発行・実測と照合', start:0, end:29, color:'teal', tint:'#e4f5f2',
-    goal:'前日 18 時に GPU で Base を実行。21 時 10 分の発行に間に合わない場合や人流入力が変わった場合は Mini を使います。当日午後の更新も Mini です。',
+    goal:'CPU でChronos-3 Small を動かし、前日 21 時 10 分に翌日の予測を作ります。当日の更新と午後の気象補正にも Small を使います。',
     issues:[[27,'過去検証で精度と負荷を比較'],[28,'前日発行と実測の照合']],
     done:'発行から照合までを記録し、日数・欠測・MAE・WAPE を報告します。1/9 分まで予測し、1/12 まで照合。1/13 に退避・撤収を確認します。'
   },

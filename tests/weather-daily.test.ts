@@ -36,7 +36,7 @@ function measurement(count: number) {
 }
 
 const initialPredict: Predict = ({ contexts, horizon }) => ({
-  metadata: { revision: "chronos-test" },
+  metadata: { model: "amazon/chronos-3-small", revision: "chronos-test" },
   predictions: Object.fromEntries(Object.entries(contexts).map(([id, history]) => [
     id, Array.from({ length: horizon }, () => history.some(value => value !== null) ? 50 : null),
   ])),
@@ -146,9 +146,9 @@ describe("weather supplement", () => {
       model_sha256: digest("{}"),
       run: { run_utc: sampleRun().run_utc, sha256: sampleRun().sha256 },
     });
-    expect(row("07", 4)).toMatchObject({ method: "chronos_mini", latest: 50 });
+    expect(row("07", 4)).toMatchObject({ method: "chronos_small", latest: 50 });
     expect(row("07", 5)).toMatchObject({ method: "chronos_weather", latest: 70 });
-    expect(row("07", 6)).toMatchObject({ method: "chronos_mini", latest: 50 });
+    expect(row("07", 6)).toMatchObject({ method: "chronos_small", latest: 50 });
     expect(row("19", 7)).toMatchObject({ latest: null, chronos_weather: null });
     expect(readFileSync(baselines(), "utf8")).toBe(original);
 
@@ -202,7 +202,7 @@ describe("weather supplement", () => {
     expect(row("08", 9)).toMatchObject({ chronos_weather: 70, method: "chronos_weather", latest: 70 });
   });
 
-  it("blends the adopted Base forecast and retains Base for night and missing rain", async () => {
+  it("uses Small for rain and overnight even with a matching GPU artifact", async () => {
     rmSync(baselines());
     const { inputs } = dayAheadInputs(root, cameras, prior, baselineAt);
     const gpu: Gpu = {
@@ -213,14 +213,14 @@ describe("weather supplement", () => {
       predictions: { "07": Array(24).fill(110), "08": Array(24).fill(120), "19": Array(24).fill(null) },
     };
     vi.mocked(readGpu).mockReturnValue(gpu);
-    expect(publishBaseline()).toMatchObject({ primary_model: "chronos_base" });
+    expect(publishBaseline()).toMatchObject({ primary_model: "chronos_small" });
     const initial = readFileSync(baselines(), "utf8");
-    expect(await publishWeather()).toMatchObject({ status: "published", primary_model: "chronos_base" });
-    expect(predict.mock.calls[0][1].chronos["07"]).toEqual(Array(24).fill(110));
-    expect(weather()).toMatchObject({ primary_model: "chronos_base", gpu_sha256: gpu.content_sha256 });
-    expect(row("07", 4)).toMatchObject({ method: "chronos_base", latest: 110 });
-    expect(row("07", 5)).toMatchObject({ method: "chronos_weather", latest: 130 });
-    expect(row("07", 6)).toMatchObject({ method: "chronos_base", latest: 110 });
+    expect(await publishWeather()).toMatchObject({ status: "published", primary_model: "chronos_small" });
+    expect(predict.mock.calls[0][1].chronos["07"]).toEqual(Array(24).fill(50));
+    expect(weather()).not.toHaveProperty("gpu_sha256");
+    expect(row("07", 4)).toMatchObject({ method: "chronos_small", latest: 50 });
+    expect(row("07", 5)).toMatchObject({ method: "chronos_weather", latest: 70 });
+    expect(row("07", 6)).toMatchObject({ method: "chronos_small", latest: 50 });
     expect(row("19", 8)).toMatchObject({ method: "chronos_weather", latest: null });
     expect(readFileSync(baselines(), "utf8")).toBe(initial);
     const { content_sha256: _hash, ...body } = weather();
@@ -231,6 +231,9 @@ describe("weather supplement", () => {
 
   it("reads an earlier Mini weather publication without primary-model metadata", async () => {
     const { content_sha256: _forecastHash, primary_model: _primary, ...baseline } = forecast();
+    baseline.models.chronos_mini = baseline.models.chronos_small;
+    delete baseline.models.chronos_small;
+    for (const row of baseline.rows) if (row.model === "chronos_small") row.model = "chronos_mini";
     writeFileSync(baselines(), JSON.stringify({ ...baseline, content_sha256: digest(JSON.stringify(baseline)) }));
     await publishWeather();
     const { content_sha256: _weatherHash, primary_model: _weatherPrimary, ...publication } = weather();
@@ -251,7 +254,7 @@ describe("weather supplement", () => {
     const rows = output.rows.filter((r: { location_id: string; target_at_jst: string }) =>
       r.location_id === "07" && r.target_at_jst === hourStart(day, 5));
     expect(rows).toEqual(expect.arrayContaining([
-      expect.objectContaining({ model: "chronos_mini", lead_minutes: 540, absolute_error: 15, in_common_set: true }),
+      expect.objectContaining({ model: "chronos_small", lead_minutes: 540, absolute_error: 15, in_common_set: true }),
       expect.objectContaining({ model: "chronos_weather", lead_minutes: 470, absolute_error: 5, in_common_set: true }),
       expect.objectContaining({ model: "latest", lead_minutes: 470, absolute_error: 5, in_common_set: true }),
     ]));
