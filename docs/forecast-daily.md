@@ -211,6 +211,6 @@ aws lambda invoke --function-name toyama-daily-forecast --cli-read-timeout 630 \
 
 S3 では試験期間に限り、原本・台帳と結果を `forecast/state.zip` の 1 オブジェクトで管理する。展開後 384 MiB、圧縮後 128 MiB が上限。[実行処理](../tools/daily_lambda/app.py) は変更のある回だけ元の ETag を条件に一括保存する。競合時は最新の版から再試行する。時間切れ前に保存できなかった場合は元の S3 版が残る。障害時にはスタックの出力にあるキュー、ログと S3 の版を確認し、欠落や破損があれば自動実行を止めて検証済みの版から復旧する。ローカルに戻す場合も S3 の最新版を新規ディレクトリに展開してから再開する。
 
-早期停止時は CPU の `ScheduleState` を `DISABLED` にし、GPU の `TimerState` が `DISABLED` であることと、[進行中の実行と一時 GPU の撤収](forecast-flow.md#失敗時の確認)を確認する。終了時刻を過ぎると新規の定期起動は止まる。スタック削除だけでは S3 と別途作成した ECR は残る。今回の短期運用では 2027 年 1 月 13 日 01 時に別の処理で台帳を退避し、予測専用のリソースを撤収する予定。S3 の旧版は非現行になって 7 日で失効する。保存費用が続くため、必要な結果の退避と保管期間を確認して整理する。
+早期停止時は CPU の `ScheduleState` を `DISABLED` にし、[進行中の処理の終了](forecast-flow.md#失敗時の確認)を確認する。終了時刻を過ぎると新規の定期起動は止まる。スタック削除だけでは S3 と別途作成した ECR は残る。今回の短期運用では 2027 年 1 月 13 日 01 時に別の処理で台帳を退避し、予測専用のリソースを撤収する予定。S3 の旧版は非現行になって 7 日で失効する。保存費用が続くため、必要な結果の退避と保管期間を確認して整理する。
 
 2026 年 12 月 13 日に確認した[東京の Lambda 単価](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSLambda/current/ap-northeast-1/index.json) で、CPU 版を 3,008 MB × 平均 60 秒 × 1 日 6 回 × 30 日で動かすと計算料は約 0.53 米ドル。全回 600 秒では約 5.29 米ドル。[東京の ECR](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonECR/current/ap-northeast-1/index.json) は標準保管で 1 GB 月あたり 0.10 米ドル。無料枠、再試行、手動実行、リクエスト料、S3、ログ、通信、税などを含まない概算であり、請求額の上限ではない。

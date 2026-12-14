@@ -2,7 +2,7 @@
 
 [日次予測](forecast-daily.md)の追加検証。日々の取得・推論・保存・照合はすべて AWS 東京で行う。ローカルで学習して固定した気象補正係数と、ビルド時に固定したモデルを使用する。手元の PC や Studio の起動は不要。
 
-2026 年 12 月 14 日に `toyama-daily-flow` の `TimerState` を `DISABLED` にし、18 時の定期実行を停止した。GPU 上の Chronos-3 Base 推論と Strands Decider による告知分類は日次運用から外した。12 月 14 日分は Chronos-3 Mini で発行済み。GPU は手動でも起動しない。CPU での動作検証を経て、Small を同梱したイメージに切り替えた。[CPU Lambda の配備手順](forecast-daily.md#東京への配備と停止)
+2026 年 12 月 14 日に 18 時の定期実行を停止し、GPU 専用の `toyama-daily-flow` と [監視スタック](gpu-guard.md) `toyama-gpu-guard`、GPU 用の ECR イメージを削除した。GPU 上の Chronos-3 Base 推論と Strands Decider による告知分類は日次運用から外した。12 月 14 日分は Chronos-3 Mini で発行済み。GPU は手動でも起動しない。CPU での動作検証を経て、Small を同梱したイメージに切り替えた。[CPU Lambda の配備手順](forecast-daily.md#東京への配備と停止)
 
 ## どの値を見るか
 
@@ -46,12 +46,10 @@ python3 -m tools.forecast.pm_live train --input "$DATA/weather/train.csv" \
 
 [日次 CPU の手順](forecast-daily.md)で 2 モデルも含めて状態 ZIP を更新する。S3 の旧版を保持し、ETag を条件に保存する。単発試験とハッシュの確認後に CPU の定期実行を有効にする。
 
-最終予測対象は 2027 年 1 月 9 日、照合は 1 月 12 日まで。1 月 13 日 01 時の台帳の退避と撤収には、`toyama-daily` と `toyama-daily-flow` の両スタックおよび追加イメージを含める。
+最終予測対象は 2027 年 1 月 9 日、照合は 1 月 12 日まで。1 月 13 日 01 時に台帳を退避し、`toyama-daily` スタックと予測専用の S3、ECR を撤収する予定。撤収用 Lambda の登録内容と権限は CPU 構成に合わせ、GPU 撤収後に削除を伴わない事前検査を実施した。OpenAI のシークレットは撤収対象外。
 
 ## 失敗時の確認
 
-停止済みの GPU 側で進行中の処理が残っている場合は、監視と撤収の結果を確認する。[制御用 Lambda](../tools/gpu_lambda/controller.py)は、発行済みなら確保前に終了する。東京の G/VT 枠が 4 vCPU で監視が有効なときだけ 1 台分を要求する。実行ごとに作る空の ECR リポジトリには監視用の時刻タグを記録し、共通の推論イメージは別に保持する。GPU 関数は S3 や外部 API にアクセスしない。
-
-成功時も失敗時も一時スタックを撤収し、消滅を確認してから空のリポジトリを消す。監視は 2 分ごとに動作し、確保待ち 30 分、確保後 10 分で警告、15 分で撤収要求、更新から通算 45 分を上限とする。削除完了までの時間は別途かかる。手動でステートマシンを止めると撤収処理を通らないため、失敗時は実行履歴、CloudFormation イベント、容量プロバイダー、管理対象インスタンスと監視ログを確認する。早期停止時は CPU の `ScheduleState` を `DISABLED` にし、GPU の `TimerState` が `DISABLED` であることを確認する。進行中の処理があれば撤収まで確認する。[既存の GPU 監視](gpu-guard.md)
+CPU Lambda の実行ログと失敗キューを確認する。翌日の初回版が未発行なら 22:10 に再試行する。告知分類だけに失敗した場合は、予定表と前年実績による判定を維持する。処理を早期停止するときは [CPU の定期実行を無効化](forecast-daily.md#東京への配備と停止) し、進行中の処理が終了してから台帳を確認する。
 
 気象データは気象庁および Open-Meteo / ECMWF IFS を加工。[利用条件](https://open-meteo.com/en/terms)と [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) に従う。個人の非商用研究に限定し、予報原本・保存済みの告知抜粋・人流台帳は公開しない。
