@@ -10,12 +10,27 @@
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: 4px 12px;
+}
+
+.forecast-timeline .forecast-timeline-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
 }
 
 .forecast-timeline h2 {
   overflow-wrap: anywhere;
   font-size: .92rem;
+}
+
+.forecast-timeline .forecast-timeline-meta {
+  color: var(--muted);
+  font-size: .72rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .forecast-timeline .forecast-timeline-time {
@@ -30,7 +45,7 @@
   margin-inline-start: auto;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
+  gap: 4px 12px;
   color: var(--muted);
   font-size: .74rem;
 }

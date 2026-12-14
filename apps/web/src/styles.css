@@ -408,8 +408,6 @@ td small { display: block; }
 .workspace[data-forecast="true"] .tram-label[data-schedule="missing"] .tram-meter { display: none; }
 .forecast-note { font-size: .78rem; color: var(--muted); }
 .forecast-note button { margin-top: 7px; font-size: .8rem; }
-.workspace .forecast-panel { grid-template-columns: minmax(0, 1fr); }
-.workspace .forecast-panel select { width: 100%; }
 @media (min-width: 791px) {
   .workspace[data-forecast="true"] { grid-template-columns: clamp(304px, 25vw, 450px) minmax(0, 1fr); }
   .workspace[data-forecast="true"] .sidebar section { padding: 10px 14px; }
@@ -424,7 +422,7 @@ td small { display: block; }
     border: 1px solid var(--border); border-radius: 10px;
   }
   .workspace .sidebar > .day-settings { order: 0; }
-  .workspace .sidebar > :is(.forecast-panel,.forecast-note) { order: 1; }
+  .workspace .sidebar > .forecast-note { order: 1; }
 }
 @media (max-width: 420px) {
   .topbar .brand-mark, .topbar .classification { display: none; }

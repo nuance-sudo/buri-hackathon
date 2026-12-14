@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { MouseEvent } from "react";
-import { waveform } from "../pulse/analysis.js";
+import { difference, signed, waveform } from "../pulse/analysis.js";
 import { Icon } from "../pulse/ui.js";
 import "./timeline.css";
 
@@ -8,6 +8,7 @@ type Series = readonly (number | null)[];
 
 interface Props {
   name: string;
+  coverage?: string;
   predictions: Series;
   observations: Series | null;
   hour: number;
@@ -27,8 +28,8 @@ const axisCounts = new Intl.NumberFormat("ja-JP", { notation: "compact", maximum
 const formatTime = (hour: number) => String(hour).padStart(2, "0") + ":00";
 const formatCount = (count: number | null | undefined) => count == null ? "欠測" : counts.format(count) + " 人";
 
-function plotLimit(predictions: Series, observations: Series | null) {
-  const maximum = Math.max(1, ...predictions.map((value) => value ?? 0), ...(observations ?? []).map((value) => value ?? 0));
+function plotLimit(lines: readonly Series[]) {
+  const maximum = Math.max(1, ...lines.flatMap(line => line.map(value => Math.abs(value ?? 0))));
   const step = 10 ** Math.floor(Math.log10(maximum));
   return Math.ceil(maximum / step / 2) * 2 * step;
 }
@@ -50,7 +51,7 @@ function areaPath(values: Series, x: (index: number) => number, y: (value: numbe
   return paths.join(" ");
 }
 
-export function ForecastTimeline({ name, predictions, observations, hour, onHour, playing, setPlaying }: Props) {
+export function ForecastTimeline({ name, coverage, predictions, observations, hour, onHour, playing, setPlaying }: Props) {
   const gradientId = useId();
   const hostRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(720);
@@ -65,7 +66,19 @@ export function ForecastTimeline({ name, predictions, observations, hour, onHour
     return () => observer.disconnect();
   }, []);
 
-  const ceiling = plotLimit(predictions, observations);
+  const ceiling = plotLimit([predictions, observations ?? []]);
+  const levels = [0, ceiling / 2, ceiling];
+  const predictedText = formatCount(predictions[hour]);
+  const observedText = observations ? formatCount(observations[hour]) : "未到着";
+  const deltaText = signed(difference(predictions[hour], observations?.[hour] ?? null).delta, " 人");
+  const valueText = [
+    `${hour}時台 JST`,
+    name,
+    coverage ? `延べ通過 ${coverage}` : null,
+    `予測 ${predictedText}`,
+    `実測 ${observedText}`,
+    `予測 − 実測 ${deltaText}`,
+  ].filter(Boolean).join("、");
   const plotWidth = width - 2 * sidePadding;
   const x = (index: number) => sidePadding + index / lastHour * plotWidth;
   const y = (value: number) => plotBottom - value / ceiling * (plotBottom - plotTop);
@@ -90,11 +103,15 @@ export function ForecastTimeline({ name, predictions, observations, hour, onHour
   return (
     <section className="forecast-timeline" aria-label="時間帯別の予測と実測">
       <header className="forecast-timeline-header">
-        <h2>{name}</h2>
+        <div className="forecast-timeline-title">
+          <h2>{name}</h2>
+          {coverage && <small className="forecast-timeline-meta">延べ通過 · {coverage}</small>}
+        </div>
         <span className="forecast-timeline-time">{formatTime(hour)} JST</span>
         <div className="forecast-timeline-readings">
-          <span><i className="forecast-key" aria-hidden="true" />予測 <strong>{formatCount(predictions[hour])}</strong></span>
-          <span><i className="observed-key" aria-hidden="true" />実測 <strong>{observations ? formatCount(observations[hour]) : "未到着"}</strong></span>
+          <span><i className="forecast-key" aria-hidden="true" />予測 <strong>{predictedText}</strong></span>
+          <span><i className="observed-key" aria-hidden="true" />実測 <strong>{observedText}</strong></span>
+          <span>予測 − 実測 <strong>{deltaText}</strong></span>
         </div>
       </header>
       <div className="forecast-timeline-plot" ref={hostRef}>
@@ -111,7 +128,7 @@ export function ForecastTimeline({ name, predictions, observations, hour, onHour
               <stop offset="100%" stopColor="var(--mint)" stopOpacity=".025" />
             </linearGradient>
           </defs>
-          {[0, ceiling / 2, ceiling].map((value) => (
+          {levels.map((value) => (
             <g key={value}>
               <line className="forecast-grid" x1={sidePadding} x2={x(lastHour)} y1={y(value)} y2={y(value)} />
               <text x={sidePadding - 7} y={y(value) + 3} textAnchor="end">{axisCounts.format(value)}</text>
@@ -125,11 +142,11 @@ export function ForecastTimeline({ name, predictions, observations, hour, onHour
           ))}
           <path d={areaPath(predictions, x, y)} fill={`url(#${gradientId})`} />
           {observations && <path className="observed-line" d={waveform(observations, x, y)} />}
-          {/* Draw the dashed forecast above observations so both are visible when they overlap. */}
+          {/* Keep both lines legible when they overlap. */}
           <path className="forecast-line" d={waveform(predictions, x, y)} />
-          <line className="forecast-cursor" x1={currentX} x2={currentX} y1={plotTop} y2={plotBottom} />
           {markers(predictions, "forecast-point", 3.8)}
           {observations && markers(observations, "observed-point", 5.5)}
+          <line className="forecast-cursor" x1={currentX} x2={currentX} y1={plotTop} y2={plotBottom} />
         </svg>
       </div>
       <div className="forecast-timeline-controls">
@@ -146,7 +163,7 @@ export function ForecastTimeline({ name, predictions, observations, hour, onHour
           step={1}
           value={hour}
           aria-label="予測時刻"
-          aria-valuetext={`${hour}時台 JST、予測 ${formatCount(predictions[hour])}、実測 ${observations ? formatCount(observations[hour]) : "未到着"}`}
+          aria-valuetext={valueText}
           onChange={(event) => onHour(Number(event.currentTarget.value))}
         />
         <button type="button" aria-label="次の時刻" disabled={hour >= lastHour} onClick={() => onHour(hour + 1)}>
