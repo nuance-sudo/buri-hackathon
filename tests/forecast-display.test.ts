@@ -1,5 +1,13 @@
 import { expect, it } from "vitest";
-import { commonScores, forecastModelName, forecastModelShortName, publishedCpuDays } from "../apps/web/src/forecast/analysis.js";
+import {
+  commonScores,
+  dailyScoreHistory,
+  displayForecastDays,
+  forecastModelName,
+  forecastModelShortName,
+  isBacktestDay,
+  publishedCpuDays,
+} from "../apps/web/src/forecast/analysis.js";
 import type { ForecastDay } from "../src/contracts/forecast.js";
 
 const day: ForecastDay = {
@@ -128,4 +136,79 @@ it("formats full and short model labels by primary model", () => {
   expect(forecastModelShortName("chronos_small")).toBe("Small");
   expect(forecastModelName("chronos_mini")).toBe("Chronos-3 Mini");
   expect(forecastModelShortName("chronos_mini")).toBe("Mini");
+});
+
+it("shows only labelled Small backtests, with publications taking precedence", () => {
+  const published = { ...day, publishedAs: "weather" };
+  const replay: ForecastDay = {
+    ...day, primary: "chronos_small", day: "2026-12-12", publishedAs: "backtest", recalculated: true,
+  };
+  const inputs: ForecastDay[] = [
+    replay, replay, { ...replay, day: published.day }, published,
+    { ...replay, day: "2026-12-11", primary: "chronos_mini" },
+    { ...replay, day: "2026-12-10", recalculated: false },
+    { ...replay, day: "2026-12-09", sites: [] },
+    { ...replay, day: "2026-12-08", models: [] },
+    { ...replay, day: "2026-12-07", publishedAs: "weather" },
+    { ...replay, day: "2026-12-06", sites: [{ ...day.sites[0], predictions: { latest: [12] } }] },
+  ];
+  expect(publishedCpuDays(inputs).map(entry => entry.day)).toEqual([published.day]);
+  const combined = displayForecastDays(inputs);
+  expect(combined.map(entry => [entry.day, isBacktestDay(entry)])).toEqual([
+    [published.day, false], [replay.day, true],
+  ]);
+  expect(Object.keys(combined[1].sites[0].predictions)).toEqual(["latest"]);
+});
+
+it("scores backtest days using only latest despite post-target issuedAt and separates daily score tables", () => {
+  const published: ForecastDay = {
+    day: "2026-12-17",
+    primary: "chronos_small",
+    publishedAs: "outlook",
+    models: [{ id: "latest", label: "発行版", version: "pub-v1", issuedAt: "2026-12-16T21:10:00+09:00" }],
+    sites: [{
+      locationId: "01",
+      observations: Array(24).fill(10),
+      predictions: { latest: Array(24).fill(12) },
+    }],
+  };
+
+  const backtest: ForecastDay = {
+    day: "2026-12-16",
+    primary: "chronos_small",
+    publishedAs: "backtest",
+    recalculated: true,
+    models: [
+      { id: "latest", label: "過去検証", version: "bt-v1", issuedAt: "2026-12-20T09:30:00+09:00" },
+      { id: "prior_week", label: "prior_week", version: "bt-v1", issuedAt: "2026-12-15T21:10:00+09:00" },
+    ],
+    sites: [{
+      locationId: "01",
+      observations: Array.from({ length: 24 }, (_, hour) => (hour === 7 ? null : 10)),
+      predictions: {
+        latest: Array.from({ length: 24 }, (_, hour) => (hour === 12 ? null : 13)),
+        prior_week: Array(24).fill(9),
+      },
+    }],
+  };
+
+  const backtestNoLatest: ForecastDay = {
+    ...backtest,
+    day: "2026-12-15",
+    models: [{ id: "prior_week", label: "prior_week", version: "bt-v1", issuedAt: "2026-12-14T21:10:00+09:00" }],
+  };
+
+  const scores = commonScores(backtest);
+  // Hours 5..23 = 19 slots, minus hour 7 (missing obs) and hour 12 (missing latest pred) = 17 slots.
+  expect(scores.count).toBe(17);
+  expect(scores.rows).toHaveLength(1);
+  expect(scores.rows[0].model.id).toBe("latest");
+  expect(scores.rows[0]).toMatchObject({ mae: 3, wape: 0.3 });
+
+  expect(commonScores(backtestNoLatest)).toEqual({ count: 0, rows: [] });
+
+  // Daily score history never mixes published and backtest days.
+  const mixed = [published, backtest];
+  expect(dailyScoreHistory(published, mixed).map(row => row.day)).toEqual(["2026-12-17"]);
+  expect(dailyScoreHistory(backtest, mixed).map(row => row.day)).toEqual(["2026-12-16"]);
 });

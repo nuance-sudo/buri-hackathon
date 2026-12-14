@@ -206,7 +206,8 @@ function stablePriority(id: string, primaryId?: string, comparisonId?: string): 
 }
 
 function placeLabels(map: maplibre.Map, items: MarkerItem[], tramItems: MarkerItem[], primaryId?: string, comparisonId?: string) {
-  const { clientWidth, clientHeight } = map.getContainer();
+  const container = map.getContainer();
+  const { clientWidth, clientHeight } = container;
   if (!clientWidth || !clientHeight) return;
   const ordered = [...items].sort((a, b) =>
     stablePriority(b.site.locationId, primaryId, comparisonId) - stablePriority(a.site.locationId, primaryId, comparisonId) ||
@@ -218,6 +219,14 @@ function placeLabels(map: maplibre.Map, items: MarkerItem[], tramItems: MarkerIt
     { x: clientWidth - 55, y: 0, w: 55, h: 106 },
     { x: 0, y: clientHeight - 25, w: clientWidth, h: 25 },
   ];
+  const attribution = container.parentElement?.querySelector(".map-attribution");
+  if (attribution) {
+    const mapRect = container.getBoundingClientRect();
+    const box = attribution.getBoundingClientRect();
+    reserved.push(box.width > 0 && box.height > 0
+      ? { x: box.left - mapRect.left - 4, y: box.top - mapRect.top - 4, w: box.width + 8, h: box.height + 8 }
+      : { x: 0, y: Math.max(0, clientHeight - 36), w: clientWidth, h: 36 });
+  }
   const positions = ordered.map((item) => map.project(position(item.site)));
   for (const { x, y } of positions) reserved.push({ x: x - 8, y: y - 8, w: 16, h: 16 });
   const fixedDistance = 16;
@@ -300,12 +309,15 @@ export function PulseMap(props: Props) {
     observer.observe(host.current);
     instance.on("error", (event) => {
       const active = status.current;
-      if (active.basemap !== "offline-grid" &&
-          (("sourceId" in event && event.sourceId === "gsi") || /fetch|tile|pmtiles|network/i.test(event.error.message))) {
+      const tileError = ("sourceId" in event && event.sourceId === "gsi") ||
+        /fetch|tile|pmtiles|network/i.test(event.error.message);
+      if (tileError) {
+        // In-flight tile requests may still fail after switching to the local grid.
+        if (active.basemap === "offline-grid") return;
         setFallback(true);
         active.setBasemap("offline-grid");
       } else if (active.basemap === "offline-grid") {
-        setMapError(event.error.message);
+        setMapError("地図の描画に失敗しました。背景地図を選び直してください。");
       }
     });
     instance.on("click", (event) => {
@@ -623,11 +635,19 @@ export function PulseMap(props: Props) {
     }
   }, [map, samples, mode, maxValue, primary, comparisonId, readingKind]);
 
+  const attribution = useMemo(() => {
+    const meta = BASEMAPS[basemap];
+    if (!meta.url) return null;
+    const note = basemap === "gsi-photo" ? (dim ? "（調光加工）" : "") : basemap === "gsi-pmtiles-dark" ? "（配色加工）" : "";
+    const title = basemap === "gsi-photo" && !dim ? "国土地理院 シームレス空中写真" : meta.source;
+    return { note, title };
+  }, [basemap, dim]);
+
   // Re-run label collision placement ONLY on stable structural changes (NOT hourly value ticks)
   useEffect(() => {
     if (!map || !ready) return;
     placeLabels(map, markerItems.current, tramItems.current, primary?.locationId, comparisonId);
-  }, [map, ready, sites, mode, primary?.locationId, comparisonId, tram.show, tram.stops, tram.network]);
+  }, [map, ready, sites, mode, primary?.locationId, comparisonId, tram.show, tram.stops, tram.network, basemap, dim]);
 
   return <section className="map-frame" aria-label="観測地点の地図" data-mode={mode} data-motion={reduced ? "reduce" : "full"}
     data-tram={tram.show ? "on" : "off"} data-tram-mode={tram.mode} data-tram-validity={tram.feed.validityStatus}
@@ -646,7 +666,17 @@ export function PulseMap(props: Props) {
       <button type="button" aria-label="北を上に戻す" onClick={() => map?.setBearing(0)}>N<Icon name="north" /></button>
       <button type="button" aria-label="全地点フィット" onClick={() => map && fit(map)}><Icon name="fit" /></button>
     </div>
-    {fallback && <p className="map-status" role="status">背景タイルを取得できないため経緯度グリッドを表示しています。</p>}
+    {(attribution || !synthetic) && (
+      <p className="map-attribution">
+        {attribution && <span><a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener noreferrer" title={attribution.title}>国土地理院</a>
+          {attribution.note}</span>}
+        {!synthetic && <span>
+          <a href="https://toyama-ai.com/toyama_aicamera/" target="_blank" rel="noreferrer">富山市 AI カメラ人流データ</a>
+          {" · 地点は参照位置 · "}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+        </span>}
+      </p>
+    )}
+    {fallback && !mapError && <p className="map-status" role="status">背景タイルを取得できないため経緯度グリッドを表示しています。</p>}
     {mapError && <p className="map-status" role="alert">{mapError}</p>}
   </section>;
 }

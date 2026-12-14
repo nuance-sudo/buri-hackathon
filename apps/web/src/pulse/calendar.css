@@ -33,3 +33,8 @@
   display: inline-block;
   vertical-align: middle;
 }
+
+.calendar-picker .calendar-date[data-backtest] .day-total::after,
+.calendar-key .backtest-key {
+  border-top: 2px dotted var(--amber);
+}

@@ -1,17 +1,42 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import type { ErrorResponse } from "../../../../src/api/errors.js";
 import { apiUrl } from "./url.js";
 import type { ApiQuery } from "./url.js";
 
+export interface PreviewAuthValue {
+  readonly apiOrigin: string;
+  readonly token: string;
+  readonly onUnauthorized: () => void;
+  readonly logout: () => void;
+}
+
+const PreviewAuthContext = createContext<PreviewAuthValue | null>(null);
+export const PreviewAuthProvider = PreviewAuthContext.Provider;
+
+export function usePreviewLogout() {
+  return useContext(PreviewAuthContext)?.logout;
+}
+
 export function useApi<T>(path: string, query?: ApiQuery, enabled = true) {
-  const key = enabled ? apiUrl(path, query, import.meta.env.VITE_API_ORIGIN) : "";
+  const previewAuth = useContext(PreviewAuthContext);
+  const origin = previewAuth?.apiOrigin ?? import.meta.env.VITE_API_ORIGIN;
+  const key = enabled ? apiUrl(path, query, origin) : "";
   const [state, setState] = useState<{ key: string; result?: T; error?: string }>();
+
   useEffect(() => {
     if (!key) return;
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch(key, { signal: controller.signal });
+        const init: RequestInit = { signal: controller.signal };
+        if (previewAuth) {
+          if (new URL(key).origin !== previewAuth.apiOrigin) throw new Error("接続先を確認してください。");
+          init.headers = { Authorization: `Bearer ${previewAuth.token}` };
+          init.redirect = "error";
+          init.credentials = "omit";
+        }
+        const response = await fetch(key, init);
+        if (!controller.signal.aborted && response.status === 401) previewAuth?.onUnauthorized();
         const payload = await response.json().catch(() => undefined) as T | ErrorResponse | undefined;
         if (!response.ok) {
           const error = (payload as ErrorResponse | undefined)?.error;
@@ -25,6 +50,6 @@ export function useApi<T>(path: string, query?: ApiQuery, enabled = true) {
     }
     void load();
     return () => controller.abort();
-  }, [key]);
+  }, [key, previewAuth]);
   return state?.key === key ? state : undefined;
 }

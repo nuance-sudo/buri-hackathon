@@ -81,7 +81,7 @@ TOYAMA PULSE は、富山市中心市街地（富山駅〜総曲輪・西町の�
 
 [構成図のプレビュー](docs/images/architecture.png) で全体像を確認できます。[操作できる HTML](docs/architecture.html) をダウンロードしてブラウザで開くと、地図の表示、翌日の予測、AI への質問を工程ごとにたどれます。実装状況、検証環境、予算配分も確認できます。
 
-**現在**はローカルの DuckDB / Parquet と、版付き S3 配信を読む分析 API を実装済みです。React / Vite の地図は共通の API を使います。CDK の API Gateway と Lambda は AWS Emulator で検証しています。日次予測は専用の Lambda・Step Functions・非公開 S3 で短期運用中です。 [日次予測の構成](docs/forecast-flow.md)
+**現在**はローカルの DuckDB / Parquet と、版付き S3 配信を読む分析 API を実装済みです。React / Vite の地図は共通の API を使います。CDK の API Gateway と Lambda は AWS Emulator で検証し、[東京のチーム限定プレビュー](docs/aws-preview.md)で富山市の人流 27 地点と路面電車 39 電停を確認できます。日次予測は専用の Lambda・Step Functions・非公開 S3 で短期運用中です。 [日次予測の構成](docs/forecast-flow.md)
 
 **移行先**は東京リージョンを第一候補とする AWS 構成です。画面操作は集計済みのデータを使い、追加費用を月 1,000 円程度に抑えることを目指します。次の図は計画で、点線は検証してから採否を決める範囲です。 [ADR 0008](docs/adr/0008-aws-hackathon.md)
 

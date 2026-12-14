@@ -46,13 +46,14 @@ export async function handleAnalyticsRequest(
   }
 
   try {
-    if (!ANALYTICS_PATHS.includes(path)) throw new ApiError("NOT_FOUND", "The requested path does not exist.");
+    const forecast = path === "/forecast" && service.getForecast;
+    if (!forecast && !ANALYTICS_PATHS.includes(path)) throw new ApiError("NOT_FOUND", "The requested path does not exist.");
     if (method !== "GET") throw new ApiError("METHOD_NOT_ALLOWED", "This path supports GET.");
 
     const read = routes[path]?.(query);
     if (!read) validateEmptyQuery(query);
     const { version, repository } = await service.provider.getRepository();
-    const result = read ? await read(repository) : {
+    const result = forecast ? await forecast() : read ? await read(repository) : {
       status: "ok", snapshotVersion: version, sourceMode: service.sourceMode, timezone: TIMEZONE, crs: CRS,
     } satisfies HealthResponse;
     const body = JSON.stringify(result);

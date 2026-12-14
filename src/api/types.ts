@@ -1,3 +1,4 @@
+import type { ForecastResponse } from "../contracts/forecast.js";
 import type { AnalyticsRepository } from "../adapters/ports.js";
 import type { CRS, TIMEZONE } from "../contracts/constants.js";
 
@@ -30,6 +31,7 @@ export interface RepositoryProvider {
 
 export interface AnalyticsService {
   provider: RepositoryProvider;
+  getForecast?: () => Promise<ForecastResponse>;
   sourceMode: SourceMode;
   allowedOrigin?: string;
   logError?: (error: unknown, requestId?: string) => void;
