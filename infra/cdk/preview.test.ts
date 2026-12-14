@@ -4,13 +4,13 @@ import { App } from "aws-cdk-lib";
 import { Template } from "aws-cdk-lib/assertions";
 import { ToyamaPulseApiStack } from "./toyama-pulse-api-stack";
 
-test("the team preview protects hosting and limits API reads to the synthetic version", () => {
+test("the team preview requires Cognito on every API route and limits API reads to the synthetic version", () => {
   const template = Template.fromStack(new ToyamaPulseApiStack(new App(), "TestPreview", {
     emulator: false, preview: true, env: { region: "ap-northeast-1" },
   }));
   template.resourceCountIs("AWS::ApiGatewayV2::Route", 12);
   template.hasResourceProperties("AWS::Amplify::App", {
-    BasicAuthConfig: { EnableBasicAuth: true, Username: "team" },
+    BasicAuthConfig: { EnableBasicAuth: false },
   });
   template.hasResourceProperties("AWS::Amplify::Branch", {
     EnableAutoBuild: false, EnablePullRequestPreview: false,
@@ -29,8 +29,27 @@ test("the team preview protects hosting and limits API reads to the synthetic ve
   const env = fn.Environment.Variables;
   assert.equal(fn.Runtime, "nodejs24.x");
   assert.equal(env.SNAPSHOT_VERSION, "synthetic-v1");
-  assert.ok(env.TEAM_SECRET_ARN.Ref);
-  assert.match(JSON.stringify(properties("AWS::Amplify::App").BasicAuthConfig.Password), /resolve:secretsmanager:/);
+  template.resourceCountIs("AWS::SecretsManager::Secret", 0);
+  assert.equal(env.TEAM_SECRET_ARN, undefined);
+  template.hasResourceProperties("AWS::Cognito::UserPool", {
+    AdminCreateUserConfig: { AllowAdminCreateUserOnly: true }, UserPoolTier: "LITE",
+  });
+  const client = properties("AWS::Cognito::UserPoolClient");
+  assert.equal(client.GenerateSecret, false);
+  assert.deepEqual(client.AllowedOAuthFlows, ["code"]);
+  assert.equal(client.CallbackURLs.length, 1);
+  assert.deepEqual(client.LogoutURLs, client.CallbackURLs);
+  assert.match(JSON.stringify(client.CallbackURLs), /DefaultDomain/);
+  const jwt = properties("AWS::ApiGatewayV2::Authorizer");
+  assert.equal(jwt.AuthorizerType, "JWT");
+  assert.deepEqual(jwt.JwtConfiguration.Audience, [env.PREVIEW_CLIENT_ID]);
+  assert.match(JSON.stringify(jwt.JwtConfiguration.Issuer), /cognito-idp/);
+  for (const route of Object.values(template.findResources("AWS::ApiGatewayV2::Route"))) {
+    assert.equal(route.Properties.AuthorizationType, "JWT");
+    assert.ok(route.Properties.AuthorizerId.Ref);
+    assert.deepEqual(route.Properties.AuthorizationScopes, [client.AllowedOAuthScopes[1]]);
+    assert.match(JSON.stringify(route.Properties.AuthorizationScopes), /\/read/);
+  }
   const cors = properties("AWS::ApiGatewayV2::Api").CorsConfiguration;
   assert.deepEqual(cors.AllowOrigins, [env.ALLOWED_ORIGIN]);
   assert.match(JSON.stringify(env.ALLOWED_ORIGIN), /DefaultDomain/);

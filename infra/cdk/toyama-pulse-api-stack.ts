@@ -53,13 +53,12 @@ export class ToyamaPulseApiStack extends Stack {
         SNAPSHOT_POINTER_KEY: "snapshots/current.json",
         ...(team ? {
           ALLOWED_ORIGIN: team.origin,
-          TEAM_SECRET_ARN: team.secret.secretArn,
+          PREVIEW_CLIENT_ID: team.client.userPoolClientId,
           SNAPSHOT_VERSION: previewVersion,
         } : allowedOrigin ? { ALLOWED_ORIGIN: allowedOrigin } : {}),
       },
     });
     if (team) {
-      team.secret.grantRead(apiFn);
       // Without ListBucket, a missing manifest returns 403 instead of 404 before seeding.
       apiFn.addToRolePolicy(new PolicyStatement({
         actions: ["s3:ListBucket"], resources: [snapshotBucket.bucketArn],
@@ -74,6 +73,8 @@ export class ToyamaPulseApiStack extends Stack {
 
     const integration = new HttpLambdaIntegration("AnalyticsProxy", apiFn);
     const api = new HttpApi(this, "AnalyticsHttpApi", team ? {
+      defaultAuthorizer: team.authorizer,
+      defaultAuthorizationScopes: [team.scope],
       corsPreflight: {
         allowOrigins: [team.origin],
         allowMethods: [CorsHttpMethod.GET],

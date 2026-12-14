@@ -1,7 +1,7 @@
-import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
-import { checkPreviewAccess } from "./preview-auth.js";
 import { S3SnapshotRepositoryProvider, SdkS3ObjectStore } from "../adapters/s3-snapshot.js";
 import { SnapshotUnavailableError } from "../adapters/snapshot-errors.js";
+import { checkPreviewAccess } from "./preview-auth.js";
+import type { PreviewJwt } from "./preview-auth.js";
 import { handleAnalyticsRequest } from "./router.js";
 import type { AnalyticsService } from "./types.js";
 
@@ -10,7 +10,11 @@ interface HttpApiEvent {
   rawPath?: string;
   rawQueryString?: string;
   queryStringParameters?: Record<string, string | undefined>;
-  requestContext: { http: { method: string; path: string }; requestId?: string };
+  requestContext: {
+    http: { method: string; path: string };
+    requestId?: string;
+    authorizer?: { jwt?: PreviewJwt };
+  };
 }
 
 export function createLambdaHandler(service: AnalyticsService) {
@@ -39,21 +43,15 @@ const analytics = createLambdaHandler({
   logError: (error, requestId) => console.error({ requestId, error }),
 });
 
-const secretArn = process.env.TEAM_SECRET_ARN;
-let cached: { value: string; expires: number } | undefined;
-
-async function readTeamCode() {
-  if (cached && cached.expires > Date.now()) return cached.value;
-  const client = new SecretsManagerClient({});
-  const { SecretString } = await client.send(new GetSecretValueCommand({ SecretId: secretArn }));
-  if (!SecretString) throw new Error("Preview access unavailable");
-  cached = { value: SecretString, expires: Date.now() + 60_000 };
-  return SecretString;
-}
-
 export async function handler(event: HttpApiEvent) {
-  if (process.env.SNAPSHOT_VERSION || secretArn) {
-    const statusCode = await checkPreviewAccess(event.headers ?? {}, process.env.ALLOWED_ORIGIN ?? "", readTeamCode);
+  const clientId = process.env.PREVIEW_CLIENT_ID;
+  if (process.env.SNAPSHOT_VERSION !== undefined || clientId !== undefined) {
+    const statusCode = checkPreviewAccess(
+      event.headers?.origin,
+      event.requestContext.authorizer?.jwt,
+      process.env.ALLOWED_ORIGIN,
+      clientId,
+    );
     if (statusCode) return {
       statusCode,
       headers: { "cache-control": "no-store", "content-type": "application/json" },

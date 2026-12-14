@@ -1,28 +1,25 @@
-import { timingSafeEqual } from "node:crypto";
+const previewReadScope = "toyama-preview/read";
 
-const bearerPrefix = "Bearer ";
-
-function isPreviewCode(value: string): boolean {
-  return value.length === 32 && /^[A-Za-z0-9]{32}$/.test(value);
+export interface PreviewJwt {
+  claims?: Record<string, unknown>;
+  scopes?: readonly string[];
 }
 
-export async function checkPreviewAccess(
-  headers: Record<string, string | undefined>,
-  allowedOrigin: string,
-  readSecret: () => Promise<string>,
-): Promise<401 | 403 | 503 | undefined> {
-  if (!allowedOrigin || headers.origin !== allowedOrigin) return 403;
+export function checkPreviewAccess(
+  origin: string | undefined,
+  jwt: PreviewJwt | undefined,
+  allowedOrigin: string | undefined,
+  clientId: string | undefined,
+): 401 | 403 | undefined {
+  if (!allowedOrigin || origin !== allowedOrigin) return 403;
 
-  const authorization = headers.authorization;
-  if (!authorization?.startsWith(bearerPrefix)) return 401;
-  const code = authorization.slice(bearerPrefix.length);
-  if (!isPreviewCode(code)) return 401;
-
-  try {
-    const secret = await readSecret();
-    if (!isPreviewCode(secret)) return 503;
-    if (!timingSafeEqual(Buffer.from(code), Buffer.from(secret))) return 401;
-  } catch {
-    return 503;
-  }
+  // API Gateway validates the signature, issuer, audience, and expiry.
+  const claims = jwt?.claims;
+  if (
+    !clientId ||
+    claims?.token_use !== "access" ||
+    claims.client_id !== clientId ||
+    !Array.isArray(jwt?.scopes) ||
+    !jwt.scopes.includes(previewReadScope)
+  ) return 401;
 }

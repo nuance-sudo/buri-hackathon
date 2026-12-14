@@ -14,7 +14,7 @@ export async function buildLambda(outputDir: string) {
     platform: "node",
     target: "node24",
     format: "cjs",
-    external: ["@aws-sdk/client-s3", "@aws-sdk/client-secrets-manager"],
+    external: ["@aws-sdk/client-s3"],
     legalComments: "none",
     metafile: true,
     write: false,

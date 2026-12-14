@@ -6,11 +6,16 @@ import type { ApiQuery } from "./url.js";
 export interface PreviewAuthValue {
   readonly apiOrigin: string;
   readonly token: string;
-  readonly onUnauthorized?: () => void;
+  readonly onUnauthorized: () => void;
+  readonly logout: () => void;
 }
 
 const PreviewAuthContext = createContext<PreviewAuthValue | null>(null);
 export const PreviewAuthProvider = PreviewAuthContext.Provider;
+
+export function usePreviewLogout() {
+  return useContext(PreviewAuthContext)?.logout;
+}
 
 export function useApi<T>(path: string, query?: ApiQuery, enabled = true) {
   const previewAuth = useContext(PreviewAuthContext);
@@ -31,7 +36,7 @@ export function useApi<T>(path: string, query?: ApiQuery, enabled = true) {
           init.credentials = "omit";
         }
         const response = await fetch(key, init);
-        if (response.status === 401) previewAuth?.onUnauthorized?.();
+        if (!controller.signal.aborted && response.status === 401) previewAuth?.onUnauthorized();
         const payload = await response.json().catch(() => undefined) as T | ErrorResponse | undefined;
         if (!response.ok) {
           const error = (payload as ErrorResponse | undefined)?.error;

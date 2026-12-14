@@ -9,7 +9,7 @@ import { ForecastPanel, ForecastMapTitle } from "./forecast/ForecastView.js";
 import type { ForecastLayer } from "./forecast/ForecastView.js";
 import { ForecastTimeline } from "./forecast/ForecastTimeline.js";
 import { publishedCpuDays, withCameraReadings } from "./forecast/analysis.js";
-import { useApi } from "./api/client.js";
+import { useApi, usePreviewLogout } from "./api/client.js";
 import { averageSlots, difference, fmt, measuredSlots, slotAt, uniqueSources } from "./pulse/analysis.js";
 import { initialBasemap } from "./pulse/basemaps.js";
 import type { Basemap } from "./pulse/basemaps.js";
@@ -42,6 +42,7 @@ const sameDay = (date: string) => ({ dateFrom: date, dateTo: date });
 const emptyHours = Array<number | null>(24).fill(null);
 
 export function App() {
+  const logout = usePreviewLogout();
   const locations = useApi<AnalyticsResult<Location>>("locations", { locationType: "camera" });
   const sites = locations?.result?.items ?? emptySites;
   const [mapChoice, setMapChoice] = useState<Basemap>();
@@ -238,6 +239,7 @@ export function App() {
           <Icon name="layers" />{drawer ? "詳細を閉じる" : <><span>都市プロファイル／</span>詳細を開く</>}</button>
         {!!classNames.length && <span className="classification" aria-label="データ区分" title={String(classification)}>
           <i />{synthetic ? "合成データ" : daily ? "人流予測" : classNames.join(" / ")}</span>}
+        {logout && <button type="button" className="preview-logout" onClick={logout}>ログアウト</button>}
       </div>
     </header>
     {errors.map((error) => <p key={error} className="api-error" role="alert">{error}</p>)}
