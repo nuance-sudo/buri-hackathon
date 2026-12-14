@@ -8,7 +8,7 @@
 
 .forecast-timeline .forecast-timeline-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
   gap: 4px 14px;
 }
@@ -129,4 +129,15 @@
 @media (max-width: 620px) {
   .forecast-timeline { padding: 9px 8px; }
   .forecast-timeline .forecast-timeline-readings { margin-inline-start: 0; flex-basis: 100%; }
+}
+
+.forecast-timeline .segment button { padding: 4px 9px; font-size: .75rem; }
+.forecast-timeline .area-reading i { border-top: 2px solid; width: 15px; }
+.forecast-timeline .area-reading strong { font-size: .92rem; margin-left: 3px; }
+.forecast-timeline .area-reading small { font-variant-numeric: tabular-nums; font-size: .69rem; }
+.forecast-timeline .area-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.forecast-timeline .area-point { fill: currentColor; stroke: var(--panel); stroke-width: 1.5; }
+.forecast-timeline .forecast-zero { stroke: #84949a; stroke-width: 1.2; }
+@media (max-width: 1100px) {
+  .forecast-timeline .forecast-timeline-readings { margin-inline-start: 0; }
 }

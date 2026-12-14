@@ -1,12 +1,19 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { MouseEvent } from "react";
-import { waveform } from "../pulse/analysis.js";
-import { Icon } from "../pulse/ui.js";
+import { areaColor, areaName, signed, waveform } from "../pulse/analysis.js";
+import { forecastAreas } from "./areas.js";
+import type { ForecastLayer } from "./ForecastView.js";
+import type { ForecastSite } from "../../../../src/contracts/forecast.js";
+import type { Location } from "../../../../src/contracts/models.js";
+import { Icon, Segment } from "../pulse/ui.js";
 import "./timeline.css";
 
 type Series = readonly (number | null)[];
 
 interface Props {
+  sites: readonly Location[];
+  rows: readonly ForecastSite[];
+  layer: ForecastLayer;
   name: string;
   predictions: Series;
   observations: Series | null;
@@ -27,8 +34,8 @@ const axisCounts = new Intl.NumberFormat("ja-JP", { notation: "compact", maximum
 const formatTime = (hour: number) => String(hour).padStart(2, "0") + ":00";
 const formatCount = (count: number | null | undefined) => count == null ? "欠測" : counts.format(count) + " 人";
 
-function plotLimit(predictions: Series, observations: Series | null) {
-  const maximum = Math.max(1, ...predictions.map((value) => value ?? 0), ...(observations ?? []).map((value) => value ?? 0));
+function plotLimit(lines: readonly Series[]) {
+  const maximum = Math.max(1, ...lines.flatMap(line => line.map(value => Math.abs(value ?? 0))));
   const step = 10 ** Math.floor(Math.log10(maximum));
   return Math.ceil(maximum / step / 2) * 2 * step;
 }
@@ -50,7 +57,9 @@ function areaPath(values: Series, x: (index: number) => number, y: (value: numbe
   return paths.join(" ");
 }
 
-export function ForecastTimeline({ name, predictions, observations, hour, onHour, playing, setPlaying }: Props) {
+const areaLabels = { predicted: "予測", observed: "実測", error: "予測 − 実測" };
+
+export function ForecastTimeline({ sites, rows, layer, name, predictions, observations, hour, onHour, playing, setPlaying }: Props) {
   const gradientId = useId();
   const hostRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(720);
@@ -65,10 +74,25 @@ export function ForecastTimeline({ name, predictions, observations, hour, onHour
     return () => observer.disconnect();
   }, []);
 
-  const ceiling = plotLimit(predictions, observations);
+  const [scope, setScope] = useState<"area" | "site">("area");
+  const areas = useMemo(() => forecastAreas(sites, rows, layer), [sites, rows, layer]);
+  const byArea = scope === "area";
+  const isDelta = byArea && layer === "error";
+  const ceiling = plotLimit(byArea ? areas.map(a => a.values) : [predictions, observations ?? []]);
+  const floor = isDelta ? -ceiling : 0;
+  const levels = isDelta ? [floor, 0, ceiling] : [0, ceiling / 2, ceiling];
+  const readings = areas.map(({ area, values, valid, total, pending }) => {
+    const value = values[hour];
+    const text = value === null ? (pending ? "未到着" : "欠測")
+      : isDelta ? signed(value, " 人") : formatCount(value);
+    return { area, text, coverage: `${valid[hour]}/${total}地点` };
+  });
+  const readout = byArea
+    ? [areaLabels[layer], ...readings.map(r => `${areaName(r.area)} ${r.text} ${r.coverage}`)].join("、")
+    : `予測 ${formatCount(predictions[hour])}、実測 ${observations ? formatCount(observations[hour]) : "未到着"}`;
   const plotWidth = width - 2 * sidePadding;
   const x = (index: number) => sidePadding + index / lastHour * plotWidth;
-  const y = (value: number) => plotBottom - value / ceiling * (plotBottom - plotTop);
+  const y = (value: number) => plotBottom - (value - floor) / (ceiling - floor) * (plotBottom - plotTop);
   const currentX = x(hour);
 
   const pickHour = (event: MouseEvent<SVGSVGElement>) => {
@@ -88,13 +112,22 @@ export function ForecastTimeline({ name, predictions, observations, hour, onHour
   }
 
   return (
-    <section className="forecast-timeline" aria-label="時間帯別の予測と実測">
+    <section className="forecast-timeline" data-scope={scope} aria-label="時間帯別の予測と実測">
       <header className="forecast-timeline-header">
-        <h2>{name}</h2>
+        <Segment<"area" | "site"> label="人流の集計単位" value={scope} choose={setScope}
+          options={[["area", "エリア別"], ["site", "地点別"]]} />
+        <h2>{byArea ? areaLabels[layer] + " · 延べ通過" : name}</h2>
         <span className="forecast-timeline-time">{formatTime(hour)} JST</span>
         <div className="forecast-timeline-readings">
-          <span><i className="forecast-key" aria-hidden="true" />予測 <strong>{formatCount(predictions[hour])}</strong></span>
-          <span><i className="observed-key" aria-hidden="true" />実測 <strong>{observations ? formatCount(observations[hour]) : "未到着"}</strong></span>
+          {byArea ? readings.map(({ area, text, coverage }) => (
+            <span key={area} className="area-reading" data-area={area}>
+              <i aria-hidden="true" style={{ borderColor: areaColor(area) }} />
+              {areaName(area)} <strong style={{ color: areaColor(area) }}>{text}</strong> <small>{coverage}</small>
+            </span>
+          )) : <>
+            <span><i className="forecast-key" aria-hidden="true" />予測 <strong>{formatCount(predictions[hour])}</strong></span>
+            <span><i className="observed-key" aria-hidden="true" />実測 <strong>{observations ? formatCount(observations[hour]) : "未到着"}</strong></span>
+          </>}
         </div>
       </header>
       <div className="forecast-timeline-plot" ref={hostRef}>
@@ -111,9 +144,9 @@ export function ForecastTimeline({ name, predictions, observations, hour, onHour
               <stop offset="100%" stopColor="var(--mint)" stopOpacity=".025" />
             </linearGradient>
           </defs>
-          {[0, ceiling / 2, ceiling].map((value) => (
+          {levels.map((value) => (
             <g key={value}>
-              <line className="forecast-grid" x1={sidePadding} x2={x(lastHour)} y1={y(value)} y2={y(value)} />
+              <line className={isDelta && value === 0 ? "forecast-zero" : "forecast-grid"} x1={sidePadding} x2={x(lastHour)} y1={y(value)} y2={y(value)} />
               <text x={sidePadding - 7} y={y(value) + 3} textAnchor="end">{axisCounts.format(value)}</text>
             </g>
           ))}
@@ -123,13 +156,20 @@ export function ForecastTimeline({ name, predictions, observations, hour, onHour
               <text x={x(tick)} y={plotBottom + 16} textAnchor="middle">{formatTime(tick)}</text>
             </g>
           ))}
-          <path d={areaPath(predictions, x, y)} fill={`url(#${gradientId})`} />
-          {observations && <path className="observed-line" d={waveform(observations, x, y)} />}
-          {/* Draw the dashed forecast above observations so both are visible when they overlap. */}
-          <path className="forecast-line" d={waveform(predictions, x, y)} />
+          {byArea ? areas.map(({ area, values }) => (
+            <g key={area} data-series={area} color={areaColor(area)}>
+              <path className="area-line" d={waveform(values, x, y)} />
+              {markers(values, "area-point", 3.8)}
+            </g>
+          )) : <>
+            <path d={areaPath(predictions, x, y)} fill={`url(#${gradientId})`} />
+            {observations && <path className="observed-line" d={waveform(observations, x, y)} />}
+            {/* Keep both lines legible when they overlap. */}
+            <path className="forecast-line" d={waveform(predictions, x, y)} />
+            {markers(predictions, "forecast-point", 3.8)}
+            {observations && markers(observations, "observed-point", 5.5)}
+          </>}
           <line className="forecast-cursor" x1={currentX} x2={currentX} y1={plotTop} y2={plotBottom} />
-          {markers(predictions, "forecast-point", 3.8)}
-          {observations && markers(observations, "observed-point", 5.5)}
         </svg>
       </div>
       <div className="forecast-timeline-controls">
@@ -146,7 +186,7 @@ export function ForecastTimeline({ name, predictions, observations, hour, onHour
           step={1}
           value={hour}
           aria-label="予測時刻"
-          aria-valuetext={`${hour}時台 JST、予測 ${formatCount(predictions[hour])}、実測 ${observations ? formatCount(observations[hour]) : "未到着"}`}
+          aria-valuetext={`${hour}時台 JST、${readout}`}
           onChange={(event) => onHour(Number(event.currentTarget.value))}
         />
         <button type="button" aria-label="次の時刻" disabled={hour >= lastHour} onClick={() => onHour(hour + 1)}>

@@ -344,7 +344,8 @@ export function App() {
             access: showTramAccess ? primaryStops : undefined, accessRadius: radius, focus: focusedStop }} /> :
           <section className="map-frame map-empty" aria-label="観測地点の地図">{locations?.result ? "観測地点はありません。" : "観測地点を取得中…"}</section>}
       </div>
-      {daily && primary ? <ForecastTimeline name={primary.displayName} predictions={reading?.predictions.latest ?? emptyHours}
+      {daily && primary ? <ForecastTimeline sites={sites} rows={daily.sites} layer={layer}
+        name={primary.displayName} predictions={reading?.predictions.latest ?? emptyHours}
         observations={reading?.observations ?? null} hour={hour} onHour={setHour} playing={playing} setPlaying={setPlaying} />
       : <Timeline sites={sites} slots={slots} weather={weather?.result?.items} hour={hour} first={first} setHour={setHour}
         tram={{ feed: tramFeed, network, stops, reference: tramReference, show: showTram }}

@@ -64,6 +64,16 @@ test("shares a single calendar and map with published Chronos-3 Small and Mini, 
   await expect(page.locator(".forecast-count")).toHaveText("0 人");
   await expect(page.locator(".forecast-pair")).toContainText("未到着");
   await expect(page.locator('[data-location="SYN_CAM_01"]')).toHaveAccessibleName("Synthetic CAM 01 予測 0");
+  const byArea = page.getByRole("button", { name: "エリア別", exact: true });
+  const bySite = page.getByRole("button", { name: "地点別", exact: true });
+  const areaA = page.locator('.area-reading[data-area="SYN_A"]');
+  await expect(byArea).toHaveAttribute("aria-pressed", "true");
+  await expect(areaA).toContainText("12 人");
+  await expect(areaA).toContainText("2/2地点");
+  await expect(page.locator('.area-reading[data-area="SYN_B"]')).toContainText("欠測");
+  await expect(page.locator('.forecast-timeline [data-series="SYN_A"] path')).toHaveAttribute("d", /^M/);
+  await expect(page.locator('.forecast-timeline [data-series="SYN_B"] path')).toHaveAttribute("d", "");
+  await bySite.click();
   const forecast = page.locator(".forecast-line");
   const observed = page.locator(".observed-line");
   await expect(forecast).not.toHaveCSS("stroke-dasharray", "none");
@@ -78,6 +88,9 @@ test("shares a single calendar and map with published Chronos-3 Small and Mini, 
   await expect(page.locator(".forecast-count")).toHaveText("12 人");
   await page.getByRole("button", { name: "予測 − 実測" }).click();
   await expect(page.locator(".forecast-map-title")).toContainText("実測未到着");
+  await byArea.click();
+  await expect(areaA).toContainText("未到着");
+  await expect(page.locator(".forecast-zero")).toHaveCount(1);
   await page.locator('.calendar-date[data-date="2026-05-04"]').click();
   await expect(page.locator(".forecast-map-title")).toContainText("Chronos-3 Mini");
   await expect(page.locator(".forecast-map-title")).not.toContainText("Chronos-3 Small");
@@ -85,6 +98,7 @@ test("shares a single calendar and map with published Chronos-3 Small and Mini, 
   await page.locator(".forecast-sources summary").click();
   await expect(page.locator(".forecast-sources")).toContainText("Chronos-3 Mini");
   await page.locator(".forecast-sources summary").click();
+  await bySite.click();
   await page.getByLabel("予測地点").selectOption("SYN_CAM_01");
   // At equal values, draw the dashed line last so the solid line shows through the gaps.
   await expect(observed).toHaveCSS("stroke-dasharray", "none");
@@ -95,10 +109,15 @@ test("shares a single calendar and map with published Chronos-3 Small and Mini, 
   const marker = page.locator('[data-location="SYN_CAM_02"]');
   await expect(marker).toHaveAccessibleName("Synthetic CAM 02 実測 10");
   await expect(marker.locator(".site-label")).toHaveCSS("border-top-style", "solid");
+  await byArea.click();
+  await expect(areaA).toContainText("10 人");
+  await expect(page.getByRole("slider", { name: "予測時刻" })).toHaveAttribute("aria-valuetext", /11時台.*実測.*SYN_A 10 人/);
   await page.screenshot({ path: info.outputPath("forecast-observed.png") });
   await page.getByRole("button", { name: "予測 − 実測" }).click();
   await expect(page.locator('[data-location="SYN_CAM_02"]')).toHaveAttribute("data-change","up");
   await expect(page.locator(".forecast-pair")).toContainText("+2 人");
+  await expect(areaA).toContainText("+2 人");
+  await expect(page.locator(".forecast-zero")).toHaveCount(1);
   await page.getByText("実測との照合", { exact: false }).first().click();
   const scoreTable = page.getByRole("table", { name: "日別の予測精度" });
   await expect(scoreTable.locator("tbody tr", { hasText: "05-05" })).toContainText("Small");
@@ -149,4 +168,36 @@ test("starts on today in Japan even outside the snapshot and honors explicit dat
   await expect(first).toHaveAccessibleName("Synthetic CAM 01 実測 15");
   await expect(page.locator(".forecast-pair")).toContainText("15 人");
   await expect(page.locator(".forecast-scores")).toContainText("0 枠");
+});
+
+test("compares both area curves and signed hourly totals at the map time", async ({ page }, info) => {
+  const sample = syntheticDay("2026-05-05", "2026-05-04", false, "chronos_small");
+  const peak = (hour, center) => Math.max(0, 6 - Math.abs(hour - center));
+  sample.sites.forEach((site, i) => {
+    site.predictions.latest = Array.from({ length: 24 }, (_, h) =>
+      i === 2 ? 9 * peak(h, 14) : (i + 1) * (4 * peak(h, 8) + 3 * peak(h, 18)));
+    site.observations = site.predictions.latest.map(value => i === 2 ? value + 3 : Math.max(value - 2, 0));
+  });
+  await page.clock.setFixedTime(new Date("2026-05-05T01:00:00Z"));
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === "/forecast") return route.fulfill({ json: { days: [sample] } });
+    return route.continue();
+  });
+  await page.goto(target);
+  const timeline = page.locator(".forecast-timeline");
+  const totals = timeline.locator(".area-reading strong");
+  await expect(totals).toHaveText(["48 人", "18 人"]);
+  const curves = timeline.locator(".area-line");
+  await expect(curves).toHaveCount(2);
+  await expect(curves.first()).not.toHaveCSS("stroke", await curves.last().evaluate(el => getComputedStyle(el).stroke));
+  await expect(page.locator("[data-map-ready=true]")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("forecast-areas.png") });
+  await page.getByRole("button", { name: "次の時刻", exact: true }).click();
+  await expect(totals).toHaveText(["36 人", "27 人"]);
+  await page.getByRole("button", { name: "予測 − 実測" }).click();
+  await expect(totals).toHaveText(["+4 人", "-3 人"]);
+  await page.getByRole("button", { name: "地点別", exact: true }).click();
+  await expect(page.getByRole("slider", { name: "予測時刻" })).toHaveValue("11");
 });
