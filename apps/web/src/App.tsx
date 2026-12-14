@@ -7,6 +7,8 @@ import type { ForecastResponse } from "../../../src/contracts/forecast.js";
 import { isIsoDate } from "../../../src/contracts/dates.js";
 import { ForecastPanel, ForecastMapTitle } from "./forecast/ForecastView.js";
 import type { ForecastLayer } from "./forecast/ForecastView.js";
+import { forecastAreas } from "./forecast/areas.js";
+import type { ForecastTarget } from "./forecast/areas.js";
 import { ForecastTimeline } from "./forecast/ForecastTimeline.js";
 import { displayForecastDays, isBacktestDay, withCameraReadings } from "./forecast/analysis.js";
 import { useApi, usePreviewLogout } from "./api/client.js";
@@ -48,6 +50,7 @@ export function App() {
   const [mapChoice, setMapChoice] = useState<Basemap>();
   const [hour, setHour] = useState(fixedHour);
   const [primaryId, setPrimary] = useState("");
+  const [forecastArea, setForecastArea] = useState<string | null>("1");
   const [today] = useState(() => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date()));
   const dates = useApi<AnalyticsResult<PedestrianDateSummary>>("pedestrian-dates");
   const dayList = dates?.result?.items ?? [];
@@ -107,7 +110,13 @@ export function App() {
   const other = sites.find((site) => site.locationId === otherId && site !== primary) ??
     sites.find((site) => site.areaId !== primary?.areaId) ?? sites.find((site) => site !== primary);
 
+  const areas = useMemo(() => daily ? forecastAreas(sites, daily.sites) : [], [daily, sites]);
+  const area = forecastArea ? areas.find(item => item.areaId === forecastArea) ?? areas[0] : undefined;
   const reading = daily?.sites.find(row => row.locationId === primary?.locationId);
+  const target: ForecastTarget | undefined = area ?? (primary && {
+    areaId: primary.areaId, locationId: primary.locationId, name: primary.displayName,
+    predictions: reading?.predictions.latest ?? emptyHours, observations: reading?.observations ?? null,
+  });
   const baseline = useApi<AnalyticsResult<PedestrianCount>>("pedestrian-counts", sameDay(baselineDate),
     !daily && Boolean(baselineDate) && mode === "difference" && dayMode === "date" && baselineDate !== date);
   const profiles = useApi<AnalyticsResult<PedestrianProfile>>("pedestrian-profiles", { coreHoursOnly: false }, dayMode !== "date");
@@ -206,7 +215,8 @@ export function App() {
   };
   const openSite = (id: string) => {
     setPrimary(id);
-    if (!daily) { setShowRange(true); setDrawer(true); }
+    if (daily) setForecastArea(null);
+    else { setShowRange(true); setDrawer(true); }
   };
   const focusVenue = (venue: Location) => setFocusPoint({ longitude: venue.longitude, latitude: venue.latitude, key: Date.now() });
   const focusStop = (stop: Location) => {
@@ -284,9 +294,7 @@ export function App() {
             </div>
           </details>
         </section>
-        {daily && model && primary ? <ForecastPanel day={daily} days={days} sites={sites} selected={primary}
-          hour={hour} model={model} layer={layer} setLayer={chooseLayer} setPrimary={setPrimary}
-          synthetic={synthetic} basemap={basemap} /> : showForecast && dayMode === "date" && (
+        {!daily && showForecast && dayMode === "date" && (
           <section className="forecast-note">
             <p role="status">{!forecast ? "予測を確認中…" : forecast.error ? "人流予測を読み込めませんでした。"
               : published ? "予測と地図で一致する地点がありません。"
@@ -333,20 +341,24 @@ export function App() {
         </section>
       </aside>
       <div className={daily ? "forecast-map" : "observation-map"} data-layer={daily && layer}>
-        {daily && model && <ForecastMapTitle day={daily} hour={hour} model={model} layer={layer}
-          available={samples.filter(s => (layer === "error" ? s.change.delta : s.value) !== null).length} total={sites.length} />}
+        {daily && model && target && <div>
+          <ForecastPanel day={daily} days={days} sites={sites} areas={areas} selected={target}
+            hour={hour} model={model} layer={layer} setLayer={chooseLayer}
+            setArea={setForecastArea} setPrimary={openSite} synthetic={synthetic} basemap={basemap} />
+          <ForecastMapTitle day={daily} hour={hour} model={model} layer={layer}
+            available={samples.filter(s => (layer === "error" ? s.change.delta : s.value) !== null).length} total={sites.length} />
+        </div>}
         {locations?.result && sites.length ? <PulseMap sites={sites} samples={samples} mode={mapMode} readingKind={readingKind} tilted={view === "tilted"}
           reduced={reducedMotion} maxValue={maxValue} basemap={basemap} setBasemap={setMapChoice}
-          primary={daily || drawer || showRange || (showTram && showTramAccess) ? primary : undefined}
+          primary={(daily && !area) || drawer || showRange || (showTram && showTramAccess) ? primary : undefined}
           comparisonId={drawer && tab === "compare" ? other?.locationId : undefined} radius={showRange ? radius : undefined}
           activeEvents={activeEvents} focusPoint={focusPoint} selectSite={openSite} synthetic={synthetic}
           tram={{ show: showTram, mode: tramMode, stops, network, feed: tramFeed, date: tramDate, hour,
             access: showTramAccess ? primaryStops : undefined, accessRadius: radius, focus: focusedStop }} /> :
           <section className="map-frame map-empty" aria-label="観測地点の地図">{locations?.result ? "観測地点はありません。" : "観測地点を取得中…"}</section>}
       </div>
-      {daily && primary ? <ForecastTimeline sites={sites} rows={daily.sites} layer={layer}
-        name={primary.displayName} predictions={reading?.predictions.latest ?? emptyHours}
-        observations={reading?.observations ?? null} hour={hour} onHour={setHour} playing={playing} setPlaying={setPlaying} />
+      {daily && target ? <ForecastTimeline name={target.name} coverage={target.coverage?.[hour]}
+        predictions={target.predictions} observations={target.observations} hour={hour} onHour={setHour} playing={playing} setPlaying={setPlaying} />
       : <Timeline sites={sites} slots={slots} weather={weather?.result?.items} hour={hour} first={first} setHour={setHour}
         tram={{ feed: tramFeed, network, stops, reference: tramReference, show: showTram }}
         setFirst={(value) => { setFirst(value); setHour((current) => Math.max(current, value)); }} playing={playing} setPlaying={setPlaying} />}

@@ -21,34 +21,31 @@ const rows: ForecastSite[] = [
 ];
 
 describe("forecastAreas", () => {
-  it("aggregates predicted (latest only) in area order with zeros, decimals, missing/extra rows", () => {
-    const res = forecastAreas(sites, rows, "predicted");
-    expect(res.map((r) => [r.area, r.total, r.pending])).toEqual([["B", 3, false], ["A", 2, false], ["C", 2, false]]);
-    expect(res[0]?.values.slice(0, 6)).toEqual([0, 3.75, 14, 5, 7, null]);
-    expect(res[0]?.valid.slice(0, 6)).toEqual([2, 2, 2, 1, 1, 0]);
-    expect(res[1]?.values.slice(0, 2)).toEqual([3, null]);
-    expect(res[1]?.valid.slice(0, 2)).toEqual([1, 0]);
+  it("matches the same cameras for both curves before summing, keeping zero and decimals", () => {
+    const result = forecastAreas(sites, rows);
+    expect(result.map(area => area.areaId)).toEqual(["B", "A", "C"]);
+    expect(result[0]?.predictions.slice(0, 6)).toEqual([0, 1.25, 10, 5, 7, null]);
+    expect(result[0]?.observations?.slice(0, 6)).toEqual([0, 0.5, 15, null, null, null]);
+    expect(result[0]?.coverage?.slice(0, 6)).toEqual([...Array(5).fill("1/3地点"), "0/3地点"]);
+    expect(result[2]?.predictions.slice(0, 3)).toEqual([2, 5, 13]);
+    expect(result[2]?.observations?.slice(0, 3)).toEqual([9, 0, 15]);
+    expect(result[2]?.coverage?.slice(0, 3)).toEqual(["2/2地点", "1/2地点", "2/2地点"]);
   });
-  it("aggregates observed with zero valid, partial missing, and area-wide pending", () => {
-    const res = forecastAreas(sites, rows, "observed");
-    expect(res.map((r) => r.pending)).toEqual([false, true, false]);
-    expect(res[0]?.values.slice(0, 6)).toEqual([0, 0.5, 15, null, 8, null]);
-    expect(res[0]?.valid.slice(0, 6)).toEqual([1, 1, 1, 0, 1, 0]);
-    expect(res[1]).toEqual({ area: "A", total: 2, values: h(), valid: Array(24).fill(0), pending: true });
+
+  it("shows forecasts alone while waiting for readings and distinguishes arrived gaps", () => {
+    const result = forecastAreas(sites, rows);
+    expect(result[1]?.observations).toBeNull();
+    expect(result[1]?.predictions).toEqual(h({ 0: 3 }));
+    expect(result[1]?.coverage?.[0]).toBe("1/2地点");
+    const onlyNull: ForecastSite[] = [{ locationId: "a1", predictions: { latest: h() }, observations: h() }];
+    expect(forecastAreas(sites, onlyNull)[1]?.observations).toEqual(h());
+    expect(forecastAreas([], rows)).toEqual([]);
   });
-  it("aggregates paired error (predicted - observed) with signs, zeros, and unpaired exclusion", () => {
-    const res = forecastAreas(sites, rows, "error");
-    expect(res.map((r) => r.pending)).toEqual([false, true, false]);
-    expect(res[0]?.values.slice(0, 6)).toEqual([0, 0.75, -5, null, null, null]);
-    expect(res[0]?.valid.slice(0, 6)).toEqual([1, 1, 1, 0, 0, 0]);
-    expect(res[2]?.values.slice(0, 4)).toEqual([-7, 5, -2, null]);
-    expect(res[2]?.valid.slice(0, 4)).toEqual([2, 1, 2, 0]);
-  });
-  it("sets pending false when observations array arrived with all-null slots", () => {
-    const onlyNull: ForecastSite[] = [{ locationId: "s1", predictions: { latest: h() }, observations: h() }];
-    expect(forecastAreas([{ locationId: "s1", areaId: "Z" }], onlyNull, "observed")[0])
-      .toEqual({ area: "Z", total: 1, values: h(), valid: Array(24).fill(0), pending: false });
-    expect(forecastAreas([{ locationId: "s1", areaId: "Z" }], onlyNull, "error")[0]?.pending).toBe(false);
-    expect(forecastAreas([], rows, "predicted")).toEqual([]);
+
+  it("keeps observations when the entire forecast is absent and labels the two areas", () => {
+    const result = forecastAreas([{ locationId: "b1", areaId: "1" }, { locationId: "c1", areaId: "2" }], rows);
+    expect(result.map(area => area.name)).toEqual(["駅前エリア", "総曲輪エリア"]);
+    expect(result[0]?.predictions[4]).toBeNull();
+    expect(result[0]?.observations?.[4]).toBe(8);
   });
 });

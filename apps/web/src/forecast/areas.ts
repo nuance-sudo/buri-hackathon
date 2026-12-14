@@ -1,51 +1,59 @@
 import type { ForecastSite } from "../../../../src/contracts/forecast.js";
+import { areaName } from "../pulse/analysis.js";
 
-export type ForecastAreaLayer = "predicted" | "observed" | "error";
-export interface ForecastAreaSeries {
-  area: string;
-  total: number;
-  values: (number | null)[];
-  valid: number[];
-  pending: boolean;
-}
-
-const HOURS = 24;
-
-function slotValue(row: ForecastSite | undefined, layer: ForecastAreaLayer, hour: number): number | null {
-  if (!row) return null;
-  const pred = row.predictions.latest?.[hour] ?? null;
-  if (layer === "predicted") return pred;
-  const obs = row.observations?.[hour] ?? null;
-  if (layer === "observed") return obs;
-  return pred !== null && obs !== null ? pred - obs : null;
+export interface ForecastTarget {
+  areaId: string;
+  locationId?: string;
+  name: string;
+  predictions: (number | null)[];
+  observations: (number | null)[] | null;
+  coverage?: string[];
 }
 
 export function forecastAreas(
   sites: readonly { locationId: string; areaId: string }[],
   rows: readonly ForecastSite[],
-  layer: ForecastAreaLayer,
-): ForecastAreaSeries[] {
+): ForecastTarget[] {
   const byArea = new Map<string, string[]>();
   for (const site of sites) {
     const ids = byArea.get(site.areaId);
     if (ids) ids.push(site.locationId);
     else byArea.set(site.areaId, [site.locationId]);
   }
-  const rowById = new Map<string, ForecastSite>(rows.map((row) => [row.locationId, row]));
+  const rowById = new Map(rows.map(row => [row.locationId, row]));
   return [...byArea].map(([area, ids]) => {
-    const values = new Array<number | null>(HOURS).fill(null);
-    const valid = new Array<number>(HOURS).fill(0);
-    let hasObservations = false;
-    for (const id of ids) {
-      const row = rowById.get(id);
-      if (row?.observations != null) hasObservations = true;
-      for (let hour = 0; hour < HOURS; hour++) {
-        const value = slotValue(row, layer, hour);
-        if (value === null) continue;
-        values[hour] = (values[hour] ?? 0) + value;
-        valid[hour]++;
+    const members = ids.map(id => rowById.get(id));
+    const predictions: (number | null)[] = [];
+    const observations: (number | null)[] = [];
+    const coverage: string[] = [];
+    for (let hour = 0; hour < 24; hour++) {
+      let predicted = 0, observed = 0, paired = 0;
+      let forecastOnly = 0, actualOnly = 0, forecasts = 0, actuals = 0;
+      for (const row of members) {
+        const p = row?.predictions.latest?.[hour];
+        const o = row?.observations?.[hour];
+        if (p != null && o != null) {
+          predicted += p;
+          observed += o;
+          paired++;
+        } else if (p != null) {
+          forecastOnly += p;
+          forecasts++;
+        } else if (o != null) {
+          actualOnly += o;
+          actuals++;
+        }
       }
+      // Compare the same cameras. Without a match keep the forecast, or just the actual if no forecast exists.
+      predictions.push(paired ? predicted : forecasts ? forecastOnly : null);
+      observations.push(paired ? observed : !forecasts && actuals ? actualOnly : null);
+      coverage.push(`${paired || forecasts || actuals}/${ids.length}地点`);
     }
-    return { area, total: ids.length, values, valid, pending: layer !== "predicted" && !hasObservations };
+    return {
+      areaId: area,
+      name: area === "1" ? "駅前エリア" : areaName(area),
+      predictions, coverage,
+      observations: members.some(row => row?.observations != null) ? observations : null,
+    };
   });
 }

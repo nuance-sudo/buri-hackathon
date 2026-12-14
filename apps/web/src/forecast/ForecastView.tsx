@@ -1,6 +1,8 @@
+import { useRef } from "react";
 import type { ForecastDay } from "../../../../src/contracts/forecast.js";
+import type { ForecastTarget } from "./areas.js";
 import type { Location } from "../../../../src/contracts/models.js";
-import { difference, fmt, percent, signed } from "../pulse/analysis.js";
+import { fmt, percent } from "../pulse/analysis.js";
 import { BASEMAPS } from "../pulse/basemaps.js";
 import type { Basemap } from "../pulse/basemaps.js";
 import { Icon, Segment } from "../pulse/ui.js";
@@ -20,8 +22,10 @@ type ForecastSelection = {
 type ForecastPanelProps = ForecastSelection & {
   days: ForecastDay[];
   sites: readonly Location[];
-  selected: Location;
+  selected: ForecastTarget;
+  areas: readonly ForecastTarget[];
   setLayer: (layer: ForecastLayer) => void;
+  setArea: (id: string) => void;
   setPrimary: (id: string) => void;
   synthetic: boolean;
   basemap: Basemap;
@@ -57,36 +61,34 @@ function Scores({ day, days }: { day: ForecastDay; days: ForecastDay[] }) {
   </details>;
 }
 
-export function ForecastPanel({ day, days, sites, selected, hour, model, layer, setLayer, setPrimary,
+export function ForecastPanel({ day, days, sites, areas, selected, hour, model, layer, setLayer, setArea, setPrimary,
   synthetic, basemap }: ForecastPanelProps) {
   const backtest = !synthetic && isBacktestDay(day);
   const modelName = forecastModelName(day.primary);
-  const row = day.sites.find(site => site.locationId === selected.locationId);
-  const prediction = row?.predictions[model.id]?.[hour] ?? null;
-  const observation = row?.observations?.[hour] ?? null;
-  const { delta } = difference(prediction, observation);
+  const dialog = useRef<HTMLDialogElement>(null);
   const base = BASEMAPS[basemap];
   const issuedLabel = backtest ? "過去検証（気象補正なし）"
     : day.publishedAs === "outlook" ? "雨・雪・行事を考慮"
     : day.publishedAs === "weather" ? "降水・行事を考慮"
     : day.publishedAs === "chronos_event" ? "前年行事を考慮" : "初回版";
   const hasWeatherAdjustment = !backtest && (day.publishedAs === "outlook" || day.publishedAs === "weather");
-  return <section className="forecast-panel" data-layer={layer} aria-label="人流予測の設定と結果">
-    <div className="forecast-row"><h2>人流予測</h2>
-      <span>{synthetic ? "合成データ" : backtest ? "過去検証" : "事前発行"} · JST</span>
-    </div>
+  return <section className="forecast-toolbar" aria-label="予測の表示設定">
+    <Segment label="予測エリア" value={selected.areaId} choose={setArea}
+      options={areas.map(area => [area.areaId, area.name])} />
+    <select aria-label="予測地点" value={selected.locationId ?? ""}
+      onChange={event => event.target.value ? setPrimary(event.target.value) : setArea(selected.areaId)}>
+      <option value="">エリア全体</option>
+      {sites.filter(site => site.areaId === selected.areaId).map(site =>
+        <option key={site.locationId} value={site.locationId}>{site.displayName}</option>)}
+    </select>
     <Segment label="予測地図の表示" value={layer} choose={setLayer} options={layers} />
-    <div className="forecast-reading">
-      <select aria-label="予測地点" value={selected.locationId} onChange={event => setPrimary(event.target.value)}>
-        {sites.map(site => <option key={site.locationId} value={site.locationId}>{site.displayName}</option>)}
-      </select>
-      <div className="forecast-row"><b>{hour}時台の予測</b><span>{issuedLabel}</span></div>
-      <div className="forecast-count">{prediction === null ? <b>予測なし</b> : <><strong>{count(prediction)}</strong> 人</>}</div>
-      <div className="forecast-pair">
-        <div>実測<b>{!row?.observations ? "未到着" : observation === null ? "欠測" : fmt(observation, " 人")}</b></div>
-        <div>予測 − 実測<b>{delta === null ? "算出不可" : signed(delta, " 人")}</b></div>
+    <button type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>精度・出典</button>
+    <dialog className="forecast-panel" ref={dialog} aria-label="予測精度と出典">
+      <div className="forecast-row">
+        <h2>{day.day} · {synthetic ? "合成データ" : backtest ? "過去検証" : "事前発行"}</h2>
+        <button type="button" aria-label="精度・出典を閉じる" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
       </div>
-    </div>
+      <p>{modelName} · {issuedLabel} · JST</p>
     {backtest && <p className="forecast-backtest-note" role="note">
       対象日の2日前までの28日分の通過数を使い、<time dateTime={model.issuedAt}>{fullStamp(model.issuedAt)} JST</time> に再計算しました。
     </p>}
@@ -101,8 +103,10 @@ export function ForecastPanel({ day, days, sites, selected, hour, model, layer, 
       <p>モデル版　{model.version}</p>
       <p>{synthetic ? "動作確認用の合成値です。" : <>人流は<a href="https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html" target="_blank" rel="noreferrer">富山市 AI カメラ人流データ</a>の延べ通過数。{hasWeatherAdjustment && <>気象補正は気象庁・Open-Meteo の予報等を加工（<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>）。</>}地点は参照座標です。</>}</p>
       <p>{base.url ? <a href={base.url} target="_blank" rel="noreferrer">{base.source}</a> : base.source}</p>
+      {selected.coverage && <p>エリアの予測と実測は同じ時刻に両方がそろう地点で合計します。照合できない時刻は予測のみ、予測がない場合は実測のみを表示します。</p>}
       <p>予測人数は整数に丸めて表示し、誤差は丸める前の値から算出します。{!backtest && "過去検証の結果は含みません。"}</p>
     </details>
+    </dialog>
   </section>;
 }
 
