@@ -8,7 +8,7 @@ import { isIsoDate } from "../../../src/contracts/dates.js";
 import { ForecastPanel, ForecastMapTitle } from "./forecast/ForecastView.js";
 import type { ForecastLayer } from "./forecast/ForecastView.js";
 import { ForecastTimeline } from "./forecast/ForecastTimeline.js";
-import { publishedCpuDays, withCameraReadings } from "./forecast/analysis.js";
+import { displayForecastDays, isBacktestDay, withCameraReadings } from "./forecast/analysis.js";
 import { useApi, usePreviewLogout } from "./api/client.js";
 import { averageSlots, difference, fmt, measuredSlots, slotAt, uniqueSources } from "./pulse/analysis.js";
 import { initialBasemap } from "./pulse/basemaps.js";
@@ -58,7 +58,7 @@ export function App() {
   const showForecast = !teamPreview || dates?.result?.dataClassification === "observed";
   const [layer, setLayer] = useState<ForecastLayer>("predicted");
   const forecast = useApi<ForecastResponse>("forecast", undefined, showForecast);
-  const days = useMemo(() => publishedCpuDays(forecast?.result?.days ?? []), [forecast?.result]);
+  const days = useMemo(() => displayForecastDays(forecast?.result?.days ?? []), [forecast?.result]);
   const forecastDates = useMemo(() => days.map(day => day.day), [days]);
   const [mode, setMode] = useState<Mode>("pulse");
   const [dayMode, setDayMode] = useState<DayMode>("date");
@@ -242,7 +242,7 @@ export function App() {
           onClick={() => { if (!drawer) setTab("context"); setDrawer(!drawer); }}>
           <Icon name="layers" />{drawer ? "詳細を閉じる" : <><span>都市プロファイル／</span>詳細を開く</>}</button>
         {!!classNames.length && <span className="classification" aria-label="データ区分" title={String(classification)}>
-          <i />{synthetic ? "合成データ" : daily ? "人流予測" : classNames.join(" / ")}</span>}
+          <i />{synthetic ? "合成データ" : daily?.recalculated ? "過去検証" : daily ? "人流予測" : classNames.join(" / ")}</span>}
         {logout && <button type="button" className="preview-logout" onClick={logout}>ログアウト</button>}
       </div>
     </header>
@@ -272,7 +272,9 @@ export function App() {
               {dayMode === "date" && (
                 <>
                   <Calendar days={dayList} events={eventList} venues={venues} selectedDate={date} baselineDate={daily ? "" : baselineDate}
-                    today={today} forecastDates={forecastDates} onSelect={chooseDate} onFocusVenue={focusVenue} />
+                    today={today} forecastDates={forecastDates}
+                    backtestDates={days.filter(isBacktestDay).map(day => day.day)}
+                    onSelect={chooseDate} onFocusVenue={focusVenue} />
                   {!daily && dayList.length > 0 && <label>比較基準日<select aria-label="比較基準日" value={baselineDate} onChange={(event) => setBaselineChoice(event.target.value)}>
                     {[...dayList].reverse().map((day) => <option key={day.observedDateJst} value={day.observedDateJst}>
                       {day.observedDateJst}（{day.dayOfWeekJa}）</option>)}

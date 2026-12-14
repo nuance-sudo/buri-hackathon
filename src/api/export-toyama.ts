@@ -5,17 +5,20 @@ import { zipSync } from "fflate";
 import { FabricLakehouseSnapshotAdapter } from "../adapters/fabric-snapshot.js";
 import { FABRIC_MANIFEST } from "../adapters/storage.js";
 import { LocationType } from "../contracts/enums.js";
+import { previewBacktest } from "./preview-backtest.js";
+import { predict } from "../passages/runtime.js";
 import { readLocalForecast } from "./local-forecast.js";
 import { prototypeEvents } from "./preview-toyama.js";
 import { digest, openToyamaArchive, parquetFiles } from "./toyama-archive.js";
 
 const { values } = parseArgs({ options: {
+  fabric: { type: "string" }, "backtest-from": { type: "string" }, "backtest-to": { type: "string" },
   output: { type: "string" }, "forecast-root": { type: "string" },
 } });
 if (!values.output || !(await realpath(dirname(values.output)) + sep).startsWith(resolve(".artifacts") + sep)) {
   throw new Error("Specify --output in an existing directory inside .artifacts");
 }
-const root = ".artifacts/real-2026-full/fabric-v2";
+const root = values.fabric ?? ".artifacts/real-2026-full/fabric-v2";
 const manifest = await readFile(join(root, FABRIC_MANIFEST));
 const files: Record<string, Uint8Array> = { [FABRIC_MANIFEST]: manifest };
 for (const [path, sha] of parquetFiles(JSON.parse(manifest.toString()))) {
@@ -31,9 +34,19 @@ files["parking-reference.json"] = await readFile("data/reference/toyama_municipa
 files["tram-network.json"] = await readFile("data/reference/toyama_tram_network.json");
 const json = (value: unknown) => Buffer.from(JSON.stringify(value));
 files["events.json"] = json(prototypeEvents(await readFile("docs/map-prototype.html", "utf8")));
-files["forecast.json"] = json(await readLocalForecast(values["forecast-root"]));
+const forecast = await readLocalForecast(values["forecast-root"]);
 const local = new FabricLakehouseSnapshotAdapter(root);
 try {
+  const from = values["backtest-from"];
+  const to = values["backtest-to"];
+  if (from !== undefined || to !== undefined) {
+    if (!from || !to || forecast.days.some(({ day }) => day >= from && day <= to)) {
+      throw new Error("Supply both backtest dates outside the published period");
+    }
+    forecast.days.push(...await previewBacktest(local, from, to, predict));
+    forecast.days.sort((a, b) => b.day.localeCompare(a.day));
+  }
+  files["forecast.json"] = json(forecast);
   files["dates.json"] = json(await local.listPedestrianDates());
 } finally {
   await local.close();

@@ -1,23 +1,41 @@
 import type { PedestrianCount } from "../../../../src/contracts/models.js";
 import type { ForecastDay } from "../../../../src/contracts/forecast.js";
 
+export function isBacktestDay(day: ForecastDay): boolean {
+  return day.recalculated === true && day.publishedAs === "backtest";
+}
+
 // Compare the same observed slots, excluding overnight hours and intraday updates.
+// Backtest days are recalculated after the target date, so score only their latest series.
 export function commonScores(day: ForecastDay) {
-  const models = day.models.filter(model => model.issuedAt.slice(0, 10) < day.day);
+  const models = isBacktestDay(day)
+    ? day.models.filter(model => model.id === "latest").slice(0, 1)
+    : day.models.filter(model => model.issuedAt.slice(0, 10) < day.day);
   const sums = models.map(() => 0);
   let total = 0;
   let count = 0;
-  for (const site of day.sites) {
-    site.observations?.forEach((value, hour) => {
-      if (hour < 5 || value === null || !models.every(model => site.predictions[model.id]?.[hour] != null)) return;
-      total += value;
-      count++;
-      models.forEach((model, i) => { sums[i] += Math.abs(site.predictions[model.id][hour]! - value); });
-    });
+  if (models.length) {
+    for (const site of day.sites) {
+      site.observations?.forEach((value, hour) => {
+        if (hour < 5 || value === null || !models.every(model => site.predictions[model.id]?.[hour] != null)) return;
+        total += value;
+        count++;
+        models.forEach((model, i) => { sums[i] += Math.abs(site.predictions[model.id][hour]! - value); });
+      });
+    }
   }
   return { count, rows: models.map((model, i) => ({
     model, mae: count ? sums[i] / count : null, wape: total ? sums[i] / total : null,
   })) };
+}
+
+export function dailyScoreHistory(day: ForecastDay, days: ForecastDay[]) {
+  const backtest = isBacktestDay(day);
+  return days.flatMap(entry => {
+    if (isBacktestDay(entry) !== backtest) return [];
+    const { rows, count } = commonScores(entry);
+    return count && rows.length ? [{ ...rows[0], day: entry.day, primary: entry.primary, count }] : [];
+  });
 }
 
 const cpuModels = new Map<string, { full: string; short: string }>([
@@ -47,6 +65,23 @@ export function publishedCpuDays(days: ForecastDay[]): ForecastDay[] {
       sites: day.sites.map(site => ({ ...site, predictions: { latest: site.predictions.latest } })),
     }];
   }).sort((a, b) => b.day.localeCompare(a.day));
+}
+
+/** Combine published CPU days with eligible Chronos-3 Small backtest days, prioritizing published days on duplicates. */
+export function displayForecastDays(days: ForecastDay[]): ForecastDay[] {
+  const published = publishedCpuDays(days);
+  const seen = new Set(published.map(day => day.day));
+  const backtests = days.flatMap((day): ForecastDay[] => {
+    if (!isBacktestDay(day) || day.primary !== "chronos_small" || seen.has(day.day)) return [];
+    const model = day.models.find(m => m.id === "latest");
+    if (!model || !day.sites.length || day.sites.some(site => site.predictions.latest?.length !== 24)) return [];
+    seen.add(day.day);
+    return [{
+      ...day, models: [model],
+      sites: day.sites.map(site => ({ ...site, predictions: { latest: site.predictions.latest } })),
+    }];
+  });
+  return [...published, ...backtests].sort((a, b) => b.day.localeCompare(a.day));
 }
 
 // Show already available camera readings while the daily evaluation ledger catches up.

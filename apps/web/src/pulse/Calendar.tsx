@@ -17,6 +17,7 @@ interface Props {
   venues: readonly Location[];
   today: string;
   forecastDates: readonly string[];
+  backtestDates?: readonly string[];
   selectedDate: string;
   baselineDate: string;
   onSelect: (date: string) => void;
@@ -31,7 +32,7 @@ function formatSessionWindow(session: EventSession): string {
   return "終日 / 時刻枠未記載";
 }
 
-export function Calendar({ days, events, venues, today, forecastDates, selectedDate, baselineDate, onSelect, onFocusVenue }: Props) {
+export function Calendar({ days, events, venues, today, forecastDates, backtestDates = [], selectedDate, baselineDate, onSelect, onFocusVenue }: Props) {
   const byDate = useMemo(() => new Map(days.map((day) => [day.observedDateJst, day])), [days]);
   const forecastByDate = useMemo(() => new Set(forecastDates), [forecastDates]);
   const venueById = useMemo(() => new Map(venues.map((venue) => [venue.locationId, venue])), [venues]);
@@ -126,6 +127,7 @@ export function Calendar({ days, events, venues, today, forecastDates, selectedD
           const isSelected = key === selectedDate;
           const isBaseline = key === baselineDate;
           const hasForecast = forecastByDate.has(key);
+          const backtest = backtestDates.includes(key);
           if (!entry && !isToday && !isSelected && !isBaseline && !hasForecast && !dayEvents.length) {
             return (
               <span key={key} className="calendar-date calendar-empty">
@@ -147,7 +149,7 @@ export function Calendar({ days, events, venues, today, forecastDates, selectedD
             ...dayEvents.map((e) => e.event.eventName),
             isBaseline ? "比較基準日" : "",
             observationLabel,
-            hasForecast ? "予測あり" : "",
+            backtest ? "過去検証あり" : hasForecast ? "予測あり" : "",
           ].filter(Boolean).join(" · ");
           return (
             <button
@@ -161,6 +163,7 @@ export function Calendar({ days, events, venues, today, forecastDates, selectedD
               data-holiday={entry?.isNationalHoliday ? "" : undefined}
               data-missing={entry?.totalPassingCount === null ? "" : undefined}
               data-forecast={hasForecast ? "" : undefined}
+              data-backtest={backtest ? "" : undefined}
               aria-current={isToday ? "date" : undefined}
               aria-pressed={isSelected}
               aria-label={label}
@@ -190,7 +193,8 @@ export function Calendar({ days, events, venues, today, forecastDates, selectedD
         <span><b className="evt-key">催事</b> イベント日</span>
         <span><b className="sel-key">■</b> 選択日</span>
         {baselineDate && <span><b className="base-key">┄</b> 基準日</span>}
-        {forecastDates.length > 0 && <span><i className="forecast-key" aria-hidden="true" /> 予測あり</span>}
+        {forecastDates.length > backtestDates.length && <span><i className="forecast-key" aria-hidden="true" /> 予測あり</span>}
+        {backtestDates.length > 0 && <span><i className="forecast-key backtest-key" aria-hidden="true" /> 過去検証</span>}
       </p>
       {selectedEvents.length > 0 && (
         <div className="event-summary" aria-label="選択日のイベント">

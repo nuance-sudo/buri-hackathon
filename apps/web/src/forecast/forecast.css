@@ -57,6 +57,12 @@
 .forecast-map > .map-frame { min-height: 0; border-width: 1px 0 0; border-radius: 0; }
 .forecast-map[data-layer="predicted"] { --reading-color: var(--mint); --reading-line: dashed; }
 .forecast-map[data-layer="observed"] { --reading-color: var(--amber); --reading-line: solid; }
+/* Leave room for both the absolute and percentage errors. Wrap the site name first. */
+.forecast-map[data-layer="error"] .map-point .site-label {
+  max-width: min(244px, 80vw);
+  overflow-wrap: anywhere;
+}
+.forecast-map[data-layer="error"] .map-point .site-label b { flex: none; }
 /* The label border distinguishes prediction from observation. */
 .forecast-map .map-point .site-label { border-style: var(--reading-line, solid); }
 .forecast-map .map-point[data-focus="primary"] .site-label {
