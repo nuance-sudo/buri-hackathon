@@ -47,3 +47,38 @@ python -m tools.forecast.rain_blend --input "$base/input.csv" --rain "$base/rain
 ```
 
 計算結果は `blend.csv`、選定候補・集計・入力ハッシュ・予報の取得モードは `blend.metrics.json` に出力する。実測、前週値、Chronos、全候補がそろう地点時間を共通の母集団とする。0〜4時台は別集計。MAE は絶対誤差の平均、WAPE は絶対誤差合計を実測合計で割った百分率（分母0は未定義）、bias は予測から実測を引いた差の平均。
+
+## Small
+
+[#69](https://github.com/nuance-sudo/buri-hackathon/issues/69) の過去検証。**Small 単体から降水・地点別補正までで WAPE は 3.50 ポイント改善**した。補正後の Mini との差は 0.10 ポイント。次の並行検証には Small の combined を推奨する。WAPE 20% 未満には届かなかった。
+
+| 方式 | 11/1〜12/5 WAPE | MAE（人） | bias（人） | 12/6〜12 WAPE | MAE（人） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 過去4週平均 | 29.48% | 69.52 | +21.31 | 25.61% | 55.27 |
+| Mini | 26.42% | 62.30 | +1.67 | 25.21% | 54.41 |
+| Small | 25.97% | 61.23 | +4.30 | 24.67% | 53.24 |
+| Base（保存済み） | 25.75% | 60.72 | +6.54 | — | — |
+| Mini ＋ 従来 LightGBM | 25.02% | 58.99 | +3.39 | 24.25% | 52.33 |
+| Small ＋ 従来 LightGBM | 24.80% | 58.48 | +4.71 | 24.09% | 52.00 |
+| Mini combined | 22.56% | 53.20 | +6.02 | 23.72% | 51.20 |
+| **Small combined** | **22.46%** | **52.97** | **+6.66** | **23.69%** | **51.13** |
+
+2026年の5〜23時台。27地点の全枠のうち、実測・7日前実測と全候補が揃った14,820/17,955枠（82.5%）と3,458/3,591枠（96.3%）を比較した。単体比較の16,302枠とは異なる。補正後の Small が Mini より良かったのは順に26地点中19地点と9地点。追加週の改善は一部の地点に偏った。
+
+- 11/1の発行時に使える10/1〜30の14,649枠で、従来 LightGBM の比率と、地点補正後に混ぜる気象 LightGBM の比率を各0〜100%の25ポイント刻みで個別に探索。後者の探索では前者を50%に固定した。MAE 最小はどちらも50%。既に分析した期間のため、未知の期間での確認は残る。
+- 雪予報と前日積雪は12/6〜12のみ保存版があり、補正対象は0枠。雪の日の効果は未判定。[試合補正](forecast-events.md)も前日までの取得を確認できた予定は0件。公表日だけで再現すると、試合前後の各84枠で WAPE が26.77%から28.51%、23.89%から28.78%に悪化した。
+- 予報は事後取得した過去の版。日次発行台帳、当日午後の更新、地下道配分は対象外。運用版の切替は行っていない。
+
+### 再現手順
+
+実行IDは `issue-69-20261214`。上記の Mini 実験一式を `$base` に置き、木の予測ファイル名を `predictions.csv` に揃える。`$PY` は [Chronos 環境](forecast-backtest.md) に pandas を追加した Python、`CHRONOS_MODEL_DIR` は固定版 Small の重みを置いたディレクトリ。追加の保存資料は雪モデル、気象の再現入力と同階層の `provenance.json`、予定台帳、任意の Base 比較 CSV。実データは Git 管理外。
+
+```sh
+HF_HUB_OFFLINE=1 "$PY" -m tools.forecast.ensemble_predict "$base/input.csv" "$base/small.csv"
+python -m tools.forecast.ensemble_study --study "$base" --small "$base/small.csv" \
+  --snow "$base/snow.json" --archive "$base/inputs.json" --calendar "$base/calendar.json" \
+  --base "$base/paired.csv" --output .artifacts/issue-69-20261214
+python -m unittest tools.forecast.test_ensemble_study tools.forecast.test_ensemble_adjust
+```
+
+`run.json` にモデル版・探索結果・ハッシュ、`scores.csv` に日付・地点・時台・降水予報（0.5 mm 以上、未満、欠測）・雪・試合別の成績を出力する。

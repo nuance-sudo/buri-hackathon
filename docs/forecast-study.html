@@ -45,7 +45,15 @@ h3{font-size:20px;line-height:1.55}
 .stat{display:flex;align-items:baseline;color:var(--teal);line-height:1.12;gap:4px;font-weight:bold;font-size:21px;margin:3px 0 12px}
 .stat b{font-size:clamp(60px,6.35vw,80px);letter-spacing:-.05em}
 .stat span{font-size:36px}
-#base .note+h3{margin-top:18px}
+#ensemble{display:grid;grid-template-columns:1fr 1.12fr;gap:24px;align-items:center;margin:18px 0 24px}
+#ensemble p{font-size:15px;margin-top:6px}
+#ensemble th,#ensemble td{padding:5px 8px}
+#ensemble b,#ensemble a{white-space:nowrap}
+#ensemble tr:last-child{font-weight:bold;color:var(--teal);background:var(--wash)}
+@media screen and (max-width:760px){
+#ensemble{grid-template-columns:1fr;gap:12px}
+#ensemble th,#ensemble td{font-size:13px;padding:6px 3px}
+}
 .score{display:grid;grid-template-columns:155px 1fr 62px 80px;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--sub);font-size:16px}
 .score>:nth-child(n+3),.score>span{text-align:right}
 .score>span:first-child{text-align:left}
@@ -178,6 +186,10 @@ nav>div{padding:9px 4% 5px}html{scroll-padding-top:103px}
 @page{size:A4 landscape;margin:0}
 @media print{
 *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+#base .score{padding-block:6px}
+#base .results,#base .flow,#ensemble{margin-block:10px}
+#ensemble th,#ensemble td{padding-block:3px}
+#base .foot{margin-top:8px}
 body{font-size:15px;background:white;zoom:.88}nav,.hour input,.print-hide{display:none}
 section{padding:34px 5.5% 31px;margin:0;break-before:page;min-height:237mm}section:first-child{break-before:auto}
 .cover{margin:0 -6.2% 25px;padding:24px 6.2% 28px}.cover>svg{width:48%}h1{font-size:46px;margin:10px 0}
@@ -423,7 +435,17 @@ h2{font-size:32px}h3{font-size:19px}.lead{margin:8px 0 16px;font-size:16px}
 <div class="score"><b>Chronos-3 Base</b><i style="--v:77.54%"></i><b>62.03</b><span>26.01%</span></div>
 <figcaption>2026年11月1日〜12月5日のうち33日 × 26地点 × 5〜23時台の19時間。共通16,302枠をCPUで比較しました。棒は0〜80人。気象・行事の補正前の値です。</figcaption>
 </div></div>
-<div class="note"><b>第1章でMiniが62.30人だった理由</b>　4方式すべてを比べられる14,820枠に絞ったためです。その枠にそろえるとBaseは60.72人で、Miniより2.54%改善しました。改善率は丸める前の値で計算しています。</div>
+<div id="ensemble">
+<div><h3>Smallに降水・地点別補正を加えると？</h3>
+<p>第3章と同じ14,820枠で、WAPEはSmall単体から<b class="teal">3.50ポイント</b>改善。補正後のMiniとの差は0.10ポイントでした。</p>
+<p>12月6〜12日の3,458枠でもSmallは24.67%から23.69%に改善。Miniの補正後は23.72%でした。<a href="forecast-rain.md#small">比較条件と限界</a></p></div>
+<table aria-label="11月1日〜12月5日の共通14,820枠">
+<thead><tr><th>11/1〜12/5</th><th>MAE（人）</th><th>WAPE</th></tr></thead>
+<tbody><tr><td>Small単体</td><td>61.23</td><td>25.97%</td></tr>
+<tr><td>Small＋従来のLightGBM</td><td>58.48</td><td>24.80%</td></tr>
+<tr><td>Mini＋降水・地点別補正</td><td>53.20</td><td>22.56%</td></tr>
+<tr><td>Small＋降水・地点別補正</td><td>52.97</td><td>22.46%</td></tr></tbody>
+</table></div>
 <h3>12月15日分からの予測の流れ（日本時間）</h3>
 <div class="flow">
 <div><h3>前日 21時10分</h3><p>CPUでSmallを実行し、翌日24時間の予測を作ります。雨・雪・前年の行事実績を反映した版も保存します。</p></div>
