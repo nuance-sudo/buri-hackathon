@@ -43,18 +43,17 @@ PULSE と TRAM はローカルと東京のチーム限定プレビューで利�
 
 Chronos-3 Small で翌日の通行量を 1 時間ごとに予測します。駅前・総曲輪のエリア別、または観測地点別に実測と見比べられます。
 
-**過去検証**では、気象補正後の予測と、直近 4 週の同じ曜日・時刻の平均（欠測を除く）を比べました。
+**過去検証**（2026 年 11 月 1 日〜12 月 5 日、26 地点・5〜23 時台の共通 14,820 枠）
 
-| 対象期間 | 予測方法 | MAE | WAPE |
-| --- | --- | ---: | ---: |
-| 12 月 13 日 | 気象補正後 | 74.3 人 | 25.0% |
-| 12 月 13 日 | 直近 4 週平均 | 74.4 人 | 25.1% |
-| 12 月 6〜13 日 | 気象補正後 | 54.8 人 | 24.3% |
-| 12 月 6〜13 日 | 直近 4 週平均 | 57.7 人 | 25.5% |
+| 予測方法 | MAE | WAPE |
+| --- | ---: | ---: |
+| 過去 4 週の同曜日・同時刻平均 | 69.52 人 | 29.48% |
+| Small 単体 | 61.23 人 | 25.97% |
+| Small ＋ LightGBM | 58.48 人 | 24.80% |
+| Mini ＋ LightGBM ＋ 降水・地点別補正 | 53.20 人 | 22.56% |
+| **Small ＋ LightGBM ＋ 降水・地点別補正** | **52.97 人** | **22.46%** |
 
-26 地点の 5〜23 時台を対象に、1 地点・1 時間あたりの平均絶対誤差（MAE）と、絶対誤差の合計を実測の合計で割った割合（WAPE）を算出しました。
-
-[予測の仕組み](docs/forecast-flow.md) · [気象補正の検証条件](docs/aws-preview.md#気象補正前後の比較)
+[予測の仕組み](docs/forecast-flow.md) · [比較条件と検証結果](docs/forecast-rain.md#small) · [12 月 6〜13 日の検証](docs/aws-preview.md#気象補正前後の比較)
 
 ### 地図プロトタイプで試せること
 
@@ -126,7 +125,7 @@ flowchart LR
 | 完了済み（#39） | 気象庁の実測を公式 obsdl CSV に統一し、降雪と多段ヘッダーに対応 |
 | 完了済み（#10〜#11） | MapLibre GL JS 基盤、PULSE、TRAM と電停への直線アクセス分析 |
 | AWS 移行と検証 | S3・Athena・Glue [#45](https://github.com/nuance-sudo/buri-hackathon/issues/45)、Web Functions の比較 [#46](https://github.com/nuance-sudo/buri-hackathon/issues/46)、Amplify と PR プレビュー [#47](https://github.com/nuance-sudo/buri-hackathon/issues/47)、Emulator 拡張 [#48](https://github.com/nuance-sudo/buri-hackathon/issues/48) |
-| 基準モデルの初回比較を完了（#27） | 過去データで Mini と基準モデルを比較。Small のアンサンブルと各補正は同じ評価枠で比較し、WAPE 20% 未満を目標に検証する。 [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) · [追加検証 #69](https://github.com/nuance-sudo/buri-hackathon/issues/69) |
+| 予測モデルを比較（#27・#69） | 補正後の Small は過去検証で WAPE 22.46%。目標は 20% 未満。 [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) · [追加検証 #69](https://github.com/nuance-sudo/buri-hackathon/issues/69) |
 | 実装・短期運用中（#28） | 東京で翌日・当日・午後の予測を CPU の Small に移行。定刻発行と実測到着後の照合を確認する。 [PR #67](https://github.com/nuance-sudo/buri-hackathon/pull/67) · [PR #70](https://github.com/nuance-sudo/buri-hackathon/pull/70) |
 | 予測地図を実装（#35） | 地点・時刻別の予測・実測・差分を表示。版付き JSON 配信、モデル別の指標推移と AI の回答との照合は継続する。 [PR #68](https://github.com/nuance-sudo/buri-hackathon/pull/68) · [#35](https://github.com/nuance-sudo/buri-hackathon/issues/35) |
 | 予測とデータ整備 | 既存人流の更新・予報の保存・予定の確認 [#29](https://github.com/nuance-sudo/buri-hackathon/issues/29) [#30](https://github.com/nuance-sudo/buri-hackathon/issues/30) [#31](https://github.com/nuance-sudo/buri-hackathon/issues/31)、発行時点で使える特徴量 [#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) |
