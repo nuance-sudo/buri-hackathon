@@ -13,7 +13,7 @@ COPY --from=node /var/lang/bin/node /usr/local/bin/node
 COPY --from=node /build/node_modules ./node_modules
 COPY models/ /opt/chronos/
 COPY tools/forecast/chronos.py tools/forecast/intraday.py ./tools/forecast/
-RUN python3 -c 'from tools.forecast.chronos import load_chronos_medians, REVISION; load_chronos_medians(REVISION)' && node --version
+RUN python3 -c 'from tools.forecast.chronos import load_chronos_medians, SMALL_REVISION; load_chronos_medians(SMALL_REVISION)' && node --version
 RUN dnf install -y libgomp && dnf clean all && python3 -m pip install --no-cache-dir lightgbm==4.7.0 pandas==2.3.3 numpy==2.2.6 && python3 -c "import lightgbm,pandas,numpy"
 COPY tools/forecast/rain_model.py tools/forecast/rain_blend.py tools/forecast/rain_daily.py ./tools/forecast/
 COPY tools/forecast/ ./tools/forecast/

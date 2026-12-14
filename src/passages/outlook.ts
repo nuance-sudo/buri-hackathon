@@ -134,8 +134,7 @@ export function readOutlook(root: string, forecast: DayAhead, weather: Supplemen
 }
 
 export function issueOutlook(root: string, day: string, now: () => number, offline: boolean,
-    run: Run<Payload & { base: Series }, SnowRow> = (model, data) => runWeather("snow_live", model, data),
-    onGpuError?: (error: unknown) => void) {
+    run: Run<Payload & { base: Series }, SnowRow> = (model, data) => runWeather("snow_live", model, data)) {
   const model = join(root, "day-ahead", "snow-model.json");
   if (!existsSync(model)) return;
   const forecast = readDayAhead(root, day);
@@ -152,7 +151,7 @@ export function issueOutlook(root: string, day: string, now: () => number, offli
   }
 
   const primary_model = forecast.primary_model ?? "chronos_mini";
-  const gpu = readPublicationGpu(root, forecast, onGpuError);
+  const gpu = primary_model === "chronos_base" ? readPublicationGpu(root, forecast) : undefined;
   if (gpu && timestampJst(gpu.issued_at_jst) > start) throw new Error("GPU forecast follows the outlook");
   if (primary_model === "chronos_base" && (!gpu || gpu.content_sha256 !== forecast.gpu_sha256)) {
     throw new Error("Selected GPU forecast differs from the outlook input");
@@ -205,6 +204,7 @@ export function issueOutlook(root: string, day: string, now: () => number, offli
 }
 
 interface Intraday {
+  metadata?: { model?: string };
   kind: string; target_day_jst: string; issued_at_jst: string; cutoff_jst: string;
   rows: { location_id: string; target_at_jst: string; predicted_count: Count }[];
 }
@@ -253,7 +253,9 @@ export function issueAfternoon(root: string, day: string, cameras: readonly Came
     return { status: "unchanged", day, issued_at_jst: previous.issued_at_jst };
   }
   const source = readIntraday(root, day);
-  if (!source) return { status: "no_intraday_forecast", day };
+  if (!source || source.data.metadata?.model !== "amazon/chronos-3-small") {
+    return { status: "no_intraday_forecast", day };
+  }
   if (timestampJst(source.data.issued_at_jst) > start) throw new Error("Intraday forecast follows the cut-off");
   const rows = source.data.rows.filter(row => AFTERNOON_HOURS.includes(targetHour(row.target_at_jst)));
   const sites = cameras.map(camera => camera.location_id);

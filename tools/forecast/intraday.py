@@ -1,11 +1,11 @@
-"""Predict the remaining hours or the next two days with the pinned CPU Chronos-3 Mini model."""
+"""Predict the remaining hours or the next two days with the pinned CPU Chronos-3 Small model."""
 
 import argparse
 import json
 import math
 import sys
 
-from .chronos import REVISION, load_chronos_medians
+from .chronos import SMALL_REVISION, load_chronos_medians
 
 
 def parse_request(payload):
@@ -59,7 +59,7 @@ def main(argv=None):
     parser.parse_args(argv)
     try:
         contexts, horizon = parse_request(json.load(sys.stdin))
-        predict_medians, metadata = load_chronos_medians(REVISION)
+        predict_medians, metadata = load_chronos_medians(SMALL_REVISION)
         response = {
             "metadata": metadata,
             "predictions": predict_contexts(contexts, horizon, predict_medians),

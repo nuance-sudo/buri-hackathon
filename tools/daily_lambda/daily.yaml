@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Schedule CPU Chronos-3 Mini forecasts and reconciliation for TOYAMA PULSE.
+Description: Schedule CPU Chronos-3 Small forecasts and reconciliation for TOYAMA PULSE.
 Parameters:
   ImageUri:
     Type: String

@@ -185,7 +185,7 @@ describe("annual event adjustment", () => {
     const tick = await dailyTick({
       root: dailyRoot, annualRoot: root, cameras: [camera], offline: true,
       now: () => Date.parse("2027-05-31T23:05:00+09:00"),
-      predict: ({ horizon }) => ({ metadata: { revision: "test" }, predictions: { "07": Array(horizon).fill(10) } }),
+      predict: ({ horizon }) => ({ metadata: { model: "amazon/chronos-3-small", revision: "test" }, predictions: { "07": Array(horizon).fill(10) } }),
     });
     expect(tick.errors).toHaveLength(bad ? 1 : 0);
     const forecast = readDayAhead(dailyRoot, targetDay);

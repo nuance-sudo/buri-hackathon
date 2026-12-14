@@ -36,7 +36,7 @@ const event = {
   },
 };
 const predict: Predict = ({ contexts, horizon }) => ({
-  metadata: { revision: "test-rev" },
+  metadata: { model: "amazon/chronos-3-small", revision: "test-rev" },
   predictions: Object.fromEntries(Object.entries(contexts).map(([id, context]) => [
     id, Array.from({ length: horizon }, () => context.some(value => value !== null) ? 40 : null),
   ])),
@@ -72,7 +72,7 @@ describe("annual event day-ahead publication and evaluation", () => {
         item.target_at_jst === hourStart(day, hour) && item.model === model);
     expect(forecast.annual_event).toEqual(event);
     expect(row("07", 5)).toMatchObject({ predicted_count: 55, model_version: "test-rev+annual-event-v1" });
-    expect(row("07", 5, "chronos_mini")?.predicted_count).toBe(40);
+    expect(row("07", 5, "chronos_small")?.predicted_count).toBe(40);
     expect(row("07", 6)?.predicted_count).toBe(0);
     expect(row("07", 1)?.predicted_count).toBe(40);
     expect(row("08", 5)?.predicted_count).toBe(40);
@@ -95,7 +95,7 @@ describe("annual event day-ahead publication and evaluation", () => {
     if (evaluated.status === "awaiting_measurements") throw new Error("Expected an evaluation");
     const { by_model } = JSON.parse(readFileSync(join(evaluated.directory, "gold_model_metrics.json"), "utf8"));
     expect(by_model.chronos_event.common_core_05_23).toMatchObject({ slots: 38, matched: 38, mae: 7.5 });
-    expect(by_model.chronos_mini.common_core_05_23).toMatchObject({ slots: 38, matched: 38, mae: 15 });
+    expect(by_model.chronos_small.common_core_05_23).toMatchObject({ slots: 38, matched: 38, mae: 15 });
     expect(by_model.chronos_event.by_location["07"].core_05_23).toMatchObject({ matched: 19, mae: 0 });
     expect(() => evaluateDay({ root, cameras, forecast: { ...forecast, annual_event: undefined },
       now: () => Date.parse(evaluateAt) })).toThrow("annual event metadata");
@@ -105,7 +105,7 @@ describe("annual event day-ahead publication and evaluation", () => {
     const ordinary = run();
     const forecast = archive();
     expect(ordinary.slots).toBe(3 * 24 * 3);
-    expect(Object.keys(forecast.models)).toEqual(["prior_week", "same_weekday_mean", "chronos_mini"]);
+    expect(Object.keys(forecast.models)).toEqual(["prior_week", "same_weekday_mean", "chronos_small"]);
     expect(forecast).not.toHaveProperty("annual_event");
     rmSync(ordinary.path);
     loadEvent.mockReturnValue(event);

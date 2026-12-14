@@ -148,7 +148,9 @@ export function evaluateDay({ root, cameras, forecast, now = Date.now, onGpuErro
   }
   const omitMini = forecast.primary_model === "chronos_base" && !forecast.models.chronos_mini &&
     forecast.chronos_metadata.status === "unavailable";
-  const models: string[] = DAY_AHEAD_MODELS.filter(model => model !== "chronos_mini" || !omitMini);
+  const models: string[] = forecast.primary_model === "chronos_small"
+    ? [...DAY_AHEAD_MODELS]
+    : ["prior_week", "same_weekday_mean", ...omitMini ? [] : ["chronos_mini"]];
   if (eventVersion) models.push("chronos_event");
   const supplement = readWeather(root, forecast);
   const gpu = readPublicationGpu(root, forecast, onGpuError);
@@ -175,7 +177,7 @@ export function evaluateDay({ root, cameras, forecast, now = Date.now, onGpuErro
       throw new Error("Adopted Chronos Base forecast differs from the GPU publication");
     }
   } else if (baseRows.length || forecast.gpu_sha256 || forecast.models?.chronos_base) {
-    throw new Error("Unexpected Chronos Base rows in the Mini publication");
+    throw new Error("Unexpected Chronos Base rows in a CPU publication");
   }
   const predictions: Prediction[] = forecast.rows.filter(row => row.model !== "chronos_base");
   const issueTimes = new Map<string, number>();
@@ -188,7 +190,8 @@ export function evaluateDay({ root, cameras, forecast, now = Date.now, onGpuErro
     });
   };
   const primary = forecast.primary_model ? { primary_model: forecast.primary_model } : {};
-  const origin = forecast.primary_model === "chronos_base" ? "base-" + forecast.models?.chronos_base + "-" : "";
+  const origin = forecast.primary_model === "chronos_small" ? "small-" + forecast.models.chronos_small + "-"
+    : forecast.primary_model === "chronos_base" ? "base-" + forecast.models?.chronos_base + "-" : "";
   if (supplement) {
     for (const model of ["chronos_weather", "latest"] as const) {
       add(model, model + "-v1-" + origin + supplement.model_sha256, supplement.issued_at_jst,

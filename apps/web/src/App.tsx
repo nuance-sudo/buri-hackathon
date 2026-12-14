@@ -8,7 +8,7 @@ import { isIsoDate } from "../../../src/contracts/dates.js";
 import { ForecastPanel, ForecastMapTitle } from "./forecast/ForecastView.js";
 import type { ForecastLayer } from "./forecast/ForecastView.js";
 import { ForecastTimeline } from "./forecast/ForecastTimeline.js";
-import { adjustedBaseDays, withCameraReadings } from "./forecast/analysis.js";
+import { publishedCpuDays, withCameraReadings } from "./forecast/analysis.js";
 import { useApi } from "./api/client.js";
 import { averageSlots, difference, fmt, measuredSlots, slotAt, uniqueSources } from "./pulse/analysis.js";
 import { initialBasemap } from "./pulse/basemaps.js";
@@ -50,7 +50,7 @@ export function App() {
   const [date, setDate] = useState(isIsoDate(fixedDate) ? fixedDate : today);
   const [layer, setLayer] = useState<ForecastLayer>("predicted");
   const forecast = useApi<ForecastResponse>("forecast");
-  const days = useMemo(() => adjustedBaseDays(forecast?.result?.days ?? []), [forecast?.result]);
+  const days = useMemo(() => publishedCpuDays(forecast?.result?.days ?? []), [forecast?.result]);
   const forecastDates = useMemo(() => days.map(day => day.day), [days]);
   const [mode, setMode] = useState<Mode>("pulse");
   const [dayMode, setDayMode] = useState<DayMode>("date");
@@ -281,9 +281,7 @@ export function App() {
           <section className="forecast-note">
             <p role="status">{!forecast ? "予測を確認中…" : forecast.error ? "人流予測を読み込めませんでした。"
               : published ? "予測と地図で一致する地点がありません。"
-              : forecast.result?.days.some(d => d.day === date && d.replayUnavailable)
-                ? "補正条件を確認できないため Base 予測を表示できません。"
-              : (dates?.result && !selectedDay ? "実測未着 · " : "") + "補正済みの Base 予測未発行"}</p>
+              : (dates?.result && !selectedDay ? "実測未着 · " : "") + "予測未発行"}</p>
             {days.length > 0 && !published && <button type="button" onClick={() => chooseDate(days[0].day)}>
               {days[0].day} の予測を開く</button>}
           </section>

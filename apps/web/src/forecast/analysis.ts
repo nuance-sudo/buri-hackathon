@@ -20,16 +20,31 @@ export function commonScores(day: ForecastDay) {
   })) };
 }
 
-/** Keep the published ledger intact. Only the adjusted Base series reaches the map and scores. */
-export function adjustedBaseDays(days: ForecastDay[]): ForecastDay[] {
+const cpuModels = new Map<string, { full: string; short: string }>([
+  ["chronos_small", { full: "Chronos-3 Small", short: "Small" }],
+  ["chronos_mini", { full: "Chronos-3 Mini", short: "Mini" }],
+]);
+const adjustedKinds = new Set<string>(["weather", "outlook", "chronos_event"]);
+
+export function forecastModelName(primary: ForecastDay["primary"]): string {
+  return cpuModels.get(primary)?.full ?? (primary === "chronos_base" ? "Chronos-3 Base" : primary);
+}
+
+export function forecastModelShortName(primary: ForecastDay["primary"]): string {
+  return cpuModels.get(primary)?.short ?? (primary === "chronos_base" ? "Base" : primary);
+}
+
+/** Keep the published ledger intact. Only published Chronos-3 CPU (Small / Mini) latest series reach the map and scores. */
+export function publishedCpuDays(days: ForecastDay[]): ForecastDay[] {
   return days.flatMap((day): ForecastDay[] => {
-    const recalculated = day.primary !== "chronos_base";
-    if (!["weather", "outlook", "chronos_event"].includes(day.publishedAs ?? "")) return [];
-    const model = day.models.find(m => m.id === (recalculated ? "base_replay" : "latest"));
-    if (!model || day.sites.some(site => site.predictions[model.id]?.length !== 24)) return [];
+    if (!cpuModels.has(day.primary) || day.recalculated) return [];
+    const publishedAs: string = day.publishedAs ?? "";
+    if (publishedAs !== day.primary && !adjustedKinds.has(publishedAs)) return [];
+    const model = day.models.find(m => m.id === "latest");
+    if (!model || day.sites.some(site => site.predictions.latest?.length !== 24)) return [];
     return [{
-      ...day, primary: "chronos_base", recalculated, models: [{ ...model, id: "latest" }],
-      sites: day.sites.map(site => ({ ...site, predictions: { latest: site.predictions[model.id] } })),
+      ...day, models: [model],
+      sites: day.sites.map(site => ({ ...site, predictions: { latest: site.predictions.latest } })),
     }];
   }).sort((a, b) => b.day.localeCompare(a.day));
 }

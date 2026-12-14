@@ -17,7 +17,7 @@ def test_cli_results_preserve_missing_hours_and_zero(monkeypatch, capsys):
         "contexts": {"01": [0, None, 42], "02": [None, None, None], "03": [11, 12, 13]},
         "horizon": 2,
     }
-    metadata = {"model": "amazon/chronos-3-mini", "revision": intraday.REVISION}
+    metadata = {"model": "amazon/chronos-3-small", "revision": intraday.SMALL_REVISION}
 
     def predict(contexts, horizon):
         assert horizon == 2 and len(contexts) == 2
@@ -27,7 +27,7 @@ def test_cli_results_preserve_missing_hours_and_zero(monkeypatch, capsys):
         return [[-1.0, 5.0], [20.0, 21.0]]
 
     def load(revision):
-        assert revision == intraday.REVISION
+        assert revision == intraday.SMALL_REVISION
         return predict, metadata
 
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(request)))

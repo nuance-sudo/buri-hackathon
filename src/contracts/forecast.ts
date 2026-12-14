@@ -5,10 +5,9 @@ export interface ForecastResponse {
 
 export interface ForecastDay {
   day: string;
-  primary: "chronos_mini" | "chronos_base";
+  primary: "chronos_small" | "chronos_mini" | "chronos_base";
   publishedAs?: string;
   recalculated?: boolean;
-  replayUnavailable?: boolean;
   /** Hourly precipitation forecast in mm, indexed by JST hour. */
   rain?: (number | null)[];
   comparisonUnavailable?: boolean;

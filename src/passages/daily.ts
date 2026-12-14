@@ -76,14 +76,12 @@ export async function dailyTick(options: DailyOptions) {
   const forecast = (!through || tomorrow <= through) && (issueNow || hour >= 21 || archive(tomorrow))
     ? await attempt("forecast", () => issueTomorrow({
       root, cameras, predict, now, annualRoot: options.annualRoot,
-      onGpuError: reportGpuError(tomorrow),
-      onMiniError: error => errors.push("Mini: " + (error instanceof Error ? error.message : String(error))),
       onAnnualError: error => errors.push("annual event: " + (error instanceof Error ? error.message : String(error))),
     })) : undefined;
   const weather = forecast ? await attempt("weather", () =>
     issueWeather(root, tomorrow, cameras, now, offline, request)) : undefined;
   const outlook = forecast && (issueNow || hour >= 21)
-    ? await attempt("outlook", () => issueOutlook(root, tomorrow, now, offline, undefined, reportGpuError(tomorrow))) : undefined;
+    ? await attempt("outlook", () => issueOutlook(root, tomorrow, now, offline)) : undefined;
   const evaluations = [];
   for (const day of released.filter(archive)) {
     const result = await attempt("evaluate " + day, () => evaluateDay({

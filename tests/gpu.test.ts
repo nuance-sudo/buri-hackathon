@@ -69,7 +69,7 @@ describe("daily GPU forecast", () => {
     issueTomorrow({
       root, cameras, now: () => clock("20:00"),
       predict: ({ contexts, horizon }) => ({
-        metadata: { revision: "fixture-mini" },
+        metadata: { model: "amazon/chronos-3-small", revision: "fixture-small" },
         predictions: Object.fromEntries(Object.keys(contexts).map(id =>
           [id, Array.from({ length: horizon }, () => id === site ? 1 : null)])),
       }),
@@ -175,7 +175,7 @@ describe("daily GPU forecast", () => {
     expect(exec).toHaveBeenCalledTimes(1);
   });
 
-  it("selects an on-time Base forecast with the same inputs and applies the annual offsets to Base", () => {
+  it("uses Small and applies the annual offsets to Small even when a valid GPU forecast exists for the same inputs", () => {
     const saved = publishGpu();
     vi.mocked(annualForDay).mockReturnValue({
       series_id: "fixture", day_index: 1, profile_sha256: "f".repeat(64),
@@ -183,21 +183,69 @@ describe("daily GPU forecast", () => {
     });
     const issueResult = issue();
     const forecast = readDayAhead(root, targetDay);
-    const revision = output().revision;
-    expect(issueResult).toMatchObject({ status: "published", primary_model: "chronos_base", slots: 27 * 24 * 5 });
+    expect(issueResult).toMatchObject({ status: "published", primary_model: "chronos_small", slots: 27 * 24 * 4 });
     expect(forecast).toMatchObject({
-      primary_model: "chronos_base", gpu_sha256: saved.content_sha256,
-      models: { chronos_mini: "fixture-mini", chronos_base: revision, chronos_event: revision + "+annual-event-v1" },
+      primary_model: "chronos_small",
+      models: { chronos_small: "fixture-small", chronos_event: "fixture-small+annual-event-v1" },
     });
+    expect(forecast).not.toHaveProperty("gpu_sha256");
+    expect(forecast.models).not.toHaveProperty("chronos_base");
+    expect(forecast.rows.some(row => row.model === "chronos_base")).toBe(false);
+    expect(forecast.input_id).toBe(digest(JSON.stringify({
+      day: targetDay, cameras: forecast.location_ids, inputs: forecast.inputs, annual_event: forecast.annual_event,
+    })));
+    expect(readGpu(root, targetDay)?.content_sha256).toBe(saved.content_sha256);
     const target = hourStart(targetDay, 5);
     const values = (id: string) => Object.fromEntries(forecast.rows.filter(row =>
       row.location_id === id && row.target_at_jst === target).map(row => [row.model, row.predicted_count]));
-    expect(values(site)).toMatchObject({ chronos_mini: 1, chronos_base: 5, chronos_event: 15 });
-    expect(values("14")).toMatchObject({ chronos_mini: null, chronos_base: null, chronos_event: null });
+    expect(values(site)).toMatchObject({ chronos_small: 1, chronos_event: 11 });
+    expect(values("14")).toMatchObject({ chronos_small: null, chronos_event: null });
     const contents = readFileSync(issueResult.path, "utf8");
-    expect(issue()).toMatchObject({ status: "unchanged", primary_model: "chronos_base" });
+    expect(issue()).toMatchObject({ status: "unchanged", primary_model: "chronos_small" });
     expect(readFileSync(issueResult.path, "utf8")).toBe(contents);
+  });
 
+  it("does not read or depend on stored GPU output, even a broken one", () => {
+    const saved = publishGpu();
+    const stored = readGpu(root, targetDay)!;
+    const { content_sha256, ...body } = stored;
+    body.predictions[site][0] = null;
+    writeFileSync(file, JSON.stringify({ ...body, content_sha256: saved.content_sha256 }));
+    expect(issue({ cameras: [camera] })).toMatchObject({ status: "published", primary_model: "chronos_small", slots: 24 * 3 });
+  });
+
+  it("fails the issue when Small fails, even if a valid GPU forecast exists", () => {
+    publishGpu();
+    const predict = () => { throw new Error("Small unavailable"); };
+    expect(() => issue({ predict })).toThrow("Small unavailable");
+    expect(existsSync(join(root, "day-ahead", targetDay, "gold_forecast.json"))).toBe(false);
+  });
+
+  it.each([true, false])("preserves and scores a legacy Base publication (Mini included: %s)", withMini => {
+    publishGpu();
+    const saved = readGpu(root, targetDay)!;
+    const issued = issue();
+    const { content_sha256, ...rest } = readDayAhead(root, targetDay);
+    rest.models.chronos_mini = rest.models.chronos_small;
+    delete rest.models.chronos_small;
+    for (const row of rest.rows) if (row.model === "chronos_small") row.model = "chronos_mini";
+    const baseRows = rest.rows.filter(row => row.model === "chronos_mini").map(row => ({
+      ...row, model: "chronos_base", model_version: saved.revision,
+      predicted_count: saved.predictions[row.location_id][Number(row.target_at_jst.slice(11, 13))],
+    }));
+    if (!withMini) {
+      delete rest.models.chronos_mini;
+      rest.chronos_metadata = { status: "unavailable" };
+      rest.rows = rest.rows.filter(row => row.model !== "chronos_mini");
+    }
+    const body = { ...rest, primary_model: "chronos_base", gpu_sha256: saved.content_sha256,
+      models: { ...rest.models, chronos_base: saved.revision }, rows: [...rest.rows, ...baseRows] };
+    const legacy = JSON.stringify({ ...body, content_sha256: digest(JSON.stringify(body)) });
+    writeFileSync(issued.path, legacy);
+    const forecast = readDayAhead(root, targetDay);
+    expect(issue()).toMatchObject({ status: "unchanged", primary_model: "chronos_base" });
+    expect(readFileSync(issued.path, "utf8")).toBe(legacy);
+    const target = hourStart(targetDay, 5);
     const evaluatedAt = Date.parse("2026-12-15T01:10:00+09:00");
     receive(evaluatedAt, 12, targetDay);
     const evaluated = evaluateDay({ root, cameras, forecast, now: () => evaluatedAt });
@@ -205,6 +253,7 @@ describe("daily GPU forecast", () => {
     const metrics = JSON.parse(readFileSync(join(evaluated.directory, "gold_model_metrics.json"), "utf8"));
     const evaluation = JSON.parse(readFileSync(join(evaluated.directory, "gold_forecast_evaluation.json"), "utf8"));
     expect(metrics.primary_model).toBe("chronos_base");
+    expect(Object.hasOwn(metrics.by_model, "chronos_mini")).toBe(withMini);
     expect(metrics.by_model.chronos_base.all_24.slots).toBe(27 * 24);
     expect(evaluation.rows.filter((row: { location_id: string; target_at_jst: string; model: string }) =>
       row.location_id === site && row.target_at_jst === target && row.model === "chronos_base")).toEqual([
@@ -218,66 +267,12 @@ describe("daily GPU forecast", () => {
     expect(report).not.toHaveBeenCalled();
   });
 
-  it("can still issue and score Base when the comparison Mini inference fails", () => {
-    const onMiniError = vi.fn();
-    const predict = () => { throw new Error("Mini unavailable"); };
-    expect(() => issue({ predict, onMiniError })).toThrow("Mini unavailable");
-    publishGpu();
-    expect(issue({ predict, onMiniError })).toMatchObject({ primary_model: "chronos_base", slots: 27 * 24 * 3 });
-    expect(onMiniError).toHaveBeenCalledTimes(1);
-    const forecast = readDayAhead(root, targetDay);
-    expect(forecast.models).not.toHaveProperty("chronos_mini");
-    const result = evaluateDay({ root, cameras, forecast, now: () => Date.parse("2026-12-15T01:10:00+09:00") });
-    if (!result.directory) throw new Error("Expected an evaluation");
-    const metrics = JSON.parse(readFileSync(join(result.directory, "gold_model_metrics.json"), "utf8"));
-    expect(metrics.by_model.chronos_base.all_24.slots).toBe(648);
-    expect(metrics.by_model).not.toHaveProperty("chronos_mini");
-  });
-
-  it("uses Mini if Base was issued after the official cutoff and does not upgrade the existing issue", () => {
-    publishGpu();
-    const issued = issue({ now: () => clock("18:10") });
-    const forecast = readDayAhead(root, targetDay);
-    expect(issued).toMatchObject({ status: "published", primary_model: "chronos_mini" });
-    expect(forecast.models).not.toHaveProperty("chronos_base");
-    expect(forecast).not.toHaveProperty("gpu_sha256");
-    expect(issue()).toMatchObject({ status: "unchanged", primary_model: "chronos_mini" });
-    expect(readDayAhead(root, targetDay)).toEqual(forecast);
-  });
-
-  it("uses Mini if the inputs changed after GPU preparation", () => {
-    publishGpu();
-    receive("18:45", 40);
-    expect(issue()).toMatchObject({ primary_model: "chronos_mini" });
-    expect(readDayAhead(root, targetDay).rows.some(row => row.model === "chronos_base")).toBe(false);
-  });
-
-  it("uses Mini for a different location grid even if the input digests match", () => {
-    const saved = publishGpu();
-    expect(issue({ cameras: [camera] })).toMatchObject({ primary_model: "chronos_mini", slots: 24 * 3 });
-    const forecast = readDayAhead(root, targetDay);
-    expect(digest(JSON.stringify(forecast.inputs))).toBe(readGpu(root, targetDay)?.input_sha256);
-    expect(forecast.gpu_sha256).not.toBe(saved.content_sha256);
-  });
-
-  it.each(["digest", "coverage"])("reports a broken GPU %s before using Mini via the error hook", reason => {
-    const saved = publishGpu();
-    const stored = readGpu(root, targetDay)!;
-    const { content_sha256, ...body } = stored;
-    body.predictions[site][0] = null;
-    const tampered = reason === "coverage" ? digest(JSON.stringify(body)) : saved.content_sha256;
-    writeFileSync(file, JSON.stringify({ ...body, content_sha256: tampered }));
-    const message = reason === "coverage" ? /coverage/ : /digest mismatch/;
-    expect(() => issue()).toThrow(message);
-    expect(existsSync(join(root, "day-ahead", targetDay, "gold_forecast.json"))).toBe(false);
-    const onGpuError = vi.fn();
-    expect(issue({ onGpuError })).toMatchObject({ status: "published", primary_model: "chronos_mini" });
-    expect(onGpuError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: expect.stringMatching(message) }));
-  });
-
   it("keeps previously issued JSON without a primary model readable and byte-for-byte unchanged", () => {
     const issued = issue();
     const { content_sha256, primary_model, ...body } = readDayAhead(root, targetDay);
+    body.models.chronos_mini = body.models.chronos_small;
+    delete body.models.chronos_small;
+    for (const row of body.rows) if (row.model === "chronos_small") row.model = "chronos_mini";
     const legacy = JSON.stringify({ ...body, content_sha256: digest(JSON.stringify(body)) });
     writeFileSync(issued.path, legacy);
     expect(readDayAhead(root, targetDay)).not.toHaveProperty("primary_model");

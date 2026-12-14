@@ -1,28 +1,27 @@
 # 翌日予測を発行し、実測の到着後に評価する
 
-[予測の事前発行 #28](https://github.com/nuance-sudo/buri-hackathon/issues/28) のための短期運用。発行・照合はローカルと通常の CPU Lambda で同じ処理を実行する。[日次の GPU 予測と午後の気象更新](forecast-flow.md)も東京で実行する。出典は[富山市 AI カメラ人流データ](https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html)。台帳と原本は非公開で扱う。[AWS 構成](adr/0008-aws-hackathon.md)のうち #45 の集計、地図への配信と #35 の画面は別途検証する。
+[予測の事前発行 #28](https://github.com/nuance-sudo/buri-hackathon/issues/28) のための短期運用。発行・照合はローカルと通常の CPU Lambda で同じ処理を実行する。[日次予測と午後の気象更新](forecast-flow.md)は東京の CPU Lambda で実行する。出典は[富山市 AI カメラ人流データ](https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html)。台帳と原本は非公開で扱う。[AWS 構成](adr/0008-aws-hackathon.md)のうち #45 の集計、地図への配信と #35 の画面は別途検証する。
 
 ## 予測の時計と対象
 
-日付は JST。例えば 12 月 13 日に 14 日分を発行するときは、12 日までの 28 日間に限定し、締切時点で取得済みの版を使う。終日ゼロで注記なし・障害・欠測は空欄、品質が正常な観測ゼロは 0 のままにする。前週同時刻、直近 4 週の同曜日同時刻の有効値平均、固定版 Chronos-3 Mini の 3 モデルを並走させる。採用条件を満たした日は Chronos-3 Base を加え、翌日版の基準にする。Chronos は当日と翌日の 48 時間を推論し、後半 24 時間を取り出す。夜間の予測も保存し、05〜23 時台と分けて集計する。これらを初回版として保存し、条件が揃う日に年次行事の補正版、降水予報を使った更新版も比較する。
+日付は JST。例えば 12 月 13 日に 14 日分を発行するときは、12 日までの 28 日間に限定し、締切時点で取得済みの版を使う。終日ゼロで注記なし・障害・欠測は空欄、品質が正常な観測ゼロは 0 のままにする。前週同時刻、直近 4 週の同曜日同時刻の有効値平均、固定版 Chronos-3 Small の 3 モデルを並走させる。Chronos は当日と翌日の 48 時間を推論し、後半 24 時間を取り出す。夜間の予測も保存し、05〜23 時台と分けて集計する。これらを初回版として保存し、条件が揃う日に年次行事の補正版、降水予報を使った更新版も比較する。
 
 | タイミング | 動作 |
 | --- | --- |
 | 翌日 01 時以降 | 直近 3 日分の未着データを新しい日から照会。取得済みは再取得せず、同じ地点日の次回確認を 1 時間以上空ける。取得中の通信再試行は最大 3 回。全体で約 100 秒までに打ち切り、途中の取得分を残す |
 | 01〜22 時台 | [当日版](forecast-today.md) を更新。新しい入力がなければ再推論しない。開始済みの時台には発行しない |
 | 12:10 | 当日 13〜23 時台の午後版を発行。朝の観測と午後の降水予報を使う |
-| 18:00 | 翌日分の Chronos-3 Base と BuriKaigi の告知分類を同じ GPU で処理した後に解放する |
-| 21 時以降 | 翌日 27 地点 × 24 時間を各モデルで一度だけ発行。過去日を指定して事前発行する機能はない。再実行は既存のハッシュを確認して保持する |
+| 21 時以降 | 翌日 27 地点 × 24 時間を各モデルで一度だけ発行。AWS では 21:10 に実行し、22:10 に未発行分を再試行する。過去日を指定して事前発行する機能はない。再実行は既存のハッシュを確認して保持する |
 | 実測の公開予定以降 | 前日発行済みの対象日を 3 日間照合。未着、部分到着、訂正で版を分け、元の予測は保持する。例えば 14 日分は 15 日 01 時以降に評価できる |
 
 ## ローカルで始める
 
-[日次収集](passages-update.md) の台帳と原本を直近 28 日分、[CPU 推論環境](forecast-backtest.md#再現手順) を用意する。Node.js と Linux の flock を使う。1 つの台帳を管理する取得処理は同時に 1 つにする。既存の当日版監視から切り替える場合は、当日版の監視を終えてから日次版を起動する。
+[日次収集](passages-update.md) の台帳と原本を直近 28 日分、[CPU 推論環境](forecast-backtest.md#再現手順) と [Small のモデルファイル](#small-のモデルファイル) を用意する。Node.js と Linux の flock を使う。1 つの台帳を管理する取得処理は同時に 1 つにする。既存の当日版監視から切り替える場合は、当日版の監視を終えてから日次版を起動する。
 
 ```sh
 npm run build
 export CHRONOS_PYTHON="$PWD/.artifacts/forecast-env/bin/python"
-export CHRONOS_MODEL_DIR="$PWD/.artifacts/chronos"
+export CHRONOS_MODEL_DIR="$PWD/.artifacts/chronos-small"
 npm run forecast:daily -- --root .artifacts/passages --offline
 npm run forecast:daily -- --root .artifacts/passages --watch --through 2027-01-09
 ```
@@ -39,11 +38,32 @@ npm run forecast:daily -- --root .artifacts/passages --watch --through 2027-01-0
 
 ## 翌日版の基準モデル
 
-[GPU の運用](forecast-flow.md)で発行した Base を優先する。2026 年 12 月 14 日分は既に発行済みなので、切り替え対象は 15 日分から。初回版、降水版、雪・行事を含む追加版の `primary_model` に `chronos_base` または `chronos_mini` を記録する。初回版の `chronos_metadata` は従来の CPU 推論に対応する。Base の版は `models.chronos_base`、入力・発行時刻は `gpu_sha256` で参照する同日の `gpu.json` にある。
+2026 年 12 月 14 日に 18 時の GPU 定期実行を停止した。12 月 14 日分は Chronos-3 Mini で発行済み。新規発行には CPU での動作検証を通過した Small を採用する。AWS では Small を同梱した CPU Lambda イメージで非保存試験を行い、台帳が変わらないことを確認して CPU の定期実行を再開した。[日次運用](forecast-flow.md)
 
-- 対象日の初回発行の締切までに Base が届き、人流入力のハッシュが一致し、対象地点と 24 時間分の予測の有無が履歴と整合する場合に採用する。18 時以降に新たな入力が届いた場合や GPU 未着時は、新しい締切の Mini を使う。破損時は処理結果のエラーを確認する。
-- Base 採用時も比較用の Mini を残す。Mini 推論だけが失敗した場合はエラーを記録し、Mini を除いて Base の発行・照合を続ける。初回版は通常 4 モデル、年次行事の対象日は 5 モデル。照合では、初回版に含めた Base と GPU 保存分を重複計上せず、Base の先行時間は GPU で発行した時刻から計算する。遅着した Base は比較に限る。
-- 降水のブレンド、夜間と予報欠測時の値、雪の倍率、前年行事の加算は選択したモデルを基準にする。当日版・午後版は、朝に届く前日分の実測を取り込む Mini を継続する。
+- このソースで新規発行する初回版は、同日の `gpu.json` が保存済みでも Chronos-3 Small を必須とする。初回版の `primary_model` には `chronos_small` を記録し、`chronos_metadata` に CPU 推論の情報を保存する。Small の推論に失敗した回はエラーを記録し、初回版は未発行のままにする。21:10 に未発行だった場合は 22:10 に再試行する。
+- 初回版は前週同時刻、直近 4 週の同曜日同時刻の平均、Small の 3 モデルで、年次行事の対象日は行事補正を加える。降水のブレンド、夜間と予報欠測時の値、雪の倍率、前年行事の加算は初回版の基準モデルを使う。当日版・午後版は、朝に届く前日分の実測を取り込む Small を使う。新しい午後版の発行時に当日版が旧 Mini のままなら発行を見送る。
+- 12 月 14 日分など発行済みの版はそのまま保存し、読み取りと実測照合を続ける。過去に Base を採用した版は `models.chronos_base` と `gpu_sha256` を手掛かりに同日の `gpu.json` を照合する。初回版に含めた Base と GPU 保存分は重複計上せず、Base の先行時間は GPU で発行した時刻から計算する。
+
+### Small のモデルファイル
+
+日次処理と CPU Lambda のビルドでは、`amazon/chronos-3-small` のリビジョン `807c03969daac1d7048aa2af2b7dadcee11d4747` を使う。`CHRONOS_MODEL_DIR` に `config.json` と `model.safetensors` の実ファイルを収めたディレクトリを指定し、SHA-256 を確認する。過去の Python 検証を再現するときは、別のディレクトリに用意した Mini を指定する。[過去検証の再現手順](forecast-backtest.md#再現手順)
+
+```sh
+export CHRONOS_MODEL_DIR="$PWD/.artifacts/chronos-small"
+mkdir -p "$CHRONOS_MODEL_DIR" || exit
+revision=807c03969daac1d7048aa2af2b7dadcee11d4747
+for file in config.json model.safetensors; do
+  curl -fsSL "https://huggingface.co/amazon/chronos-3-small/resolve/$revision/$file" \
+    -o "$CHRONOS_MODEL_DIR/$file" || exit
+done
+(
+  cd "$CHRONOS_MODEL_DIR" || exit
+  sha256sum --check <<'SUMS'
+a250272645e33769f07cd73f9c4abd369c95abad4f6dc07f1481bf0f6ea8dd5b  config.json
+db823149c223b1c164acac77a93ad1878589a5ba95d89d74ca56c6f2e97dd6d4  model.safetensors
+SUMS
+)
+```
 
 ## 降水予報付きの更新版
 
@@ -71,7 +91,7 @@ mkdir -p .artifacts/passages/day-ahead
 "$RAIN_PYTHON" -m unittest tools.forecast.test_rain_daily tools.forecast.test_rain_model tools.forecast.test_rain_blend
 ```
 
-この学習処理は登録前に 1 回だけ実行する。LightGBM の学習期間は 2026 年 2 月 1 日から 12 月 12 日まで。Chronos-3 Mini と Base の重みは変更しない。台帳と一緒にモデルを ZIP に入れ、Lambda でも同じ予測処理を使う。単発の非保存試験ではモデルと保存済みの予報原本のみを気象入力として渡し、新規に推論する。原本がなければ外部には取りに行かない。
+この学習処理は登録前に 1 回だけ実行する。LightGBM の学習期間は 2026 年 2 月 1 日から 12 月 12 日まで。Chronos-3 Small の重みは固定して CPU Lambda イメージに同梱する。気象モデルは台帳と一緒に ZIP に入れ、Lambda でも同じ予測処理を使う。単発の非保存試験ではモデルと保存済みの予報原本のみを気象入力として渡し、新規に推論する。原本がなければ外部には取りに行かない。
 
 ## 年次行事の翌日予測
 
@@ -87,7 +107,7 @@ mkdir -p .artifacts/passages/day-ahead
 
 花火の会場やマラソンのコースは登録時に前年と比較できるか確認する。マラソンは前年の第 1 日曜に合わせる。前日の受付は対象外。
 
-BuriKaigi は試験対象。[2024 年](https://toyama-eng.connpass.com/event/303732/)と[2025 年](https://toyama-eng.connpass.com/event/339471/)は射水市の富山県立大学で開催されたため、同じ富山国際会議場で開催された [2026 年](https://burikaigi.dev/2026/)の 1 月 9・10 日だけを参照する。金曜と土曜をそれぞれ対応させ、両年の記録に `"venue_id": "toyama-international-conference-center"` がある場合だけ補正する。対象の 2 地点 × 11 時間 × 2 日を通常版と比較する。過去の同会場での開催は 1 回分で、改善効果は未検証。
+BuriKaigi は試験対象。日次の告知分類を停止し、台帳の開催予定と前年の実績で年次補正を判断する。[2024 年](https://toyama-eng.connpass.com/event/303732/)と[2025 年](https://toyama-eng.connpass.com/event/339471/)は射水市の富山県立大学で開催されたため、同じ富山国際会議場で開催された [2026 年](https://burikaigi.dev/2026/)の 1 月 9・10 日だけを参照する。金曜と土曜をそれぞれ対応させ、両年の記録に `"venue_id": "toyama-international-conference-center"` がある場合だけ補正する。対象の 2 地点 × 11 時間 × 2 日を通常版と比較する。過去の同会場での開催は 1 回分で、改善効果は未検証。
 
 ### 入力の用意
 
@@ -140,7 +160,7 @@ npm run forecast:daily -- --root .artifacts/passages --annual-root .artifacts/an
 
 ## CPU Lambda の事前検証
 
-実 AWS の作成は事前の費用承認後に限定する。以下はローカル検証。x86_64 の Docker、固定版モデル、最新の AWS Emulator を使う。Studio ではビルドとイメージ検証の際に `export BUILD_NETWORK=sagemaker` を設定する。Docker に渡すビルド入力は限定しており、台帳や実データはイメージに含めない。
+実 AWS の作成は事前の費用承認後に限定する。以下はローカル検証。x86_64 の Docker、[Small のモデルファイル](#small-のモデルファイル)、最新の AWS Emulator を使う。Studio ではビルドとイメージ検証の際に `export BUILD_NETWORK=sagemaker` を設定する。Docker に渡すビルド入力は限定しており、台帳や実データはイメージに含めない。
 
 ```sh
 make setup-emulator
@@ -164,7 +184,7 @@ make verify
 
 1. 対象アカウントと東京の認証を確認する。同一アカウント・リージョンの非公開 ECR にイメージを push し、タグから取得したダイジェストを ImageUri として固定する。[Lambda の ECR 読み取り権限](https://docs.aws.amazon.com/lambda/latest/dg/images-create.html#images-create-permissions) を対象リポジトリで確認する。自動追加を使う場合、配備者には GetRepositoryPolicy と SetRepositoryPolicy も必要。
 2. 下記の例は最終予測対象日を 1 月 9 日、最終照合日を 1 月 12 日に固定する。ローカル監視の更新処理と重ならないように、最新の台帳から新規の seed.zip を作る。非公開・暗号化・版管理ありの S3 に初回だけ登録する。台帳を初期化し直さない。
-3. 単発試験では保存済みの GPU 入力も使い、発行済みの初回版・更新版とは分離して推論し、外部取得・書き戻しを止める。戻り値の FunctionError がなく、forecast.available が正、errors が空、committed が false であることを確認する。`annual_profiles` とローカル試験の結果を照合する。翌日分の降水予報を同梱した場合は `weather` のモデルハッシュ、予報初期時刻、有効枠数も照合する。定期実行の承認と試験に成功した場合に限り、ローカル監視を止めて台帳が初回登録時と同じことを確認し、同じパラメータで ScheduleState を ENABLED に更新する。台帳に差があれば更新を保留し、最新の S3 版を取得して差分を確認する。
+3. このソースのイメージを使った単発試験では発行済みの初回版・更新版とは分離して Small で推論し、外部取得・書き戻しを止める。戻り値の FunctionError がなく、forecast.primary_model が `chronos_small`、forecast.available が正、errors が空、committed が false であることを確認する。`annual_profiles` とローカル試験の結果を照合する。翌日分の降水予報を同梱した場合は `weather` のモデルハッシュ、予報初期時刻、有効枠数も照合する。定期実行の承認と試験に成功した場合に限り、ローカル監視を止めて台帳が試験前と同じ版であることを確認し、`ScheduleState` を `ENABLED` に更新する。台帳に差があれば更新を保留し、最新の S3 版を取得して差分を確認する。
 
 ```sh
 export AWS_REGION=ap-northeast-1
@@ -181,12 +201,14 @@ aws lambda invoke --function-name toyama-daily-forecast --cli-read-timeout 630 \
   --cli-binary-format raw-in-base64-out --payload '{"action":"smoke"}' .artifacts/invoke.json
 ```
 
-旧版から移す場合も、定期実行を停止して処理の終了を待ち、まず新イメージへ更新する。最新の S3 版を展開して `--annual-root` で履歴を追加し、下記の条件付き保存と単発試験を行う。年次対応前のイメージは `annual/` を含む ZIP や 4 モデルの予測を読めない。障害時にイメージだけを旧版に戻さず、最新の発行済み予測を読める版で復旧する。
+既存の `toyama-daily` を Small に切り替える場合は、CPU の `ScheduleState` を `DISABLED` にして処理の終了を待つ。既存の `Through` と `ScheduleEnd` を引き継ぎ、`ImageUri` を Small 同梱イメージのダイジェストに更新する。既存の `forecast/state.zip` を使って単発試験を行い、手順 3 の確認後に CPU の定期実行を再開する。短期運用の撤収処理は ECR のタグとダイジェストの一覧を照合する。新しいイメージを登録したら、撤収対象に追加し、削除を伴わない事前検査で確認する。
+
+年次履歴を追加する移行では、定期実行を停止して処理の終了を待ち、まず新イメージへ更新する。最新の S3 版を展開して `--annual-root` で履歴を追加し、下記の条件付き保存と単発試験を行う。年次対応前のイメージは `annual/` を含む ZIP や 4 モデルの予測を読めない。障害時にイメージだけを旧版に戻さず、最新の発行済み予測を読める版で復旧する。
 
 予定表は手動管理する。配備後に予定が変わった場合は定期実行を止め、実行中の処理がないことを確認する。S3 の最新 ZIP と ETag を同時に取得し、新しいディレクトリに展開する。`annual/annual-events.json` に改訂版を追記し、台帳全体を再梱包する。変更対象以外が同一であることを照合してから元の ETag を `--if-match` に指定して保存し、単発試験後に定期実行を再開する。
 
 S3 では試験期間に限り、原本・台帳と結果を `forecast/state.zip` の 1 オブジェクトで管理する。展開後 384 MiB、圧縮後 128 MiB が上限。[実行処理](../tools/daily_lambda/app.py) は変更のある回だけ元の ETag を条件に一括保存する。競合時は最新の版から再試行する。時間切れ前に保存できなかった場合は元の S3 版が残る。障害時にはスタックの出力にあるキュー、ログと S3 の版を確認し、欠落や破損があれば自動実行を止めて検証済みの版から復旧する。ローカルに戻す場合も S3 の最新版を新規ディレクトリに展開してから再開する。
 
-早期停止には CPU の ScheduleState と GPU の TimerState を両方 DISABLED に戻し、[進行中の実行と一時 GPU の撤収](forecast-flow.md#失敗時の確認)を確認する。終了時刻を過ぎると新規の定期起動は止まる。スタック削除だけでは S3 と別途作成した ECR は残る。今回の短期運用では 2027 年 1 月 13 日 01 時に別の処理で台帳を退避し、予測専用のリソースを撤収する予定。S3 の旧版は非現行になって 7 日で失効する。保存費用が続くため、必要な結果の退避と保管期間を確認して整理する。
+早期停止時は CPU の `ScheduleState` を `DISABLED` にし、GPU の `TimerState` が `DISABLED` であることと、[進行中の実行と一時 GPU の撤収](forecast-flow.md#失敗時の確認)を確認する。終了時刻を過ぎると新規の定期起動は止まる。スタック削除だけでは S3 と別途作成した ECR は残る。今回の短期運用では 2027 年 1 月 13 日 01 時に別の処理で台帳を退避し、予測専用のリソースを撤収する予定。S3 の旧版は非現行になって 7 日で失効する。保存費用が続くため、必要な結果の退避と保管期間を確認して整理する。
 
-2026 年 12 月 13 日に確認した[東京の Lambda 単価](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSLambda/current/ap-northeast-1/index.json) で、CPU 版を 3,008 MB × 平均 60 秒 × 1 日 6 回 × 30 日で動かすと計算料は約 0.53 米ドル。全回 600 秒では約 5.29 米ドル。一時 GPU と Step Functions は別途かかる。[東京の ECR](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonECR/current/ap-northeast-1/index.json) は標準保管で 1 GB 月あたり 0.10 米ドル。無料枠、再試行、手動実行、リクエスト料、S3、ログ、通信、税などを含まない概算であり、請求額の上限ではない。
+2026 年 12 月 13 日に確認した[東京の Lambda 単価](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSLambda/current/ap-northeast-1/index.json) で、CPU 版を 3,008 MB × 平均 60 秒 × 1 日 6 回 × 30 日で動かすと計算料は約 0.53 米ドル。全回 600 秒では約 5.29 米ドル。[東京の ECR](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonECR/current/ap-northeast-1/index.json) は標準保管で 1 GB 月あたり 0.10 米ドル。無料枠、再試行、手動実行、リクエスト料、S3、ログ、通信、税などを含まない概算であり、請求額の上限ではない。

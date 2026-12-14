@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-: "${CHRONOS_MODEL_DIR:?Set CHRONOS_MODEL_DIR to the verified Chronos-3 Mini directory}"
+: "${CHRONOS_MODEL_DIR:?Set CHRONOS_MODEL_DIR to the verified Chronos-3 Small directory}"
 npm run build
 # Explicit allowlist. The ledger, credentials and unrelated research files stay outside Docker.
 tar -cf - package.json package-lock.json data/reference/toyama_ai_camera_locations.json \

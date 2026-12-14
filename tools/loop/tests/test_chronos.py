@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from tools.forecast.chronos import REVISION, forecast, make_chronos
+from tools.forecast.chronos import REVISION, SMALL_REVISION, forecast, make_chronos
 
 
 def test_forecast_keeps_hourly_gaps_and_skips_unavailable_day():
@@ -40,3 +40,5 @@ def test_model_version_is_checked_before_loading(tmp_path, monkeypatch):
     (tmp_path / "config.json").write_text("{}")
     with pytest.raises(ValueError, match="config.json"):
         make_chronos(REVISION)
+    with pytest.raises(ValueError, match="config.json"):
+        make_chronos(SMALL_REVISION)

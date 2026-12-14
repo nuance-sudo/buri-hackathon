@@ -28,7 +28,7 @@ const noon = day + "T12:10:00+09:00";
 const hours = Array.from({ length: 24 }, (_, hour) => hour);
 const cameras = ["14", "15"].map(location_id => ({ location_id, supports_attributes: false }));
 const predict: Predict = ({ contexts, horizon }) => ({
-  metadata: { revision: "synthetic" },
+  metadata: { model: "amazon/chronos-3-small", revision: "synthetic" },
   predictions: Object.fromEntries(Object.entries(contexts).map(([id, data]) =>
     [id, Array(horizon).fill(data.some(value => value !== null) ? 100 : null)])),
 });
@@ -133,81 +133,61 @@ describe("operational outlook supplements", () => {
     expect(["gold_forecast.json", "gold_weather.json"].map(file => readFileSync(join(dir(), file), "utf8"))).toEqual(original);
   });
 
-  it("preserves the original Mini forecast at hours with no rain input", async () => {
+  it("preserves the original Small forecast at hours with no rain input", async () => {
     await publishNight(5);
     expect(issueOutlook(root, day, now, true, snow)).toMatchObject({ snow_slots: 18 });
     expect(outlook()?.rows.find(r => r.location_id === "14" && r.target_at_jst === hourStart(day, 5)))
-      .toMatchObject({ latest: 100, chronos_snow: 100, method: "chronos_mini", factor: 1 });
+      .toMatchObject({ latest: 100, chronos_snow: 100, method: "chronos_small", factor: 1 });
   });
 
-  it.each([
-    ["burikaigi", "outdoor", "skip_annual", 75],
-    ["burikaigi", "unknown", "keep_annual", 140],
-    ["burikaigi", "indoor", "keep_annual", 140],
-    ["sanno", "outdoor", "keep_annual", 140],
-  ])("handles annual event precedence for %s and a current %s label", async (series_id, setting, decision, expected) => {
-    vi.mocked(annualForDay).mockReturnValue({
-      series_id, day_index: 1, profile_sha256: digest("fixture"), offsets: { "14": hours.map(() => 40) },
-    });
-    vi.mocked(readGpu).mockReturnValue(gpuFixture({
-      previous: { setting: "indoor", format: "seated" }, current: { setting, format: "unknown" },
-    }));
-    await publishNight();
-    expect(issueOutlook(root, day, now, true, snow)).toMatchObject({ event_decision: decision });
-    expect(outlook()?.rows.find(r => r.location_id === "14" && r.target_at_jst === hourStart(day, 14))?.latest).toBe(expected);
-  });
-
-  it.each([
-    ["indoor", "keep_annual", 158],
-    ["outdoor", "skip_annual", 88.5],
-  ])("uses Base for snow and overnight fallback with a current %s event setting", async (setting, decision, expected) => {
+  it("keeps Small and the annual offset even if an old GPU classification disagrees", async () => {
     vi.mocked(annualForDay).mockReturnValue({
       series_id: "burikaigi", day_index: 1, profile_sha256: digest("fixture"), offsets: { "14": hours.map(() => 40) },
     });
-    const gpu = gpuFixture({ previous: { setting: "indoor", format: "seated" }, current: { setting, format: "unknown" } });
+    const gpu = gpuFixture({ previous: { setting: "indoor", format: "seated" }, current: { setting: "outdoor", format: "unknown" } });
     gpu.input_sha256 = digest(JSON.stringify(dayAheadInputs(root, cameras, previous, night).inputs));
     vi.mocked(readGpu).mockReturnValue(gpu);
     await publishNight(5);
-    expect(baseline()).toMatchObject({ primary_model: "chronos_base", gpu_sha256: gpu.content_sha256 });
+    expect(baseline()).not.toHaveProperty("gpu_sha256");
     expect(issueOutlook(root, day, now, true, snow)).toMatchObject({
-      event_decision: decision, primary_model: "chronos_base", available: 24,
+      event_decision: "keep_annual", primary_model: "chronos_small", available: 24,
     });
     const artifact = outlook()!;
-    expect(artifact).toMatchObject({ primary_model: "chronos_base", gpu_sha256: gpu.content_sha256 });
+    expect(artifact).toMatchObject({ primary_model: "chronos_small", gpu_sha256: null });
     for (const hour of [4, 5]) {
       expect(artifact.rows.find(r => r.location_id === "14" && r.target_at_jst === hourStart(day, hour)))
-        .toMatchObject({ method: "chronos_base", latest: 118, chronos_snow: 118 });
+        .toMatchObject({ method: "chronos_small", latest: 100, chronos_snow: 100 });
     }
     expect(artifact.rows.find(r => r.location_id === "14" && r.target_at_jst === hourStart(day, 14)))
-      .toMatchObject({ latest: expected, chronos_snow: 88.5, chronos_weather: 118 });
+      .toMatchObject({ latest: 140, chronos_snow: 75, chronos_weather: 100 });
     await publishNoon();
     const run = vi.fn<AfternoonPredict>(afternoon);
     issueAfternoon(root, day, cameras, now, true, run);
     expect(run.mock.calls[0][1].chronos["14"][13]).toBe(100);
   });
 
-  it("reports a damaged optional GPU input without losing Mini weather or evaluation", async () => {
+  it("reports a damaged optional GPU input without losing Small weather or evaluation", async () => {
     await publishNight();
     vi.mocked(readGpu).mockImplementation(() => { throw new Error("GPU digest mismatch"); });
     const report = vi.fn();
-    expect(issueOutlook(root, day, now, true, snow, report)).toMatchObject({
-      status: "published", primary_model: "chronos_mini", available: 24,
+    expect(issueOutlook(root, day, now, true, snow)).toMatchObject({
+      status: "published", primary_model: "chronos_small", available: 24,
     });
     expect(outlook()?.gpu_sha256).toBeNull();
     const evaluated = evaluateDay({ root, cameras, forecast: baseline(), onGpuError: report,
       now: () => Date.parse("2026-12-15T01:10:00+09:00") });
     expect(evaluated.status).toBe("evaluated");
-    expect(report).toHaveBeenCalledTimes(2);
+    expect(report).toHaveBeenCalledTimes(1);
   });
 
-  it("reads an earlier Mini outlook without primary model metadata", async () => {
+  it("rejects an outlook without Small metadata for a Small publication", async () => {
     await publishNight();
     issueOutlook(root, day, now, true, snow);
     const { content_sha256: _hash, primary_model: _primary, ...body } = outlook()!;
     const legacy = JSON.stringify({ ...body, content_sha256: digest(JSON.stringify(body)) });
     const file = join(dir(), "gold_outlook.json");
     writeFileSync(file, legacy);
-    expect(issueOutlook(root, day, now, true, snow)).toMatchObject({ status: "unchanged" });
+    expect(() => issueOutlook(root, day, now, true, snow)).toThrow("Outlook has a different");
     expect(readFileSync(file, "utf8")).toBe(legacy);
   });
 
@@ -238,6 +218,20 @@ describe("operational outlook supplements", () => {
     now = () => Date.parse(day + "T13:00:00+09:00");
     expect(issueAfternoon(root, day, cameras, now, true, run)).toBeUndefined();
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not issue an afternoon forecast from an older Mini update", async () => {
+    await publishNoon();
+    const latest = join(afternoonDir(), "latest.json");
+    const legacy = JSON.parse(readFileSync(latest, "utf8"));
+    legacy.metadata.model = "amazon/chronos-3-mini";
+    const bytes = JSON.stringify(legacy);
+    writeFileSync(join(afternoonDir(), digest(bytes) + ".json"), bytes);
+    writeFileSync(latest, bytes);
+    const run = vi.fn<AfternoonPredict>(afternoon);
+    expect(issueAfternoon(root, day, cameras, now, true, run)).toMatchObject({ status: "no_intraday_forecast" });
+    expect(run).not.toHaveBeenCalled();
+    expect(readAfternoon(root, day)).toBeUndefined();
   });
 
   it("aborts when afternoon inference completes after the noon hour", async () => {
