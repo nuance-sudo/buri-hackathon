@@ -9,6 +9,8 @@ tools/loop/node_modules/
 /plans/
 /apps/web/node_modules/
 /apps/web/dist/
+/apps/map-lab/node_modules/
+/apps/map-lab/dist/
 /infra/cdk/node_modules/
 /infra/cdk/dist/
 /infra/cdk/cdk.out/

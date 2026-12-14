@@ -1,0 +1,71 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "SYN-001",
+      "properties": {
+        "building_id": "SYN-001",
+        "name": "合成建物 A",
+        "data_classification": "synthetic_fixture",
+        "height_m": 18,
+        "num_floors": null,
+        "floor_height_m": null,
+        "source": "synthetic_fixture_v1",
+        "source_feature_id": "SYN-001",
+        "method": "fixture_value",
+        "verification_status": "synthetic",
+        "height_reference": "synthetic_ground_to_roof",
+        "notes": "高さを直接設定した架空の建物。公表値・現地計測値ではありません。"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[137.2126,36.69495],[137.2129,36.69495],[137.2129,36.6952],[137.2126,36.6952],[137.2126,36.69495]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SYN-002",
+      "properties": {
+        "building_id": "SYN-002",
+        "name": "合成建物 B",
+        "data_classification": "synthetic_fixture",
+        "height_m": 12,
+        "num_floors": 4,
+        "floor_height_m": 3,
+        "source": "synthetic_fixture_v1",
+        "source_feature_id": "SYN-002",
+        "method": "floors_estimate",
+        "verification_status": "synthetic",
+        "height_reference": "estimated_ground_to_roof",
+        "notes": "架空の4階建てを、仮定した1階あたり3mで換算した例。"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[137.21315,36.69525],[137.21355,36.69525],[137.21355,36.69548],[137.21315,36.69548],[137.21315,36.69525]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "SYN-003",
+      "properties": {
+        "building_id": "SYN-003",
+        "name": "合成建物 C",
+        "data_classification": "synthetic_fixture",
+        "height_m": null,
+        "num_floors": null,
+        "floor_height_m": null,
+        "source": "synthetic_fixture_v1",
+        "source_feature_id": "SYN-003",
+        "method": "unknown",
+        "verification_status": "unconfirmed",
+        "height_reference": null,
+        "notes": "高さ欠損の動作確認用。画面で仮置きしても元のheight_mはnullのまま保持します。"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[137.21335,36.69492],[137.21365,36.69492],[137.21365,36.69512],[137.21335,36.69512],[137.21335,36.69492]]]
+      }
+    }
+  ]
+}

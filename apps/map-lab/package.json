@@ -1,0 +1,17 @@
+{
+  "name": "toyama-pulse-map-lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "dev": "vite",
+    "preview": "vite preview",
+    "validate": "node scripts/validate-data.mjs",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "check": "npm run validate && npm run typecheck && npm run build"
+  },
+  "dependencies": { "maplibre-gl": "6.21.0" },
+  "devDependencies": { "typescript": "5.9.3", "vite": "7.3.8" }
+}
