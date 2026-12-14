@@ -1,6 +1,6 @@
 # PULSE・TRAM チーム限定プレビュー
 
-[実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) のうち、東京の独立した `ToyamaPulsePreview` で合成 fixture のみを確認する。日次予測、実測、GitHub 連携、自動 PR 配備、本番の公開は対象に含めない。API の比較と PR ごとの分離は [#46](https://github.com/nuance-sudo/buri-hackathon/issues/46)・[#47](https://github.com/nuance-sudo/buri-hackathon/issues/47) で続ける。
+[実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) のうち、東京の独立した `ToyamaPulsePreview` で [ローカルの富山 27 地点](loop-harness.md#富山-27-地点をローカルで確認する) と同じ集計結果を配信する。対象は Cognito に登録したチーム内に限る。日次予測ジョブの変更、GitHub 連携、自動 PR 配備、本番の公開は対象に含めない。API の比較と PR ごとの分離は [#46](https://github.com/nuance-sudo/buri-hackathon/issues/46)・[#47](https://github.com/nuance-sudo/buri-hackathon/issues/47) で続ける。
 
 ## 費用と運用判断
 
@@ -9,13 +9,15 @@
 | 項目 | 米ドル/月 | 計算・配分 |
 | --- | ---: | --- |
 | 既存予測 | 1.27 | [CPU Lambda](forecast-daily.md#東京への配備と停止) が平均 60 秒で 1 日 6 回、ECR は約 7.4 GB |
-| プレビュー | 0.60 | [Cognito Lite](https://aws.amazon.com/cognito/pricing/) の直接ログインは月間アクティブユーザー 1 万人の無料枠内で 0、[HTTP API](https://aws.amazon.com/api-gateway/pricing/) と [Lambda](https://aws.amazon.com/lambda/pricing/)（512 MB × 平均 0.5 秒 × 1 万回）に 0.10、[Amplify](https://aws.amazon.com/amplify/pricing/) の ZIP 配信・通信に 0.50 を配分 |
+| プレビュー | 0.80 | [Cognito Lite](https://aws.amazon.com/cognito/pricing/) の直接ログインは月間アクティブユーザー 1 万人の無料枠内で 0、[HTTP API](https://aws.amazon.com/api-gateway/pricing/) と [Lambda](https://aws.amazon.com/lambda/pricing/)（1 GB × 平均 1.5 秒 × 1 万回）に 0.30、[Amplify](https://aws.amazon.com/amplify/pricing/) の ZIP 配信・通信に 0.50 を配分 |
 | 共通 | 1.20 | 既存の予測台帳とプレビューの [S3](https://aws.amazon.com/s3/pricing/)、ログ、定期実行、既存の分類用シークレットなどの予備費 |
 | 告知分類・予備 | 1.50 | 外部 API 等の変動費に割り当てる。プレビューからの呼び出しはない |
 
-計 4.57 米ドル。仮に 1 ドル 165 円、税込み換算の余裕を 10% として約 829 円。開発環境の費用は別。CDK から Gen 3 Basic の適用を確認できないため、[東京の Amplify 従量料金](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSAmplify/current/ap-northeast-1/index.json)で 1 GB の配信を 0.15 米ドル、保管を 1 GB 月 0.023 米ドルと見込み、ローカルでビルドする。実行時間や転送量によって変わり、月 1,000 円を保証しない。AWS Budgets の既存通知はアカウント全体用で、この展示の予算超過を検知できない。利用中は API Gateway の Count・5xx、Lambda の Duration、CloudWatch Logs の IncomingBytes と請求明細、外部 API の利用額を確認し、超過見込み時はプレビューを停止する。
+計 4.77 米ドル。仮に 1 ドル 165 円、税込み換算の余裕を 10% として約 866 円。開発環境の費用は別。CDK から Gen 3 Basic の適用を確認できないため、[東京の Amplify 従量料金](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSAmplify/current/ap-northeast-1/index.json)で 1 GB の配信を 0.15 米ドル、保管を 1 GB 月 0.023 米ドルと見込み、ローカルでビルドする。実行時間や転送量によって変わり、月 1,000 円を保証しない。AWS Budgets の既存通知はアカウント全体用で、この展示の予算超過を検知できない。利用中は API Gateway の Count・5xx、Lambda の Duration、CloudWatch Logs の IncomingBytes と請求明細、外部 API の利用額を確認し、超過見込み時はプレビューを停止する。
 
 ## 配備前の確認
+
+次の合成版の deploy は新規環境の初回のみ行う。稼働中の実測版で SHA-256 を省略して deploy すると合成版に戻る。
 
 配備先の AWS アカウントと追加費用の承認、東京の CDK bootstrap を確認する。既存の予測用リソースに権限を追加しない。AWS のプロファイルや接続先を Emulator と共用しない。
 
@@ -43,9 +45,9 @@ aws sts get-caller-identity --region ap-northeast-1
 
 [認可コードと PKCE](https://docs.aws.amazon.com/cognito/latest/developerguide/using-pkce-in-authorization-code.html) を使い、ブラウザにクライアントシークレットを渡さない。リダイレクトをまたぐ認可リクエストの状態は sessionStorage、取得したトークンはメモリに保持する。戻り先はプレビューのルート URL のみ。更新トークンは 1 時間有効。認証情報や認可コードを含む URL はログや Git に残さない。 [ログイン画面](images/aws-preview-access.png)
 
-API Gateway の [JWT オーソライザー](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html) は GET 全 12 経路で発行元、署名、有効期限、アプリクライアントと `toyama-preview/read` スコープを検証する。Lambda も認証済みのクレームからアクセストークンの種別、クライアント、スコープを確認し、許可 Origin 以外を拒否する。拒否したリクエストにも料金が発生し得る。ステージで秒間 15・バースト 40 を目安に制限する。Lambda の S3 権限は専用バケットの一覧と `snapshots/synthetic-v1/` の読み取りに限る。ログ保持は 7 日。実データは投入しない。
+API Gateway の [JWT オーソライザー](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html) は 合成版の GET 全 12 経路と実測版で追加する `/forecast` で発行元、署名、有効期限、アプリクライアントと `toyama-preview/read` スコープを検証する。Lambda も認証済みのクレームからアクセストークンの種別、クライアント、スコープを確認し、許可 Origin 以外を拒否する。拒否したリクエストにも料金が発生し得る。ステージで秒間 15・バースト 40 を目安に制限する。実測版 Lambda の S3 権限は専用バケットの指定 ZIP 1 個の読み取りに限る。合成版は専用バケットの一覧と `snapshots/synthetic-v1/` の読み取りを許可する。ログ保持は 7 日。
 
-## 初回データと画面の反映
+## 合成版の初回投入と共通の画面配備
 
 CDK で作ったリソースに、合成データとビルド成果物を別々に投入する。CloudFormation の出力で対象を確認する。以下は初回用で、固定版の登録済みオブジェクトを上書きしない。
 
@@ -87,7 +89,49 @@ VITE_TEAM_PREVIEW=true VITE_API_ORIGIN="$api" \
 
 Amplify コンソールで出力 `WebAppId` のアプリを選び、全 API 経路に JWT 認証があることを確認した上で `preview` に `web.zip` を[手動配備](https://docs.aws.amazon.com/amplify/hosting/userguide/manual-deploys.html)する。更新時は画面のビルドと ZIP 配備だけを繰り返せる。切り戻しは同じ Cognito 設定の検証済み ZIP を同じブランチに再配備する。旧共有コード版は現在の API に接続できない。今回の配備では同じ手動配備 API を SDK から使用した。API の版は固定しており `current.json` を投入しない。
 
+## 実測版への切り替え
+
+[富山市の利用条件](https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html) と [地理院タイルの表示条件](https://maps.gsi.go.jp/help/use.html) に沿って出典を地図に表示する。[座標](../data/reference/README.md) は公開資料に基づく参照位置。人流は延べ通過数、電車は GTFS の予定発車数。[MESH＋](data-mesh-plus.md)・[都市構造](data-urban-structure.md) の集計のみを含める。元の道路データや KML、取得 CSV、予測台帳は含めない。外部利用者への権限付与と統合データの外部配布は利用条件を再確認してから判断する。
+
+Linux x64 でルートから実行する。前節の `preview_output`、`bucket` と AWS アカウントを確認し、Fabric v2、#32・#33 の Gold をローカル手順の位置に用意する。気象は気象庁 obsdl 由来の版に限る。発行済み予測を含める場合は `FORECAST_ROOT` にローカルで確認したディレクトリを指定する。未指定なら予測は空になる。
+
+```bash
+set -eu
+npm run build
+npm run build:lambda -- --toyama
+npm --prefix infra/cdk run build
+work=$(mktemp -d "$PWD/.artifacts/preview.XXXXXXXX")
+args=()
+if test -n "${FORECAST_ROOT:-}"; then args+=(--forecast-root "$FORECAST_ROOT"); fi
+node dist/api/export-toyama.js --output "$work/preview.zip" "${args[@]}"
+sha=$(sha256sum "$work/preview.zip" | cut -d' ' -f1)
+key="snapshots/toyama-${sha:0:16}/preview.zip"
+aws s3api put-object --bucket "$bucket" --key "$key" --body "$work/preview.zip" \
+  --content-type application/zip --if-none-match '*' --server-side-encryption AES256
+aws s3api get-object --bucket "$bucket" --key "$key" "$work/check" >/dev/null
+cmp "$work/preview.zip" "$work/check"
+npm --prefix infra/cdk run synth -- -c deployMode=preview -c toyamaSha256="$sha"
+(cd infra/cdk && ./node_modules/.bin/cdk deploy --app cdk.out ToyamaPulsePreview)
+```
+
+同じ版が存在する場合は上書きせず、読み戻しと照合から再開する。API を更新後、上記の画面ビルドと Amplify 配備を行う。配備する静的 ZIP は `index.html` と `assets/` のみ。データ ZIP や端末の設定を含めない。
+
+実測版は年単位の大きな応答を避けるため、`/pedestrian-counts` は原則として開始日と終了日を指定し、全地点で 7 日、1 地点で 180 日までに限る。地点と時間を両方指定した場合は全期間を参照できる。`/weather-hourly` は 90 日まで。初期画面は計測値がある最新日を選ぶ。予測日はカレンダーで選択する。地理院タイルはブラウザから直接読み込み、取得失敗時はグリッドに戻る。
+
+切り替え中の一時的なエラーに注意する。認証済みの `/health`、地点、実測の版と内容を確認し、失敗時は前の SHA-256 で再度 synth と deploy を行う。合成版に戻す場合は `npm run build:lambda` を実行し、配備前の手順に従って SHA-256 を省略して配備する。初回投入済みの合成ファイルは再登録しない。
+
 ## 実環境での確認
+
+### 実測版
+
+2026-12-14 に東京の同じスタックで実測版に切り替えた。既存の URL とユーザープールを維持した。
+
+- 全 13 経路で認証後 200、未認証 401。別の Origin、ID トークン、無効なトークンを拒否した。検証用ユーザーは削除した。
+- ローカルと AWS の 19 通りの API 応答を、転送圧縮を解いてから SHA-256 で照合した。地点、実測、平日・休日の集計、気象、イベント、電車、周辺集計、予測が一致した。
+- 人流は 1 月 1 日〜12 月 5 日の 339 日分。全地点欠測が 5 日ある。カメラ 27 地点の名称・参照座標・精度・台数をマスタと照合した。電停は 39 件で主要 4 電停に本数ラベルを表示する。予測は 12 月 14 日の発行版を収録した。予測日の電車は未収録。
+- Chromium で航空写真、淡色地図、ベクトル地図、時間帯の変更、地点詳細と 500 m 集計、予測日の選択を確認した。タイル通信だけを遮断した際に 27 地点がグリッドに残り、通信復旧後に航空写真を再選択できることも確認した。
+
+### 切り替え前の合成版
 
 2026-12-14 に東京のスタックを更新した。既存の Amplify URL、API、非公開 S3 の 18 ファイルを維持し、共有コード用のシークレットを撤収した。Chromium で次を確認した。
 
@@ -99,4 +143,4 @@ Amplify コンソールで出力 `WebAppId` のアプリを選び、全 API 経�
 
 ## 停止・撤収
 
-緊急時は対象スタックの `ApiFunctionName` の予約済み同時実行数を 0 にし、Amplify の preview ブランチを停止・削除する。通常の撤収では先に `SnapshotBucketName` を控え、対象を再確認して CDK の `destroy -c deployMode=preview ToyamaPulsePreview` を行う。専用ユーザープールの全ユーザーとログも削除される。スタック外で初回用パラメータを作成した場合は別途削除する。保持された専用 S3 バケットは合成データだけであることを確認後、旧版と削除マーカーを含めて空にし、削除する。URL と API の停止を確認する。共有の CDKToolkit、日次予測用スタック・台帳は撤収対象に含めない。通信断時は[ローカルの検証手順](loop-harness.md)を利用する。
+緊急時は対象スタックの `ApiFunctionName` の予約済み同時実行数を 0 にし、Amplify の preview ブランチを停止・削除する。通常の撤収では先に `SnapshotBucketName` を控え、対象を再確認して CDK の `destroy -c deployMode=preview ToyamaPulsePreview` を行う。専用ユーザープールの全ユーザーとログも削除される。スタック外で初回用パラメータを作成した場合は別途削除する。保持された専用 S3 バケットは対象の合成版と実測版を確認後、旧版と削除マーカーを含めて空にし、削除する。URL と API の停止を確認する。共有の CDKToolkit、日次予測用スタック・台帳は撤収対象に含めない。通信断時は[ローカルの検証手順](loop-harness.md)を利用する。

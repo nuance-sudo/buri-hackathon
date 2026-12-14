@@ -28,8 +28,8 @@ import { accessStops } from "./tram/TramAccessTab.js";
 
 const params = new URLSearchParams(location.search);
 const teamPreview = import.meta.env.VITE_TEAM_PREVIEW === "true";
-const fixedDate = params.get("date") ?? (teamPreview ? "2026-05-04" : null);
-const fixedHour = /^([0-9]|1[0-9]|2[0-3])$/.test(params.get("hour") ?? "") ? Number(params.get("hour")) : teamPreview ? 10 : 12;
+const fixedDate = params.get("date");
+const fixedHour = /^([0-9]|1[0-9]|2[0-3])$/.test(params.get("hour") ?? "") ? Number(params.get("hour")) : 12;
 const reducedMotion = params.get("motion") === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const emptySites: readonly Location[] = [];
 const dayModes = [["date", "日付実測"], ["weekday", "平日平均"], ["weekend_holiday", "土日祝平均"]] as const;
@@ -49,9 +49,15 @@ export function App() {
   const [hour, setHour] = useState(fixedHour);
   const [primaryId, setPrimary] = useState("");
   const [today] = useState(() => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date()));
-  const [date, setDate] = useState(isIsoDate(fixedDate) ? fixedDate : today);
+  const dates = useApi<AnalyticsResult<PedestrianDateSummary>>("pedestrian-dates");
+  const dayList = dates?.result?.items ?? [];
+  const [selectedDate, setDate] = useState(isIsoDate(fixedDate) ? fixedDate : undefined);
+  const latest = teamPreview ? [...dayList].reverse().find(day => day.validLocationCount > 0) : undefined;
+  const date = selectedDate ?? latest?.observedDateJst ?? today;
+  const dateReady = !teamPreview || Boolean(selectedDate || dates);
+  const showForecast = !teamPreview || dates?.result?.dataClassification === "observed";
   const [layer, setLayer] = useState<ForecastLayer>("predicted");
-  const forecast = useApi<ForecastResponse>("forecast", undefined, !teamPreview);
+  const forecast = useApi<ForecastResponse>("forecast", undefined, showForecast);
   const days = useMemo(() => publishedCpuDays(forecast?.result?.days ?? []), [forecast?.result]);
   const forecastDates = useMemo(() => days.map(day => day.day), [days]);
   const [mode, setMode] = useState<Mode>("pulse");
@@ -73,12 +79,10 @@ export function App() {
 
   const venueLocations = useApi<AnalyticsResult<Location>>("locations", { locationType: "event_venue" });
   const eventsApi = useApi<AnalyticsResult<Event>>("events");
-  const dates = useApi<AnalyticsResult<PedestrianDateSummary>>("pedestrian-dates");
   const venues = venueLocations?.result?.items ?? emptySites;
   const eventList = eventsApi?.result?.items ?? [];
-  const dayList = dates?.result?.items ?? [];
   const published = dayMode === "date" ? days.find(day => day.day === date) : undefined;
-  const counts = useApi<AnalyticsResult<PedestrianCount>>("pedestrian-counts", sameDay(date), dayMode === "date");
+  const counts = useApi<AnalyticsResult<PedestrianCount>>("pedestrian-counts", sameDay(date), dateReady && dayMode === "date");
   const daily = useMemo(() => {
     if (!published?.sites.some(row => sites.some(s => s.locationId === row.locationId))) return;
     return counts?.result ? withCameraReadings(published, counts.result.items) : published;
@@ -107,7 +111,7 @@ export function App() {
   const baseline = useApi<AnalyticsResult<PedestrianCount>>("pedestrian-counts", sameDay(baselineDate),
     !daily && Boolean(baselineDate) && mode === "difference" && dayMode === "date" && baselineDate !== date);
   const profiles = useApi<AnalyticsResult<PedestrianProfile>>("pedestrian-profiles", { coreHoursOnly: false }, dayMode !== "date");
-  const weather = useApi<AnalyticsResult<WeatherHour>>("weather-hourly", sameDay(date), Boolean(date) && dayMode === "date");
+  const weather = useApi<AnalyticsResult<WeatherHour>>("weather-hourly", sameDay(date), dateReady && dayMode === "date");
   const context = useApi<LocationContextResult>("location-context", { radiusM: radius }, Boolean(sites.length));
   const rows = useApi<AnalyticsResult<PedestrianCount>>("pedestrian-counts", { locationId: primary?.locationId, hourJst: hour },
     Boolean(primary) && drawer && tab === "details");
@@ -258,7 +262,7 @@ export function App() {
               <div className="weather-line"><span className={`weather-icon ${weatherIcon}`}><Icon name={weatherIcon} /></span>
                 {dayMode === "date" && rainForecast != null ? <span>降水予報 {rainForecast.toFixed(1)} mm</span>
                   : dayMode === "date" && !hourlyWeather.length ? <span>気象観測なし</span>
-                  : dayMode === "date" ? <><span>{label}</span><b>{fmt(temperature, "℃")}</b>
+                  : dayMode === "date" ? <><span>{label === "—" ? "気温" : label}</span><b>{fmt(temperature, "℃")}</b>
                   <span className="rain-reading">降水 {rain == null ? "—" : `${rain.toFixed(1)} mm`}</span></> :
                   <span>対象日の時間帯別平均</span>}
               </div>
@@ -280,7 +284,7 @@ export function App() {
         </section>
         {daily && model && primary ? <ForecastPanel day={daily} days={days} sites={sites} selected={primary}
           hour={hour} model={model} layer={layer} setLayer={chooseLayer} setPrimary={setPrimary}
-          synthetic={synthetic} basemap={basemap} /> : !teamPreview && dayMode === "date" && (
+          synthetic={synthetic} basemap={basemap} /> : showForecast && dayMode === "date" && (
           <section className="forecast-note">
             <p role="status">{!forecast ? "予測を確認中…" : forecast.error ? "人流予測を読み込めませんでした。"
               : published ? "予測と地図で一致する地点がありません。"

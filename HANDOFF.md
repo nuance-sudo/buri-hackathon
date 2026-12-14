@@ -18,7 +18,7 @@
 
 ## 展示用プレビュー
 
-12 月 14 日に東京の [ToyamaPulsePreview](docs/aws-preview.md) を TypeScript CDK で配備した。手動配備の Amplify と API Gateway・Node.js 24 Lambda を使用し、合成データ固定版だけを読み取る。Cognito によるチームの個人別認証と PULSE・TRAM の表示を確認済み。日次予測とは独立している。実データの配信、PR 別環境、Web Functions との比較、展示の通し確認と撤収は引き続き [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で扱う。
+12 月 14 日に東京の [ToyamaPulsePreview](docs/aws-preview.md) を TypeScript CDK で配備した。手動配備の Amplify と API Gateway・Node.js 24 Lambda を使用し、非公開 S3 の実測版を読み取る。Cognito の個人別ログイン後、国土地理院の背景地図、富山市 27 地点、路面電車 39 電停、12 月 14 日の予測を確認済み。実測は 12 月 5 日まで。日次予測とは独立した手動更新。PR 別環境、Web Functions との比較、展示の通し確認と撤収は引き続き [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で扱う。
 
 ## 次に進める作業
 

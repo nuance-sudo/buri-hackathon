@@ -132,6 +132,7 @@ function Details({ site, sites, choose, rows, hour }: {
         {field("座標精度", site.coordinatePrecision)}{field("座標参照系", site.crs)}
         {field("タイムゾーン", rows?.timezone ?? "Asia/Tokyo")}
       </dl>
+      {site.dataClassification === "estimated" && <p className="subnote">地図上の点は公開配置図から推定した参照位置です。個々のカメラの正確な設置座標は未公表です。</p>}
       <p className="subnote">{site.coordinateBasisNote}</p>
     </Card>
     <Card title="延べ通過カウント" note={`${hour} 時台 · JST`}>

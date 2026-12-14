@@ -30,7 +30,6 @@ export function PreviewLogin({
       <section className="preview-card" aria-labelledby="preview-title">
         <div className="preview-badges">
           <span className="preview-pill preview-pill-team"><i aria-hidden="true" />チーム限定プレビュー</span>
-          <span className="preview-pill preview-pill-synth">合成データ</span>
         </div>
         <div className="preview-brand">
           <span className="preview-mark" aria-hidden="true"><i /><i /><i /></span>

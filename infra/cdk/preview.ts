@@ -8,7 +8,7 @@ import { HttpUserPoolAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers
 
 export const previewVersion = "synthetic-v1";
 
-export function createPreview(stack: Stack) {
+export function createPreview(stack: Stack, snapshotVersion: string) {
   const app = new CfnApp(stack, "PreviewWeb", {
     name: "toyama-pulse-preview",
     platform: "WEB",
@@ -62,6 +62,6 @@ export function createPreview(stack: Stack) {
   new CfnOutput(stack, "LoginOrigin", { value: domain.baseUrl() });
   new CfnOutput(stack, "WebOrigin", { value: origin });
   new CfnOutput(stack, "WebAppId", { value: app.attrAppId });
-  new CfnOutput(stack, "SnapshotVersion", { value: previewVersion });
+  new CfnOutput(stack, "SnapshotVersion", { value: snapshotVersion });
   return { origin, client, authorizer, scope: scope.scopeName };
 }

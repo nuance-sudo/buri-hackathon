@@ -12,6 +12,7 @@ new ToyamaPulseApiStack(app, preview ? "ToyamaPulsePreview" : "ToyamaPulseApiSta
   ...(preview ? { env: { region: "ap-northeast-1" } } : {}),
   emulator,
   allowedOrigin,
+  toyamaSha256: app.node.tryGetContext("toyamaSha256"),
   ...(emulator ? {
     env: { account: "000000000000", region: "us-east-1" },
     synthesizer: new BootstraplessSynthesizer(),

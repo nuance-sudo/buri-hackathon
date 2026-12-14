@@ -5,7 +5,7 @@ import type { PreviewJwt } from "./preview-auth.js";
 import { handleAnalyticsRequest } from "./router.js";
 import type { AnalyticsService } from "./types.js";
 
-interface HttpApiEvent {
+export interface HttpApiEvent {
   headers?: Record<string, string>;
   rawPath?: string;
   rawQueryString?: string;
@@ -43,20 +43,24 @@ const analytics = createLambdaHandler({
   logError: (error, requestId) => console.error({ requestId, error }),
 });
 
+export function previewDenied(event: HttpApiEvent) {
+  const statusCode = checkPreviewAccess(
+    event.headers?.origin,
+    event.requestContext.authorizer?.jwt,
+    process.env.ALLOWED_ORIGIN,
+    process.env.PREVIEW_CLIENT_ID,
+  );
+  if (statusCode) return {
+    statusCode,
+    headers: { "cache-control": "no-store", "content-type": "application/json" },
+    body: JSON.stringify({ error: { code: "PREVIEW_ACCESS", message: "Preview access unavailable" } }),
+  };
+}
+
 export async function handler(event: HttpApiEvent) {
-  const clientId = process.env.PREVIEW_CLIENT_ID;
-  if (process.env.SNAPSHOT_VERSION !== undefined || clientId !== undefined) {
-    const statusCode = checkPreviewAccess(
-      event.headers?.origin,
-      event.requestContext.authorizer?.jwt,
-      process.env.ALLOWED_ORIGIN,
-      clientId,
-    );
-    if (statusCode) return {
-      statusCode,
-      headers: { "cache-control": "no-store", "content-type": "application/json" },
-      body: JSON.stringify({ error: { code: "PREVIEW_ACCESS", message: "Preview access unavailable" } }),
-    };
+  if (process.env.SNAPSHOT_VERSION !== undefined || process.env.PREVIEW_CLIENT_ID !== undefined) {
+    const denied = previewDenied(event);
+    if (denied) return denied;
   }
   return analytics(event);
 }

@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -9,8 +10,9 @@ import { loadLocalExtensions } from "../adapters/local-extensions.js";
 import { populateMarts } from "../adapters/marts.js";
 import { FABRIC_MANIFEST, LOCAL_MANIFEST, connect, copyParquet, select, sqlString, writeJson } from "../adapters/storage.js";
 import type { Row } from "../adapters/storage.js";
-import type { AnalyticsRepository, DateRange, LocationFilter, SnapshotManifest } from "../adapters/ports.js";
-import type { AnalyticsResult, Event, Location } from "../contracts/models.js";
+import { withPrototypeEvents } from "./preview-events.js";
+import type { SnapshotManifest } from "../adapters/ports.js";
+import type { Event, Location } from "../contracts/models.js";
 import { CoordinatePrecision, DataClassification, EventTimePrecision, LocationType } from "../contracts/enums.js";
 import { CORE_HOURS, CRS, GOVERNANCE_NOTES, SCHEMA_VERSION, TIMEZONE, hourStart } from "../contracts/constants.js";
 import { TABLES, TYPE_MAPPINGS } from "../contracts/schemas.js";
@@ -193,7 +195,7 @@ type PrototypeEvent = {
   venue: { name: string; longitude: number; latitude: number; coordinatePrecision: string; note: string };
 };
 
-function prototypeEvents(html: string): { events: Event[]; venues: Location[] } {
+export function prototypeEvents(html: string): { events: Event[]; venues: Location[] } {
   const { data } = prototypeJson<PrototypeEvent[]>(html, "calendar-events");
   const venues: Location[] = [];
   const events: Event[] = data.map((entry, idx) => {
@@ -245,74 +247,46 @@ function prototypeEvents(html: string): { events: Event[]; venues: Location[] } 
   return { events, venues };
 }
 
-function withPrototypeEvents(base: AnalyticsRepository, html: string): AnalyticsRepository {
-  const extra = prototypeEvents(html);
-  // Keep a single receiver for every query. Inheriting a live DuckDB connection
-  // via Object.create would split its pending queue when switching views.
-  const listEvents = base.listEvents.bind(base);
-  const listLocations = base.listLocations.bind(base);
-  base.listEvents = async (filter: DateRange = {}): Promise<AnalyticsResult<Event>> => {
-    const original = await listEvents(filter);
-    const existingNames = new Set(original.items.map((item) => item.eventName));
-    const added = extra.events
-      .filter((item) => !existingNames.has(item.eventName))
-      .map((item) => ({
-        ...item,
-        sessions: item.sessions.filter((s) =>
-          (!filter.dateFrom || s.dateJst >= filter.dateFrom) && (!filter.dateTo || s.dateJst <= filter.dateTo)),
-      }))
-      .filter((item) => item.sessions.length > 0);
-    return { ...original, items: [...original.items, ...added] };
-  };
-  base.listLocations = async (filter: LocationFilter = {}): Promise<AnalyticsResult<Location>> => {
-    const original = await listLocations(filter);
-    if (filter.locationType && filter.locationType !== LocationType.EVENT_VENUE) return original;
-    if (filter.areaId && filter.areaId !== "toyama") return original;
-    const existingIds = new Set(original.items.map((item) => item.locationId));
-    const added = extra.venues.filter((venue) => !existingIds.has(venue.locationId));
-    return { ...original, items: [...original.items, ...added] };
-  };
-  return base;
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const { values } = parseArgs({ options: {
+    port: { type: "string", default: "4174" },
+    "from-prototype": { type: "boolean" },
+    "forecast-root": { type: "string" },
+  } });
+  const port = Number(values.port);
+  if (!/^\d+$/.test(values.port!) || port > 65535) throw new Error("Expected --port from 0 to 65535");
+  const fabric = ".artifacts/real-2026-full/fabric-v2";
+  const preview = ".artifacts/preview";
+  const fromFabric = !values["from-prototype"] && existsSync(join(fabric, FABRIC_MANIFEST));
+  const meshGold = ".artifacts/issue-32/gold";
+  const urbanGold = ".artifacts/issue-33/gold";
+  if (!existsSync(meshGold) || !existsSync(urbanGold)) {
+    console.warn("利用できる MESH＋／都市構造の Gold ディレクトリを読み込みます。欠けている特徴量は表示されません。");
+  }
+  const extensions = await loadLocalExtensions({
+    "mesh-gold": existsSync(meshGold) ? meshGold : undefined,
+    "urban-gold": existsSync(urbanGold) ? urbanGold : undefined,
+    "tram-network": "data/reference/toyama_tram_network.json",
+    "parking-reference": "data/reference/toyama_municipal_parking_r6.json",
+  });
+  const prototypeHtml = existsSync("docs/map-prototype.html") ? readFileSync("docs/map-prototype.html", "utf8") : "";
+  let directory = fabric;
+  if (!fromFabric) {
+    const version = createHash("sha256").update(prototypeHtml).digest("hex").slice(0, 12);
+    directory = join(preview, `tram-v1-${version}`);
+    await prototypeSnapshot(prototypeHtml, directory);
+    console.log(`プロトタイプの収録データを使用 · ${directory}`);
+  }
+  const baseRepository = fromFabric ? new FabricLakehouseSnapshotAdapter(directory, extensions)
+    : new DuckDBParquetAdapter(directory, LOCAL_MANIFEST, extensions);
+  const repository = prototypeHtml ? withPrototypeEvents(baseRepository, prototypeEvents(prototypeHtml)) : baseRepository;
+  const { server, origin } = await startLocalServer({
+    sourceMode: "local-duckdb",
+    provider: { async getRepository() { return { version: fromFabric ? "toyama-fabric" : "toyama-prototype", repository }; } },
+    logError: (error) => console.error(error),
+  }, { port, webRoot: resolve("apps/web/dist"), forecastRoot: values["forecast-root"] });
+  console.log(origin);
+  const close = () => server.close(() => { void baseRepository.close(); });
+  process.once("SIGTERM", close);
+  process.once("SIGINT", close);
 }
-
-const { values } = parseArgs({ options: {
-  port: { type: "string", default: "4174" },
-  "from-prototype": { type: "boolean" },
-  "forecast-root": { type: "string" },
-} });
-const port = Number(values.port);
-if (!/^\d+$/.test(values.port!) || port > 65535) throw new Error("Expected --port from 0 to 65535");
-const fabric = ".artifacts/real-2026-full/fabric-v2";
-const preview = ".artifacts/preview";
-const fromFabric = !values["from-prototype"] && existsSync(join(fabric, FABRIC_MANIFEST));
-const meshGold = ".artifacts/issue-32/gold";
-const urbanGold = ".artifacts/issue-33/gold";
-if (!existsSync(meshGold) || !existsSync(urbanGold)) {
-  console.warn("利用できる MESH＋／都市構造の Gold ディレクトリを読み込みます。欠けている特徴量は表示されません。");
-}
-const extensions = await loadLocalExtensions({
-  "mesh-gold": existsSync(meshGold) ? meshGold : undefined,
-  "urban-gold": existsSync(urbanGold) ? urbanGold : undefined,
-  "tram-network": "data/reference/toyama_tram_network.json",
-  "parking-reference": "data/reference/toyama_municipal_parking_r6.json",
-});
-const prototypeHtml = existsSync("docs/map-prototype.html") ? readFileSync("docs/map-prototype.html", "utf8") : "";
-let directory = fabric;
-if (!fromFabric) {
-  const version = createHash("sha256").update(prototypeHtml).digest("hex").slice(0, 12);
-  directory = join(preview, `tram-v1-${version}`);
-  await prototypeSnapshot(prototypeHtml, directory);
-  console.log(`プロトタイプの収録データを使用 · ${directory}`);
-}
-const baseRepository = fromFabric ? new FabricLakehouseSnapshotAdapter(directory, extensions)
-  : new DuckDBParquetAdapter(directory, LOCAL_MANIFEST, extensions);
-const repository = prototypeHtml ? withPrototypeEvents(baseRepository, prototypeHtml) : baseRepository;
-const { server, origin } = await startLocalServer({
-  sourceMode: "local-duckdb",
-  provider: { async getRepository() { return { version: fromFabric ? "toyama-fabric" : "toyama-prototype", repository }; } },
-  logError: (error) => console.error(error),
-}, { port, webRoot: resolve("apps/web/dist"), forecastRoot: values["forecast-root"] });
-console.log(origin);
-const close = () => server.close(() => { void baseRepository.close(); });
-process.once("SIGTERM", close);
-process.once("SIGINT", close);

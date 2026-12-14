@@ -37,7 +37,6 @@
   border: 1px solid #435d68; background: #19282e; color: #dbeaf1;
 }
 .preview-pill-team i { width: 6px; height: 6px; border-radius: 50%; background: var(--amber, #ffc27c); }
-.preview-pill-synth { border-color: #3b6d66; background: #132e2e; color: #a9f5e2; }
 .preview-brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
 .preview-mark {
   display: flex; align-items: flex-end; justify-content: center; gap: 4px; flex: none;
