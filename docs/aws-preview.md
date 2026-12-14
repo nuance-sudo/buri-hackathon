@@ -133,6 +133,24 @@ npm --prefix infra/cdk run synth -- -c deployMode=preview -c toyamaSha256="$sha"
 - 27 地点 × 8 日の原本と照合し、終日ゼロで注記のない地点日は欠測として除外。12 月 14 日の発行済み予測は旧 ZIP の全地点と一致した。追加期間の気象観測は補完していない。
 - AWS とローカルの API 応答 28 通りを SHA-256 で照合。Chromium で初期日、各表示モード、8 日分の精度表、6 日と 14 日への移動、事前発行の精度表との分離を確認した。
 
+#### 気象補正前後の比較
+
+人流だけの版を保存したまま、次の手順で比較用の別の ZIP を作る。日次運用のモデルは 12 月 12 日までの正解を含むため、この期間の過去検証には使えない。[気象モデルの準備](forecast-daily.md#気象モデルの準備) と同じ 6 入力から、期間を `--first 2026-12-06 --last 2026-12-13 --cutoff 2026-12-04` に変えて再学習する。雪の係数は 3 月 31 日までに固定した版を使う。
+
+- `BASE` に初回の過去検証 ZIP、`BLEND` と `SNOW` に上記のモデル、`ANNUAL` に年次予定表 `annual-events.json` のあるディレクトリを指定する。年次補正の該当日があれば処理を止める。発行済みの予測と実測は引き継ぐ。
+- `INPUTS` は日付をキーとした JSON。各日に `rain`（[前日初期値の MSM](forecast-rain.md#予報版と入力) の降水量 mm）、`run_utc`（前日 06、03、00 UTC の順で選んだ YYYY-MM-DDTHH:00）を入れる。予報欠測は null、全日欠測の場合は時刻を空文字とする。12 月 5 日も降水履歴として含め、各対象日の 2 日前までを使う。
+- 対象日には [雪の処理](../tools/forecast/snow_live.py) と同じ前日 00 UTC の IFS の `forecast_mm_smoothed`、`forecast_snow_cm_smoothed` と富山アメダスの前日 15 時の `previous_depth_cm` を加える。配列はすべて JST 0〜23 時の順で 24 要素。取得時刻と初期値を区別し、元の応答とハッシュ、積雪の観測時刻、地点、品質を別途照合する。
+- 予報は後日取得したため、前日の発行時刻までの入手は未確認。12 月 7 日用の積雪深は同地点・同時刻の気象庁観測マップから補った。12 月 8 日の MSM は 3 版とも欠けるため元の予測を保持した。全期間で雪や年次行事による上乗せはなく、それらの効果は評価できない。
+
+```bash
+python -m unittest tools.forecast.test_preview_weather
+npm run build
+node dist/api/replay-weather.js --base "$BASE" --inputs "$INPUTS" \
+  --blend "$BLEND" --snow "$SNOW" --annual "$ANNUAL" --output "$work/compared.zip"
+```
+
+画面の「実測との照合」は人流のみの予測と、LightGBM を組み合わせた気象補正版を同じ枠で比較する。日別の割合を平均せず、全体の絶対誤差合計を照合枠数（MAE）または実測合計（WAPE）で割る。気象入力だけの効果とは区別する。気象は気象庁と [Open-Meteo](https://open-meteo.com/) 経由の JMA MSM・ECMWF IFS を加工（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）。実測、取得原本とモデルは Git に含めない。
+
 ### 初回の実測版
 
 2026-12-14 に東京の同じスタックで実測版に切り替えた。既存の URL とユーザープールを維持した。

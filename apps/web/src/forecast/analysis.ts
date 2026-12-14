@@ -1,41 +1,138 @@
 import type { PedestrianCount } from "../../../../src/contracts/models.js";
-import type { ForecastDay } from "../../../../src/contracts/forecast.js";
+import type { ForecastDay, ForecastModel } from "../../../../src/contracts/forecast.js";
+
+interface ScoreMetrics {
+  mae: number | null;
+  wape: number | null;
+}
+
+interface BacktestComparisonRow {
+  day: string;
+  hasRain: boolean;
+  count: number;
+  unadjusted: ScoreMetrics;
+  adjusted: ScoreMetrics;
+}
 
 export function isBacktestDay(day: ForecastDay): boolean {
   return day.recalculated === true && day.publishedAs === "backtest";
 }
 
-// Compare the same observed slots, excluding overnight hours and intraday updates.
-// Backtest days are recalculated after the target date, so score only their latest series.
-export function commonScores(day: ForecastDay) {
-  const models = isBacktestDay(day)
-    ? day.models.filter(model => model.id === "latest").slice(0, 1)
-    : day.models.filter(model => model.issuedAt.slice(0, 10) < day.day);
+function hasFullSeries(day: ForecastDay, id: string): boolean {
+  return day.sites.length > 0 && day.sites.every(site => {
+    const series = site.predictions[id];
+    return Array.isArray(series) && series.length === 24;
+  });
+}
+
+export function hasBacktestComparison(day: ForecastDay): boolean {
+  return isBacktestDay(day)
+    && day.primary === "chronos_small"
+    && day.models.some(model => model.id === "latest")
+    && day.models.some(model => model.id === "unadjusted")
+    && hasFullSeries(day, "latest")
+    && hasFullSeries(day, "unadjusted");
+}
+
+function scoreModels(day: ForecastDay, models: ForecastModel[]) {
   const sums = models.map(() => 0);
-  let total = 0;
+  let observedTotal = 0;
   let count = 0;
   if (models.length) {
     for (const site of day.sites) {
       site.observations?.forEach((value, hour) => {
         if (hour < 5 || value === null || !models.every(model => site.predictions[model.id]?.[hour] != null)) return;
-        total += value;
+        observedTotal += value;
         count++;
         models.forEach((model, i) => { sums[i] += Math.abs(site.predictions[model.id][hour]! - value); });
       });
     }
   }
-  return { count, rows: models.map((model, i) => ({
-    model, mae: count ? sums[i] / count : null, wape: total ? sums[i] / total : null,
-  })) };
+  return {
+    count,
+    observedTotal,
+    rows: models.map((model, i) => ({
+      model,
+      errorSum: sums[i],
+      mae: count ? sums[i] / count : null,
+      wape: observedTotal ? sums[i] / observedTotal : null,
+    })),
+  };
+}
+
+function comparisonModels(day: ForecastDay): [ForecastModel, ForecastModel] | null {
+  if (!hasBacktestComparison(day)) return null;
+  const latest = day.models.find(model => model.id === "latest");
+  const unadjusted = day.models.find(model => model.id === "unadjusted");
+  return latest && unadjusted ? [latest, unadjusted] : null;
+}
+
+// Compare the same observed slots, excluding overnight hours and intraday updates.
+// Backtest days are recalculated after the target date, so score their latest series
+// (and unadjusted baseline when a weather-adjusted backtest pair is present).
+export function commonScores(day: ForecastDay) {
+  const pair = comparisonModels(day);
+  const models = pair
+    ?? (isBacktestDay(day)
+      ? day.models.filter(model => model.id === "latest").slice(0, 1)
+      : day.models.filter(model => model.issuedAt.slice(0, 10) < day.day));
+  const { count, rows } = scoreModels(day, models);
+  return {
+    count,
+    rows: rows.map(({ model, mae, wape }) => ({ model, mae, wape })),
+  };
 }
 
 export function dailyScoreHistory(day: ForecastDay, days: ForecastDay[]) {
   const backtest = isBacktestDay(day);
+  const comparison = hasBacktestComparison(day);
   return days.flatMap(entry => {
-    if (isBacktestDay(entry) !== backtest) return [];
+    if (isBacktestDay(entry) !== backtest || hasBacktestComparison(entry) !== comparison) return [];
     const { rows, count } = commonScores(entry);
     return count && rows.length ? [{ ...rows[0], day: entry.day, primary: entry.primary, count }] : [];
   });
+}
+
+export function backtestComparison(day: ForecastDay, days: ForecastDay[]) {
+  if (!hasBacktestComparison(day)) return null;
+  let totalCount = 0;
+  let totalObserved = 0;
+  let totalAdjustedError = 0;
+  let totalUnadjustedError = 0;
+  const rows: BacktestComparisonRow[] = [];
+
+  for (const entry of days) {
+    const pair = comparisonModels(entry);
+    if (!pair) continue;
+    const scored = scoreModels(entry, pair);
+    if (!scored.count) continue;
+    const [adjustedRow, unadjustedRow] = scored.rows;
+    totalCount += scored.count;
+    totalObserved += scored.observedTotal;
+    totalAdjustedError += adjustedRow.errorSum;
+    totalUnadjustedError += unadjustedRow.errorSum;
+    rows.push({
+      day: entry.day,
+      hasRain: entry.rain?.slice(5).some(value => value != null) ?? false,
+      count: scored.count,
+      unadjusted: { mae: unadjustedRow.mae, wape: unadjustedRow.wape },
+      adjusted: { mae: adjustedRow.mae, wape: adjustedRow.wape },
+    });
+  }
+
+  return {
+    dayCount: rows.length,
+    count: totalCount,
+    unadjusted: {
+      mae: totalCount ? totalUnadjustedError / totalCount : null,
+      wape: totalObserved ? totalUnadjustedError / totalObserved : null,
+    },
+    adjusted: {
+      mae: totalCount ? totalAdjustedError / totalCount : null,
+      wape: totalObserved ? totalAdjustedError / totalObserved : null,
+    },
+    days: rows,
+  };
 }
 
 const cpuModels = new Map<string, { full: string; short: string }>([
@@ -73,12 +170,17 @@ export function displayForecastDays(days: ForecastDay[]): ForecastDay[] {
   const seen = new Set(published.map(day => day.day));
   const backtests = days.flatMap((day): ForecastDay[] => {
     if (!isBacktestDay(day) || day.primary !== "chronos_small" || seen.has(day.day)) return [];
-    const model = day.models.find(m => m.id === "latest");
-    if (!model || !day.sites.length || day.sites.some(site => site.predictions.latest?.length !== 24)) return [];
+    const latest = day.models.find(m => m.id === "latest");
+    if (!latest || !hasFullSeries(day, "latest")) return [];
+    const pair = comparisonModels(day);
     seen.add(day.day);
     return [{
-      ...day, models: [model],
-      sites: day.sites.map(site => ({ ...site, predictions: { latest: site.predictions.latest } })),
+      ...day,
+      models: pair ?? [latest],
+      sites: day.sites.map(site => ({
+        ...site,
+        predictions: Object.fromEntries((pair ?? [latest]).map(m => [m.id, site.predictions[m.id]])),
+      })),
     }];
   });
   return [...published, ...backtests].sort((a, b) => b.day.localeCompare(a.day));

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   commonScores,
+  backtestComparison,
   dailyScoreHistory,
   displayForecastDays,
   forecastModelName,
@@ -211,4 +212,25 @@ it("scores backtest days using only latest despite post-target issuedAt and sepa
   const mixed = [published, backtest];
   expect(dailyScoreHistory(published, mixed).map(row => row.day)).toEqual(["2026-12-17"]);
   expect(dailyScoreHistory(backtest, mixed).map(row => row.day)).toEqual(["2026-12-16"]);
+});
+
+it("pairs only complete weather replays and pools matched slots instead of averaging daily percentages", () => {
+  const sample = (date: string, value: number, hours: number): ForecastDay => ({
+    ...day, day: date, recalculated: true, publishedAs: "backtest", primary: "chronos_small",
+    models: ["unadjusted", "latest"].map(id => ({ ...day.models[0], id })),
+    sites: [{ locationId: "01", observations: Array(24).fill(value), predictions: {
+      latest: Array(24).fill(value + 1),
+      unadjusted: Array(24).fill(null).fill(value + 2, 0, 5 + hours),
+    } }],
+  });
+  const first = sample("2026-12-06", 0, 1);
+  const second = sample("2026-12-07", 10, 2);
+  const single = { ...sample("2026-12-08", 20, 6), models: [first.models[1]] };
+  const entries = displayForecastDays([first, day, second, single]);
+  expect(entries.find(row => row.day === first.day)?.models.map(m => m.id)).toEqual(["latest", "unadjusted"]);
+  const summary = backtestComparison(first, entries)!;
+  expect(summary).toMatchObject({ count: 3, dayCount: 2,
+    adjusted: { mae: 1, wape: 3 / 20 }, unadjusted: { mae: 2, wape: 6 / 20 } });
+  expect(summary.days.find(row => row.day === first.day)?.adjusted.wape).toBeNull();
+  expect(backtestComparison(single, entries)).toBeNull();
 });

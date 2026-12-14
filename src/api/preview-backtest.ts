@@ -10,7 +10,7 @@ const shift = (day: string, offset: number) =>
 
 type Reader = Pick<AnalyticsRepository, "getPedestrianCounts" | "listLocations">;
 
-async function series(reader: Reader, ids: string[], start: string, days: number) {
+export async function series(reader: Reader, ids: string[], start: string, days: number) {
   const end = shift(start, days - 1);
   const { items } = await reader.getPedestrianCounts({ dateFrom: start, dateTo: end });
   const grid = new Map(ids.map(id => [id, Array<number | null>(24 * days).fill(null)]));

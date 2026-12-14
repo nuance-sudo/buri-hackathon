@@ -33,18 +33,62 @@
 .forecast-panel details { border-top: 1px solid var(--border); }
 .forecast-panel summary {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 3px 6px;
   padding-top: 7px;
   font-size: .81rem;
   font-weight: 650;
 }
-.forecast-panel summary span { color: var(--muted); font-weight: 500; }
+.forecast-panel summary span { color: var(--muted); font-weight: 500; white-space: nowrap; }
 .forecast-panel details[open] summary svg { transform: rotate(180deg); }
 .forecast-panel table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: .73rem; }
 .forecast-panel :is(th, td) { text-align: right; padding: 4px 1px; border-bottom: 1px solid var(--border); }
 .forecast-panel th:first-child { text-align: left; font-weight: 500; }
 .forecast-panel thead { color: var(--mint); }
+.forecast-compare-summary {
+  margin-top: 8px;
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.forecast-compare-summary .forecast-row b { font-size: .78rem; }
+.forecast-compare-summary .forecast-compare-legend {
+  margin-top: 4px;
+  font-size: .71rem;
+}
+.forecast-compare-metrics {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.forecast-compare-metrics > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+.forecast-compare-metrics dt { color: var(--muted); font-size: .73rem; }
+.forecast-compare-metrics dd { margin: 0; font-size: .77rem; color: white; }
+.forecast-delta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 0 3px;
+}
+.forecast-delta > span,
+.forecast-delta > strong { white-space: nowrap; }
+.forecast-delta > strong { color: var(--mint); font-weight: 650; }
+.forecast-compare-table th { white-space: nowrap; }
+.forecast-compare-table :is(th, td) { padding: 4px 2px; vertical-align: top; }
+.forecast-compare-table tbody td:nth-child(2) { white-space: nowrap; }
+.forecast-compare-table tbody tr[data-current] { background: rgba(255, 255, 255, 0.04); }
 
 .forecast-map {
   display: grid;
