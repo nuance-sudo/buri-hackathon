@@ -1,6 +1,6 @@
 # 翌日予測を発行し、実測の到着後に評価する
 
-[予測の事前発行 #28](https://github.com/nuance-sudo/buri-hackathon/issues/28) のための短期運用。発行・照合はローカルと通常の CPU Lambda で同じ処理を実行する。[日次予測と午後の気象更新](forecast-flow.md)は東京の CPU Lambda で実行する。出典は[富山市 AI カメラ人流データ](https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html)。台帳と原本は非公開で扱う。[AWS 構成](adr/0008-aws-hackathon.md)のうち #45 の集計、地図への配信と #35 の画面は別途検証する。
+[予測の事前発行 #28](https://github.com/nuance-sudo/buri-hackathon/issues/28) のための短期運用。発行・照合はローカルと通常の CPU Lambda で同じ処理を実行する。[日次予測と午後の気象更新](forecast-flow.md)は東京の CPU Lambda で実行する。出典は[富山市 AI カメラ人流データ](https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html)。台帳と原本は非公開で扱う。[東京のチーム限定地図](aws-preview.md)には表示用の予測を手動で反映する。日次台帳とは独立しており、[AWS 構成](adr/0008-aws-hackathon.md)のうち #45 の集計と #35 の版付き JSON 配信は引き続き検証する。
 
 ## 予測の時計と対象
 

@@ -10,53 +10,64 @@ TOYAMA PULSE は、富山市中心市街地（富山駅〜総曲輪・西町の�
 
 ## できること
 
-アプリ本体では、PULSE と TRAM を利用できます。FORECAST は AWS で日次予測を運用中です。ローカルの地図で予測と実測を比較できます。RIPPLE と都市分析 AI エージェントは開発予定です。
+PULSE と TRAM はローカルと東京のチーム限定プレビューで利用できます。FORECAST は AWS で日次予測を運用中です。地図で予測・実測・差分を切り替えて確認できます。RIPPLE と都市分析 AI エージェントは開発予定です。
 
-以下の画面イメージは、仮想データを使った UI モックです。
+以下は、2026 年 12 月 4 日のデータを[ローカルの地図](docs/loop-harness.md#富山-27-地点をローカルで確認する)で表示したスクリーンショットです。時刻は日本時間です。
 
-### PULSE — 人流の鼓動を可視化（基本機能）
+<details>
+<summary>画面に使用したデータと地図の出典</summary>
 
-![PULSE の画面イメージ（仮想データによる UI モック）](docs/images/mock-pulse.png)
+人流は[富山市 AI カメラ人流データ](https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html)、運行予定は[富山地方鉄道の市内電車 GTFS](data/reference/README.md#富山市内電車の路線形状)、天気は[気象庁ホームページ](https://www.data.jma.go.jp/risk/obsdl/)の観測値を加工して使用しています。背景は[国土地理院のシームレス空中写真](https://maps.gsi.go.jp/development/ichiran.html)を調光し、[観測地点の参照座標](data/reference/README.md)には [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) のデータも使用しています。
+
+</details>
+
+### PULSE — 人流の鼓動を可視化
+
+![PULSE の 2.5D 地図に重ねた地点別の通行量と、富山駅・総曲輪の時間帯別グラフ](docs/images/pulse.png)
+
+17 時台の延べ通過数は、駅エリアで 7,356、総曲輪エリアで 3,851 でした。画面下部のグラフで、朝と夕方のピークを見比べられます。
 
 富山市 AI カメラ 27 地点の 1 時間ごとの観測通行量を、地点・時間帯・曜日・天候別に比較します。MapLibre GL JS の地図は真上からの 2D と斜めからの 2.5D を切り替えられます。初期表示は数値付きのパルス波紋で、分布や地点ごとの差を見たいときはヒートマップ・差分ピン・3D 柱に切り替えます。凡例と地図上の表示で、計測値の `0` と未計測の `null` を区別します。
 
 時間スライダーは、駅エリアと総曲輪エリアの人流、電車の予定本数を 1 日分のミニグラフに表示し、選択時刻の値をライブ計器に示します。スライダーを動かしながら、両エリアで通行量が多くなる時間帯や、その時間帯に電車が何本予定されているかを同じ画面で確認できます。
 
-### TRAM — 路面電車と街のつながり（基本機能）
+### TRAM — 路面電車と街のつながり
 
-![TRAM の画面イメージ（仮想データによる UI モック）](docs/images/mock-tram.png)
+![TRAM の系統別に色分けした路線図と、桜橋電停の発車予定を示す吹き出し](docs/images/tram.png)
+
+8 時台の発車予定は富山駅で 31 本、桜橋で 23 本です。電停を選ぶと、停車する系統や最寄りの人流観測地点までの直線距離も表示します。
 
 富山地方鉄道の市内電車 GTFS（39 電停）は、選択した日に有効なダイヤ版を使います。複数の系統が通る軌道は、重複のない区間にまとめて表示します。予定運行本数（本/時）に応じて線の色・太さ・発光が変わる「ダイヤ密度グロー」で区間ごとの本数を見比べられます。予定が 0 本の区間は発光しない点線で表示し、系統別の色分けにも切り替えられます。
 
 主要電停の本数とミニバーを人流レイヤーと見比べると、観測通行量の多い地点の近くに、どの電停があり、何本の運行が予定されているかを確認できます。観測地点と電停の位置関係は、参照座標から計算した直線距離と、その距離を 80 m/分で換算した徒歩目安で示します。「電車アクセス」タブで距離順位と 250 m・500 m の直線距離圏を確認できます。徒歩目安と直線距離圏は、実際の道路経路や所要時間とは区別します。平日・土日祝の人流平均では、参照日を明記して基準日の GTFS 予定ダイヤを表示します。
 
-### FORECAST — CPU で翌日の人流を予測
+### FORECAST — 翌日の人流を予測
 
-**Chronos-3 Small** を AWS Lambda の CPU で動かし、富山市の AI カメラ 27 地点を対象に翌日 24 時間の通行量を予測します。毎晩 21 時 10 分に処理を始め、雨・雪・前年の行事実績を反映した予測も保存します。当日は前日分の実測を取り込み、午後の予測には朝の天気と降水予報も使います。 [発行・照合の手順](docs/forecast-daily.md) · [AWS の実行時刻と構成](docs/forecast-flow.md) · [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28)
+![FORECAST の過去検証で、17 時台の予測と実測の差を地図に、時間ごとの推移を折れ線グラフに表示](docs/images/forecast-backtest.png)
 
-2026 年 12 月 14 日に東京の CPU Lambda で翌日分を試算しました。Small の実行時間は **53.8 秒**、最大メモリ使用量は **1,864 MB** でした（設定は 600 秒、3,008 MB）。同日に試した Mini は 19.3 秒、1,198 MB でした。いずれも外部取得と台帳への書き込みを省いた単発試験です。
+この画面は **過去検証** です。12 月 2 日までの 28 日分の人流を使い、Chronos-3 Small で 12 月 4 日の通行量を再計算しました。気象・行事の補正は加えていません。富山駅の南北自由通路では、17 時台の予測が 1,995 人、実測が 2,241 人でした。画面の精度表はこの 1 日だけの結果です。
+
+**Chronos-3 Small** を東京の AWS Lambda の CPU で動かし、富山市の AI カメラ 27 地点を対象に翌日 24 時間の通行量を予測します。毎晩 21 時 10 分に処理を開始する設定で、雨・雪・前年の行事実績を反映した予測も保存します。BuriKaigi の翌日追加版に限り、公開告知の分類に OpenAI Decisions API を使います。当日は前日分の実測を取り込み、午後の予測には朝の天気と降水予報も使います。 [発行・照合の手順](docs/forecast-daily.md) · [AWS の実行時刻と構成](docs/forecast-flow.md) · [告知分類](docs/forecast-decider.md#日次運用の告知分類) · [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28)
+
+2026 年 12 月 14 日の前日発行版は Mini のまま保持しています。15 日分は東京の CPU Lambda で単発試験を行いました。Small は **53.8 秒**、最大 **1,864 MB**（設定は 600 秒、3,008 MB）、Mini は 19.3 秒、最大 1,198 MB でした。試験では外部取得と台帳への書き込みを省いており、15 日分の定刻発行は台帳での確認が残っています。
 
 過去データによる 33 日・26 地点の比較では、1 地点・1 時間あたりの平均絶対誤差（MAE）が Mini の 64.04 人から Small の 62.68 人に下がり、26 地点中 20 地点で改善しました。Base は 62.03 人でした。日次運用では GPU の確保を待たずに発行できる Small を選びました。前週同時刻・直近 4 週の同曜日同時刻平均と、実測がそろった同じ枠で比較します。気象・行事補正後の精度は、発行済みの各版を使って今後評価します。 [基準モデルの採用条件](docs/forecast-daily.md#翌日版の基準モデル) · [採用の根拠](docs/adr/0008-aws-hackathon.md) · [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27)
 
-過去検証の HTML はダウンロードしてブラウザで開けます。第 8 章で Mini・Small・Base の比較条件を確認できます。[地図の起動手順](docs/loop-harness.md#人流と路面電車の地図で予測を見る) に沿って発行版を確認できます。 [人流予測の検証レポート](docs/forecast-study.html) · [地図表示 #35](https://github.com/nuance-sudo/buri-hackathon/issues/35)
-
-### RIPPLE — イベント時の街の変化を比較（展示用の応用機能）
-
-![RIPPLE の画面イメージ（仮想データによる UI モック）](docs/images/mock-ripple.png)
-
-中心市街地のイベントを選び、開催日と基準日の観測通行量を同じ地点・曜日・時間帯で比較します。会場周辺の差分ピンと増減率を見比べると、どの観測地点で通行量が増減し、変化がどの程度だったかを確認できます。
-
-比較に使った日付・時間帯・気象条件と、欠損や比較に使えたサンプル数を表示します。基準値が `0` の場合も観測値がそろえば差分を表示し、増減率は未定義とします。イベントの因果効果の推定は対象外です。
-
-### 都市分析 AI エージェント — 対話で読み解く（Generative UI）
-
-![都市分析 AI エージェントの画面イメージ（仮想データによる UI モック）](docs/images/mock-agent.png)
-
-「富山駅周辺と総曲輪では、通行量が多い時間帯はどう違う？」のように自然な言葉で質問できます。エージェントは読み取り専用ツールで地図・分析 API と同じ分析データを参照し、数値・出典・注記を含む構造化 UI（Generative UI）で回答します。地点の比較、時間帯ごとの推移、観測地点と電停の位置関係を、条件や根拠とあわせて確認できます。
+チーム限定プレビューには 12 月 13 日までの実測と、14 日の前日発行版を収録しています。6〜13 日は未補正の Small で再計算した「過去検証」として表示し、事前発行の精度とは分けて集計します。ローカルでも発行版を表示できます。検証レポートの第 8 章には Mini・Small・Base の比較条件をまとめています。 [プレビューの運用](docs/aws-preview.md) · [地図の起動手順](docs/loop-harness.md#人流と路面電車の地図で予測を見る) · [人流予測の検証レポート](docs/forecast-study.html) · [地図表示 #35](https://github.com/nuance-sudo/buri-hackathon/issues/35)
 
 ### 地図プロトタイプで試せること
 
 アプリ本体に先立って作成した検証用プロトタイプでは、2026 年 1 月 1 日〜12 月 5 日の全 339 日を選べます。27 地点の実測通過数（欠測を含む）、富山地方気象台の時別観測値、選択日に有効な市内電車 GTFS を重ねて確認できます。カレンダーには中心市街地のイベント 18 件と、越中大手市場の開催日程を収録しています。 [地図プロトタイプ](docs/map-prototype.html)
+
+## 開発予定の機能
+
+### RIPPLE — イベント時の街の変化を比較
+
+開催日と基準日の観測通行量を同じ地点・曜日・時間帯で比較し、差分と増減率を地図に表示する予定です。比較条件や気象、欠測、サンプル数を示し、基準値が `0` のときは増減率を未定義とします。イベントの因果効果の推定は対象外です。 [RIPPLE #13](https://github.com/nuance-sudo/buri-hackathon/issues/13)
+
+### 都市分析 AI エージェント — 対話で読み解く（Generative UI）
+
+「富山駅周辺と総曲輪では、通行量が多い時間帯はどう違う？」といった質問に、地図と同じ分析データを参照して答える機能を計画しています。読み取り専用ツールを使い、数値・出典・注記をまとめて表示する予定です。 [都市分析 AI #12](https://github.com/nuance-sudo/buri-hackathon/issues/12)
 
 ## 扱うデータと分析の約束事
 
@@ -81,7 +92,7 @@ TOYAMA PULSE は、富山市中心市街地（富山駅〜総曲輪・西町の�
 
 [構成図のプレビュー](docs/images/architecture.png) で全体像を確認できます。[操作できる HTML](docs/architecture.html) をダウンロードしてブラウザで開くと、地図の表示、翌日の予測、AI への質問を工程ごとにたどれます。実装状況、検証環境、予算配分も確認できます。
 
-**現在**はローカルの DuckDB / Parquet と、版付き S3 配信を読む分析 API を実装済みです。React / Vite の地図は共通の API を使います。CDK の API Gateway と Lambda は AWS Emulator で検証し、[東京のチーム限定プレビュー](docs/aws-preview.md)で富山市の人流 27 地点と路面電車 39 電停を確認できます。日次予測は専用の Lambda・Step Functions・非公開 S3 で短期運用中です。 [日次予測の構成](docs/forecast-flow.md)
+**現在**はローカルの DuckDB / Parquet と、版付き S3 配信を読む分析 API を実装済みです。東京のチーム限定プレビューは Amplify に手動配備し、Cognito で 13 経路の読み取りを認証します。Node.js 24 Lambda が DuckDB を使い、非公開 S3 の固定 ZIP 内の Parquet を参照します。日次予測は別の CPU Lambda・EventBridge Scheduler・非公開 S3 で短期運用中です。12 月 14 日に GPU 用の Step Functions を含む専用リソースを撤収しました。 [東京のチーム限定プレビュー](docs/aws-preview.md) · [日次予測の構成](docs/forecast-flow.md)
 
 **移行先**は東京リージョンを第一候補とする AWS 構成です。画面操作は集計済みのデータを使い、追加費用を月 1,000 円程度に抑えることを目指します。次の図は計画で、点線は検証してから採否を決める範囲です。 [ADR 0008](docs/adr/0008-aws-hackathon.md)
 
@@ -114,10 +125,12 @@ flowchart LR
 | 完了済み（#39） | 気象庁の実測を公式 obsdl CSV に統一し、降雪と多段ヘッダーに対応 |
 | 完了済み（#10〜#11） | MapLibre GL JS 基盤、PULSE、TRAM と電停への直線アクセス分析 |
 | AWS 移行と検証 | S3・Athena・Glue [#45](https://github.com/nuance-sudo/buri-hackathon/issues/45)、Web Functions の比較 [#46](https://github.com/nuance-sudo/buri-hackathon/issues/46)、Amplify と PR プレビュー [#47](https://github.com/nuance-sudo/buri-hackathon/issues/47)、Emulator 拡張 [#48](https://github.com/nuance-sudo/buri-hackathon/issues/48) |
-| 実装・短期運用中（#28） | 東京で翌日予測と当日の更新を配備。CPU で Small を実行し、発行後に実測と照合する。 [PR #67](https://github.com/nuance-sudo/buri-hackathon/pull/67) |
-| 予測とデータ整備 | 既存人流の更新・予報の保存・予定の確認 [#29](https://github.com/nuance-sudo/buri-hackathon/issues/29) [#30](https://github.com/nuance-sudo/buri-hackathon/issues/30) [#31](https://github.com/nuance-sudo/buri-hackathon/issues/31)、特徴量と予測・照合 [#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28)、地図 [#35](https://github.com/nuance-sudo/buri-hackathon/issues/35) |
+| 基準モデルの初回比較を完了（#27） | 過去データで Mini と基準モデルを比較。Small のアンサンブルと各補正は同じ評価枠で比較し、WAPE 20% 未満を目標に検証する。 [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) · [追加検証 #69](https://github.com/nuance-sudo/buri-hackathon/issues/69) |
+| 実装・短期運用中（#28） | 東京で翌日・当日・午後の予測を CPU の Small に移行。定刻発行と実測到着後の照合を確認する。 [PR #67](https://github.com/nuance-sudo/buri-hackathon/pull/67) · [PR #70](https://github.com/nuance-sudo/buri-hackathon/pull/70) |
+| 予測地図を実装（#35） | 地点・時刻別の予測・実測・差分を表示。版付き JSON 配信、モデル別の指標推移と AI の回答との照合は継続する。 [PR #68](https://github.com/nuance-sudo/buri-hackathon/pull/68) · [#35](https://github.com/nuance-sudo/buri-hackathon/issues/35) |
+| 予測とデータ整備 | 既存人流の更新・予報の保存・予定の確認 [#29](https://github.com/nuance-sudo/buri-hackathon/issues/29) [#30](https://github.com/nuance-sudo/buri-hackathon/issues/30) [#31](https://github.com/nuance-sudo/buri-hackathon/issues/31)、発行時点で使える特徴量 [#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) |
 | 応用・実験 | 都市分析 AI [#12](https://github.com/nuance-sudo/buri-hackathon/issues/12)、RIPPLE [#13](https://github.com/nuance-sudo/buri-hackathon/issues/13)、降雪 [#34](https://github.com/nuance-sudo/buri-hackathon/issues/34)。S3 Tables [#49](https://github.com/nuance-sudo/buri-hackathon/issues/49) と AWS Context [#50](https://github.com/nuance-sudo/buri-hackathon/issues/50) は独立して検証 |
-| 展示準備 | AWS 実環境と復旧 [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14)、ぶり会議の体験デモ [#15](https://github.com/nuance-sudo/buri-hackathon/issues/15) |
+| 展示準備 | チーム限定プレビューを配備済み。配信版の切り戻し、PR 環境の分離、会場端末での通信全断からの再演は未検証。 [PR #71](https://github.com/nuance-sudo/buri-hackathon/pull/71) · [実環境と復旧 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) · [体験デモ #15](https://github.com/nuance-sudo/buri-hackathon/issues/15) |
 
 ### ドキュメント案内
 
