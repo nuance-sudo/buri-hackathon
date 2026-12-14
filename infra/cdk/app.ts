@@ -3,10 +3,13 @@ import { ToyamaPulseApiStack } from "./toyama-pulse-api-stack";
 
 const app = new App();
 const deployMode = app.node.tryGetContext("deployMode") ?? "aws";
-if (deployMode !== "aws" && deployMode !== "emulator") throw new Error("deployMode must be aws or emulator");
+if (!["aws", "emulator", "preview"].includes(deployMode)) throw new Error("Invalid deployMode");
+const preview = deployMode === "preview";
 const emulator = deployMode === "emulator";
 const allowedOrigin = app.node.tryGetContext("allowedOrigin");
-new ToyamaPulseApiStack(app, "ToyamaPulseApiStack", {
+new ToyamaPulseApiStack(app, preview ? "ToyamaPulsePreview" : "ToyamaPulseApiStack", {
+  preview,
+  ...(preview ? { env: { region: "ap-northeast-1" } } : {}),
   emulator,
   allowedOrigin,
   ...(emulator ? {

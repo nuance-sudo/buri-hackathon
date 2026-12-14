@@ -1,25 +1,31 @@
 import { join } from "node:path";
-import { CfnOutput, CfnParameter, Duration, Stack } from "aws-cdk-lib";
+import { CfnOutput, CfnParameter, Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
 import type { StackProps } from "aws-cdk-lib";
-import { HttpApi, HttpMethod } from "aws-cdk-lib/aws-apigatewayv2";
+import { CfnStage, CorsHttpMethod, HttpApi, HttpMethod } from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import { Code, Function, Runtime } from "aws-cdk-lib/aws-lambda";
 import { BlockPublicAccess, Bucket, BucketEncryption } from "aws-cdk-lib/aws-s3";
+import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
+import { PolicyStatement } from "aws-cdk-lib/aws-iam";
+import { createPreview, previewVersion } from "./preview";
 import type { Construct } from "constructs";
 
 interface ToyamaPulseApiStackProps extends StackProps {
   emulator: boolean;
+  preview?: boolean;
   allowedOrigin?: string;
 }
 
 export class ToyamaPulseApiStack extends Stack {
-  constructor(scope: Construct, id: string, { emulator, allowedOrigin, ...props }: ToyamaPulseApiStackProps) {
+  constructor(scope: Construct, id: string, { emulator, allowedOrigin, preview, ...props }: ToyamaPulseApiStackProps) {
     super(scope, id, props);
 
+    const team = preview ? createPreview(this) : undefined;
     const snapshotBucket = new Bucket(this, "SnapshotBucket", {
       blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
       encryption: BucketEncryption.S3_MANAGED,
       versioned: true,
+      ...(team ? { enforceSSL: true, lifecycleRules: [{ noncurrentVersionExpiration: Duration.days(7) }] } : {}),
     });
 
     let code: Code;
@@ -32,21 +38,53 @@ export class ToyamaPulseApiStack extends Stack {
     }
 
     const apiFn = new Function(this, "AnalyticsApiFunction", {
-      runtime: Runtime.NODEJS_20_X,
+      runtime: Runtime.NODEJS_24_X,
       handler: "index.handler",
       code,
       memorySize: 512,
       timeout: Duration.seconds(25),
+      ...(team ? {
+        logGroup: new LogGroup(this, "ApiLogs", {
+          retention: RetentionDays.ONE_WEEK, removalPolicy: RemovalPolicy.DESTROY,
+        }),
+      } : {}),
       environment: {
         SNAPSHOT_BUCKET: snapshotBucket.bucketName,
         SNAPSHOT_POINTER_KEY: "snapshots/current.json",
-        ...(allowedOrigin ? { ALLOWED_ORIGIN: allowedOrigin } : {}),
+        ...(team ? {
+          ALLOWED_ORIGIN: team.origin,
+          TEAM_SECRET_ARN: team.secret.secretArn,
+          SNAPSHOT_VERSION: previewVersion,
+        } : allowedOrigin ? { ALLOWED_ORIGIN: allowedOrigin } : {}),
       },
     });
-    snapshotBucket.grantRead(apiFn);
+    if (team) {
+      team.secret.grantRead(apiFn);
+      // Without ListBucket, a missing manifest returns 403 instead of 404 before seeding.
+      apiFn.addToRolePolicy(new PolicyStatement({
+        actions: ["s3:ListBucket"], resources: [snapshotBucket.bucketArn],
+      }));
+      apiFn.addToRolePolicy(new PolicyStatement({
+        actions: ["s3:GetObject"],
+        resources: [snapshotBucket.arnForObjects(`snapshots/${previewVersion}/*`)],
+      }));
+    } else {
+      snapshotBucket.grantRead(apiFn);
+    }
 
     const integration = new HttpLambdaIntegration("AnalyticsProxy", apiFn);
-    const api = new HttpApi(this, "AnalyticsHttpApi", { defaultIntegration: integration });
+    const api = new HttpApi(this, "AnalyticsHttpApi", team ? {
+      corsPreflight: {
+        allowOrigins: [team.origin],
+        allowMethods: [CorsHttpMethod.GET],
+        allowHeaders: ["authorization"],
+        exposeHeaders: ["x-snapshot-version"],
+      },
+    } : { defaultIntegration: integration });
+    if (team) {
+      const stage = api.defaultStage!.node.defaultChild as CfnStage;
+      stage.defaultRouteSettings = { throttlingBurstLimit: 40, throttlingRateLimit: 15 };
+    }
     for (const path of [
       "/health", "/locations", "/pedestrian-counts", "/pedestrian-profiles", "/pedestrian-dates",
       "/weather-hourly", "/events", "/location-context", "/mesh-profiles",

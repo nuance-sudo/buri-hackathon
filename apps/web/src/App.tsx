@@ -27,8 +27,9 @@ import { TramPanel } from "./tram/TramPanel.js";
 import { accessStops } from "./tram/TramAccessTab.js";
 
 const params = new URLSearchParams(location.search);
-const fixedDate = params.get("date");
-const fixedHour = /^([0-9]|1[0-9]|2[0-3])$/.test(params.get("hour") ?? "") ? Number(params.get("hour")) : 12;
+const teamPreview = import.meta.env.VITE_TEAM_PREVIEW === "true";
+const fixedDate = params.get("date") ?? (teamPreview ? "2026-05-04" : null);
+const fixedHour = /^([0-9]|1[0-9]|2[0-3])$/.test(params.get("hour") ?? "") ? Number(params.get("hour")) : teamPreview ? 10 : 12;
 const reducedMotion = params.get("motion") === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const emptySites: readonly Location[] = [];
 const dayModes = [["date", "日付実測"], ["weekday", "平日平均"], ["weekend_holiday", "土日祝平均"]] as const;
@@ -49,7 +50,7 @@ export function App() {
   const [today] = useState(() => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date()));
   const [date, setDate] = useState(isIsoDate(fixedDate) ? fixedDate : today);
   const [layer, setLayer] = useState<ForecastLayer>("predicted");
-  const forecast = useApi<ForecastResponse>("forecast");
+  const forecast = useApi<ForecastResponse>("forecast", undefined, !teamPreview);
   const days = useMemo(() => publishedCpuDays(forecast?.result?.days ?? []), [forecast?.result]);
   const forecastDates = useMemo(() => days.map(day => day.day), [days]);
   const [mode, setMode] = useState<Mode>("pulse");
@@ -277,7 +278,7 @@ export function App() {
         </section>
         {daily && model && primary ? <ForecastPanel day={daily} days={days} sites={sites} selected={primary}
           hour={hour} model={model} layer={layer} setLayer={chooseLayer} setPrimary={setPrimary}
-          synthetic={synthetic} basemap={basemap} /> : dayMode === "date" && (
+          synthetic={synthetic} basemap={basemap} /> : !teamPreview && dayMode === "date" && (
           <section className="forecast-note">
             <p role="status">{!forecast ? "予測を確認中…" : forecast.error ? "人流予測を読み込めませんでした。"
               : published ? "予測と地図で一致する地点がありません。"

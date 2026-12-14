@@ -16,6 +16,10 @@
 - 12 月 14 日の当日版・午後版を確認した。15 日分は AWS の非保存試験で Small の選択と S3 の版が変わらないことを確認した。OpenAI の接続試験も合成告知で成功した。次は 14 日 21:10 の実発行と、15 日朝以降の 14 日分の実測照合を確認する。[評価項目](docs/forecast-daily.md) · [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28)
 - GPU の定期実行、監視スタック、GPU 専用イメージは撤収済み。最終予測対象日は 2027 年 1 月 9 日、最終照合日は 1 月 12 日。1 月 13 日 01:00 に台帳を退避し予測専用リソースを撤収する設定で、削除を伴わない事前検査は完了。退避と撤収の結果は実行後に確認する。 [運用の終了条件](docs/forecast-flow.md)
 
+## 展示用プレビュー
+
+12 月 14 日に東京の [ToyamaPulsePreview](docs/aws-preview.md) を TypeScript CDK で配備した。手動配備の Amplify と API Gateway・Node.js 24 Lambda を使用し、合成データ固定版だけを読み取る。チーム用の認証と PULSE・TRAM の表示を確認済み。日次予測とは独立している。実データの配信、PR 別環境、Web Functions との比較、展示の通し確認と撤収は引き続き [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で扱う。
+
 ## 次に進める作業
 
 [開発ロードマップ](docs/roadmap.html) の 01 と 02 は並行して進める。P0 は展示に向けて先行する作業。事前に発行した予測は、画面と展示の AWS 環境を準備しながら継続して照合する。P1 の結果を P0 の開始条件にしない。最新の状態は [GitHub Issues](https://github.com/nuance-sudo/buri-hackathon/issues) を確認する。
