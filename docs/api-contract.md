@@ -4,6 +4,8 @@
 
 ## HTTP API
 
+共通の GET は次の 12 経路です。ローカルと東京の実測版には [予測の取得](#予測の取得) が加わります。
+
 | 経路 | クエリ | 成功時の JSON |
 | --- | --- | --- |
 | `GET /health` | 指定なし | `{ status: "ok", snapshotVersion, sourceMode, timezone, crs }` |
@@ -32,7 +34,7 @@
 - 電車アクセスは `gold_location_tram_access` をカメラ地点 ID・距離順位順で返し、上限指定時は等号を含みます。距離は参照座標間の Haversine 直線距離で、徒歩目安は 80 m/分換算です。実際の道路経路・所要時間とは区別します。
 - 路線ネットワークの電停 ID は `GET /locations?locationType=tram_stop` と対応します。共用軌道の区間と本数参照電停、系統形状と配色、代表電停を返します。路線形状を搭載していない版は 200 と `items: []`、未搭載注記を返します。
 
-応答には `Content-Type: application/json; charset=utf-8`、`Cache-Control: no-store`、`X-Content-Type-Options: nosniff` を付けます。成功時は `X-Snapshot-Version` を返します。 `ALLOWED_ORIGIN` を設定すると、その値を `Access-Control-Allow-Origin` に使い、`X-Snapshot-Version` をブラウザーから参照可能にします。UI は単純 GET を使います。既知の経路に対する `OPTIONS` は 405 です。
+応答には `Content-Type: application/json; charset=utf-8`、`Cache-Control: no-store`、`X-Content-Type-Options: nosniff` を付けます。共通 12 経路の成功時は `X-Snapshot-Version` を返します。 `ALLOWED_ORIGIN` を設定すると、その値を `Access-Control-Allow-Origin` に使い、`X-Snapshot-Version` をブラウザーから参照可能にします。認証なしの UI は単純 GET を使います。共通ルーターで既知の経路に対する `OPTIONS` は 405 です。東京のチーム限定プレビューではブラウザーがアクセストークンを付け、API Gateway が CORS の事前リクエストに応答します。
 
 | HTTP | `error.code` | 条件 |
 | --- | --- | --- |
@@ -45,7 +47,21 @@
 
 エラーは `{ error: { code, message, details?: [{ field?, reason }] }, requestId? }` です。スタックトレースと内部のストレージ情報は応答に含めません。
 
+### 予測の取得
+
+`GET /forecast` はクエリを受け付けず、[ForecastResponse](../src/contracts/forecast.ts) の `{ days: [...] }` を返します。各日には対象日 `day`、基準モデル `primary`、各モデルの版と時刻 `models`、地点別の予測と実測 `sites` が入ります。各地点の `observations` が `null` なら実測未着、24 時間の配列内の `null` はその時台の欠測、`0` は観測されたゼロです。
+
+- [ローカル](loop-harness.md#人流と路面電車の地図で予測を見る)では起動時の `--forecast-root` を読みます。未指定なら `{ days: [] }` を返し、この経路には版ヘッダーを付けません。
+- [東京の実測版](aws-preview.md#実測版への切り替え)では非公開 S3 の固定 ZIP に収録した予測を返し、成功時は `X-Snapshot-Version` で版を示します。全 13 経路で Cognito のアクセストークンと読み取りスコープが必要です。合成版の HTTP API は共通 12 経路だけを公開します。
+- [12 月 6〜13 日の過去検証](aws-preview.md#12-月-613-日の過去検証)では `recalculated: true`、`publishedAs: "backtest"` を返します。`models[].issuedAt` は再計算時刻です。前日発行の実績と分けて集計します。
+
+### 東京の実測版の取得範囲
+
+人流の `/pedestrian-counts` は全地点で最長 7 日、1 地点で最長 180 日、気象の `/weather-hourly` は最長 90 日です。いずれも `dateFrom` と `dateTo` が必要です。人流で `locationId` と `hourJst` を両方指定した場合は期間の制限を外します。 [実測版 Lambda](../src/api/toyama-lambda.ts)
+
 ## S3 の公開形式
+
+以下は共通の版付き JSON 配信の形式です。東京の実測版は CDK に指定した SHA-256 で `snapshots/<version>/preview.zip` を固定し、日次台帳や `current.json` の更新とは独立して切り替えます。
 
 ```text
 snapshots/

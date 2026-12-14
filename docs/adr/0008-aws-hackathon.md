@@ -16,9 +16,9 @@
 | 集計 | TypeScript で正規化した Silver を通常の S3 に Parquet で置く。Glue Data Catalog に登録し、Athena SQL で Gold を生成する。JST 日付・時刻と UTC 時点の変換、型、行数、キー、値、品質、出典を DuckDB の同一入力と照合する。既存の [契約](../data-contract.md) に沿って Silver 8 表・Gold 4 表と GeoJSON 3 層を再現する。 |
 | 配信 | 地図操作ごとの Athena 呼び出しを避ける。分析用データと [配信用 JSON](../api-contract.md) を分け、版ごとに全ファイルとマニフェストを検証してから `snapshots/current.json` を最後に更新する。失敗時は現行版を維持し、復旧は前の検証済み版に戻す。 |
 | 画面 | [#47](https://github.com/nuance-sudo/buri-hackathon/issues/47) は Amplify Gen 3 Basic を第一選択とし、既存 React / Vite を静的配信する。Git 連携で PR 専用 URL を作る。Next.js 移行、PostgreSQL、サインイン追加は前提にしない。 |
-| API | 現行の CDK は API Gateway HTTP API と Lambda。[#46](https://github.com/nuance-sudo/buri-hackathon/issues/46) は Lambda Web Functions で共通ルーターと S3 Repository を使い、12 経路、初回と再訪、同時実行、メモリ、権限、費用を比較する。現行の全件展開は実データ量で測る。互換性と予算が確認できたら切り替える。現行経路も実配備前に Node.js 20 をサポート対象へ更新し再検証する。 |
+| API | 現行の CDK は API Gateway HTTP API と Lambda。[#46](https://github.com/nuance-sudo/buri-hackathon/issues/46) は Lambda Web Functions で共通ルーターと S3 Repository を使い、12 経路、初回と再訪、同時実行、メモリ、権限、費用を比較する。現行の全件展開は実データ量で測る。互換性と予算が確認できたら切り替える。2026-12-14 に現行経路を Node.js 24 に更新し、東京で共通 12 経路と実測版の追加経路 `GET /forecast` を確認した。 |
 
-プレビューはチーム向けとし、外部 fork の自動配備を避ける。画面は `VITE_API_ORIGIN` で接続を分け、API は明示的な Origin と認証を別々に検証する。PR の URL 発行だけでは AWS 側の API やデータは分離されない。テスト用の読み取り権限と固定版の合成データを使う。API 変更のある PR は候補の API とも照合する。ブラウザのビルド変数に鍵を入れない。終了時は URL と一時リソースの残存を確認する。
+PR ごとのプレビューはチーム向けとし、外部 fork の自動配備を避ける。画面は `VITE_API_ORIGIN` で接続を分け、API は明示的な Origin と認証を別々に検証する。PR の URL 発行だけでは AWS 側の API やデータは分離されない。テスト用の読み取り権限と固定版の合成データを使う。API 変更のある PR は候補の API とも照合する。ブラウザのビルド変数に鍵を入れない。終了時は URL と一時リソースの残存を確認する。
 
 2026-12-14 に [チーム限定のプレビュー](../aws-preview.md) を Cognito Lite の個人別ログインに変更した。共有コードでは利用者単位で停止できず、画面と API に二度入力が必要だった。管理者だけがユーザーを作成し、Cognito の認可コードフローと PKCE、API Gateway の JWT オーソライザー、専用の読み取りスコープを使う。静的ファイルは公開し、分析データの読み取りを認証で制限する。展示本番の認証方式と PR 別の環境分離は未決定。
 
@@ -31,8 +31,8 @@
 2026-12-11 に [既存の人流原本と取得記録](../forecast-data.md) を照合した。27 地点の履歴があるため、過年度の追加と並行して過去検証を始める。一括取得では各日の予測時点に公開済みだった値を確定できない。事前予測には取得時刻で選べる入力版が必要なため、日次更新と予報の保存も同時に進める。
 
 - [#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) で発行時点までに取得したデータだけを結合する。対象時刻の実測天候を予報の代用にしない。27 地点×翌日 24 時間を目標とし、観測可能時間と有効件数を併記する。
-- [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) は前週値と直近 4 週の同曜日・同時刻平均を基準とし、過去人流ラグ、Chronos-3 Mini のローカル CPU 推論を比較する。時系列分割・同一発行条件と評価集合で MAE、WAPE（実測合計ゼロは未定義）、カバレッジ、時間、メモリを記録する。気象、予定、都市特徴量、イベント文は段階的に試す。改善は未確認。
-- [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) は基準モデルから先行可能。前日中に発行し、地点・対象時刻・発行時刻・モデル版・入力版を保存する。発行済み予測は上書きせず、照合結果と集計を別に保つ。実績日数のみを報告し、過去検証は別に示す。
+- [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) は前週値と直近 4 週の同曜日・同時刻平均を基準とし、過去人流ラグ、Chronos-3 Mini のローカル CPU 推論を比較する。時系列分割・同一発行条件と評価集合で MAE、WAPE（実測合計ゼロは未定義）、カバレッジ、時間、メモリを記録する。基準モデルとの[初回比較](../forecast-backtest.md)は完了した。Small のアンサンブルと各補正の効果は [#69](https://github.com/nuance-sudo/buri-hackathon/issues/69) の過去検証で比較する。
+- [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) は東京で短期運用を開始した。前日中に発行し、地点・対象時刻・発行時刻・モデル版・入力版を保存する。発行済み予測は上書きせず、照合結果と集計を別に保つ。実績日数のみを報告し、過去検証は別に示す。
 - 2026-12-13 に検討した GPU での Base 優先運用を、12 月 14 日に取りやめた。11 月 1 日〜12 月 5 日の過去検証で、05〜23 時台の有効な 33 日 × 26 地点、16,302 枠を比較した。MAE / WAPE は Mini 64.04 人 / 26.85%、Small 62.68 人 / 26.28%、Base 62.03 人 / 26.01%。Small は Mini より MAE が 2.13% 低く、26 地点中 20 地点、33 日中 22 日で改善した。同じ 28 日分を入力した CPU・float32 の未補正比較であり、補正後の運用成績とは分けて扱う。
 - 12 月 14 日の定刻実行では東京の 2 ゾーンで GPU の容量不足が続き、実行環境の準備が完了する前に Lambda の有効化が失敗した。Small は Base との MAE 差が 0.65 人で、既存の CPU Lambda（3,008 MB・600 秒）で翌日分の非保存試験に成功した。GPU の確保に依存せず発行できるため、翌日・当日・午後版に Small を採用する。[翌日版](../forecast-daily.md#翌日版の基準モデル)は Chronos-3 Small を必須とし、保存済み Base への切替を廃止する。[GPU の定期実行](../forecast-flow.md)と同居の Strands Decider を停止し、行事補正には予定表と前年実績を使う。発行済みの記録は保持する。地図と精度表示には各日の前日発行版（Small または Mini）を使い、午後版は別に評価する。
 - [#31](https://github.com/nuance-sudo/buri-hackathon/issues/31) の [イベント告知分類](../forecast-decider.md#日次運用の告知分類) は、GPU の確保を不要にし、従来の選択式の設問を使える OpenAI Decisions API に移す。外部送信は主催者の公開告知の抜粋と設問に限る。結果の利用は BuriKaigi の翌日追加版に限定し、失敗しても既存の予定と前年実績による予測を続ける。シークレットはスタック外に置き、CPU Lambda に必要な 1 件の読み取りだけを許可する。

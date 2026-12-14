@@ -189,7 +189,7 @@ footer .wrap,footer nav{flex-wrap:wrap;gap:14px}
 <div class="wrap">
 <div class="eyebrow">DEVELOPMENT ROADMAP　/　2026 – 2027</div>
 <h1>ぶり会議までの開発計画</h1>
-<p class="lead">富山駅と総曲輪の人流を見比べ、明日の街を予測する。<br>AWS で翌日予測を発行中。次は、予測と実測の差を地図で確かめます。</p>
+<p class="lead">富山駅と総曲輪の人流を見比べ、明日の街を予測する。<br>東京のチーム限定地図で、前日発行の予測と過去検証を分けて表示しています。</p>
 </div></div>
 <main class="wrap">
 <section id="plan">
@@ -213,8 +213,8 @@ footer .wrap,footer nav{flex-wrap:wrap;gap:14px}
 <aside aria-live="polite" aria-label="選択したフェーズの詳細" id="detail"></aside>
 </div>
 <div class="milestones">
-<article class="card"><time datetime="2026-12-13">12 / 13　AWS で運用開始</time><h3>翌日分を発行、実測を待つ</h3><p>14 日分を Mini で発行しました。15 日分から CPU で Small を実行し、観測翌日に実測と照合します。</p></article>
-<article class="card"><time datetime="2026-12-27">12 / 27　中間報告</time><h3>予測と実測を地図で比較</h3><p>照合できた地点と日数を示します。予測地図が間に合わなければ、実装済みの PULSE と TRAM で紹介します。チームと参加登録も確認します。</p></article>
+<article class="card"><time datetime="2026-12-13">12 / 13　AWS で運用開始</time><h3>翌日分を発行、実測を待つ</h3><p>14 日分を Mini で発行しました。14 日に CPU の Small へ切り替えました。発行記録と到着した実測を照合します。</p></article>
+<article class="card"><time datetime="2026-12-27">12 / 27　中間報告</time><h3>予測と実測を地図で比較</h3><p>前日発行分で照合できた地点と日数を示します。12 月 6〜13 日の過去検証は別に紹介し、チームと参加登録も確認します。</p></article>
 <article class="card"><time datetime="2027-01-09">01 / 09　ぶり会議</time><h3>来場者が時間を動かす</h3><p>富山駅と総曲輪を選び、通行量と電車の予定本数を見比べる 1 分デモ。通信が切れても、固定版の地図で続けます。</p></article>
 </div>
 </section>
@@ -222,20 +222,20 @@ footer .wrap,footer nav{flex-wrap:wrap;gap:14px}
 <section id="routes" class="card block">
 <div class="eyebrow">DEPENDENCIES</div><h2>次の作業と依存関係</h2>
 <div class="rail" style="--color:var(--teal);--tint:#e4f5f2">
-<h3>過去検証</h3><div class="stops" data-route="27"></div>
-<p>26 地点の過去検証で平均絶対誤差は Mini の 64.04 人から Small の 62.68 人に減りました。<a href="forecast-study.html#base">比較条件と結果</a>を実運用の成績と分けて示します。</p>
+<h3>過去検証</h3><div class="stops" data-route="27,69"></div>
+<p><a href="forecast-study.html#base">26 地点の未補正比較</a>を終えました。次は Small に雨・雪・行事などの補正を加え、同じ評価枠で WAPE 20% 未満を目指します。</p>
 </div>
 <div class="rail" style="--color:var(--teal);--tint:#e4f5f2">
 <h3>事前予測</h3><div class="stops" data-route="29,26+27,28,35"></div>
 <p>前日に出した予測と当日午後の更新を別々に評価します。地図では対象日・発行時刻・採用モデルを示し、未着や欠測を実測ゼロと区別します。</p>
 </div>
 <div class="rail" style="--color:var(--teal);--tint:#e4f5f2">
-<h3>データを追加</h3><div class="stops" data-route="30+31,26,27"></div>
+<h3>データを追加</h3><div class="stops" data-route="30+31,26"></div>
 <p>雨・雪・前年の行事による補正を実測で検証します。ダイヤや祝日の履歴は、発行時点で使えた版を引き続き確認します。</p>
 </div>
 <div class="rail" style="--color:var(--blue);--tint:#e9f0ff">
 <h3>AWS を並行</h3><div class="stops" data-route="45+48+46+47,14,15"></div>
-<p>分析処理、Emulator、API、画面の検証結果を合わせ、実環境の更新と復旧を確認します。展示の台本は先に用意できます。</p>
+<p><a href="aws-preview.md">東京の固定版</a>で認証と地図を確認済みです。次は集計と配信の検証、PR ごとの分離、旧版への切り戻し、通信全断での再演です。</p>
 </div>
 <div class="rail" style="--color:var(--purple);--tint:#f2ebf9">
 <h3>余力で拡張</h3><div class="stops" data-route="12+13+34+49+50"></div>
@@ -248,7 +248,7 @@ footer .wrap,footer nav{flex-wrap:wrap;gap:14px}
 <div class="flow">
 <article><h3>01　目的と設計を確認</h3><p>Issue の依存関係と受入条件を読み、検証方法を決めます。複雑な変更は HTML で設計を共有し、設計判断を ADR に残します。</p></article>
 <article><h3>02　ブランチで実装</h3><p>合成データを使って実装し、<code>make verify</code> でテストと画面を確認します。AWS 連携を変えたら <code>make verify-emulator</code> も実行します。</p></article>
-<article><h3>03　PR でレビュー</h3><p>コミットして PR を開き、ログと画面の証跡を添えます。CI を確認し、Amplify 導入後は専用 URL でも動作を見てからマージします。</p></article>
+<article><h3>03　PR でレビュー</h3><p>コミットして PR を開き、ログと画面の証跡を添えます。CI を確認し、PR 別の配備を導入後は専用 URL でも動作を見てからマージします。</p></article>
 <article><h3>04　展示に向けて統合</h3><p>実 AWS では権限と費用を確認。追加料金は月 1,000 円を目標に、新規有料リソースは事前承認後に作成します。最後に会場端末で通信断を試します。</p></article>
 </div>
 </section>
@@ -264,19 +264,19 @@ const phases = [
   },
   {
     name:'予測の検証と発行', short:'毎日発行・実測と照合', start:0, end:29, color:'teal', tint:'#e4f5f2',
-    goal:'CPU でChronos-3 Small を動かし、前日 21 時 10 分に翌日の予測を作ります。当日の更新と午後の気象補正にも Small を使います。',
-    issues:[[27,'過去検証で精度と負荷を比較'],[28,'前日発行と実測の照合']],
+    goal:'CPU で Chronos-3 Small を動かし、前日 21 時 10 分に翌日の予測を作ります。当日の更新と午後の気象補正にも Small を使います。',
+    issues:[[27,'基準モデルの比較（完了）'],[28,'前日発行と実測の照合'],[69,'Small の補正効果を過去検証（P1）']],
     done:'発行から照合までを記録し、日数・欠測・MAE・WAPE を報告します。1/9 分まで予測し、1/12 まで照合。1/13 に退避・撤収を確認します。'
   },
   {
     name:'AWS 基盤の構築', short:'分析・配信', start:2, end:10, color:'blue', tint:'#e9f0ff',
-    goal:'集計済みの版を S3 に置き、地図は分析 API 経由で読みます。画面は Amplify Gen 3 Basic、API は現行方式と Web Functions を比較します。',
+    goal:'Amplify に手動配備した固定版は Cognito でログインします。Gen 3 Basic の適用と PR 別の配備を検証し、現行 API と Web Functions を比べます。',
     issues:[[45,'S3・Glue・Athena で集計'],[48,'AWS Emulator の検証拡張'],[46,'Lambda Web Functions の比較'],[47,'Amplify と PR プレビュー']],
     done:'再集計で重複がなく、版の切り戻しができること。プレビューの URL、API、テスト用データの分離を個別に確認します。'
   },
   {
     name:'展示機能の開発', short:'予測地図・AI', start:7, end:16, color:'purple', tint:'#f2ebf9',
-    goal:'予測地図と読み取り専用 AI を優先します。過去イベントや雪の日の比較は、条件と標本数を説明できる範囲で加えます。',
+    goal:'地図の予測・実測・差分を確認済みです。モデル別の推移と読み取り専用 AI を開発します。過去イベントや雪の日の比較は、条件と標本数を説明できる範囲で加えます。',
     issues:[[35,'FORECAST　予測と実測の比較'],[12,'都市分析 AI と Generative UI'],[13,'RIPPLE　イベント日の比較'],[34,'SNOW　悪天候時の人流']],
     done:'実測・予定・予測を見分けられ、未発行や欠測も明示できます。AI が使えないときも地図で確認できるようにします。'
   },
@@ -325,7 +325,7 @@ function select(i,move=false){
  if(move&&small.matches) $('#detail').scrollIntoView({block:'nearest'});
 }
 select(1);
-const names={29:'人流',26:'特徴量',27:'モデル',28:'発行',35:'地図',30:'気象',31:'予定',45:'集計',48:'検証',46:'API',47:'画面',14:'統合',15:'展示',12:'AI',13:'RIPPLE',34:'SNOW',49:'Tables',50:'Context'};
+const names={29:'人流',26:'特徴量',27:'モデル',69:'補正',28:'発行',35:'地図',30:'気象',31:'予定',45:'集計',48:'検証',46:'API',47:'画面',14:'統合',15:'展示',12:'AI',13:'RIPPLE',34:'SNOW',49:'Tables',50:'Context'};
 document.querySelectorAll('.stops').forEach(el=>{
  el.innerHTML=el.dataset.route.split(',').map(step=>step.split('+').map(n=>'<a href="'+base+n+'">#'+n+' '+names[n]+'</a>').join(' ＋ ')).join(' → ');
 });
