@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 npm run build
 # Explicit allowlist. The ledger, credentials and unrelated research files stay outside Docker.
 tar -cf - package.json package-lock.json data/reference/toyama_ai_camera_locations.json \
-  tools/forecast/{chronos,intraday,rain_model,rain_blend,rain_daily,snow_live,snow_adjust,pm_live,afternoon,afternoon_run,amedas_now,morning_weather,noon_trial,weather_obs,site_weights,route_pairs,route_share,event_labels}.py \
+  tools/forecast/{chronos,intraday,rain_model,rain_blend,rain_daily,snow_live,snow_adjust,pm_live,afternoon,afternoon_run,amedas_now,morning_weather,noon_trial,weather_obs,site_weights,route_pairs,route_share,event_labels,event_decisions}.py \
   fabric/toyama_pulse_fabric/{__init__,transform,weather,ingest,contracts}.py tools/daily_lambda/{Dockerfile,app.py} dist \
   --transform='s|^\(config.json\|model.safetensors\)$|models/\1|' \
   -C "$CHRONOS_MODEL_DIR" config.json model.safetensors |

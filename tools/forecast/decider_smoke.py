@@ -6,23 +6,12 @@ import os
 import time
 from pathlib import Path
 
+from .event_decisions import QUESTIONS, decision_request
+
 MODEL = "StrandsAgents/strands-decider-2B-qwen3.5-v1-2610"
 REVISION = "4d27d8d7edcfd6616806c8684e20e2673684e283"
 BASE = "Qwen/Qwen3.5-2B-Base"
 BASE_REVISION = "b1485b2fa6dfa1287294f269f5fb618e03d52d7c"
-QUESTIONS = {
-    "setting": ("会場の環境は？ 記載がなければ unknown を選ぶ。", {
-        "indoor": "屋内の建物・競技場",
-        "outdoor": "屋根のない屋外",
-        "covered": "屋根がある開放通路や半屋外の広場",
-        "unknown": "不明",
-    }),
-    "format": ("来場者の参加形式は？ 記載がなければ unknown を選ぶ。", {
-        "seated": "指定の席で観覧する",
-        "walk_in": "自由に入退場して見て回る",
-        "unknown": "不明",
-    }),
-}
 
 
 def run_cases(cases, predict):
@@ -41,24 +30,6 @@ def run_cases(cases, predict):
             "correct": actual == case["expected"], "seconds": round(duration, 3),
         })
     return results
-
-
-def decision_request(state):
-    """Build one OpenAI Decisions request for inspection only. Never send it."""
-    return {
-        "model": "gpt-6-luna",
-        "input": state,
-        "questions": [
-            {
-                "type": "choice", "name": key, "instructions": text,
-                "choices": [
-                    {"value": value, "description": description}
-                    for value, description in options.items()
-                ],
-            }
-            for key, (text, options) in QUESTIONS.items()
-        ],
-    }
 
 
 def checkpoints(download):

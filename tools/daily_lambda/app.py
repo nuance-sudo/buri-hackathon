@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import subprocess
+import sys
+import time
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
@@ -105,12 +107,38 @@ def trial_inputs(root, check):
             run.rename(target)
 
 
+def event_classification(root, through, mode, env):
+    # Only the fixed pair of public announcements can be classified. No ledger is sent.
+    if mode != "scheduled" or not os.getenv("OPENAI_SECRET_ARN") or datetime.now(JST).hour < 21:
+        return None
+    try:
+        day = json.loads(subprocess.check_output(
+            ["node", "dist/passages/lambda-cycle.js", str(root), through, "event-check"],
+            env=env, text=True, timeout=8,
+        ))
+        if not day:
+            return None
+        # Bound the whole optional task, including DNS, both pages and the API calls.
+        result = json.loads(subprocess.check_output(
+            [sys.executable, "-m", "tools.forecast.event_decisions"], text=True,
+            stderr=subprocess.DEVNULL, timeout=40,
+        ))
+        if result.get("status") == "classified":
+            return {"day": day, **result["classification"]}
+        print("Event classification unavailable:", result["status"])
+    except (OSError, ValueError, subprocess.SubprocessError):
+        print("Event classification unavailable")
+    return None
+
+
 def run_node(root, through, mode):
-    # Only this parent process needs S3 permissions. Model weights come from the image.
-    env = {k: v for k, v in os.environ.items() if not k.startswith("AWS_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("AWS_", "OPENAI_"))}
+    # Share the existing 525 s budget so S3 still has time to commit the ledger.
+    deadline = time.monotonic() + 525
+    classification = event_classification(root, through, mode, env)
     output = subprocess.check_output(
         ["node", "dist/passages/lambda-cycle.js", str(root), through, mode],
-        env=env, text=True, timeout=525,
+        env=env, text=True, input=json.dumps(classification), timeout=max(1, deadline - time.monotonic()),
     )
     return json.loads(output)
 
@@ -134,8 +162,6 @@ def run(s3, bucket, through, mode, cycle=run_node):
             trial_inputs(root, check)
             root = check
         result = cycle(root, through, mode)
-        if mode in ("gpu-input", "gpu-status"):
-            return result  # No writes or logging raw inputs.
         if mode == "smoke":
             # A smoke invocation may exercise issuing, but must never publish a trial.
             result["committed"] = False
@@ -157,20 +183,12 @@ def run(s3, bucket, through, mode, cycle=run_node):
 
 
 def handler(event, context):
-    import boto3
-    if event in ({"action": "gpu-input"}, {"action": "gpu-status"}) or (
-            isinstance(event, dict) and set(event) == {"action", "meta", "output"} and event["action"] == "gpu-save"):
-        def gpu_cycle(root, through, mode):
-            if mode == "gpu-status":
-                day = (datetime.now(JST).date() + timedelta(days=1)).isoformat()
-                return {"skip": day > through or (root / "day-ahead" / day / "gpu.json").is_file()}
-            env = {k: v for k, v in os.environ.items() if not k.startswith("AWS_")}
-            output = subprocess.check_output(["node", "dist/passages/gpu-cycle.js", str(root), through],
-                                             env=env, input=json.dumps(event), text=True, timeout=65)
-            return {**json.loads(output), "errors": []}
-        return run(boto3.client("s3"), os.environ["BUCKET"], os.environ["THROUGH"], event["action"], gpu_cycle)
+    if event == {"action": "event-smoke"}:
+        from tools.forecast.event_decisions import check_connection
+        return check_connection(os.getenv("OPENAI_SECRET_ARN"))
     if event not in ({}, {"action": "smoke"}):
         raise ValueError("Unexpected daily event")
+    import boto3
     return run(boto3.client("s3"), os.environ["BUCKET"], os.environ["THROUGH"],
                "smoke" if event else "scheduled")
 

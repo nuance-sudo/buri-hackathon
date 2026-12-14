@@ -1,8 +1,10 @@
-# 日本語のイベント告知を CPU で分類する
+# 日本語のイベント告知を分類する
+
+日次運用では [OpenAI Decisions API](#日次運用の告知分類) を使う。Strands Decider の CPU 検証と過去の結果は比較資料として残す。
 
 [#31](https://github.com/nuance-sudo/buri-hackathon/issues/31) の予定表を補うため、告知文から「会場の環境」と「参加形式」を選ぶ。合成テストと、[実在するイベントの告知を使った検証](#公開されたイベント告知での検証) を分けて記録する。
 
-## 環境を準備する
+## 過去の CPU 検証環境を準備する
 
 Linux x86_64、Python 3.13、uv を使用する。リポジトリのルートで以下を実行する。
 
@@ -69,13 +71,35 @@ tools/forecast/decider_cpu.sh smoke
 
 主評価は過去の誤差を知ったうえで同じ期間を再利用している。予定の公表日と取得日時の両方を前日 21 時までに限定すると、当時の取得記録を確認できる対象は 0 件だった。今後の検証では告知の版と予測を事前に保存し、試合以外の屋内公演や別会場の催事でも比較する。
 
-## OpenAI Decisions API と比較する準備
+## 日次運用の告知分類
+
+[CPU Lambda](forecast-flow.md) から [OpenAI Decisions API](https://developers.openai.com/api/docs/guides/decisions) の `POST /v1/decisions` を呼ぶ。日次処理で GPU Lambda や Strands Decider は起動しない。
+
+- 予測対象が BuriKaigi で、開催予定・同会場・前年実績の条件を満たし、追加版が未発行の夜だけが対象。短期運用では 2027 年 1 月 8・9 日分が該当する。通信停止中、オフライン、通常の予測試験では呼び出さない。
+- [告知の取得](../tools/forecast/event_labels.py) は主催者の [前年](https://burikaigi.dev/2026/) と [当年](https://burikaigi.dev/) のページに限る。固定の年・名称・会場を確認し、各年最大 600 文字の公開抜粋と固定の設問を送る。人流、予測、台帳、個人用の入力を送る経路は設けない。
+- [分類処理](../tools/forecast/event_decisions.py) は各年 1 リクエストで会場環境と参加形式を選ぶ。応答の名前と選択肢を検証し、両年で同じ項目に明確な差が出た場合だけ追加版で前年分の加算を見送る。情報不足の `unknown` は差とみなさない。分類成功時は追加版の `event_decision` にモデル、ラベル、出典、取得時刻、原本のハッシュを記録する。
+- 未設定・通信失敗・拒否・不正な応答では分類を採用せず、予定と前年実績に基づく判定を維持する。分類のために初回版や降水版を書き換えない。降水版が未着などの理由で追加版が出なければ、分類は反映されない。
+
+### 認証と接続試験
+
+[CloudFormation テンプレート](../tools/daily_lambda/daily.yaml) の `OpenAISecretArn` に東京の Secrets Manager のシークレットの完全な ARN を指定する。値は `OPENAI_API_KEY` を持つ JSON またはキー単体。標準の AWS 管理キーを使用する。実行ロールには指定した 1 件の [GetSecretValue](https://docs.aws.amazon.com/secretsmanager/latest/apireference/API_GetSecretValue.html) のみを追加する。パラメーターが空なら権限も設定しない。API キーは Lambda の環境変数、イメージ、台帳、Git に保存しない。
+
+下記は合成告知を 1 件送る明示的な有料接続試験。S3 を操作しない。`classified` と会場 `indoor`・参加形式 `seated` を確認する。通常の `smoke` では外部取得を行わない。シークレットはスタック外で管理するので、短期運用終了時に保管継続の要否を確認する。
+
+```sh
+aws lambda invoke --region ap-northeast-1 --function-name toyama-daily-forecast \
+  --cli-binary-format raw-in-base64-out --payload '{"action":"event-smoke"}' .artifacts/event-smoke.json
+```
+
+2026 年 12 月 14 日、東京の CPU Lambda から合成の演奏会告知を送信し、会場と参加形式の両方が期待値と一致した。実際の BuriKaigi の告知での分類精度と人流補正への効果は未確認。
+
+### 送信せずに設問を確認する
 
 ```sh
 python3 -m tools.forecast.decider_smoke --requests
 ```
 
-標準ライブラリだけで、同じ告知と設問を使う [Decisions API](https://developers.openai.com/api/docs/guides/decisions) のリクエスト本文を 1 行 1 件の JSON で標準出力に書く。各行は `gpt-6-luna` に対する 2 個の choice 質問を含む。告知 ID と正解は含めない。API 送信処理は用意していない。比較時は処理時間と正解率に加え、情報不足を正しく不明にできるかを調べる。API の拒否や通信エラーは分類上の不明と区別する。
+標準ライブラリだけで、同じ告知と設問を使う [Decisions API](https://developers.openai.com/api/docs/guides/decisions) のリクエスト本文を 1 行 1 件の JSON で標準出力に書く。各行は `gpt-6-luna` に対する 2 個の choice 質問を含む。告知 ID と正解は含めない。このコマンドでは送信しない。比較時は処理時間と正解率に加え、情報不足を正しく不明にできるかを調べる。API の拒否や通信エラーは分類上の不明と区別する。
 
 Stage 1 では [合成テスト](../tools/loop/tests/test_decider_cases.py) が、正解と予測の照合、選択肢の範囲、リクエスト本文の一致を検証する。重みや ML パッケージは不要。
 

@@ -5,7 +5,7 @@ import { issueTomorrow, readDayAhead } from "./day-ahead.js";
 import { issueWeather } from "./weather-daily.js";
 import { evaluateDay } from "./evaluate.js";
 import { fetchPassages } from "./fetch.js";
-import { issueAfternoon, issueOutlook } from "./outlook.js";
+import { issueAfternoon, issueOutlook, type EventClassification } from "./outlook.js";
 import { expectedAt, history, rangeTargets, selectVersion, timestampJst } from "./receipts.js";
 import type { Camera } from "./receipts.js";
 import { updateToday } from "./update-today.js";
@@ -25,6 +25,7 @@ interface DailyOptions {
   hourlyDir?: string;
   annualRoot?: string;
   issueNow?: boolean;
+  eventClassification?: EventClassification & { day: string };
   request?: typeof fetch;
 }
 
@@ -81,7 +82,8 @@ export async function dailyTick(options: DailyOptions) {
   const weather = forecast ? await attempt("weather", () =>
     issueWeather(root, tomorrow, cameras, now, offline, request)) : undefined;
   const outlook = forecast && (issueNow || hour >= 21)
-    ? await attempt("outlook", () => issueOutlook(root, tomorrow, now, offline)) : undefined;
+    ? await attempt("outlook", () => issueOutlook(root, tomorrow, now, offline, undefined,
+      options.eventClassification?.day === tomorrow ? options.eventClassification : undefined)) : undefined;
   const evaluations = [];
   for (const day of released.filter(archive)) {
     const result = await attempt("evaluate " + day, () => evaluateDay({

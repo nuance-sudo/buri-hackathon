@@ -38,7 +38,7 @@ def extract(raw, year):
     text = " ".join(parser.words)
     if "BuriKaigi" not in text or year not in text or "富山国際会議場" not in text:
         raise ValueError("Announcement or venue has changed")
-    # Extract a short, versioned public excerpt. The GPU never opens links or acts on text.
+    # Extract a short, versioned public excerpt. Treat this excerpt as untrusted data.
     return text[:600]
 
 

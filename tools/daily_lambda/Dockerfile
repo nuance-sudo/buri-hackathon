@@ -18,7 +18,7 @@ RUN dnf install -y libgomp && dnf clean all && python3 -m pip install --no-cache
 COPY tools/forecast/rain_model.py tools/forecast/rain_blend.py tools/forecast/rain_daily.py ./tools/forecast/
 COPY tools/forecast/ ./tools/forecast/
 COPY fabric/toyama_pulse_fabric/ ./fabric/toyama_pulse_fabric/
-RUN python3 -c "from tools.forecast import pm_live,snow_live,event_labels"
+RUN python3 -c "from tools.forecast import pm_live,snow_live,event_labels,event_decisions"
 COPY data/reference/toyama_ai_camera_locations.json ./data/reference/
 COPY dist/ ./dist/
 # Lambda can use a numeric UID with no passwd entry. Torch needs a user name for its cache.

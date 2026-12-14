@@ -10,6 +10,7 @@ import { evaluateDay } from "../src/passages/evaluate.js";
 import { readGpu } from "../src/passages/gpu.js";
 import type { Gpu } from "../src/passages/gpu.js";
 import { AFTERNOON_HOURS, issueAfternoon, issueOutlook, readAfternoon, readOutlook } from "../src/passages/outlook.js";
+import type { EventClassification } from "../src/passages/outlook.js";
 import { digest, rangeTargets, saveReceipt } from "../src/passages/receipts.js";
 import { updateToday } from "../src/passages/update-today.js";
 import type { Predict } from "../src/passages/update-today.js";
@@ -164,6 +165,49 @@ describe("operational outlook supplements", () => {
     const run = vi.fn<AfternoonPredict>(afternoon);
     issueAfternoon(root, day, cameras, now, true, run);
     expect(run.mock.calls[0][1].chronos["14"][13]).toBe(100);
+  });
+
+  describe("OpenAI classification for new Small BuriKaigi outlooks", () => {
+    const sources = Object.fromEntries(["previous", "current"].map(period =>
+      [period, { source: "https://example.invalid/" + period, fetched: previous + "T09:00:00+09:00", sha256: "c".repeat(64) }]));
+    const classify = (previousLabels: { setting: string; format: string }, currentLabels: { setting: string; format: string }) =>
+      ({ model: "gpt-6-luna", labels: { previous: previousLabels, current: currentLabels }, sources }) as EventClassification;
+    const arrange = async () => {
+      vi.mocked(annualForDay).mockReturnValue({
+        series_id: "burikaigi", day_index: 1, profile_sha256: digest("fixture"), offsets: { "14": hours.map(() => 40) },
+      });
+      await publishNight(5);
+    };
+
+    it("skips the annual offset when a known setting or format differs", async () => {
+      await arrange();
+      const classification = classify({ setting: "indoor", format: "seated" }, { setting: "outdoor", format: "seated" });
+      expect(issueOutlook(root, day, now, false, snow, classification)).toMatchObject({ event_decision: "skip_annual" });
+      expect(outlook()?.event_decision).toMatchObject({
+        decision: "skip_annual", model: "gpt-6-luna", labels: classification.labels, sources,
+        differences: [{ field: "setting", previous: "indoor", current: "outdoor" }],
+      });
+      expect(outlook()?.rows.find(r => r.location_id === "14" && r.target_at_jst === hourStart(day, 14))?.method)
+        .not.toBe("chronos_event");
+    });
+
+    it("keeps the annual offset when labels are unknown", async () => {
+      await arrange();
+      const classification = classify({ setting: "indoor", format: "unknown" }, { setting: "unknown", format: "walk_in" });
+      expect(issueOutlook(root, day, now, false, snow, classification)).toMatchObject({ event_decision: "keep_annual" });
+      expect(outlook()?.event_decision).toMatchObject({ decision: "keep_annual", differences: [], model: "gpt-6-luna" });
+    });
+
+    it("ignores the classification when offline", async () => {
+      await arrange();
+      const classification = classify({ setting: "indoor", format: "seated" }, { setting: "outdoor", format: "walk_in" });
+      expect(issueOutlook(root, day, now, true, snow, classification)).toMatchObject({ event_decision: "keep_annual" });
+      const decision = outlook()?.event_decision;
+      expect(decision).toMatchObject({ decision: "keep_annual", differences: [] });
+      expect(decision).not.toHaveProperty("model");
+      expect(decision).not.toHaveProperty("sources");
+      expect(decision).not.toHaveProperty("labels");
+    });
   });
 
   it("reports a damaged optional GPU input without losing Small weather or evaluation", async () => {

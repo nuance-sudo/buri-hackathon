@@ -36,6 +36,8 @@ npm run forecast:daily -- --root .artifacts/passages --watch --through 2027-01-0
 - `gold_model_metrics.json` は日別のモデル別・地点別集計。24 時間、05〜23 時、それぞれの共通枠を分ける。matched_coverage は評価可能枠数を対象枠数で割った割合。WAPE は絶対誤差合計を実測合計で割った割合。実測合計ゼロでは null。
 - `manifest.json` に評価した時刻とハッシュを保存する。観測や発行済み予測が同一なら再実行で評価版を増やさない。
 
+[公開告知の分類](forecast-decider.md#日次運用の告知分類) は CPU Lambda の追加版だけで利用する。ローカルの予測や通常の非保存試験で OpenAI API は呼び出さない。
+
 ## 翌日版の基準モデル
 
 2026 年 12 月 14 日に 18 時の GPU 定期実行を停止した。12 月 14 日分は Chronos-3 Mini で発行済み。新規発行には CPU での動作検証を通過した Small を採用する。AWS では Small を同梱した CPU Lambda イメージで非保存試験を行い、台帳が変わらないことを確認して CPU の定期実行を再開した。[日次運用](forecast-flow.md)

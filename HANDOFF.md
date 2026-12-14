@@ -4,7 +4,7 @@
 
 ## 日次予測の運用状況
 
-東京の CPU Lambda で翌日・当日・午後の人流予測を Chronos-3 Small に統一した。12 月 14 日に GPU 予約を停止し、同じ処理で動かしていた Strands Decider の告知分類も停止した。年次行事は開催予定と前年実績で判定する。[モデルの選択条件](docs/forecast-daily.md#翌日版の基準モデル) · [展示の実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
+東京の CPU Lambda で翌日・当日・午後の人流予測を Chronos-3 Small に統一した。12 月 14 日に GPU 予約を停止し、同じ処理で動かしていた Strands Decider の告知分類も停止した。年次行事は開催予定と前年実績で判定する。BuriKaigi の追加版には [OpenAI Decisions API の判定](docs/forecast-decider.md#日次運用の告知分類) を併用する。[モデルの選択条件](docs/forecast-daily.md#翌日版の基準モデル) · [展示の実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
 
 | 時刻（JST） | 処理 |
 | --- | --- |
@@ -13,7 +13,7 @@
 | 21:10、22:10 | 翌日の初回版と降水・雪・行事を含む追加版を順に発行。22:10 は未発行分を再試行 |
 
 - 運用台帳の正本は専用 S3 の `forecast/state.zip`。発行済みの版を保持し、照合結果は別に保存する。ローカルで台帳への書き込みを再開するときは、AWS 側の予定を停止して処理の終了を確認し、S3 の最新版から再開する。 [発行・停止の手順](docs/forecast-daily.md#東京への配備と停止) · [CPU・午後版の手順](docs/forecast-flow.md)
-- 12 月 14 日の当日版・午後版を確認した。15 日分は AWS の非保存試験で Small の選択と S3 の版が変わらないことを確認した。次は 14 日 21:10 の実発行と、15 日朝以降の 14 日分の実測照合を確認する。[評価項目](docs/forecast-daily.md) · [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28)
+- 12 月 14 日の当日版・午後版を確認した。15 日分は AWS の非保存試験で Small の選択と S3 の版が変わらないことを確認した。OpenAI の接続試験も合成告知で成功した。次は 14 日 21:10 の実発行と、15 日朝以降の 14 日分の実測照合を確認する。[評価項目](docs/forecast-daily.md) · [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28)
 - GPU の予約は無効のままにし、監視は保持する。最終予測対象日は 2027 年 1 月 9 日、最終照合日は 1 月 12 日。1 月 13 日 01:00 に台帳を退避し予測専用リソースを撤収する設定で、削除を伴わない事前検査は完了。退避と撤収の結果は実行後に確認する。 [運用の終了条件](docs/forecast-flow.md)
 
 ## 次に進める作業

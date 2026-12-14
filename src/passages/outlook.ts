@@ -5,7 +5,6 @@ import { dirname, join } from "node:path";
 import { hourStart } from "../contracts/constants.js";
 import { readDayAhead, readPublicationGpu } from "./day-ahead.js";
 import type { DayAhead } from "./day-ahead.js";
-import type { readGpu } from "./gpu.js";
 import { digest, timestampJst } from "./receipts.js";
 import type { Camera } from "./receipts.js";
 import { alignRun, readWeather } from "./weather-daily.js";
@@ -24,7 +23,6 @@ const targetHour = (target: string) => Number(target.slice(11, 13));
 const weatherFile = (root: string, day: string) => join(root, "day-ahead", day, "gold_outlook.json");
 const afternoonFile = (root: string, day: string) => join(root, "intraday", day, "gold_afternoon.json");
 
-type Gpu = NonNullable<ReturnType<typeof readGpu>>;
 type Supplement = NonNullable<ReturnType<typeof readWeather>>;
 type Payload = { day: string; offline: boolean; weather_inputs?: unknown };
 type SnowRow = { location_id: string; hour: number; base: Count; latest: Count; group: string; factor: number };
@@ -87,10 +85,20 @@ function series<Row extends { location_id: string; target_at_jst: string }>(
   return values;
 }
 
-function eventDecision(forecast: DayAhead, gpu: Gpu | undefined) {
+type Period = "previous" | "current";
+export type EventClassification = {
+  model: "gpt-6-luna";
+  labels: Record<Period, { setting: string; format: string }>;
+  sources: Record<Period, { source: string; fetched: string; sha256: string }>;
+};
+
+function eventDecision(forecast: DayAhead, classification?: EventClassification) {
   const annual = forecast.annual_event;
   if (!annual) return { decision: "no_event", differences: [] };
-  const decisions = annual.series_id === "burikaigi" ? gpu?.decisions : undefined;
+  const burikaigi = annual.series_id === "burikaigi";
+  // The Python parent validates the classification and passes it for this call only.
+  const used = burikaigi && forecast.primary_model === "chronos_small" ? classification : undefined;
+  const decisions = used?.labels;
   const labels = {
     setting: new Set(["indoor", "outdoor", "covered"]),
     format: new Set(["walk_in", "seated"]),
@@ -106,6 +114,7 @@ function eventDecision(forecast: DayAhead, gpu: Gpu | undefined) {
     series_id: annual.series_id,
     profile_sha256: annual.profile_sha256,
     ...(decisions && { labels: decisions }),
+    ...(used && { model: used.model, sources: used.sources }),
     differences,
   };
 }
@@ -134,7 +143,8 @@ export function readOutlook(root: string, forecast: DayAhead, weather: Supplemen
 }
 
 export function issueOutlook(root: string, day: string, now: () => number, offline: boolean,
-    run: Run<Payload & { base: Series }, SnowRow> = (model, data) => runWeather("snow_live", model, data)) {
+    run: Run<Payload & { base: Series }, SnowRow> = (model, data) => runWeather("snow_live", model, data),
+    classification?: EventClassification) {
   const model = join(root, "day-ahead", "snow-model.json");
   if (!existsSync(model)) return;
   const forecast = readDayAhead(root, day);
@@ -156,7 +166,7 @@ export function issueOutlook(root: string, day: string, now: () => number, offli
   if (primary_model === "chronos_base" && (!gpu || gpu.content_sha256 !== forecast.gpu_sha256)) {
     throw new Error("Selected GPU forecast differs from the outlook input");
   }
-  const event_decision = eventDecision(forecast, gpu);
+  const event_decision = eventDecision(forecast, offline ? undefined : classification);
   const rain = alignRun(day, weather.run, weather.issued_at_jst);
   const base = series(weather.rows, day, forecast.location_ids, HOURS, row => row.chronos_weather);
   const weather_inputs = get(join(root, "day-ahead", day, "snow-inputs.json"));
