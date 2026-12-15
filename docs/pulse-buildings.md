@@ -25,3 +25,19 @@ node tools/map-lab/portable.mjs
 npm run dev と build の前に [生成スクリプト](../tools/map-lab/build-pulse.mjs) が公開用3ファイルを再作成する。単体版は walkthrough/toyama-3d.html。
 
 原資料の更新時は https://api.openstreetmap.org/api/0.6/map.json の bbox を西137.205、東137.223、緯度境界 36.685 / 36.6935 / 36.699 / 36.704 / 36.710 で4分割する。南から順に保存した応答を Python 3 と Shapely 2 で `python tools/map-lab/extract-pulse.py p0.json p1.json p2.json p3.json` に渡す。投稿者情報を含む原本はコミットしない。件数と既存形状・版の変更は再照合する。
+
+## PULSE 本体の表示切り替え
+
+「表示モード」内の「背景」で「地理院地図」と「3D街並み」を選ぶ。グリッド利用時は「グリッド」と表示する。地図左上のメニューからも背景を指定できる。通常は既存の背景で開き、URL に `?basemap=city-3d` を指定すると街並みで開始する。
+
+街並みは斜め表示で開き、「真上」にも切り替えられる。地図に戻すと以前の背景と視点ボタンの選択に戻る。人流の時刻・選択地点・市電表示は共通。建物と道路の範囲外には街並みがない。市電の走行や歩行者の移動は未実装。
+
+[表示データ生成](../apps/web/city-model.mjs) は既存の確認記録、その他の建物の OSM 高さ、階数×3.5m、仮の6mの順で高さを選ぶ。人流を読みやすくするため表示高を70%に縮め、32mを上限にする。調査用データや分析値には反映しない。建物と道路をまとめた JSON は Vite が別ファイルとして出力し、街並み選択時に地図が取得する。制作ビューアの起動は不要。
+
+検証はルートで以下を実行する。
+
+```sh
+npm --prefix apps/web run typecheck
+npm --prefix apps/web run build
+npx --no-install vitest run tests/pulse-city.test.ts tests/pulse.test.ts tests/tram.test.ts
+```
