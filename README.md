@@ -2,7 +2,13 @@
 
 **人の動きから、街を読み解く。**
 
-TOYAMA PULSE は、富山市中心市街地（富山駅〜総曲輪・西町の約 2 km 四方）の人流・路面電車・気象・イベントを統合する都市分析プラットフォームです。2.5D インタラクティブ地図と AI エージェントを使って、時間帯や場所による街の活動の違いを読み解きます。
+TOYAMA PULSE は、富山市中心市街地（富山駅〜総曲輪・西町の約 2 km 四方）の人流・路面電車・気象・イベントを統合する都市分析プラットフォームです。3D の街並みに人流の波紋と市内電車を重ね、時間帯や場所による街の活動の違いを読み解きます。
+
+![富山駅周辺の3D俯瞰図。2026年5月1日8時台の駅前13地点の延べ通過人数は5,860人](docs/images/pulse-city.png)
+
+*富山駅の朝。2026 年 5 月 1 日 8 時台の通過人数と、8 時 41 分の予定ダイヤを使った描画例です。市電の位置は電停間を補間し、歩行者は通過量に応じた記号で表しています。*
+
+実データで起動すると、[3D街並み](docs/pulse-buildings.md)が開きます。「背景」で地理院地図に切り替えても、選択した時刻と地点はそのままです。[ローカルで試す](docs/loop-harness.md#富山-27-地点をローカルで確認する)ときは、富山駅にズームして朝と昼の人通りを比べてみてください。
 
 2027 年 1 月 9 日の [BuriKaigi 2027 ハッカソン](https://toyama-eng.connpass.com/event/414926/) で、富山駅と総曲輪の人流や電車の予定本数を来場者が比較できる展示を目指します。
 
@@ -12,12 +18,12 @@ TOYAMA PULSE は、富山市中心市街地（富山駅〜総曲輪・西町の�
 
 PULSE と TRAM はローカルと東京のチーム限定プレビューで利用できます。FORECAST は AWS で日次予測を運用中です。地図で予測・実測・差分を切り替えて確認できます。RIPPLE と都市分析 AI エージェントは開発予定です。
 
-以下は、2026 年 12 月 13 日 12 時台（日本時間）の[ローカル画面](docs/loop-harness.md#人流と路面電車の地図で予測を見る)です。実測と、後から再計算した過去検証の予測を表示しています。
+以下は、地理院の航空写真に切り替えた 2026 年 12 月 13 日 12 時台（日本時間）の[ローカル画面](docs/loop-harness.md#人流と路面電車の地図で予測を見る)です。実測と、後から再計算した過去検証の予測を表示しています。
 
 <details>
 <summary>画面に使用したデータと地図の出典</summary>
 
-人流は[富山市 AI カメラ人流データ](https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html)、運行予定は[富山地方鉄道の市内電車 GTFS](data/reference/README.md#富山市内電車の路線形状)、気象は[気象庁](https://www.data.jma.go.jp/risk/obsdl/)の観測値と [Open-Meteo](https://open-meteo.com/en/docs/single-runs-api) の予報（JMA・ECMWF、[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）を加工して使用しています。背景は[国土地理院のシームレス空中写真](https://maps.gsi.go.jp/development/ichiran.html)を調光し、[観測地点の参照座標](data/reference/README.md)には [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) のデータも使用しています。
+人流は[富山市 AI カメラ人流データ](https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html)、運行予定は[富山地方鉄道の市内電車 GTFS](data/reference/README.md#富山市内電車の路線形状)、気象は[気象庁](https://www.data.jma.go.jp/risk/obsdl/)の観測値と [Open-Meteo](https://open-meteo.com/en/docs/single-runs-api) の予報（JMA・ECMWF、[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）を加工して使用しています。冒頭の俯瞰図は [OpenStreetMap](https://www.openstreetmap.org/copyright) の建物・道路と富山市の資料などを加工しています。建物の高さには推定値を含み、表示用に縮尺を調整しています。以下の画面の背景は[国土地理院のシームレス空中写真](https://maps.gsi.go.jp/development/ichiran.html)を調光し、[観測地点の参照座標](data/reference/README.md)には [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) のデータも使用しています。
 
 </details>
 

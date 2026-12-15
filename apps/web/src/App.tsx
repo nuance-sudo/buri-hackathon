@@ -180,7 +180,9 @@ export function App() {
   const synthetic = classification === "synthetic_fixture";
   const classNames = (typeof classification === "string" ? [classification] : classification ?? []).map((type) => classes[type] ?? type);
   const initialMap = initialBasemap(params.get("basemap"), import.meta.env.VITE_DEFAULT_BASEMAP, synthetic);
-  const [city, setCity] = useState(initialMap === "city-3d");
+  // Classification arrives asynchronously. Follow it until a background is chosen.
+  const [cityOverride, setCity] = useState<boolean>();
+  const city = cityOverride ?? (initialMap === "city-3d");
   const [cityView, setCityView] = useState<"flat" | "tilted">("tilted");
   const background = mapChoice ?? (initialMap === "city-3d" ? "gsi-photo" : initialMap);
   const basemap = city ? "city-3d" : background;
