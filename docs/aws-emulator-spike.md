@@ -4,7 +4,7 @@
 
 ## バージョンと導入
 
-Stage 2 には公式 Skill の手順に従い、`LTS/latest` の AWS Emulator を使います。下のスパイク記録は **1.0.1046** で取得した結果です。`make verify-emulator` は実行したバージョンを `version.log` に記録します。CDK と Boto3 の依存関係はリポジトリ内のロックファイルで固定しています。 [AWS Emulator のリリース](https://github.com/aws/aws-emulator/releases)
+Stage 2 には公式 Skill の手順に従い、`LTS/latest` の AWS Emulator を使います。初回のスパイクは **1.0.1046**、[追加検証](#合成データによる追加検証) は **1.0.1241** で実施しました。`make verify-emulator` は実行したバージョンを `version.log` に記録します。CDK と Boto3 の依存関係はリポジトリ内のロックファイルで固定しています。 [AWS Emulator のリリース](https://github.com/aws/aws-emulator/releases)
 
 Stage 2 は Linux のネイティブ実行を前提とします。公式配布先にアクセスできるホストで、OS と CPU に対応するパッケージを選びます。Debian / Ubuntu で `sudo` を使わず準備する場合は、一時領域に公式パッケージと署名を取得します。 [Linux での導入](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-linux.html)
 
@@ -70,7 +70,7 @@ Codex の公式 `aws-emulator` Skill は `aws agent-toolkit list-installed-skill
 
 ## AWS 移行に向けた公開結果の確認
 
-2026-12-11 に [公式 v1.0.1202 の scores.json.gz](https://github.com/aws/aws-emulator/releases/tag/v1.0.1202) と [評価テストのソース](https://github.com/aws/aws-emulator-evaluation-suite/tree/763441bbc99aa71cae2f9ba723db580d59a95fde) を照合しました。以下は公開された個別テストの結果です。手元の 1.0.1046 は更新していません。現行の `make verify-emulator` の検証範囲は前節に記載しています。
+2026-12-11 に [公式 v1.0.1202 の scores.json.gz](https://github.com/aws/aws-emulator/releases/tag/v1.0.1202) と [評価テストのソース](https://github.com/aws/aws-emulator-evaluation-suite/tree/763441bbc99aa71cae2f9ba723db580d59a95fde) を照合しました。以下は公開された個別テストの結果です。当時の手元のバージョンは 1.0.1046 です。
 
 | 操作 | 公開テストと結果 |
 | --- | --- |
@@ -81,7 +81,21 @@ Codex の公式 `aws-emulator` Skill は `aws agent-toolkit list-installed-skill
 
 評価対象は `e2c16e92aab8d6afd0e82811a45a74b7ace9db0d`、評価日時は 2026-12-11 18:08 UTC、圧縮レポートの SHA-256 は `ebe5fcc8c66e139e5dd12a1c7725b99995652912b1df92b2fe165237927876b6` です。
 
-[#48](https://github.com/nuance-sudo/buri-hackathon/issues/48) では実際のアプリと合成 fixture で、上記の操作と Parquet、JST・欠測を含む SQL の挙動を確認します。IAM 権限の有効性、実際の PR URL、費用は [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) の実環境で確認します。S3 Tables や Amplify Gen 3 の互換性は未検証です。
+## 合成データによる追加検証
+
+2026-12-15 に [#48](https://github.com/nuance-sudo/buri-hackathon/issues/48) を Linux、AWS Emulator 1.0.1241、Node.js 24 で確認しました。`make verify-emulator` は下表の不一致で失敗します。`.artifacts/emulator/<実行ID>/` の `version.log` と `exit-codes.json` に版と工程ごとの終了コードが残ります。未実行の工程は `null` です。
+
+| 工程とログ | 期待値と実測 |
+| --- | --- |
+| Glue / `analytics-compare.log` | CSV 1 表・Parquet 8 表を作成。CSV と人流 Parquet の外部表種別、列、格納先、入力形式、SerDe が定義と一致 |
+| Athena 単純集計 / 同上 | CSV は 3 行・合計 13。Parquet は 240 行・非 null 167 行・合計 148。どちらも期待値と一致 |
+| プロジェクトの SQL / 同上 | Parquet に対して Gold の CTAS 4 本を実行。Silver 8 表と Gold 4 表を主キー順に DuckDB と照合し、JST・欠測を含む全列が一致。照合後にだけ v1 を公開 |
+| Web Function / `web-revisions.log` | HomeRegion・IamAuth・自動配備無効で作成。署名付き GET は r1 → r2 追加後も r1 → r2 に切替 → r1 に切戻しの順に全て 200。本文と配分 100% を照合 |
+| 分析 API / `web-bundle.log`、`web-local-s3.log` | ローカルで比較用 ZIP を起動。Emulator S3 の current=v2 と固定 v1 で共通 12 経路の正常・異常応答が現行の検査に合格 |
+
+初回は Web Function の待ち受け先 `AWS_LAMBDA_HTTP_ENDPOINT` が注入されず、GET が 502 になりました。リビジョン検査用の小さな ZIP だけが未設定時に `127.0.0.1:3000` を使います。比較用 ZIP ではこの代替を使わず、ローカルの別プロセスに試験用の待ち受け先を渡します。Web Functions 上で分析 API 本体が稼働するかは未確認です。[比較条件と残る試験](web-functions.md) を参照してください。
+
+`make verify` は親の AWS 設定の破棄、実行ごとの認証情報と CA の選択、STS のアカウント不一致、ループバック外の拒否、異常終了・割り込み時の後片付けを模擬して検査します。Emulator が使えない場合も同コマンドで DuckDB とファイル上の合成版を検査できます。Glue・Athena・Web Functions の操作を省いた場合は Stage 2 未実行として扱います。IAM の権限評価、課金、実 CDN・PR URL、S3 Tables 固有の動作、実サービス上の SQL とランタイムの差は [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) と同じ実環境の検証範囲です。
 
 ## 互換性が不足した場合の開発経路
 

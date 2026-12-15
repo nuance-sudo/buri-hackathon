@@ -7,6 +7,10 @@ if (!/^http:\/\/127\.0\.0\.1:[0-9]+$/.test(origin ?? "")) {
 
 test.use({ serviceWorkers: "block", viewport: { width: 1280, height: 800 } });
 
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-05-04T01:00:00Z"));
+});
+
 async function expectPopupInMap(popup, map) {
   await expect.poll(async () => {
     const [popupBox, mapBox] = await Promise.all([popup.boundingBox(), map.boundingBox()]);

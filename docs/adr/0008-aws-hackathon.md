@@ -18,6 +18,8 @@
 | 画面 | [#47](https://github.com/nuance-sudo/buri-hackathon/issues/47) は Amplify Gen 3 Basic を第一選択とし、既存 React / Vite を静的配信する。Git 連携で PR 専用 URL を作る。Next.js 移行、PostgreSQL、サインイン追加は前提にしない。 |
 | API | 現行の CDK は API Gateway HTTP API と Lambda。[#46](https://github.com/nuance-sudo/buri-hackathon/issues/46) は Lambda Web Functions で共通ルーターと S3 Repository を使い、12 経路、初回と再訪、同時実行、メモリ、権限、費用を比較する。現行の全件展開は実データ量で測る。互換性と予算が確認できたら切り替える。2026-12-14 に現行経路を Node.js 24 に更新し、東京で共通 12 経路と実測版の追加経路 `GET /forecast` を確認した。 |
 
+2026-12-15 の [Web Functions 比較](../web-functions.md) では、API Gateway HTTP API と Lambda の継続を決めた。合成版の共通 12 経路は一致したが、Emulator はランタイムの待ち受け先を渡さず、実 AWS での性能・費用、Cognito と同等の権限制御、実測版の DuckDB と予測経路が未確認である。候補の試験で異常があればエンドポイントを直前の検証済みリビジョンに 100% 戻す。データは別に `SNAPSHOT_VERSION` で旧版に固定する。画面を試験用に切り替えた場合は `VITE_API_ORIGIN` を既存の API Gateway に戻して再ビルドし、認証、版ヘッダー、予測を確認する。
+
 PR ごとのプレビューはチーム向けとし、外部 fork の自動配備を避ける。画面は `VITE_API_ORIGIN` で接続を分け、API は明示的な Origin と認証を別々に検証する。PR の URL 発行だけでは AWS 側の API やデータは分離されない。テスト用の読み取り権限と固定版の合成データを使う。API 変更のある PR は候補の API とも照合する。ブラウザのビルド変数に鍵を入れない。終了時は URL と一時リソースの残存を確認する。
 
 2026-12-14 に [チーム限定のプレビュー](../aws-preview.md) を Cognito Lite の個人別ログインに変更した。共有コードでは利用者単位で停止できず、画面と API に二度入力が必要だった。管理者だけがユーザーを作成し、Cognito の認可コードフローと PKCE、API Gateway の JWT オーソライザー、専用の読み取りスコープを使う。静的ファイルは公開し、分析データの読み取りを認証で制限する。展示本番の認証方式と PR 別の環境分離は未決定。
