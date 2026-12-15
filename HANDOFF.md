@@ -1,6 +1,6 @@
 # TOYAMA PULSE — 開発セッション引き継ぎ
 
-2026-12-15 夜（JST）更新。次の目標は 2027-01-09 のぶり会議で PULSE と TRAM を来場者が操作できる展示にすること。実装済みの範囲と開発計画は [README](README.md)、技術選定と予算は [ADR 0008](docs/adr/0008-aws-hackathon.md)、実行手順は [AGENTS.md](AGENTS.md) を参照する。
+2026-12-16（JST）に #96 の実行準備を追記。AWS 運用状況は 12 月 15 日夜時点の確認。次の目標は 2027-01-09 のぶり会議で PULSE と TRAM を来場者が操作できる展示にすること。実装済みの範囲と開発計画は [README](README.md)、技術選定と予算は [ADR 0008](docs/adr/0008-aws-hackathon.md)、実行手順は [AGENTS.md](AGENTS.md) を参照する。
 
 ## 日次予測の運用状況
 
@@ -34,6 +34,7 @@
 | P1・日程あり | [#15](https://github.com/nuance-sudo/buri-hackathon/issues/15) | 12/27 の中間報告に向けて公開条件と照合済みの件数を確認。1/9 の展示は富山駅と総曲輪の人流と電車の予定本数を見比べる 1 分デモを軸に、[通信断の再演](docs/aws-rehearsal.md)を行う。 |
 | P1 | [#30](https://github.com/nuance-sudo/buri-hackathon/issues/30)・[#31](https://github.com/nuance-sudo/buri-hackathon/issues/31) → [#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) | 予報、ダイヤ、行事、休日の版を発行時点で結合し、将来の情報が混ざらないことを確認。[#77](https://github.com/nuance-sudo/buri-hackathon/issues/77) は [#76](https://github.com/nuance-sudo/buri-hackathon/issues/76) の品質判定を使う。 |
 | P1 | [#35](https://github.com/nuance-sudo/buri-hackathon/issues/35)・[#12](https://github.com/nuance-sudo/buri-hackathon/issues/12) | 前日発行版の精度推移を確認。読み取り専用 AI は固定応答で数値・出典と画面の一致を試す。 |
+| P2 | [#96](https://github.com/nuance-sudo/buri-hackathon/issues/96) | [既存台帳からの実データ集計](docs/aws-analytics-real-data.md)。東京で初回投入・後続更新・Silver 8 / Gold 4 の全件照合・復旧を確認する。分析用の独立収集は有効にしない。コードのマージだけでは完了にしない。 |
 | P2・P3 | [#81](https://github.com/nuance-sudo/buri-hackathon/issues/81)・[#36](https://github.com/nuance-sudo/buri-hackathon/issues/36)・[#50](https://github.com/nuance-sudo/buri-hackathon/issues/50)・[#34](https://github.com/nuance-sudo/buri-hackathon/issues/34)・[#38](https://github.com/nuance-sudo/buri-hackathon/issues/38) | 建物の高さ確認、空間推計、用語定義の効果、悪天候時の人流、国道交通量は個別に管理。 |
 
 [#45](https://github.com/nuance-sudo/buri-hackathon/issues/45)・[#46](https://github.com/nuance-sudo/buri-hackathon/issues/46)・[#48](https://github.com/nuance-sudo/buri-hackathon/issues/48) の検証と [#69](https://github.com/nuance-sudo/buri-hackathon/issues/69) の過去検証は完了。[#13](https://github.com/nuance-sudo/buri-hackathon/issues/13) の独立した比較画面と [#49](https://github.com/nuance-sudo/buri-hackathon/issues/49) の S3 Tables は見送った。[#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) は Issue での進捗管理を終了し、日次運用を継続する。

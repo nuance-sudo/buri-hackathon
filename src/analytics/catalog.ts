@@ -27,5 +27,6 @@ export function analyticsPlan(bucket: string, version: string, generation: Gener
   const gold = Object.entries(queries).map(([name, query]) => ({
     name, sql: `CREATE TABLE ${name} WITH (format='PARQUET', external_location='${prefix}/gold/${version}/${name}/') AS\n${query}`,
   }));
-  return { database: `pulse_${version}`, results: `${prefix}/query-results/${version}/`, silver, gold };
+  return { format: "toyama-analytics-plan-v1", bucket, version,
+    database: `pulse_${version}`, results: `${prefix}/query-results/${version}/`, silver, gold };
 }

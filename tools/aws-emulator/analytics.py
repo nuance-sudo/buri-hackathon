@@ -42,32 +42,75 @@ def matches(value, expected, kind):
     return value == str(expected)
 
 
+def query_rows(athena, query, *, column_names=None, page_size=1000):
+    """Read every data row, skipping only the first page's column header."""
+    require(isinstance(page_size, int) and 1 <= page_size <= 1000, "Invalid Athena page size")
+    token = None
+    seen = set()
+    columns = None
+    while True:
+        request = {"QueryExecutionId": query, "MaxResults": page_size}
+        if token is not None:
+            request["NextToken"] = token
+        result = athena.get_query_results(**request)
+        result_set = result.get("ResultSet")
+        require(isinstance(result_set, dict), f"{query}: missing result set")
+        rows = result_set.get("Rows")
+        require(isinstance(rows, list), f"{query}: missing result rows")
+        if columns is None:
+            require(rows, f"{query}: missing column header")
+            require(isinstance(rows[0], dict), f"{query}: invalid column header")
+            header = rows[0].get("Data")
+            require(isinstance(header, list) and header
+                    and all(isinstance(field, dict) and isinstance(field.get("VarCharValue"), str)
+                            for field in header), f"{query}: invalid column header")
+            columns = [field["VarCharValue"] for field in header]
+            require(column_names is None or columns == column_names,
+                    f"{query}: column order differs: {columns}")
+            rows = rows[1:]
+        for row in rows:
+            require(isinstance(row, dict), f"{query}: invalid result row")
+            fields = row.get("Data")
+            require(isinstance(fields, list) and len(fields) == len(columns),
+                    f"{query}: row column count differs")
+            require(all(isinstance(field, dict)
+                        and ("VarCharValue" not in field or isinstance(field["VarCharValue"], str))
+                        for field in fields), f"{query}: invalid result cell")
+            yield [field.get("VarCharValue") for field in fields]
+        token = result.get("NextToken")
+        if token is None:
+            return
+        require(isinstance(token, str) and token, f"{query}: invalid continuation token")
+        require(token not in seen, f"{query}: repeated continuation token")
+        seen.add(token)
+
+
 def compare(athena, plan, objects, name, table):
     order = ", ".join(table["primary_key"])
     query = execute(athena, plan, f"SELECT * FROM {name} ORDER BY {order}")
-    result = athena.get_query_results(QueryExecutionId=query)
-    require("NextToken" not in result, "Synthetic comparison exceeds one page")
-    header, *rows = result["ResultSet"]["Rows"]
-    columns = [field["VarCharValue"] for field in header["Data"]]
-    require(columns == [c["name"] for c in table["columns"]], f"{name} column order differs: {columns}")
     reference = json.loads((objects / "snapshots/v1/tables" / f"{name}.json").read_text())
-    require(len(rows) == len(reference) == table["row_count"], f"{name} row count differs")
-    for index, (row, expected) in enumerate(zip(rows, reference, strict=True)):
-        for field, column in zip(row["Data"], table["columns"], strict=True):
+    require(len(reference) == table["row_count"], f"{name} reference row count differs")
+    # Small pages exercise real continuation requests even with the synthetic fixture.
+    rows = query_rows(athena, query, column_names=[c["name"] for c in table["columns"]], page_size=100)
+    count = 0
+    for index, row in enumerate(rows):
+        require(index < len(reference), f"{name} row count differs: too many rows")
+        expected = reference[index]
+        for actual, column in zip(row, table["columns"], strict=True):
             key = column["name"]
-            actual = field.get("VarCharValue")
             require(matches(actual, expected[key], column["logical_type"]),
                     f"{name}[{index}].{key}: {actual!r} != {expected[key]!r}")
-    print(f"{name}: {len(rows)} rows matched")
+        count += 1
+    require(count == len(reference), f"{name} row count differs: {count} != {len(reference)}")
+    print(f"{name}: {count} rows matched (all result pages)")
 
 
 def compare_aggregate(athena, plan, label, sql, expected):
     print(f"Athena {label}: expecting {expected}", flush=True)
     query = execute(athena, plan, sql)
-    result = athena.get_query_results(QueryExecutionId=query)
-    rows = result["ResultSet"]["Rows"]
-    require("NextToken" not in result and len(rows) == 2, f"{label}: expected one result row")
-    actual = tuple(field.get("VarCharValue") for field in rows[1]["Data"])
+    rows = list(query_rows(athena, query))
+    require(len(rows) == 1, f"{label}: expected one result row")
+    actual = tuple(rows[0])
     require(actual == tuple(map(str, expected)), f"{label}: expected {expected}, got {actual}")
     print(f"Athena {label}: matched {actual}")
 
@@ -150,3 +193,4 @@ if __name__ == "__main__":
     current = factory("s3").get_object(Bucket="toyama-analytics", Key="snapshots/current.json")
     require(json.load(current["Body"])["version"] == "v1", "Unexpected published version")
     print("Published the verified synthetic version v1")
+    subprocess.run(["node", Path(__file__).with_name("run-analytics.mjs"), port, directory, bundle], check=True)
