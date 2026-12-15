@@ -63,7 +63,7 @@ export async function openToyamaArchive(bytes: Uint8Array, sha: string) {
     // Avoid materializing a year of hourly rows each time the calendar is opened.
     repository.listPedestrianDates = async (filter = {}) =>
       filter.dateFrom || filter.dateTo || filter.locationId ? listDates(filter) : dates;
-    return { repository, forecast, async close() {
+    return { repository, metadata: base.snapshotMetadata, forecast, async close() {
       await base.close();
       await rm(directory, { recursive: true, force: true });
     } };
