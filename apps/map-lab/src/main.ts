@@ -233,6 +233,7 @@ function selectBuilding(feature: BuildingFeature) {
       ["階数の取得方法", property.floors_method ? METHOD_LABELS[property.floors_method] : synthetic ? "合成の設定値" : "未記録"],
     );
   }
+  for (const id of property.review_source_ids ?? []) rows.push(["照合資料", sourceNode(id)]);
   if (property.footprint_match_status) rows.push(["輪郭の照合", property.footprint_match_status]);
   if (property.footprint_match_note) rows.push(["照合の根拠・課題", property.footprint_match_note]);
   if (property.height_m === null) {

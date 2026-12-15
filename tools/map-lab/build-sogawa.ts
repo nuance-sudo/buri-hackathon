@@ -232,6 +232,24 @@ console.log(`${args[0] === "--write" ? "Generated" : "Verified reproducibility o
 // Wider survey area. Keep unreviewed OSM records separate from the curated ledger.
 const districtText = await readFile(new URL("district-ways.json", input), "utf8");
 const districtWays: Omit<Way, "nodes" | "type">[] = JSON.parse(districtText);
+const reviewText = await readFile(new URL("district-review.json", input), "utf8");
+const review = JSON.parse(reviewText) as { sources: Source[]; checks: {
+  way:number; osm_floors:number; sources:string[]; height_m?:number; height_source?:string;
+  floors?:number; floor_source?:string; candidate_height_m?:number; block_estimate?:boolean;
+  reason:string; question:string;
+}[] };
+for (const item of review.sources) {
+  assert.ok(!sourceById.has(item.id));
+  sourceById.set(item.id, item);
+}
+const checks = new Map(review.checks.map(c => [c.way,c]));
+assert.equal(checks.size, review.checks.length);
+for (const c of checks.values()) {
+  assert.ok(districtWays.some(w => w.id === c.way));
+  c.sources.forEach(source);
+  if (c.height_m) assert.ok(c.height_source && c.sources.includes(c.height_source));
+  if (c.floors) assert.ok(c.floor_source && c.sources.includes(c.floor_source));
+}
 const districtRows = [...surveyRows];
 const additions = districtWays.map(way => {
   assert.ok(!usedWays.has(way.id) && way.id !== 198148138, "Duplicate or partial footprint");
@@ -245,46 +263,54 @@ const additions = districtWays.map(way => {
   const [w,s,e,n] = bounds(ring);
   const lon = +((w+e)/2).toFixed(7), lat = +((s+n)/2).toFixed(7);
   const id = `osm-way-${way.id}`;
-  const levels = way.tags["building:levels"] ? Number(way.tags["building:levels"]) : null;
-  const height = way.tags.height ? Number(way.tags.height) : null;
+  const rawLevels = way.tags["building:levels"] ? Number(way.tags["building:levels"]) : null;
+  const check = checks.get(way.id);
+  if (check) assert.equal(rawLevels, check.osm_floors, "Review OSM update for " + id);
+  const levels = check?.floors ?? rawLevels;
+  const height = check?.height_m ?? (way.tags.height ? Number(way.tags.height) : null);
+  const doc = check?.height_source ? source(check.height_source) : null;
   assert.ok(levels === null || (levels > 0 && Number.isInteger(levels)));
   assert.ok(height === null || (height > 0 && Number.isFinite(height)));
   const url = `https://www.openstreetmap.org/way/${way.id}`;
-  const deferred = [461733092,461733093,199142931].includes(way.id);
-  const question = deferred ? "低層部と高層部を分け、階数と棟の境界を確認。全体への階数換算は保留。"
-    : height ? "収録高さの基準と最高部を資料で照合。" : "建物名と地上階数、塔屋の有無を確認。";
+  const deferred = !!check?.block_estimate || [461733092,461733093].includes(way.id);
+  const question = check?.question ?? (deferred ? "低層部と高層部を分け、階数と棟の境界を確認。全体への階数換算は保留。"
+    : height ? "収録高さの基準と最高部を資料で照合。" : "建物名と地上階数、塔屋の有無を確認。");
   districtRows.push([id, way.tags.name, lon, lat,
     `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=19/${lat}/${lon}`,
-    deferred ? "P1" : "P2", [height === null && "height_m", levels === null && "num_floors", "identity"].filter(Boolean).join(";"),
+    deferred ? "P1" : "P2", [height === null && "height_m", levels === null && "num_floors", check ? "building_parts" : "identity"].filter(Boolean).join(";"),
     height, levels, "公道から正面と側面。撮影方位を記録。", question, "未調査", "", "", "", "", "", "",
-    "OSM名称・輪郭は未照合。位置は外接矩形の中心。"]);
+    check?.reason ?? "OSM名称・輪郭は未照合。位置は外接矩形の中心。"]);
   return { type: "Feature", id, geometry: { type: "Polygon", coordinates: [ring] }, properties: {
     building_id:id, name:way.tags.name, data_classification:"real_building_pilot",
-    longitude:lon, latitude:lat, source:footprintSource.id, source_feature_id:`way/${way.id}`,
+    longitude:lon, latitude:lat, source:doc?.id ?? footprintSource.id, source_feature_id:`way/${way.id}`,
     footprint_source_id:footprintSource.id, footprint_source_url:url, footprint_source_version:way.version,
     footprint_element_updated_at:way.timestamp, osm_base_timestamp:snapshot.osm3s.timestamp_osm_base,
-    footprint_match_status:"OSMのみ・現況未照合", height_m:height, height_reference:null,
-    height_source_id:height ? footprintSource.id : null, source_url:height ? url : null,
-    method:height ? "open_dataset" : "unknown", num_floors:levels, floor_height_m:null,
-    floors_source_id:levels ? footprintSource.id : null, floors_method:levels ? "open_dataset" : null,
-    footprint_match_note:"建物名と輪郭の対応はOSM収録時点。現地確認が必要。",
+    footprint_match_status:check ? "公表資料と比較・範囲要確認" : "OSMのみ・現況未照合", height_m:height,
+    height_reference:doc ? "富山市再開発資料の概数（最高部の定義は未確認）" : null,
+    height_is_approximate:!!doc, osm_num_floors:rawLevels, review_source_ids:check?.sources,
+    candidate_height_m:check?.candidate_height_m,
+    height_source_id:doc?.id ?? (height ? footprintSource.id : null), source_url:doc?.source_url ?? (height ? url : null),
+    method:doc ? "official_document" : height ? "open_dataset" : "unknown", num_floors:levels, floor_height_m:null,
+    floors_source_id:check?.floor_source ?? (levels ? footprintSource.id : null), floors_method:check?.floor_source ? "official_document" : levels ? "open_dataset" : null,
+    footprint_match_note:check?.reason ?? "建物名と輪郭の対応はOSM収録時点。現地確認が必要。",
     verification_status:height ? "needs_review" : "unconfirmed", estimate_blocked:deferred, notes:question,
   }};
 });
 const district = [...features, ...additions];
 const missing = district.filter(f => f.properties.height_m === null).length;
-const districtSource = {...footprintSource, usage_note:"名前付き単純輪郭。県庁の外周と複合ポリゴンは除外。追加分は現況・棟対応未照合。"};
+const documented = district.filter(f => f.properties.method === "official_document").length;
+const districtSource = {...footprintSource, usage_note:"名前付き単純輪郭。県庁の外周と複合ポリゴンは除外。追加分の一部は別資料で照合。"};
 const districtManifest = {
   ...manifest, dataset_id:"toyama-sogawa-district-v1", title:"総曲輪と周辺の調査候補",
-  description:"資料照合した10棟と、OSMの未照合候補。地区の全建物を網羅していません。",
+  description:"当初の10棟と周辺のOSM候補。追加5件を公表資料と比較。地区の全建物を網羅していません。",
   height_ledger_file:"../sogawa/height-ledger.json", feature_count:district.length,
   bounds:bounds(district.flatMap(f=>f.geometry.coordinates[0])),
-  source:districtSource, sources:catalog.sources.map(x=>x.id===districtSource.id ? districtSource : x),
+  source:districtSource, sources:[...catalog.sources,...review.sources].map(x=>x.id===districtSource.id ? districtSource : x),
   acquisition:{...catalog.acquisition, selected_way_count:district.length, selection:districtSource.usage_note},
-  reproducibility:{...manifest.reproducibility, district_ways_sha256:createHash("sha256").update(districtText).digest("hex")},
-  metrics:{buildings:district.length, documented_heights:knownHeight, missing_heights:missing,
-    osm_only_heights:district.length-missing-knownHeight, field_measured_heights:0},
-  limitations:[manifest.limitations[0], "公表値の対応保留棟もOSM輪郭として表示。台帳は当初の10棟のみ。"],
+  reproducibility:{...manifest.reproducibility, district_review_sha256:createHash("sha256").update(reviewText).digest("hex"), district_ways_sha256:createHash("sha256").update(districtText).digest("hex")},
+  metrics:{buildings:district.length, documented_heights:documented, missing_heights:missing,
+    osm_only_heights:district.length-missing-documented, field_measured_heights:0},
+  limitations:[manifest.limitations[0], "公表値の対応保留棟もOSM輪郭として表示。当初の台帳は10棟。追加照合はdistrict-review.jsonを参照。"],
   rendering:{...manifest.rendering,note:"高さ未確認は6mで仮表示。任意の階数換算は表示専用。"},
 };
 const districtDir = new URL("../district/", output);

@@ -19,6 +19,7 @@ export interface BuildingProperties {
   height_reference: string | null;
   notes: string;
   estimate_blocked?: boolean;
+  review_source_ids?: string[];
   address?: string;
   address_is_area_only?: boolean;
   height_source_id?: string | null;

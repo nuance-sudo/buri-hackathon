@@ -131,10 +131,16 @@ for (const dataset of ["synthetic", "sogawa", "district"]) {
     const byId = id => preview.find(f => f.id === "osm-way-" + id).properties;
     assert.equal(byId(198235103).render_height_m, 35); // Dormy, 10 floors
     assert.equal(byId(199142931).render_height_is_fallback, true); // ambiguous hotel wing
+    assert.equal(byId(199142931).candidate_height_m, 81);
+    assert.equal(byId(198148142).render_height_is_fallback, true);
+    assert.equal(byId(199142864).render_height_m, 27);
+    assert.equal(byId(199142867).render_height_m, 22);
+    assert.equal(byId(199142867).osm_num_floors, 5);
+    assert.equal(byId(199142867).num_floors, 6);
     assert.equal(byId(1117992874).render_height_m, 52.42);
     assert.equal(byId(199752760).render_height_m, 57.21);
-    assert.equal(preview.filter(f => f.properties.render_method === "floors_estimate").length, 27);
-    assert.equal(preview.filter(f => f.properties.render_height_is_fallback).length, 31);
+    assert.equal(preview.filter(f => f.properties.render_method === "floors_estimate").length, 24);
+    assert.equal(preview.filter(f => f.properties.render_height_is_fallback).length, 32);
   }
   const rendered = renderCollection(data, manifest.rendering.fallback_height_m);
   assert.deepEqual(data, original, "Rendering must preserve original values and geometry");
