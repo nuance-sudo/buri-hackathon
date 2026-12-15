@@ -15,6 +15,7 @@ import { handleAnalyticsRequest } from "../src/api/router.js";
 import type { AnalyticsService } from "../src/api/types.js";
 import { LocationType } from "../src/contracts/enums.js";
 import { TRANSIT_NOTE, WALKING_NOTE } from "../src/contracts/constants.js";
+import type { AnalyticsResult, PedestrianMapDay } from "../src/contracts/models.js";
 
 let directory: string;
 let repository: DuckDBParquetAdapter;
@@ -69,6 +70,50 @@ describe("analytics router", () => {
     }));
     expect(data.items.map((item: { passingCount: number | null }) => item.passingCount)).toEqual([null, 0, 15]);
     expect(data.notes[0]).toContain("延べ通過カウント");
+  });
+
+  it("serves compact map readings for one JST month with the same values and metadata as the detailed route", async () => {
+    const full = await repository.getPedestrianCounts({ dateFrom: "2026-05-01", dateTo: "2026-05-31" });
+    const response = await request("/pedestrian-counts", "month=2026-05");
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["x-snapshot-version"]).toBe("local-v1");
+    expect(response.headers["cache-control"]).toBe("no-store");
+    const data = JSON.parse(response.body) as AnalyticsResult<PedestrianMapDay>;
+    expect(data).toEqual({ ...full, items: expect.any(Array) });
+
+    const mapReadings = data.items.flatMap(({ locationId, observedDateJst, hours }) =>
+      hours.map(([hourJst, passingCount, qualityFlag, noticeText]) =>
+        ({ locationId, observedDateJst, hourJst, passingCount, qualityFlag, noticeText })));
+    expect(mapReadings).toEqual(full.items.map(({ locationId, observedDateJst, hourJst, passingCount, qualityFlag, noticeText }) =>
+      ({ locationId, observedDateJst, hourJst, passingCount, qualityFlag, noticeText })));
+    expect(mapReadings.filter((row) => row.locationId === "SYN_CAM_01" && row.hourJst === 10)
+      .filter((row) => ["2026-05-02", "2026-05-03", "2026-05-04"].includes(row.observedDateJst))
+      .map((row) => row.passingCount)).toEqual([null, 0, 15]);
+    expect(response.body.length).toBeLessThan(JSON.stringify(full).length);
+
+    const april = await request("/pedestrian-counts", "month=2026-04");
+    expect(april.statusCode).toBe(200);
+    const aprilDays = (JSON.parse(april.body) as AnalyticsResult<PedestrianMapDay>).items;
+    expect(aprilDays.length).toBeGreaterThan(0);
+    expect(aprilDays.every((row) => row.observedDateJst.startsWith("2026-04-"))).toBe(true);
+  });
+
+  it.each(["2024-02", "2025-02", "2025-12", "2026-01"])("returns a valid empty response for %s", async month => {
+    const response = await request("/pedestrian-counts", `month=${month}`);
+    expect(response.statusCode).toBe(200);
+    expect(JSON.parse(response.body)).toMatchObject({ items: [], dataClassification: "synthetic_fixture" });
+  });
+
+  it.each([
+    "month=", "month=2026-5", "month=2026-00", "month=2026-13", "month=2026-05-01",
+    "month=2026-05&month=2026-05", "month=2026-05&dateFrom=2026-05-01",
+    "month=2026-05&locationId=SYN_CAM_01", "month=2026-05&hourJst=10",
+  ])("rejects invalid monthly query %s before opening a snapshot", async query => {
+    provider.getRepository.mockClear();
+    const response = await request("/pedestrian-counts", query);
+    expect(response.statusCode).toBe(400);
+    expect(JSON.parse(response.body)).toMatchObject({ error: { code: "INVALID_QUERY_PARAMETER" } });
+    expect(provider.getRepository).not.toHaveBeenCalled();
   });
 
   it("serves profiles, daily rollups and primary or auxiliary weather", async () => {

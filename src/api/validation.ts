@@ -54,6 +54,14 @@ export function accessFilter(query: URLSearchParams): AccessFilter {
   return { cameraLocationId, maxDistanceMeters };
 }
 
+export function pedestrianMonth(query: URLSearchParams): string {
+  validateFields(query, ["month"]);
+  const month = query.get("month");
+  if (month === null) invalid("month", "A YYYY-MM month is required.");
+  if (!/^\d{4}-\d{2}$/.test(month) || !isIsoDate(`${month}-01`)) invalid("month", "Expected a valid YYYY-MM month.");
+  return month;
+}
+
 export function locationFilter(query: URLSearchParams): LocationFilter {
   validateFields(query, ["locationType", "areaId"]);
   const type = query.get("locationType");

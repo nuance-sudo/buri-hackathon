@@ -77,6 +77,20 @@ export interface PedestrianCount extends SourcedRow {
   readonly noticeText: string | null;
 }
 
+export type PedestrianMapRow = Pick<PedestrianCount,
+  "locationId" | "observedDateJst" | "hourJst" | "passingCount" | "qualityFlag" | "noticeText">;
+
+export interface PedestrianMapDay {
+  readonly locationId: string;
+  readonly observedDateJst: string;
+  readonly hours: readonly (readonly [
+    hourJst: number,
+    passingCount: number | null,
+    qualityFlag: PedestrianCount["qualityFlag"],
+    noticeText: string | null,
+  ])[];
+}
+
 export interface PedestrianProfile {
   readonly locationId: string;
   readonly calendarDayType: CalendarDayType;

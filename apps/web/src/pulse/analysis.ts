@@ -1,5 +1,5 @@
 import type {
-  CalendarDayType, Location, LocationContextItem, PedestrianCount, PedestrianProfile, Provenance,
+  CalendarDayType, Location, LocationContextItem, PedestrianMapRow, PedestrianProfile, Provenance,
 } from "../../../../src/contracts/models.js";
 
 export const number = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 1 });
@@ -79,7 +79,7 @@ type Slot = { value: number | null; quality: string; notice?: string | null };
 type Slots = ReadonlyMap<string, Slot>;
 const slotKey = (id: string, hour: number) => `${id}/${hour}`;
 
-export function measuredSlots(rows: readonly PedestrianCount[]): Slots {
+export function measuredSlots(rows: readonly PedestrianMapRow[]): Slots {
   return new Map(rows.map((row) => [slotKey(row.locationId, row.hourJst),
     { value: row.passingCount, quality: row.qualityFlag, notice: row.noticeText }]));
 }

@@ -48,9 +48,9 @@ make down
 | pytest | 未投入時の HTTP 503、固定の JST 時刻と合成データの返却 |
 | `tsc --noEmit` と TypeScript ビルド | 実装とテストの型、Node.js 用 ESM CLI と PULSEのビルド |
 | Vitest | ハーネスの人流表示、#7 の契約・Adapter・Fabric パリティ・参照座標、分析 API と S3 スナップショットの版切替・検証、TRAM ネットワーク契約・Haversine 直線距離と 80 m/分換算・ダイヤ密度表示 |
-| Playwright | 固定カメラ・固定時刻・1280×720（TRAM は 1280×800）の MapLibre オフライン地図で WebGL 3 層パルス描画、時間帯スライダー（ラベル位置固定）、カレンダー・イベント開催地ピン、平日休日・表示モード・250m/500m 集計圏リング、都市特徴量、地点比較、TRAM レイヤー（ダイヤ密度グロー・系統別カラー・主要電停ミニバー・電停ポップアップの地図枠内収まり・直線距離アクセスランキング）を確認。明細表・出典タブと 503、模擬 SageMaker プロキシ経由の配信も検証する。外部リクエストは阻止し、試みがあれば失敗させる |
+| Playwright | 固定カメラ・固定時刻・1280×720（TRAM は 1280×800）の MapLibre オフライン地図で WebGL 3 層パルス描画、時間帯スライダー（ラベル位置固定）、カレンダーの月移動による先読み・同月再利用・旧版応答の拒否と再取得、イベント開催地ピン、平日休日・表示モード・250m/500m 集計圏リング、都市特徴量、地点比較、TRAM レイヤー（ダイヤ密度グロー・系統別カラー・主要電停ミニバー・電停ポップアップの地図枠内収まり・直線距離アクセスランキング）を確認。明細表・出典タブと 503、模擬 SageMaker プロキシ経由の配信も検証する。外部リクエストは阻止し、試みがあれば失敗させる |
 
-実行ごとの成果物は `.artifacts/loop/` 配下に残ります。 `exit-codes.json` にハーネスと各テストの終了コード、各 `.log` に標準出力と標準エラー、正常時は `fixture.png`、`vertical-slice.png`、`pulse-map.png`、`pulse-context.png`、`pulse-proxy.png`、`tram-density.png`、`tram-systems.png`、`tram-popup.png`、`tram-access.png`、ブラウザー起動後の失敗時にはスクリーンショットとトレースが残ります。依存未導入など、ブラウザーを起動できない失敗ではログと終了コードだけが残ります。`make logs` で直近の通常実行、故意に失敗させた実行、手動起動のログを表示できます。
+実行ごとの成果物は `.artifacts/loop/` 配下に残ります。 `exit-codes.json` にハーネスと各テストの終了コード、各 `.log` に標準出力と標準エラー、正常時は `fixture.png`、`vertical-slice.png`、`pulse-map.png`、`month-cache.png`、`pulse-context.png`、`pulse-proxy.png`、`tram-density.png`、`tram-systems.png`、`tram-popup.png`、`tram-access.png`、ブラウザー起動後の失敗時にはスクリーンショットとトレースが残ります。依存未導入など、ブラウザーを起動できない失敗ではログと終了コードだけが残ります。`make logs` で直近の通常実行、故意に失敗させた実行、手動起動のログを表示できます。
 
 `make verify-check-failure` は合成値 **42** に対して **999** を期待させ、Playwright だけが終了コード 1 になり、pytest・両方の Vitest・型検査・ビルド・分析 API の起動が終了コード 0 になることを照合します。PULSEの E2E も成功し、一覧の画像と、既存合成画面の失敗画像・トレースを確認します。期待通りに検知できた場合だけこの自己検査は成功します。終了コードの伝播を直接見るには `LOOP_PROBE=1 make verify` を実行してください。このコマンド自体は非ゼロで終了し、fixture やコードは変更されません。
 
