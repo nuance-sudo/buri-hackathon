@@ -39,6 +39,20 @@ export async function buildLambda(outputDir: string) {
   return { inputs, zipPath, codeDir };
 }
 
+// Web Functions run an HTTP server from index.js. Include the SDK in this standalone ZIP.
+export async function buildWebFunction(outputDir: string) {
+  const result = await build({
+    absWorkingDir: root, entryPoints: ["src/api/web-entry.ts"], bundle: true, platform: "node",
+    target: "node24", format: "cjs", legalComments: "none", write: false,
+  });
+  const directory = resolve(outputDir);
+  await mkdir(directory, { recursive: true });
+  const zipPath = join(directory, "analytics-web.zip");
+  const zip = zipSync({ "index.js": result.outputFiles[0].contents }, { level: 6, mtime: new Date(2000, 0, 1) });
+  await writeFile(zipPath, zip);
+  return zipPath;
+}
+
 const duckdbPackages = [
   "@duckdb/node-api",
   "@duckdb/node-bindings",
@@ -102,8 +116,11 @@ async function buildToyamaLambda() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const { values } = parseArgs({ options: { output: { type: "string" }, toyama: { type: "boolean" } } });
-  if (values.toyama) {
+  const { values } = parseArgs({ options: { output: { type: "string" }, toyama: { type: "boolean" }, web: { type: "boolean" } } });
+  if (values.web && values.toyama) throw new Error("Choose one Lambda target");
+  if (values.web) {
+    console.log("Built Web Function ZIP:", await buildWebFunction(values.output ?? "dist/web-function"));
+  } else if (values.toyama) {
     if (values.output !== undefined) throw new Error("--toyama builds dist/lambda-toyama/code");
     console.log(`Built Toyama Lambda asset: ${await buildToyamaLambda()}`);
   } else {

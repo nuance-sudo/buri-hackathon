@@ -26,7 +26,7 @@ def require(condition, message):
         raise SystemExit(message)
 
 
-def emulator_session(port, directory, *, region=REGION):
+def emulator_session(port, directory, *, region=REGION, signing=False):
     require(1 <= port <= 65535, "Use an Emulator port between 1 and 65535.")
     ca_file = directory / "ca.pem"
     credentials_file = directory / "emulator_credentials"
@@ -79,7 +79,10 @@ def emulator_session(port, directory, *, region=REGION):
     account = client("sts").get_caller_identity()["Account"]
     require(account == ACCOUNT, "Unexpected AWS account.")
     print(f"STS account: {account}")
-    return client, ssl.create_default_context(cafile=str(ca_file))
+    tls = ssl.create_default_context(cafile=str(ca_file))
+    if signing:
+        return client, tls, session.get_credentials().get_frozen_credentials()
+    return client, tls
 
 
 def deploy(client, cloudformation, template, bundle):
@@ -119,7 +122,12 @@ def publish(client, bucket, directory):
 
 
 def api_request(endpoint, tls, method, path, status, query=None):
-    connection = http.client.HTTPSConnection(endpoint.hostname, endpoint.port, timeout=30, context=tls)
+    require(endpoint.hostname == "127.0.0.1" and endpoint.port, "Expected a loopback API")
+    if tls is None:
+        require(endpoint.scheme == "http", "Expected local HTTP server")
+        connection = http.client.HTTPConnection(endpoint.hostname, endpoint.port, timeout=30)
+    else:
+        connection = http.client.HTTPSConnection(endpoint.hostname, endpoint.port, timeout=30, context=tls)
     target = endpoint.path.rstrip("/") + path
     if query:
         target += "?" + urlencode(query)
@@ -151,6 +159,13 @@ def check_api(client, tls, step, outputs, snapshots):
         f"Blocked an API Gateway invoke endpoint outside the Emulator TLS listener (scheme={endpoint.scheme}).",
     )
 
+    version = None if step == "api-unseeded" else "v1" if step == "api-v1" else "v2"
+    if version:
+        publish(client, outputs["SnapshotBucketName"], snapshots / version)
+    check_responses(endpoint, tls, version)
+
+
+def check_responses(endpoint, tls, version):
     def get(path, status=200, query=None):
         return api_request(endpoint, tls, "GET", path, status, query)
 
@@ -158,13 +173,11 @@ def check_api(client, tls, step, outputs, snapshots):
         body, version = api_request(endpoint, tls, method, path, status, query)
         require(body["error"]["code"] == code and version is None, f"Expected {code}: {body}")
 
-    if step == "api-unseeded":
+    if version is None:
         error("/health", 503, "SNAPSHOT_UNAVAILABLE")
         error("/locations", 503, "SNAPSHOT_UNAVAILABLE")
         return
 
-    version = "v1" if step == "api-v1" else "v2"
-    publish(client, outputs["SnapshotBucketName"], snapshots / version)
     body, header = get("/health")
     require(body == {
         "status": "ok", "snapshotVersion": version, "sourceMode": "s3",

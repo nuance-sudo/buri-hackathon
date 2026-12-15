@@ -9,6 +9,10 @@ if (upstream.protocol !== "http:" || upstream.hostname !== "127.0.0.1") {
 const query = "?basemap=offline-grid&date=2026-05-04&hour=10&motion=reduce";
 test.use({ serviceWorkers: "block", viewport: { width: 1280, height: 720 } });
 
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-05-04T01:00:00Z"));
+});
+
 async function track(page, origin) {
   const state = { external: [], console: [], httpErrors: [] };
   page.on("console", (entry) => { if (entry.type() === "error") state.console.push(entry.text()); });

@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import http.client
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import signal
@@ -26,6 +27,7 @@ SMOKE_STEPS = ("deploy", "api-unseeded", "api-v1", "api-version-switch")
 STEPS = (
     "version", "emulator", "health", "build", "fixture-v1", "fixture-v2",
     "snapshot-v1", "snapshot-v2", "lambda-bundle", "cdk-build", "synth", *SMOKE_STEPS,
+    "web-bundle", "web-revisions", "web-local-s3",
     "collector-bundle", "analytics-synth", "analytics-build", "analytics-compare",
 )
 
@@ -217,6 +219,10 @@ class Verification:
                            "--snapshots", workdir],
                     env, timeout=150,
                 )
+            self.command("web-bundle", ["npm", "run", "build:lambda", "--", "--web", "--output", bundle],
+                         env, timeout=120, cwd=ROOT)
+            for step in ("web-revisions", "web-local-s3"):
+                self.command(step, [python, "web.py", str(port), run_dir, step, bundle], env, timeout=120)
             self.command("collector-bundle", ["npm", "run", "analytics:lambda"], env, timeout=60, cwd=ROOT)
             self.command("analytics-synth", [
                 "npm", "run", "synth", "--", "--app", "node dist/analytics.js",
@@ -232,6 +238,10 @@ class Verification:
             ], env, timeout=150)
         finally:
             self.codes["emulator"] = stop(emulator)
+            # Web endpoint audit events include the per-run access key ID.
+            path = self.artifact / "emulator.log"
+            if path.is_file():
+                path.write_bytes(re.sub(rb"EMULATOR[0-9A-F]{12}", b"[redacted]", path.read_bytes()))
         if self.codes["emulator"]:
             raise RuntimeError(f"AWS Emulator exited with status {self.codes['emulator']}. See emulator.log.")
 
