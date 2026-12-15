@@ -15,7 +15,7 @@ export function initialBasemap(query: string | null, configured: string | undefi
   for (const value of [query, configured]) {
     if (value && Object.hasOwn(BASEMAPS, value)) return value as Basemap;
   }
-  return synthetic ? "offline-grid" : "gsi-photo";
+  return synthetic ? "offline-grid" : "city-3d";
 }
 
 const endpoint = "https://cyberjapandata.gsi.go.jp/xyz/";
