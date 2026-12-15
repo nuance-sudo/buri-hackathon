@@ -130,7 +130,7 @@ flowchart LR
 | 実装・ローカル検証済み（#33） | 店舗・道路・道路交通センサス・市営駐車場を 27 地点の 250 m／500 m 圏に結合し、発行時点で使える版を選ぶ。 [データ台帳・集計結果](docs/data-urban-structure.md) |
 | 完了済み（#39） | 気象庁の実測を公式 obsdl CSV に統一し、降雪と多段ヘッダーに対応 |
 | 完了済み（#10〜#11） | MapLibre GL JS 基盤、PULSE、TRAM と電停への直線アクセス分析 |
-| AWS 移行と検証 | S3・Athena・Glue [#45](https://github.com/nuance-sudo/buri-hackathon/issues/45)、Web Functions の比較 [#46](https://github.com/nuance-sudo/buri-hackathon/issues/46)、Amplify と PR プレビュー [#47](https://github.com/nuance-sudo/buri-hackathon/issues/47)、Emulator 拡張 [#48](https://github.com/nuance-sudo/buri-hackathon/issues/48) |
+| AWS 移行と検証 | [S3・Glue・Athena の合成データ検証](docs/aws-analytics.md) [#45](https://github.com/nuance-sudo/buri-hackathon/issues/45)、Web Functions の比較 [#46](https://github.com/nuance-sudo/buri-hackathon/issues/46)、Amplify と PR プレビュー [#47](https://github.com/nuance-sudo/buri-hackathon/issues/47)、Emulator 拡張 [#48](https://github.com/nuance-sudo/buri-hackathon/issues/48) |
 | 予測モデルを比較（#27・#69） | 補正後の Small は過去検証で WAPE 22.46%。目標は 20% 未満。 [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) · [追加検証 #69](https://github.com/nuance-sudo/buri-hackathon/issues/69) |
 | 実装・短期運用中（#28） | 東京で翌日・当日・午後の予測を CPU の Small に移行。定刻発行と実測到着後の照合を確認する。 [PR #67](https://github.com/nuance-sudo/buri-hackathon/pull/67) · [PR #70](https://github.com/nuance-sudo/buri-hackathon/pull/70) |
 | 予測地図を実装（#35） | 地点・時刻別の予測・実測・差分を表示。版付き JSON 配信、モデル別の指標推移と AI の回答との照合は継続する。 [PR #68](https://github.com/nuance-sudo/buri-hackathon/pull/68) · [#35](https://github.com/nuance-sudo/buri-hackathon/issues/35) |

@@ -3,7 +3,7 @@
 | 段階 | 実行内容 | コマンド・条件 |
 | --- | --- | --- |
 | Stage 1 | 合成 fixture と検証画面の高速ループ。セットアップ後は外部通信・クラウド認証なしで実行できる | `make verify`、`make verify-check-failure`。CI でも実行する |
-| Stage 2 | AWS Emulator 上で CDK synth → 配備 → S3 → Lambda → HTTP API を検証する | Linux で Emulator 本体と `make setup-emulator` を準備し、`make verify-emulator` を実行する |
+| Stage 2 | AWS Emulator 上で分析 API と S3・Glue・Athena の集計結果を検証する | Linux で Emulator 本体と `make setup-emulator` を準備し、`make verify-emulator` を実行する |
 | Stage 3 | 実 AWS の限定環境で集計・配信・PR プレビューを照合する | #14 で接続先と認証を明示的に切り替える |
 | Stage 4 | 会場端末で本番相当の展示とオフライン復旧を試す | #14・#15 で画面と手順を記録する |
 
@@ -112,4 +112,4 @@ make logs-emulator
 
 Emulator は認証を有効にして空きポートで起動し、テレメトリを無効にします。その回の CA で HTTPS のヘルスチェックを行い、各 AWS チェックの前に STS アカウントを確認します。終了時にプロセスと一時領域を片付けます。
 
-結果は `.artifacts/emulator/<実行ID>/` の `exit-codes.json` と各 `.log` に残ります。`null` は未実行のステップです。失敗した場合は `make logs-emulator` で直近の実行を確認します。Stage 2 は `ToyamaPulseApiStack` を対象とし、CDK synth、配備、未投入 503、v1 の正常・異常応答、v2 のデータ反映を検証します。 [分析 API 契約](api-contract.md) · [ADR 0004](adr/0004-analytics-api-and-s3-snapshot.md) [Emulator の検証範囲](aws-emulator-spike.md#認証tls-と検証コマンド) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9)
+結果は `.artifacts/emulator/<実行ID>/` の `exit-codes.json` と各 `.log` に残ります。`null` は未実行のステップです。失敗した場合は `make logs-emulator` で直近の実行を確認します。Stage 2 は `ToyamaPulseApiStack` の CDK synth、配備、未投入 503、v1 の正常・異常応答、v2 のデータ反映を検証します。続いて [都市データの集計と配信](aws-analytics.md) で収集用スタックの synth、Glue 外部表の登録、Athena での集計、合成 12 表の照合と S3 への公開を確認します。 [分析 API 契約](api-contract.md) · [ADR 0004](adr/0004-analytics-api-and-s3-snapshot.md) [Emulator の検証範囲](aws-emulator-spike.md#認証tls-と検証コマンド) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9)

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { isIsoDate } from "../contracts/dates.js";
 import { DataClassification } from "../contracts/enums.js";
 import { csvRows, parsePedestrian } from "../adapters/normalization.js";
-import { readJson, sha256 } from "../adapters/storage.js";
+import { readJson, sha256 } from "../adapters/files.js";
 
 export const SOURCE_PAGE = "https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html";
 export const ATTRIBUTION = "富山市 AI カメラ人流データ";

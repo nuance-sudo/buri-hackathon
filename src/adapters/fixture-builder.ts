@@ -53,7 +53,7 @@ interface LocationInput extends Row {
   supports_attributes: boolean | null;
 }
 
-function silverRows(root: string): { rows: Record<string, Row[]>; generation: GenerationMetadata } {
+export function silverRows(root: string): { rows: Record<string, Row[]>; generation: GenerationMetadata; inventories: Inventory } {
   const sources = readJson<Record<string, SourceInfo>>(join(root, "sources.json"));
   const calendar = readJson<{ dates: string[]; national_holidays: string[] }>(join(root, "calendar.json"));
   const weather = readJson<{
@@ -130,6 +130,7 @@ function silverRows(root: string): { rows: Record<string, Row[]>; generation: Ge
     ...sessions.flatMap((row) => row.baseline_date_jst === null ? [] : [String(row.baseline_date_jst)]),
   ]);
   return {
+    inventories,
     rows: {
       dim_location: locations,
       dim_datetime_jst: datetimeRows([...dateDimensionDays].sort(), new Set(calendar.national_holidays)),

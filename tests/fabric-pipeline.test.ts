@@ -12,6 +12,7 @@ import type { SnapshotManifest } from "../src/adapters/ports.js";
 import { FABRIC_MANIFEST, connect, readJson, select, sha256, sqlString, writeJson } from "../src/adapters/storage.js";
 import { RIPPLE_NOTE } from "../src/contracts/constants.js";
 import { TABLES } from "../src/contracts/schemas.js";
+import { buildAnalytics } from "../src/analytics/build.js";
 import { verifyParity } from "../src/parity/verifier.js";
 
 const root = mkdtempSync(join(tmpdir(), "toyama-fabric-pipeline-"));
@@ -84,6 +85,19 @@ it("validates all GeoJSON layers against the independently materialized snapshot
     await rhs.close();
   }
 });
+
+it("checks the analytics GeoJSON against the independent Python pipeline", async () => {
+  const bundle = join(root, "analytics");
+  await buildAnalytics(bundle, "v1", "2026-06-02T09:00:00+09:00", "toyama-analytics");
+  const input = readJson<FabricBridgeInput>(tablesPath);
+  const run = join(bundle, "objects/runs/v1");
+  const receipts = readJson<typeof input.bronze_receipt>(join(bundle, "objects/bronze/batches/v1/receipts.json"));
+  const key = (row: typeof receipts[number]) => JSON.stringify([row.source_id, row.dataset_version, row.object_path]);
+  expect(new Map(receipts.map(r => [key(r), r]))).toEqual(new Map(input.bronze_receipt.map(r => [key(r), r])));
+  // Metadata is ordered by source ID in the Parquet export.
+  input.tables.dim_dataset_provenance.sort((a, b) => String(a.source_id).localeCompare(String(b.source_id)));
+  expect(validateGeojsonBundle(run, input)).toEqual(validateGeojsonBundle(independent));
+}, 20_000);
 
 it.each([
   ["locations", "Point must match", (feature: GeoFeature) => feature.geometry.coordinates.reverse()],
