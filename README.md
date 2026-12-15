@@ -141,4 +141,4 @@ flowchart LR
 - データ処理と地点情報 — [Lakehouse データ契約](docs/data-contract.md) · [旧 Fabric パイプラインとローカル照合](docs/fabric-pipeline.md) · [AI カメラ 27 地点の参照座標](data/reference/README.md)
 - データの調査記録 — [人流](docs/ai-camera-pedestrian-data.md) · [GTFS・地図・建物](docs/gtfs-map-buildings.md) · [イベント・気象](docs/events-weather-data.md)
 - 地図の操作と表示例 — [地図プロトタイプ](docs/map-prototype.html)
-- 建物高さの制作環境 — [TOYAMA 3D Lab・Codex Cloud の準備と再開](docs/map-lab-cloud.md)
+- 建物高さの制作環境 — [TOYAMA 3D Lab・Codex Cloud の準備と再開](docs/map-lab-cloud.md) · [総曲輪の実建物10棟パイロット](docs/sogawa-building-pilot.md)

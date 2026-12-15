@@ -1,0 +1,230 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+
+// Node.js 24 runs this TypeScript directly. No network or GIS service is used.
+type Source = { id: string; title: string; source_url: string; [key: string]: unknown };
+type Height = { value_m: number; source_id: string; reference: string; is_approximate: boolean };
+type Building = {
+  building_id: string;
+  osm_way_id: number;
+  name: string;
+  address: string;
+  address_is_area_only: boolean;
+  height: Height | null;
+  floors: { value: number; source_id: string; method: "official_document" | "open_dataset" } | null;
+  underground_floors: number | null;
+  penthouse_floors: number | null;
+  verification_status: "source_verified" | "needs_review" | "unconfirmed";
+  footprint_match_status: string;
+  footprint_match_note: string;
+  identity_source_ids: string[];
+  height_candidates: Record<string, unknown>[];
+  notes: string;
+  survey: { priority: "P1" | "P2"; missing_fields: string[]; questions: string; required_view: string };
+};
+type Way = {
+  type: "way"; id: number; version: number; timestamp: string;
+  tags: Record<string, string>;
+  nodes: number[];
+  geometry: { lon: number; lat: number }[];
+};
+
+const input = new URL("../../data/map-lab/sogawa/", import.meta.url);
+const output = new URL("../../apps/map-lab/public/data/sogawa/", import.meta.url);
+const args = process.argv.slice(2);
+assert.ok(args.length === 1 && ["--write", "--check"].includes(args[0]), "Use --write or --check");
+const [snapshotText, ledgerText, catalogText] = await Promise.all([
+  readFile(new URL("osm-buildings.json", input), "utf8"),
+  readFile(new URL("height-ledger.json", input), "utf8"),
+  readFile(new URL("catalog.json", input), "utf8"),
+]);
+const snapshot = JSON.parse(snapshotText) as { elements: Way[]; osm3s: { timestamp_osm_base: string } };
+const ledger = JSON.parse(ledgerText) as {
+  dataset_id: string; version: string; reviewed_at: string;
+  buildings: Building[]; deferred: unknown[];
+};
+const catalog = JSON.parse(catalogText) as {
+  sources: Source[];
+  acquisition: { retrieved_at: string; [key: string]: unknown };
+};
+const sourceById = new Map(catalog.sources.map((source) => [source.id, source]));
+assert.equal(sourceById.size, catalog.sources.length, "Source IDs must be unique");
+const footprintSource = sourceById.get("osm_sogawa_20260601");
+assert.ok(footprintSource, "Missing footprint source");
+const ways = new Map(snapshot.elements.map((way) => [way.id, way]));
+assert.equal(ways.size, snapshot.elements.length);
+assert.equal(ways.size, ledger.buildings.length, "Snapshot must contain exactly the selected buildings");
+const ids = new Set<string>();
+const usedWays = new Set<number>();
+
+function source(id: string): Source {
+  const result = sourceById.get(id);
+  assert.ok(result, `Unknown source: ${id}`);
+  return result;
+}
+
+function bounds(ring: number[][]): [number, number, number, number] {
+  return [Math.min(...ring.map((p) => p[0])), Math.min(...ring.map((p) => p[1])),
+    Math.max(...ring.map((p) => p[0])), Math.max(...ring.map((p) => p[1]))];
+}
+
+const features = ledger.buildings.map((building) => {
+  assert.ok(!ids.has(building.building_id), `Duplicate ID: ${building.building_id}`);
+  ids.add(building.building_id);
+  assert.ok(!usedWays.has(building.osm_way_id), "One footprint must not receive two independent heights");
+  usedWays.add(building.osm_way_id);
+  const way = ways.get(building.osm_way_id);
+  assert.ok(way && way.type === "way" && way.tags.building, `Missing building way ${building.osm_way_id}`);
+  assert.equal(building.building_id, `osm-way-${way.id}`);
+  assert.equal(way.nodes.length, way.geometry.length);
+  assert.equal(way.nodes[0], way.nodes.at(-1));
+  const ring = way.geometry.map(({ lon, lat }) => [lon, lat]);
+  assert.ok(ring.length >= 4);
+  assert.deepEqual(ring[0], ring.at(-1));
+  for (const [lon, lat] of ring) {
+    assert.ok(Number.isFinite(lon) && Number.isFinite(lat));
+    assert.ok(lon >= 137.208 && lon <= 137.217 && lat >= 36.686 && lat <= 36.695);
+  }
+  // RFC 7946 outer-ring orientation. Coordinates themselves are not moved.
+  const signedArea = ring.slice(0, -1).reduce((total, p, i) =>
+    total + p[0] * ring[i + 1][1] - ring[i + 1][0] * p[1], 0);
+  assert.ok(Math.abs(signedArea) > 1e-12, "Degenerate footprint");
+  if (signedArea < 0) ring.reverse();
+  const heightSource = building.height ? source(building.height.source_id) : null;
+  if (building.height) {
+    assert.ok(Number.isFinite(building.height.value_m) && building.height.value_m > 0);
+    assert.ok(building.height.reference);
+  } else {
+    assert.equal(building.verification_status, "unconfirmed");
+    assert.ok(building.survey.missing_fields.includes("height_m"));
+  }
+  if (building.floors) {
+    source(building.floors.source_id);
+    assert.ok(Number.isInteger(building.floors.value) && building.floors.value > 0);
+  }
+  for (const id of building.identity_source_ids) source(id);
+  const box = bounds(ring);
+  return {
+    type: "Feature", id: building.building_id,
+    properties: {
+      building_id: building.building_id, name: building.name,
+      data_classification: "real_building_pilot", address: building.address,
+      address_is_area_only: building.address_is_area_only,
+      height_m: building.height?.value_m ?? null,
+      height_is_approximate: building.height?.is_approximate ?? false,
+      height_reference: building.height?.reference ?? null,
+      num_floors: building.floors?.value ?? null,
+      underground_floors: building.underground_floors,
+      penthouse_floors: building.penthouse_floors,
+      floors_source_id: building.floors?.source_id ?? null,
+      floors_method: building.floors?.method ?? null,
+      floor_height_m: null,
+      method: building.height ? "official_document" : "unknown",
+      verification_status: building.verification_status,
+      source: heightSource?.id ?? footprintSource.id,
+      height_source_id: heightSource?.id ?? null,
+      source_url: heightSource?.source_url ?? null,
+      source_published_at: heightSource?.source_published_at ?? null,
+      accessed_at: ledger.reviewed_at,
+      footprint_source_id: footprintSource.id,
+      source_feature_id: `way/${way.id}`,
+      footprint_source_url: `https://www.openstreetmap.org/way/${way.id}`,
+      footprint_source_version: way.version,
+      footprint_element_updated_at: way.timestamp,
+      footprint_match_status: building.footprint_match_status,
+      footprint_match_note: building.footprint_match_note,
+      identity_source_ids: building.identity_source_ids,
+      osm_base_timestamp: snapshot.osm3s.timestamp_osm_base,
+      osm_tags: way.tags,
+      height_candidates: building.height_candidates,
+      longitude: Number(((box[0] + box[2]) / 2).toFixed(7)),
+      latitude: Number(((box[1] + box[3]) / 2).toFixed(7)),
+      reference_point_method: "footprint_bbox_center_not_entrance",
+      notes: building.notes,
+    },
+    geometry: { type: "Polygon", coordinates: [ring] },
+  };
+});
+const collection = { type: "FeatureCollection", features };
+const allPoints = features.flatMap((feature) => feature.geometry.coordinates[0]);
+const knownHeight = features.filter((feature) => feature.properties.height_m !== null).length;
+const manifest = {
+  dataset_id: ledger.dataset_id,
+  title: "総曲輪・西町・大手町の建物10棟",
+  description: "OSMの輪郭に一次資料の高さ・階数を対応付けた制作パイロット。測量成果や完成した3D都市モデルではありません。",
+  version: ledger.version,
+  data_classification: "real_building_pilot",
+  coordinate_reference_system: "EPSG:4326",
+  geometry_file: "buildings.geojson", survey_file: "survey-template.csv", height_ledger_file: "height-ledger.json",
+  feature_count: features.length, bounds: bounds(allPoints),
+  reviewed_at: ledger.reviewed_at,
+  osm_base_timestamp: snapshot.osm3s.timestamp_osm_base,
+  accessed_at: catalog.acquisition.retrieved_at,
+  source: footprintSource, sources: catalog.sources,
+  license: "ODbL-1.0", license_url: "https://opendatacommons.org/licenses/odbl/1-0/",
+  attribution: "© OpenStreetMap contributors. OSMを抽出・加工し、一次資料の事実情報を追加。",
+  acquisition: catalog.acquisition,
+  reproducibility: {
+    generator: "tools/map-lab/build-sogawa.ts", offline: true,
+    snapshot_sha256: createHash("sha256").update(snapshotText).digest("hex"),
+    ledger_sha256: createHash("sha256").update(ledgerText).digest("hex"),
+    command: "node tools/map-lab/build-sogawa.ts --write",
+  },
+  metrics: {
+    buildings: features.length,
+    raw_osm_height_tags: snapshot.elements.filter((way) => way.tags.height).length,
+    raw_osm_floor_tags: snapshot.elements.filter((way) => way.tags["building:levels"]).length,
+    documented_heights: knownHeight, missing_heights: features.length - knownHeight,
+    documented_height_coverage_percent: 100 * knownHeight / features.length,
+    official_floor_counts: ledger.buildings.filter((b) => b.floors?.method === "official_document").length,
+    field_measured_heights: 0,
+    note: "選定した10棟内の充足率。エリア全体の被覆率・高さ精度を表しません。",
+  },
+  height_methods: {
+    official_document: "設計・施工・自治体の一次資料に掲載された高さ。近似値・最高高さの別を保持。",
+    open_dataset: "公開データの収録値。一次資料の確認とは別。",
+    unknown: "高さは未確認。階数が分かっても自動換算しない。",
+  },
+  rendering: {
+    fallback_height_m: 6, height_property: "render_height_m", fallback_flag_property: "render_height_is_fallback",
+    note: "不明高さは画面だけ6m。公表高さも輪郭全体に一律適用する近似で、低層部・塔屋・屋根・地形は未モデル化。",
+  },
+  limitations: [
+    "輪郭データ基準日と取得日は異なります。取得日時点の現況を保証しません。",
+    "公式資料の照合であり、現地測量による検証は未実施です。",
+    "キラリのOSM階数と公表階数、複合施設の棟・低層部、レガート隣接輪郭は追加確認が必要です。",
+    "height-ledger.json の deferred は棟対応未確定のため描画対象外です。",
+  ],
+};
+
+const header = ["building_id", "name", "longitude", "latitude", "map_url", "priority", "missing_fields",
+  "known_height_m", "known_num_floors", "required_view", "questions", "survey_status", "observed_at",
+  "photo_ref", "photo_direction_deg", "num_floors", "measured_height_m", "measurement_method", "notes"];
+function csv(value: unknown): string {
+  const text = value === null || value === undefined ? "" : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+const surveyRows = features.map((feature, i) => {
+  const p = feature.properties;
+  const s = ledger.buildings[i].survey;
+  return [p.building_id, p.name, p.longitude, p.latitude,
+    `https://www.openstreetmap.org/?mlat=${p.latitude}&mlon=${p.longitude}#map=19/${p.latitude}/${p.longitude}`,
+    s.priority, s.missing_fields.join(";"), p.height_m, p.num_floors, s.required_view, s.questions,
+    "未調査", "", "", "", "", "", "", "位置は輪郭外接矩形の中心。入口・撮影位置ではない。階数観察と高さ実測を分けて記録。"];
+});
+const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+const files = new Map([
+  ["buildings.geojson", json(collection)], ["manifest.json", json(manifest)],
+  ["height-ledger.json", ledgerText],
+  ["survey-template.csv", [header, ...surveyRows].map((row) => row.map(csv).join(",")).join("\n") + "\n"],
+]);
+if (args[0] === "--write") {
+  await mkdir(output, { recursive: true });
+  for (const [name, content] of files) await writeFile(new URL(name, output), content, "utf8");
+} else {
+  for (const [name, content] of files) {
+    assert.equal(await readFile(new URL(name, output), "utf8"), content, `${name} is stale; regenerate with --write`);
+  }
+}
+console.log(`${args[0] === "--write" ? "Generated" : "Verified reproducibility of"} ${features.length} Sogawa buildings: ${knownHeight} documented heights, ${features.length - knownHeight} null heights.`);

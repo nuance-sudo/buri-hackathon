@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "vite",
     "preview": "vite preview",
-    "validate": "node scripts/validate-data.mjs",
+    "generate:sogawa": "node ../../tools/map-lab/build-sogawa.ts --write",
+    "validate": "node ../../tools/map-lab/build-sogawa.ts --check && node scripts/validate-data.mjs",
     "typecheck": "tsc --noEmit",
     "build": "vite build",
     "check": "npm run validate && npm run typecheck && npm run build"

@@ -4,7 +4,7 @@
 
 ## このブランチの範囲
 
-`feat/toyama-3d-lab` は `46d0ab3d529430bef447bfc22d4e5dd3640d6730` から作成した。独立した [制作ビューア](../apps/map-lab/) とセットアップ入口を用意する。初期データは環境確認用の合成建物であり、富山の実在建物を再現したデータではない。実際の輪郭・高さの収集と本体への統合は、次の作業で進める。
+`feat/toyama-3d-lab` は `46d0ab3d529430bef447bfc22d4e5dd3640d6730` から作成した。独立した [制作ビューア](../apps/map-lab/) とセットアップ入口を用意する。現在の初期表示は [総曲輪の実建物10棟パイロット](sogawa-building-pilot.md)。公表高さ5棟・高さ未確認5棟を収録し、従来の合成3棟も環境確認用として切り替えられる。本体への統合は次段階。
 
 本体の予測処理、AWS、Emulator、人流APIを起動する必要はない。必要な依存はLabのlockfileから導入する。ルートの `make setup` は全体開発用であり、この環境の初期設定には使わない。
 
@@ -22,7 +22,7 @@
 | 検証 | リポジトリルートで `bash tools/map-lab/verify.sh` |
 | HTTP Preview | 4175 / HTTP。利用できる場合に専用ポートを登録 |
 | シークレット | 初期構成では不要 |
-| 初期ネットワーク | リポジトリ取得とnpmのパッケージ取得。画面の初期表示は外部タイル非依存 |
+| 初期ネットワーク | リポジトリ取得とnpmのパッケージ取得。総曲輪の既定背景は地理院淡色地図。`?dataset=sogawa&basemap=offline` または合成データは外部タイル非依存 |
 
 Cloud環境のセットアップがmainをチェックアウトして始まった場合は、先に `feat/toyama-3d-lab` を取得・チェックアウトしてからInstall scriptを実行する。このファイルと `apps/map-lab/package-lock.json` が存在することを確認する。
 
@@ -58,10 +58,34 @@ bash tools/map-lab/start.sh
 
 ネットワークインターフェースの列挙が制限される実行環境では、Viteが `uv_interface_addresses` エラーになる場合がある。その場合の同一ホスト内の確認には `bash tools/map-lab/start.sh --host 127.0.0.1` を使う。CloudのHTTP Previewには既定の `0.0.0.0` で起動する。
 
-別のターミナルから、次のコマンドで合成データ・型・ビルドを検証する。
+別のターミナルから、次のコマンドで実データの再生成一致、合成・実データ、型・ビルドを検証する。
 
 ```sh
 bash tools/map-lab/verify.sh
+```
+
+## 既存のCloud環境に更新を取り込む
+
+2026-12-15に作成した環境は `7cf0335c1534565825f0493c492b0219b9c6586d` を初期スナップショットとして公開済み。GitHubの同名ブランチが進んでも、保存済み環境や起動済みタスクは自動ではそのコミットへ更新されない。
+
+新しいタスクで次の指示を渡す。既存の作業変更・別ブランチがある場合は、状況を確認し、上書きするリセットは行わない。
+
+```text
+TOYAMA 3D Lab環境で、総曲輪パイロットを更新・表示してください。
+/workspace/buri-hackathon の作業ツリーがcleanであること、
+ブランチが feat/toyama-3d-lab であることを確認してください。
+git fetch origin feat/toyama-3d-lab を実行し、
+git merge --ff-only origin/feat/toyama-3d-lab で取り込んでください。
+分岐・未コミット変更があれば上書きせずに報告してください。
+
+AGENTS.md と docs/sogawa-building-pilot.md を読み、
+npm_config_cache=/tmp/toyama-3d-lab-npm を使って
+bash tools/map-lab/verify.sh を実行してください。
+bash tools/map-lab/start.sh をポート4175で起動し、
+総曲輪10棟（公表高さ5、未確認5）の表示と、
+?dataset=synthetic&basemap=offline の合成3棟への切替を確認してください。
+型・ビルド、HTTP応答、ブラウザ表示の結果を分けて報告してください。
+mainへのマージ、公開範囲の変更、有料リソース作成は含みません。
 ```
 
 ## Cloud環境の作成時に渡す指示
@@ -79,7 +103,7 @@ Install scriptに同じコマンドを設定してください。
 セットアップ前にブランチを選べない場合は、この文書の初回準備付きInstall scriptを使ってください。
 起動コマンドは bash tools/map-lab/start.sh、HTTP Previewは4175です。
 利用者はOnly meとし、AWS認証情報や外部AIのAPIキーは追加しないでください。
-合成データを読み込んだ画面と bash tools/map-lab/verify.sh の結果を確認してください。
+総曲輪の実データと合成データの画面、bash tools/map-lab/verify.sh の結果を確認してください。
 環境の保存・利用可能化の状態を報告し、未完了の手順があれば明記してください。
 ```
 
@@ -92,8 +116,9 @@ Issue #81の3D建物データ整備を、feat/toyama-3d-labで進めてくださ
 最初にAGENTS.md、docs/map-lab-cloud.md、Issue #81の本文・コメントを読み、
 専用ブランチと既存の変更を確認してください。
 
-まず制作ビューアを起動し、初期画面が合成データであることを確認してください。
-次に、富山駅前10棟・総曲輪10棟の実在建物を対象に、公開資料とOSM/Overture等を調査し、
+まずブランチの更新を取り込み、docs/sogawa-building-pilot.md を読んでください。
+制作ビューアの初期画面は総曲輪10棟であり、合成3棟へ切り替えられます。
+総曲輪の未確認5棟・保留棟と富山駅前側を対象に、公開資料とOSM/Overture等を調査し、
 建物輪郭・高さ・出典・ライセンス・取得日・確認状態を対応付けてください。
 合成fixtureは合成として維持し、実データは別のファイルにしてください。
 高さ不明はnullで保持し、表示用高さとは分けてください。

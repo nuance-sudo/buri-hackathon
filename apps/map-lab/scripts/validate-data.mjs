@@ -2,74 +2,137 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { renderCollection } from "../src/model.ts";
 
-const dataUrl = new URL("../public/data/", import.meta.url);
-const [data, manifest, survey] = await Promise.all([
-  readFile(new URL("buildings.geojson", dataUrl), "utf8").then(JSON.parse),
-  readFile(new URL("manifest.json", dataUrl), "utf8").then(JSON.parse),
-  readFile(new URL("survey-template.csv", dataUrl), "utf8"),
-]);
+function parseCsv(text) {
+  const rows = [];
+  let row = [], field = "", quoted = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text[i];
+    if (char === '"') {
+      if (quoted && text[i + 1] === '"') { field += '"'; i += 1; }
+      else quoted = !quoted;
+    } else if (char === "," && !quoted) { row.push(field); field = ""; }
+    else if (char === "\n" && !quoted) { row.push(field.replace(/\r$/, "")); rows.push(row); row = []; field = ""; }
+    else field += char;
+  }
+  assert.equal(quoted, false, "Unclosed CSV quote");
+  if (field || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
 
-assert.equal(data.type, "FeatureCollection");
-assert.equal(data.features.length, manifest.feature_count);
-assert.equal(manifest.data_classification, "synthetic_fixture");
-assert.equal(manifest.coordinate_reference_system, "EPSG:4326");
-assert.ok(Number.isFinite(manifest.rendering.fallback_height_m) && manifest.rendering.fallback_height_m > 0);
-const ids = new Set();
-let missing = 0;
-const methods = new Set();
-for (const feature of data.features) {
-  const property = feature.properties;
-  assert.equal(feature.type, "Feature");
-  assert.equal(feature.id, property.building_id);
-  assert.ok(!ids.has(property.building_id), `Duplicate building ID: ${property.building_id}`);
-  ids.add(property.building_id);
-  assert.equal(property.data_classification, "synthetic_fixture");
-  assert.equal(property.source, manifest.source.id);
-  assert.ok(property.source_feature_id);
-  assert.ok(Object.hasOwn(manifest.height_methods, property.method));
-  methods.add(property.method);
-  assert.ok(!Object.hasOwn(property, "render_height_m"), "Display height must not overwrite the source fixture");
-  assert.ok(!Object.hasOwn(property, "render_height_is_fallback"));
-  assert.equal(feature.geometry.type, "Polygon");
-  for (const ring of feature.geometry.coordinates) {
-    assert.ok(ring.length >= 4);
-    assert.deepEqual(ring[0], ring.at(-1), `Unclosed ring: ${property.building_id}`);
-    for (const [longitude, latitude] of ring) {
-      assert.ok(Number.isFinite(longitude) && longitude >= -180 && longitude <= 180);
-      assert.ok(Number.isFinite(latitude) && latitude >= -90 && latitude <= 90);
+for (const dataset of ["synthetic", "sogawa"]) {
+  const real = dataset === "sogawa";
+  const dataUrl = new URL(real ? "../public/data/sogawa/" : "../public/data/", import.meta.url);
+  const [data, manifest, surveyText] = await Promise.all([
+    readFile(new URL("buildings.geojson", dataUrl), "utf8").then(JSON.parse),
+    readFile(new URL("manifest.json", dataUrl), "utf8").then(JSON.parse),
+    readFile(new URL("survey-template.csv", dataUrl), "utf8"),
+  ]);
+  const classification = real ? "real_building_pilot" : "synthetic_fixture";
+  assert.equal(data.type, "FeatureCollection");
+  assert.equal(data.features.length, manifest.feature_count);
+  assert.equal(manifest.data_classification, classification);
+  assert.equal(manifest.coordinate_reference_system, "EPSG:4326");
+  assert.ok(Number.isFinite(manifest.rendering.fallback_height_m) && manifest.rendering.fallback_height_m > 0);
+  const sources = new Map((manifest.sources ?? [manifest.source]).map((source) => [source.id, source]));
+  const survey = parseCsv(surveyText);
+  assert.equal(survey[0][0], "building_id");
+  assert.ok(survey[0].includes("photo_ref") && survey[0].includes("survey_status"));
+  const surveyIds = new Set(survey.slice(1).map((row) => row[0]));
+  assert.equal(surveyIds.size, survey.length - 1, "Duplicate survey IDs");
+  const ids = new Set(), footprintIds = new Set(), methods = new Set();
+  let missing = 0;
+  for (const feature of data.features) {
+    const p = feature.properties;
+    assert.equal(feature.type, "Feature");
+    assert.equal(feature.id, p.building_id);
+    assert.ok(!ids.has(p.building_id), "Duplicate building ID: " + p.building_id);
+    ids.add(p.building_id);
+    assert.equal(p.data_classification, classification);
+    assert.ok(sources.has(p.source));
+    assert.ok(p.source_feature_id);
+    assert.ok(Object.hasOwn(manifest.height_methods, p.method));
+    methods.add(p.method);
+    assert.ok(!Object.hasOwn(p, "render_height_m"), "Display height must not overwrite source data");
+    assert.ok(!Object.hasOwn(p, "render_height_is_fallback"));
+    assert.ok(["Polygon", "MultiPolygon"].includes(feature.geometry.type));
+    const polygons = feature.geometry.type === "Polygon" ? [feature.geometry.coordinates] : feature.geometry.coordinates;
+    for (const polygon of polygons) for (const ring of polygon) {
+      assert.ok(ring.length >= 4);
+      assert.deepEqual(ring[0], ring.at(-1), "Unclosed ring: " + p.building_id);
+      for (const [lon, lat] of ring) {
+        assert.ok(Number.isFinite(lon) && lon >= -180 && lon <= 180);
+        assert.ok(Number.isFinite(lat) && lat >= -90 && lat <= 90);
+        if (real) {
+          const [west, south, east, north] = manifest.bounds;
+          assert.ok(lon >= west && lon <= east && lat >= south && lat <= north);
+        }
+      }
+    }
+    if (p.height_m === null) {
+      missing += 1;
+      assert.equal(p.method, "unknown");
+      assert.equal(p.verification_status, "unconfirmed");
+      assert.ok(surveyIds.has(p.building_id), "A missing height must appear in the survey template");
+      if (real) {
+        assert.equal(p.height_source_id, null, "Footprint provenance must not masquerade as height evidence");
+        assert.equal(p.source_url, null);
+      }
+    } else {
+      assert.ok(Number.isFinite(p.height_m) && p.height_m > 0);
+      assert.notEqual(p.method, "unknown");
+      if (real) {
+        assert.equal(p.method, "official_document");
+        assert.ok(sources.has(p.height_source_id));
+        assert.equal(p.source_url, sources.get(p.height_source_id).source_url);
+        assert.ok(p.height_reference);
+        assert.equal(typeof p.height_is_approximate, "boolean");
+      }
+    }
+    if (p.method === "floors_estimate") {
+      assert.ok(Number.isInteger(p.num_floors) && p.num_floors > 0);
+      assert.ok(Number.isFinite(p.floor_height_m) && p.floor_height_m > 0);
+      assert.equal(p.height_m, p.num_floors * p.floor_height_m);
+    }
+    if (real) {
+      assert.ok(!footprintIds.has(p.source_feature_id), "Duplicate geometry assignment");
+      footprintIds.add(p.source_feature_id);
+      assert.ok(sources.has(p.footprint_source_id));
+      assert.ok(p.footprint_match_status && p.footprint_match_note);
+      assert.ok(Number.isInteger(p.footprint_source_version));
+      assert.equal(p.osm_base_timestamp, manifest.osm_base_timestamp);
+      assert.ok(Date.parse(p.footprint_element_updated_at) <= Date.parse(p.osm_base_timestamp));
+      assert.ok(surveyIds.has(p.building_id));
+      if (p.num_floors !== null) {
+        assert.ok(Number.isInteger(p.num_floors) && p.num_floors > 0);
+        assert.ok(sources.has(p.floors_source_id));
+      }
+      assert.equal(p.floor_height_m, null, "The first real pilot does not automatically convert floors to metres");
     }
   }
-  if (property.height_m === null) {
-    missing += 1;
-    assert.equal(property.method, "unknown");
-    assert.equal(property.verification_status, "unconfirmed");
-    assert.ok(survey.split("\n").some((row) => row.startsWith(`${property.building_id},`)), "Missing building must appear in the survey template");
+  assert.ok(missing > 0, "Retain a missing-height case to check fallback rendering");
+  if (real) {
+    assert.equal(manifest.license, "ODbL-1.0");
+    assert.ok(manifest.attribution.includes("OpenStreetMap"));
+    assert.ok(Date.parse(manifest.osm_base_timestamp) <= Date.parse(manifest.accessed_at));
+    assert.equal(manifest.metrics.missing_heights, missing);
+    assert.equal(manifest.metrics.documented_heights, ids.size - missing);
+    assert.equal(manifest.metrics.field_measured_heights, 0);
+    assert.ok(!methods.has("fixture_value"));
   } else {
-    assert.ok(Number.isFinite(property.height_m) && property.height_m > 0);
-    assert.notEqual(property.method, "unknown");
+    assert.deepEqual([...methods].sort(), ["fixture_value", "floors_estimate", "unknown"]);
   }
-  if (property.method === "floors_estimate") {
-    assert.ok(Number.isInteger(property.num_floors) && property.num_floors > 0);
-    assert.ok(Number.isFinite(property.floor_height_m) && property.floor_height_m > 0);
-    assert.equal(property.height_m, property.num_floors * property.floor_height_m);
+  const original = structuredClone(data);
+  const rendered = renderCollection(data, manifest.rendering.fallback_height_m);
+  assert.deepEqual(data, original, "Rendering must preserve original values and geometry");
+  for (const [i, feature] of rendered.features.entries()) {
+    const p = feature.properties, raw = data.features[i].properties;
+    assert.equal(p.render_height_is_fallback, raw.height_m === null);
+    assert.equal(p.render_height_m, raw.height_m ?? manifest.rendering.fallback_height_m);
+    assert.equal(p.height_m, raw.height_m);
   }
-}
-assert.deepEqual([...methods].sort(), ["fixture_value", "floors_estimate", "unknown"]);
-assert.ok(missing > 0, "Keep a null-height fixture to verify missing-data rendering");
-assert.ok(survey.startsWith("building_id,"));
-assert.ok(survey.includes("photo_ref") && survey.includes("survey_status"));
-const original = structuredClone(data);
-const rendered = renderCollection(data, manifest.rendering.fallback_height_m);
-assert.deepEqual(data, original, "Rendering must preserve the original data");
-for (const feature of rendered.features) {
-  if (feature.properties.render_height_is_fallback) {
-    assert.equal(feature.properties.height_m, null);
-    assert.equal(feature.properties.render_height_m, manifest.rendering.fallback_height_m);
+  for (const row of survey.slice(1)) {
+    assert.equal(row.length, survey[0].length, "Survey rows must match the header");
+    assert.ok(ids.has(row[0]), "Survey ID is not in building data: " + row[0]);
   }
+  console.log("Validated " + ids.size + " " + dataset + " buildings; " + missing + " null heights. Survey, provenance, geometry and fallback are consistent.");
 }
-const surveyRows = survey.trim().split("\n").map((row) => row.split(","));
-for (const row of surveyRows.slice(1)) {
-  assert.equal(row.length, surveyRows[0].length, "Survey rows must match the header");
-  assert.ok(ids.has(row[0]), `Survey ID is not in the building data: ${row[0]}`);
-}
-console.log(`Validated ${ids.size} synthetic buildings; ${missing} height remains null. Survey IDs and provenance are consistent.`);
