@@ -3,14 +3,21 @@ import { ApiError, toApiError } from "./errors.js";
 import type { ErrorResponse } from "./errors.js";
 import type { AnalyticsRequest, AnalyticsResponse, AnalyticsService, HealthResponse } from "./types.js";
 import type { AnalyticsResult, TransitHourResponse } from "../contracts/models.js";
-import { accessFilter, contextFilter, eventFilter, locationFilter, meshFilter, pedestrianDateFilter, pedestrianFilter, profileFilter, transitStopFilter, validateEmptyQuery, weatherFilter } from "./validation.js";
+import { accessFilter, contextFilter, eventFilter, locationFilter, meshFilter, pedestrianDateFilter, pedestrianFilter, pedestrianMonth, profileFilter, transitStopFilter, validateEmptyQuery, weatherFilter } from "./validation.js";
 
 import type { AnalyticsRepository } from "../adapters/ports.js";
 
 type Read = (repository: AnalyticsRepository) => Promise<unknown>;
 const routes: Record<string, (query: URLSearchParams) => Read> = {
   "/locations": (query) => { const filter = locationFilter(query); return (repo) => repo.listLocations(filter); },
-  "/pedestrian-counts": (query) => { const filter = pedestrianFilter(query); return (repo) => repo.getPedestrianCounts(filter); },
+  "/pedestrian-counts": (query) => {
+    if (query.has("month")) {
+      const month = pedestrianMonth(query);
+      return (repo) => repo.getPedestrianMapMonth(month);
+    }
+    const filter = pedestrianFilter(query);
+    return (repo) => repo.getPedestrianCounts(filter);
+  },
   "/pedestrian-profiles": (query) => { const filter = profileFilter(query); return (repo) => repo.getPedestrianHourlyProfile(filter); },
   "/pedestrian-dates": (query) => { const filter = pedestrianDateFilter(query); return (repo) => repo.listPedestrianDates(filter); },
   "/weather-hourly": (query) => { const filter = weatherFilter(query); return (repo) => repo.getWeatherHourly(filter); },

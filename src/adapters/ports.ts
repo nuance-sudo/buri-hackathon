@@ -1,7 +1,7 @@
 import type { DataClassification, LocationType } from "../contracts/enums.js";
 import type {
   AnalyticsResult, CalendarDayType, Event, Location, LocationContextResult, MeshProfileItem,
-  PedestrianCount, PedestrianDateSummary, PedestrianProfile, Provenance,
+  PedestrianCount, PedestrianDateSummary, PedestrianMapDay, PedestrianProfile, Provenance,
   RippleComparison, TransitHour, TramAccess, TramNetwork, WeatherHour,
 } from "../contracts/models.js";
 import type { columnMetadata } from "../contracts/schemas.js";
@@ -32,6 +32,7 @@ export interface AnalyticsRepository {
   getProvenance(): Promise<Provenance[]>;
   listLocations(filter?: LocationFilter): Promise<AnalyticsResult<Location>>;
   getPedestrianCounts(filter?: PedestrianFilter): Promise<AnalyticsResult<PedestrianCount>>;
+  getPedestrianMapMonth(month: string): Promise<AnalyticsResult<PedestrianMapDay>>;
   getPedestrianHourlyProfile(filter?: ProfileFilter): Promise<AnalyticsResult<PedestrianProfile>>;
   listPedestrianDates(filter?: PedestrianDateFilter): Promise<AnalyticsResult<PedestrianDateSummary>>;
   getLocationContext(filter?: ContextFilter): Promise<LocationContextResult>;

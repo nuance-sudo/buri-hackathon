@@ -1,4 +1,4 @@
-import type { PedestrianCount } from "../../../../src/contracts/models.js";
+import type { PedestrianMapRow } from "../../../../src/contracts/models.js";
 import type { ForecastDay, ForecastModel } from "../../../../src/contracts/forecast.js";
 
 interface ScoreMetrics {
@@ -188,7 +188,7 @@ export function displayForecastDays(days: ForecastDay[]): ForecastDay[] {
 
 // Show already available camera readings while the daily evaluation ledger catches up.
 // Do not mutate the ledger or use these provisional observations to score a publication.
-export function withCameraReadings(day: ForecastDay, counts: readonly PedestrianCount[]): ForecastDay {
+export function withCameraReadings(day: ForecastDay, counts: readonly PedestrianMapRow[]): ForecastDay {
   const series = new Map<string, (number | null)[]>();
   for (const row of counts) {
     if (row.observedDateJst !== day.day || row.qualityFlag === "missing_source_file") continue;

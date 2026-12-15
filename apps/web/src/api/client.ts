@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { ErrorResponse } from "../../../../src/api/errors.js";
 import { apiUrl } from "./url.js";
 import type { ApiQuery } from "./url.js";
@@ -17,39 +17,55 @@ export function usePreviewLogout() {
   return useContext(PreviewAuthContext)?.logout;
 }
 
-export function useApi<T>(path: string, query?: ApiQuery, enabled = true) {
-  const previewAuth = useContext(PreviewAuthContext);
-  const origin = previewAuth?.apiOrigin ?? import.meta.env.VITE_API_ORIGIN;
-  const key = enabled ? apiUrl(path, query, origin) : "";
-  const [state, setState] = useState<{ key: string; result?: T; error?: string }>();
+export const VERSION_CHANGED = "配信版の切り替え中です。人流を再取得してください。";
+interface Snapshot { readonly version?: string }
+
+export function useApiRequest() {
+  const auth = useContext(PreviewAuthContext);
+  return useCallback(async <T>(path: string, query: ApiQuery | undefined, signal: AbortSignal) => {
+    const key = apiUrl(path, query, auth?.apiOrigin ?? import.meta.env.VITE_API_ORIGIN);
+    const init: RequestInit = { signal };
+    if (auth) {
+      if (new URL(key).origin !== auth.apiOrigin) throw new Error("接続先を確認してください。");
+      init.headers = { Authorization: `Bearer ${auth.token}` };
+      init.redirect = "error";
+      init.credentials = "omit";
+    }
+    const response = await fetch(key, init);
+    if (!signal.aborted && response.status === 401) auth?.onUnauthorized();
+    const payload = await response.json().catch(() => undefined) as T | ErrorResponse | undefined;
+    if (!response.ok) {
+      const error = (payload as ErrorResponse | undefined)?.error;
+      throw new Error(error ? `${error.code} · ${error.message}` : `HTTP ${response.status}`);
+    }
+    if (!payload) throw new Error("分析 API の応答を読み込めませんでした。");
+    return { result: payload as T, version: response.headers.get("x-snapshot-version") ?? undefined };
+  }, [auth]);
+}
+
+export function useApi<T>(path: string, query?: ApiQuery, enabled = true, snapshot?: Snapshot) {
+  const request = useApiRequest();
+  const key = enabled ? apiUrl(path, query) : "";
+  const [state, setState] = useState<{
+    request: typeof request; key: string; snapshot?: Snapshot; result?: T; error?: string; version?: string;
+  }>();
 
   useEffect(() => {
     if (!key) return;
     const controller = new AbortController();
+    const { signal } = controller;
+    const scope = { request, key, snapshot };
     async function load() {
       try {
-        const init: RequestInit = { signal: controller.signal };
-        if (previewAuth) {
-          if (new URL(key).origin !== previewAuth.apiOrigin) throw new Error("接続先を確認してください。");
-          init.headers = { Authorization: `Bearer ${previewAuth.token}` };
-          init.redirect = "error";
-          init.credentials = "omit";
-        }
-        const response = await fetch(key, init);
-        if (!controller.signal.aborted && response.status === 401) previewAuth?.onUnauthorized();
-        const payload = await response.json().catch(() => undefined) as T | ErrorResponse | undefined;
-        if (!response.ok) {
-          const error = (payload as ErrorResponse | undefined)?.error;
-          throw new Error(error ? `${error.code} · ${error.message}` : `HTTP ${response.status}`);
-        }
-        if (!payload) throw new Error("分析 API の応答を読み込めませんでした。");
-        if (!controller.signal.aborted) setState({ key, result: payload as T });
+        const data = await request<T>(path, query, signal);
+        if (snapshot?.version && data.version !== snapshot.version) throw new Error(VERSION_CHANGED);
+        if (!signal.aborted) setState({ ...scope, ...data });
       } catch (error) {
-        if (!controller.signal.aborted) setState({ key, error: error instanceof Error ? error.message : String(error) });
+        if (!signal.aborted) setState({ ...scope, error: error instanceof Error ? error.message : String(error) });
       }
     }
     void load();
     return () => controller.abort();
-  }, [key, previewAuth]);
-  return state?.key === key ? state : undefined;
+  }, [key, request, snapshot]);
+  return state?.key === key && state.request === request && state.snapshot === snapshot ? state : undefined;
 }

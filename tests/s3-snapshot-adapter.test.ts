@@ -83,6 +83,7 @@ const queries: ((repository: AnalyticsRepository) => Promise<unknown>)[] = [
   (repo) => repo.getPedestrianCounts({ locationId: "SYN_CAM_01", dateFrom: "2026-05-02", dateTo: "2026-05-04", hourJst: 10 }),
   (repo) => repo.getPedestrianCounts({ hourJst: 0, coreHoursOnly: true }),
   (repo) => repo.getPedestrianCounts({ hourJst: 0, coreHoursOnly: false }),
+  (repo) => repo.getPedestrianMapMonth("2026-05"),
   (repo) => repo.getPedestrianHourlyProfile(),
   (repo) => repo.listPedestrianDates(),
   (repo) => repo.getTransitStopHourly("2026-05-04"),

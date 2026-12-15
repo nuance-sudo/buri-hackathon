@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | `GET /health` | 指定なし | `{ status: "ok", snapshotVersion, sourceMode, timezone, crs }` |
 | `GET /locations` | `locationType` は `camera`、`tram_stop`、`event_venue` のいずれか。 `areaId` は空白だけを除く非空文字列 | `AnalyticsResult<Location>` |
-| `GET /pedestrian-counts` | `locationId` は空白だけを除く非空文字列。 `dateFrom` と `dateTo` は実在する `YYYY-MM-DD` で両端を含む。 `hourJst` は先頭ゼロのない整数 0〜23。 `coreHoursOnly` は `true` または `false` | `AnalyticsResult<PedestrianCount>` |
+| `GET /pedestrian-counts` | `locationId` は空白だけを除く非空文字列。 `dateFrom` と `dateTo` は実在する `YYYY-MM-DD` で両端を含む。 `hourJst` は先頭ゼロのない整数 0〜23。 `coreHoursOnly` は `true` または `false`。地図は単独の `month=YYYY-MM` を指定 | 通常は `AnalyticsResult<PedestrianCount>`、月指定は `AnalyticsResult<PedestrianMapDay>` |
 | `GET /pedestrian-profiles` | `locationId`、`calendarDayType=weekday\|weekend_holiday`、`coreHoursOnly=true\|false` | `AnalyticsResult<PedestrianProfile>` |
 | `GET /pedestrian-dates` | `locationId`、`dateFrom`、`dateTo` | `AnalyticsResult<PedestrianDateSummary>` |
 | `GET /weather-hourly` | `dateFrom`、`dateTo`、`stationId`、`includeAuxiliary=true\|false` | `AnalyticsResult<WeatherHour>` |
@@ -55,9 +55,19 @@
 - [東京の実測版](aws-preview.md#実測版への切り替え)では非公開 S3 の固定 ZIP に収録した予測を返し、成功時は `X-Snapshot-Version` で版を示します。全 13 経路で Cognito のアクセストークンと読み取りスコープが必要です。合成版の HTTP API は共通 12 経路だけを公開します。
 - [12 月 6〜13 日の過去検証](aws-preview.md#12-月-613-日の過去検証)では `recalculated: true`、`publishedAs: "backtest"` を返します。`models[].issuedAt` は再計算時刻です。前日発行の実績と分けて集計します。
 
+### 地図の人流を月単位で読む
+
+`GET /pedestrian-counts?month=2026-05` は JST の 5 月 1 日から 31 日までを対象に、地点・日付ごとに `locationId`、`observedDateJst`、`hours` を返します。`hours` の各要素は時刻順の `[hourJst, passingCount, qualityFlag, noticeText]` です。時刻は配列内の位置で推定せず、先頭の値を読みます。未計測の `null` と計測ゼロ、品質、注記は明細と同じです。出典・データ区分は応答全体に含みます。空月は 200 と空配列、不正な年月、重複、明細の検索条件との併用は 400 です。
+
+画面はカレンダー用の日別一覧から選択日を決めて、その月の人流を取得します。月を移動すると移動先を先読みし、日付を選ぶまで地図は変えません。日付の選択と比較基準日は同じ月の進行中の通信を共有します。取得済みの月は直近 3 か月分まで画面内のメモリに保持し、失敗した取得は再試行できます。気象・電停は日別、詳細表は地点と時刻別のままです。
+
+日別一覧の `x-snapshot-version` を基準に、画面を表示中は 5 分ごととタブの再表示時に `/health` で版を確認します。変更時には一覧を読み直し、古い月のキャッシュを破棄して表示に必要な月を再取得します。認証状態の変更時にも破棄します。チーム版では予測、明細、曜日別集計、気象、電停の時刻表も版を照合します。日次 ZIP の確認時刻は Lambda の実行環境ごとに最大 60 秒ずれるため、不一致の応答は表示せず、65 秒後に再取得します。「人流を再取得」で待たずに再試行できます。
+
+配備する場合は先に API を更新し、ログイン済みの読み取り権限で月指定の 200 と版ヘッダー、通常の明細制限を確認してから画面を更新します。切り戻しは画面を先に戻します。API Gateway の経路、Cognito の設定、S3 の固定 ZIP と日次 ZIP の形式は変わりません。初回の ZIP 全体の取得と展開は従来通りで、DuckDB が指定月の必要な列を抽出します。
+
 ### 東京の実測版の取得範囲
 
-人流の `/pedestrian-counts` は全地点で最長 7 日、1 地点で最長 180 日、気象の `/weather-hourly` は最長 90 日です。いずれも `dateFrom` と `dateTo` が必要です。人流で `locationId` と `hourJst` を両方指定した場合は期間の制限を外します。 [実測版 Lambda](../src/api/toyama-lambda.ts)
+人流の `/pedestrian-counts` の明細（`month` なし）は全地点で最長 7 日、1 地点で最長 180 日、気象の `/weather-hourly` は最長 90 日です。いずれも `dateFrom` と `dateTo` が必要です。人流で `locationId` と `hourJst` を両方指定した場合は期間の制限を外します。 [実測版 Lambda](../src/api/toyama-lambda.ts)
 
 ## S3 の公開形式
 

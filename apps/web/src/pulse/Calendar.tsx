@@ -21,6 +21,7 @@ interface Props {
   selectedDate: string;
   baselineDate: string;
   onSelect: (date: string) => void;
+  onBrowseMonth: (month: string) => void;
   onFocusVenue?: (venue: Location) => void;
 }
 
@@ -32,7 +33,7 @@ function formatSessionWindow(session: EventSession): string {
   return "終日 / 時刻枠未記載";
 }
 
-export function Calendar({ days, events, venues, today, forecastDates, backtestDates = [], selectedDate, baselineDate, onSelect, onFocusVenue }: Props) {
+export function Calendar({ days, events, venues, today, forecastDates, backtestDates = [], selectedDate, baselineDate, onSelect, onBrowseMonth, onFocusVenue }: Props) {
   const byDate = useMemo(() => new Map(days.map((day) => [day.observedDateJst, day])), [days]);
   const forecastByDate = useMemo(() => new Set(forecastDates), [forecastDates]);
   const venueById = useMemo(() => new Map(venues.map((venue) => [venue.locationId, venue])), [venues]);
@@ -61,6 +62,10 @@ export function Calendar({ days, events, venues, today, forecastDates, backtestD
   }, [selectedMonth]);
 
   const month = months.includes(displayedMonth) ? displayedMonth : selectedMonth;
+  const browse = (next: string) => {
+    setMonth(next);
+    onBrowseMonth(next);
+  };
   const monthIndex = months.indexOf(month);
   const [yearNum, monthNum] = month.split("-").map(Number);
   const firstWeekday = new Date(Date.UTC(yearNum, monthNum - 1, 1)).getUTCDay();
@@ -76,7 +81,7 @@ export function Calendar({ days, events, venues, today, forecastDates, backtestD
           className="cal-step"
           aria-label="前の月"
           disabled={monthIndex <= 0}
-          onClick={() => monthIndex > 0 && setMonth(months[monthIndex - 1])}
+          onClick={() => monthIndex > 0 && browse(months[monthIndex - 1])}
         >
           ‹
         </button>
@@ -84,7 +89,7 @@ export function Calendar({ days, events, venues, today, forecastDates, backtestD
           className="cal-month-select"
           aria-label="表示する月"
           value={month}
-          onChange={(event) => setMonth(event.target.value)}
+          onChange={(event) => browse(event.target.value)}
         >
           {months.map((item) => {
             const [y, m] = item.split("-");
@@ -96,7 +101,7 @@ export function Calendar({ days, events, venues, today, forecastDates, backtestD
           className="cal-step"
           aria-label="次の月"
           disabled={monthIndex < 0 || monthIndex >= months.length - 1}
-          onClick={() => monthIndex >= 0 && monthIndex < months.length - 1 && setMonth(months[monthIndex + 1])}
+          onClick={() => monthIndex >= 0 && monthIndex < months.length - 1 && browse(months[monthIndex + 1])}
         >
           ›
         </button>

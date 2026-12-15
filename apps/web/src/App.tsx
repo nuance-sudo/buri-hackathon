@@ -2,7 +2,7 @@ import { Playback, usePlayback } from "./pulse/Playback.js";
 import { cityWeather, usableReadings } from "./pulse/weather.js";
 import { useEffect, useMemo, useState } from "react";
 import type {
-  AnalyticsResult, Event, Location, LocationContextResult, PedestrianCount, PedestrianDateSummary,
+  AnalyticsResult, Event, Location, LocationContextResult, PedestrianCount,
   PedestrianProfile, TramAccess, TramNetwork, TransitHourResponse, WeatherHour,
 } from "../../../src/contracts/models.js";
 import type { ForecastResponse } from "../../../src/contracts/forecast.js";
@@ -13,7 +13,8 @@ import { forecastAreas } from "./forecast/areas.js";
 import type { ForecastTarget } from "./forecast/areas.js";
 import { ForecastTimeline } from "./forecast/ForecastTimeline.js";
 import { displayForecastDays, isBacktestDay, withCameraReadings } from "./forecast/analysis.js";
-import { useApi, usePreviewLogout } from "./api/client.js";
+import { useDayCounts, usePedestrianCalendar } from "./api/pedestrian-month.js";
+import { useApi, usePreviewLogout, VERSION_CHANGED } from "./api/client.js";
 import { averageSlots, difference, fmt, measuredSlots, slotAt, uniqueSources } from "./pulse/analysis.js";
 import { initialBasemap } from "./pulse/basemaps.js";
 import type { Basemap } from "./pulse/basemaps.js";
@@ -53,15 +54,16 @@ export function App() {
   const [primaryId, setPrimary] = useState("");
   const [forecastArea, setForecastArea] = useState<string | null>("1");
   const [today] = useState(() => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date()));
-  const dates = useApi<AnalyticsResult<PedestrianDateSummary>>("pedestrian-dates");
+  const { dates, cache, prefetch, reload } = usePedestrianCalendar();
   const dayList = dates?.result?.items ?? [];
   const [selectedDate, setDate] = useState(isIsoDate(fixedDate) ? fixedDate : undefined);
   const latest = teamPreview ? [...dayList].reverse().find(day => day.validLocationCount > 0) : undefined;
   const date = selectedDate ?? latest?.observedDateJst ?? today;
-  const dateReady = !teamPreview || Boolean(selectedDate || dates);
+  const snapshot = teamPreview ? dates : undefined;
+  const dateReady = !teamPreview || Boolean(snapshot?.version);
   const showForecast = !teamPreview || dates?.result?.dataClassification === "observed";
   const [layer, setLayer] = useState<ForecastLayer>("predicted");
-  const forecast = useApi<ForecastResponse>("forecast", undefined, showForecast);
+  const forecast = useApi<ForecastResponse>("forecast", undefined, showForecast, snapshot);
   const days = useMemo(() => displayForecastDays(forecast?.result?.days ?? []), [forecast?.result]);
   const forecastDates = useMemo(() => days.map(day => day.day), [days]);
   const [mode, setMode] = useState<Mode>("pulse");
@@ -85,7 +87,7 @@ export function App() {
   const venues = venueLocations?.result?.items ?? emptySites;
   const eventList = eventsApi?.result?.items ?? [];
   const published = dayMode === "date" ? days.find(day => day.day === date) : undefined;
-  const counts = useApi<AnalyticsResult<PedestrianCount>>("pedestrian-counts", sameDay(date), dateReady && dayMode === "date");
+  const counts = useDayCounts(cache, date, dateReady && dayMode === "date");
   const daily = useMemo(() => {
     if (!published?.sites.some(row => sites.some(s => s.locationId === row.locationId))) return;
     return counts?.result ? withCameraReadings(published, counts.result.items) : published;
@@ -120,19 +122,19 @@ export function App() {
     areaId: primary.areaId, locationId: primary.locationId, name: primary.displayName,
     predictions: reading?.predictions.latest ?? emptyHours, observations: reading?.observations ?? null,
   });
-  const baseline = useApi<AnalyticsResult<PedestrianCount>>("pedestrian-counts", sameDay(baselineDate),
+  const baseline = useDayCounts(cache, baselineDate,
     !daily && Boolean(baselineDate) && mode === "difference" && dayMode === "date" && baselineDate !== date);
-  const profiles = useApi<AnalyticsResult<PedestrianProfile>>("pedestrian-profiles", { coreHoursOnly: false }, dayMode !== "date");
-  const weather = useApi<AnalyticsResult<WeatherHour>>("weather-hourly", sameDay(date), dateReady && dayMode === "date");
+  const profiles = useApi<AnalyticsResult<PedestrianProfile>>("pedestrian-profiles", { coreHoursOnly: false }, dateReady && dayMode !== "date", snapshot);
+  const weather = useApi<AnalyticsResult<WeatherHour>>("weather-hourly", sameDay(date), dateReady && dayMode === "date", snapshot);
   const context = useApi<LocationContextResult>("location-context", { radiusM: radius }, Boolean(sites.length));
   const rows = useApi<AnalyticsResult<PedestrianCount>>("pedestrian-counts", { locationId: primary?.locationId, hourJst: hour },
-    Boolean(primary) && drawer && tab === "details");
+    dateReady && Boolean(primary) && drawer && tab === "details", snapshot);
   const tramStops = useApi<AnalyticsResult<Location>>("locations", { locationType: "tram_stop" });
   const tramNetwork = useApi<AnalyticsResult<TramNetwork>>("transit-network");
   const tramDate = tramReferenceDate(date, dayMode, dayList);
   // Local snapshots only materialize schedules for their observation dates.
   const hasSchedule = dayList.some(day => day.observedDateJst === tramDate);
-  const tramHourly = useApi<AnalyticsResult<TransitHourResponse>>("transit-stop-hourly", { date: tramDate }, hasSchedule);
+  const tramHourly = useApi<AnalyticsResult<TransitHourResponse>>("transit-stop-hourly", { date: tramDate }, hasSchedule, snapshot);
   const primaryAccess = useApi<AnalyticsResult<TramAccess>>("location-tram-access", { cameraLocationId: primary?.locationId },
     Boolean(primary));
   const comparisonAccess = useApi<AnalyticsResult<TramAccess>>("location-tram-access", { cameraLocationId: other?.locationId },
@@ -211,7 +213,16 @@ export function App() {
 
   const answers = [locations, venueLocations, eventsApi, dates, counts, baseline, profiles, weather, context, rows,
     tramStops, tramNetwork, tramHourly, primaryAccess, comparisonAccess];
-  const errors = [...new Set(answers.flatMap((answer) => answer?.error ? [answer.error] : []))];
+  const errors = [...new Set([...answers, teamPreview ? forecast : undefined].flatMap((answer) => answer?.error ? [answer.error] : []))];
+  const mismatched = errors.includes(VERSION_CHANGED);
+  const canReload = mismatched || dates?.error || counts?.error || baseline?.error || (teamPreview && forecast?.error);
+  // Warm Lambda environments can lag a publication for 60 seconds. Retry once per index.
+  useEffect(() => {
+    if (!mismatched) return;
+    const timer = window.setTimeout(reload, 65_000);
+    return () => window.clearTimeout(timer);
+  }, [mismatched, reload]);
+
   const sources = uniqueSources(answers.flatMap((answer) => answer?.result?.provenance ?? []));
   const hourlyWeather = useMemo(() => usableReadings(weather?.result?.items?.filter(
     row => row.observedDateJst === date && row.hourJst === hour) ?? []), [weather?.result, date, hour]);
@@ -267,7 +278,10 @@ export function App() {
         {logout && <button type="button" className="preview-logout" onClick={logout}>ログアウト</button>}
       </div>
     </header>
-    {errors.map((error) => <p key={error} className="api-error" role="alert">{error}</p>)}
+    {errors.length > 0 && <div className="api-error">
+      {errors.map(error => <p key={error} role="alert">{error}</p>)}
+      {canReload && <button type="button" onClick={reload}>人流を再取得</button>}
+    </div>}
     <main className="workspace" data-forecast={Boolean(daily)}>
       <aside className="sidebar" aria-label="地図の表示設定">
         <section className="day-settings">
@@ -295,7 +309,7 @@ export function App() {
                   <Calendar days={dayList} events={eventList} venues={venues} selectedDate={date} baselineDate={daily ? "" : baselineDate}
                     today={today} forecastDates={forecastDates}
                     backtestDates={days.filter(isBacktestDay).map(day => day.day)}
-                    onSelect={chooseDate} onFocusVenue={focusVenue} />
+                    onSelect={chooseDate} onBrowseMonth={prefetch} onFocusVenue={focusVenue} />
                   {!daily && dayList.length > 0 && <label>比較基準日<select aria-label="比較基準日" value={baselineDate} onChange={(event) => setBaselineChoice(event.target.value)}>
                     {[...dayList].reverse().map((day) => <option key={day.observedDateJst} value={day.observedDateJst}>
                       {day.observedDateJst}（{day.dayOfWeekJa}）</option>)}

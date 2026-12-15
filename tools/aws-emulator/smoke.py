@@ -223,6 +223,15 @@ def check_responses(endpoint, tls, version):
     ]:
         error(path, 400, "INVALID_QUERY_PARAMETER", query)
         error(path, 405, "METHOD_NOT_ALLOWED", method="POST")
+    monthly, header = get("/pedestrian-counts", query={"month": "2026-05"})
+    slots = {(day["observedDateJst"], hour): (count, quality)
+             for day in monthly["items"] if day["locationId"] == "SYN_CAM_01"
+             for hour, count, quality, _notice in day["hours"]}
+    require(header == version and all(day["observedDateJst"].startswith("2026-05-") for day in monthly["items"])
+            and [slots[(f"2026-05-0{day}", 10)] for day in (2, 3, 4)] == [
+                (None, "missing_source_file"), (0, "all_zero_unannotated"), (15, "ok"),
+            ], "Incorrect monthly map response")
+    error("/pedestrian-counts", 400, "INVALID_QUERY_PARAMETER", {"month": "2026-05", "locationId": "SYN_CAM_01"})
     if version == "v2":
         return
 

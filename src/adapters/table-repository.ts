@@ -5,7 +5,7 @@ import { camelCaseRow } from "../contracts/models.js";
 import type {
   AnalyticsResult, CalendarDayType, Event, EventSession, Location, LocationContextItem, LocationContextResult,
   LocationMeshFeature, LocationUrbanStructure, MeshProfileItem, PedestrianCount, PedestrianDateSummary,
-  PedestrianProfile, Provenance,
+  PedestrianMapDay, PedestrianMapRow, PedestrianProfile, Provenance,
   RippleComparison, SourcedRow, TramAccess, TramNetwork, TransitHour, WeatherHour,
 } from "../contracts/models.js";
 import { EXTENSION_UNAVAILABLE, MESH_NOTE, TRAM_NETWORK_UNAVAILABLE, URBAN_NOTE, extensionProvenance, tramNetworkProvenance } from "./extensions.js";
@@ -53,8 +53,8 @@ export abstract class TableAnalyticsRepository implements InspectableSnapshot {
     return this.selectRows(name);
   }
 
-  private async models<T>(table: string, filters?: Filter[], orderBy?: readonly string[]): Promise<T[]> {
-    const rows = await this.selectRows(table, filters, orderBy);
+  private async models<T>(table: string, filters?: Filter[], orderBy?: readonly string[], columns?: readonly string[]): Promise<T[]> {
+    const rows = await this.selectRows(table, filters, orderBy, columns);
     // The table's physical schema is independently checked by parity.
     return rows.map((row) => camelCaseRow(row) as T);
   }
@@ -101,6 +101,30 @@ export abstract class TableAnalyticsRepository implements InspectableSnapshot {
       ["is_core_observation_hour", "=", filter.coreHoursOnly ? true : undefined],
     ]);
     return this.result(items, ["pedestrian"], [PEDESTRIAN_NOTE], true);
+  }
+
+  async getPedestrianMapMonth(month: string): Promise<AnalyticsResult<PedestrianMapDay>> {
+    const dateFrom = parseDate(`${month}-01`);
+    const lastDay = new Date(`${dateFrom}T00:00:00Z`);
+    lastDay.setUTCMonth(lastDay.getUTCMonth() + 1, 0);
+    const dateTo = lastDay.toISOString().slice(0, 10);
+    const rows = await this.models<PedestrianMapRow & Pick<SourcedRow, "dataClassification" | "sourceId" | "datasetVersion">>(
+      "fact_pedestrian_hourly", dates("observed_date_jst", { dateFrom, dateTo }), undefined,
+      ["location_id", "observed_date_jst", "hour_jst", "passing_count", "quality_flag", "notice_text",
+        "data_classification", "source_id", "dataset_version"],
+    );
+    const envelope = await this.result(rows, ["pedestrian"], [PEDESTRIAN_NOTE], true);
+    const days: (Omit<PedestrianMapDay, "hours"> & { hours: PedestrianMapDay["hours"][number][] })[] = [];
+    for (const row of rows) {
+      // The table's primary key orders its rows by location, date, and hour.
+      let day = days.at(-1);
+      if (day?.locationId !== row.locationId || day.observedDateJst !== row.observedDateJst) {
+        day = { locationId: row.locationId, observedDateJst: row.observedDateJst, hours: [] };
+        days.push(day);
+      }
+      day.hours.push([row.hourJst, row.passingCount, row.qualityFlag, row.noticeText]);
+    }
+    return { ...envelope, items: days };
   }
 
   async getPedestrianHourlyProfile({ locationId, coreHoursOnly = true, calendarDayType }: ProfileFilter = {}): Promise<AnalyticsResult<PedestrianProfile>> {
