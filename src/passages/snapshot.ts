@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { DuckDBTimestampTZValue } from "@duckdb/node-api";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import type { TableContract } from "../contracts/schemas.js";
-import { createTable, tableEntry } from "../adapters/fixture-builder.js";
+import { createTable, tableEntry } from "../adapters/parquet-writer.js";
 import { connect, copyParquet, readJson, sha256, writeJson } from "../adapters/storage.js";
 import type { Row } from "../adapters/storage.js";
 import { SCHEMA_VERSION, TIMEZONE } from "../contracts/constants.js";

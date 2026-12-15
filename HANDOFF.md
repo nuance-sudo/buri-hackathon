@@ -18,6 +18,8 @@
 
 ## 展示用プレビュー
 
+**12 月 15 日更新**　14 日分の実測を東京のプレビューに反映した。人流と予測は[毎朝 08:40 に更新](docs/aws-preview.md#毎朝の人流更新)する。画面ファイルは従来どおり手動配備する。再配備で `dailyBucket` を省くと自動更新を解除するため注意する。以下は 14 日の配備時点の記録。
+
 12 月 14 日に東京の ToyamaPulsePreview を TypeScript CDK で配備した。画面は Amplify に手動配備し、API Gateway の全 13 経路は Cognito で認証する。Node.js 24 Lambda が DuckDB で非公開 S3 の固定 ZIP 内の Parquet を読み取る。ログイン後に国土地理院の背景地図、富山市 27 地点、路面電車 39 電停を確認済み。 [配備と停止](docs/aws-preview.md) · [PR #71](https://github.com/nuance-sudo/buri-hackathon/pull/71)
 
 人流実測は 12 月 13 日までで、14 日の前日発行版を収録している。6〜13 日は未補正の Small で再計算した「過去検証」として地図に表示し、事前発行分と分けて集計する。プレビューは日次予測とは独立して手動で更新する。12 月 15 日に東京で合成入力を 2 回集計し、試験用 S3 で破損版の拒否と切り戻しを確認して撤収した。固定 ZIP を使う[通信断の再演手順](docs/aws-rehearsal.md)を #15 に引き継ぐ。稼働中のプレビューの切り戻し、PR 別の環境分離、Web Functions との比較、会場端末での通信全断からの再演は引き続き確認する。 [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) · [予測地図 #35](https://github.com/nuance-sudo/buri-hackathon/issues/35) · [PR #68](https://github.com/nuance-sudo/buri-hackathon/pull/68)

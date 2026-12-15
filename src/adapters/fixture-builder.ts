@@ -3,18 +3,18 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSy
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
-import type { DuckDBConnection } from "@duckdb/node-api";
-import { CORE_HOURS, CRS, GOVERNANCE_NOTES, SCHEMA_VERSION, TIMEZONE, hourStart } from "../contracts/constants.js";
+import { createTable, datetimeRows, tableEntry, upsert } from "./parquet-writer.js";
+import { CRS, GOVERNANCE_NOTES, SCHEMA_VERSION, TIMEZONE } from "../contracts/constants.js";
 import { DataClassification, LocationType } from "../contracts/enums.js";
-import { TABLES, TYPE_MAPPINGS, columnMetadata, sparkSchema } from "../contracts/schemas.js";
-import type { TableContract } from "../contracts/schemas.js";
+import { TABLES, sparkSchema } from "../contracts/schemas.js";
+export { createTable, tableEntry, upsert } from "./parquet-writer.js";
 import { populateMarts } from "./marts.js";
 import { Feed, auxiliaryWeather, eventRows, parseDate, parsePedestrian, pedigree, primaryWeather,
-  transitHours, weekday } from "./normalization.js";
+  transitHours } from "./normalization.js";
 import type { RawEvent, SourceIdentity } from "./normalization.js";
-import type { GenerationMetadata, SnapshotManifest, TableDeclaration } from "./ports.js";
-import { FABRIC_MANIFEST, LOCAL_MANIFEST, bindParameters, connect, copyParquet, readJson, select, sha256, sqlString, writeJson } from "./storage.js";
-import type { Cell, Row } from "./storage.js";
+import type { GenerationMetadata, SnapshotManifest } from "./ports.js";
+import { FABRIC_MANIFEST, LOCAL_MANIFEST, connect, copyParquet, readJson, select, sha256, sqlString, writeJson } from "./storage.js";
+import type { Row } from "./storage.js";
 
 export const DEFAULT_SOURCE = fileURLToPath(new URL("../../data/fixtures/synthetic/lakehouse/", import.meta.url));
 
@@ -150,61 +150,6 @@ export function silverRows(root: string): { rows: Record<string, Row[]>; generat
         route_types: [...new Set(feed.routes.map((route) => Number(route.route_type)))].sort((a, b) => a - b),
       })),
     },
-  };
-}
-
-function datetimeRows(days: string[], holidays: Set<string>): Row[] {
-  return days.flatMap((day) => {
-    const dow = weekday(day);
-    const weekend = dow === 0 || dow === 6;
-    const holiday = holidays.has(day);
-    return Array.from({ length: 24 }, (_, hour) => ({
-      observed_at_jst: hourStart(day, hour), date_jst: day, hour_jst: hour,
-      day_of_week_iso: dow || 7, day_of_week_ja: "日月火水木金土"[dow],
-      is_weekend: weekend, is_national_holiday: holiday,
-      calendar_day_type: weekend || holiday ? "weekend_holiday" : "weekday",
-      is_core_observation_hour: CORE_HOURS.includes(hour),
-    }));
-  });
-}
-
-export async function createTable(db: DuckDBConnection, table: TableContract): Promise<void> {
-  const columns = table.columns.map((column) =>
-    `${column.name} ${TYPE_MAPPINGS[column.logicalType].duckdb}${column.nullable ? "" : " NOT NULL"}`,
-  );
-  columns.push(`PRIMARY KEY (${table.primaryKey.join(", ")})`);
-  await db.run(`CREATE TABLE ${table.name} (${columns.join(", ")})`);
-}
-
-export async function upsert(db: DuckDBConnection, table: TableContract, rows: Row[]): Promise<void> {
-  const names = table.columns.map((column) => column.name);
-  const unique = new Map<string, Cell[]>();
-  for (const row of rows) {
-    if (Object.keys(row).length !== names.length || names.some((name) => !Object.hasOwn(row, name))) {
-      throw new Error(`Unexpected fields for ${table.name}: ${Object.keys(row).join(", ")}`);
-    }
-    const key = JSON.stringify(table.primaryKey.map((name) => row[name]));
-    const values = names.map((name) => row[name]);
-    if (unique.has(key) && !isDeepStrictEqual(unique.get(key), values)) {
-      throw new Error(`Conflicting source records for ${table.name} ${key}; resolve the source version first`);
-    }
-    unique.set(key, values);
-  }
-
-  const placeholders = "(" + names.map(() => "?").join(", ") + ")";
-  const records = [...unique.values()];
-  const batchSize = 64;
-  for (let offset = 0; offset < records.length; offset += batchSize) {
-    const batch = records.slice(offset, offset + batchSize);
-    await db.run(`INSERT OR REPLACE INTO ${table.name} VALUES ${batch.map(() => placeholders).join(", ")}`,
-      ...bindParameters(batch.flat()));
-  }
-}
-
-export function tableEntry(table: TableContract, paths: string[], root: string, count: number): TableDeclaration {
-  return {
-    layer: table.layer, primary_key: table.primaryKey, columns: table.columns.map(columnMetadata),
-    row_count: count, files: Object.fromEntries(paths.map((path) => [relative(root, path), sha256(path)])),
   };
 }
 

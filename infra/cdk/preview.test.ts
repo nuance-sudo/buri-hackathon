@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { App } from "aws-cdk-lib";
-import { Template } from "aws-cdk-lib/assertions";
+import { Match, Template } from "aws-cdk-lib/assertions";
 import { ToyamaPulseApiStack } from "./toyama-pulse-api-stack";
 
 function testAssets(t: TestContext) {
@@ -19,9 +19,9 @@ function testAssets(t: TestContext) {
   return root;
 }
 
-function previewTemplate(assetRoot: string, toyamaSha256?: string) {
+function previewTemplate(assetRoot: string, toyamaSha256?: string, dailyBucket?: string) {
   return Template.fromStack(new ToyamaPulseApiStack(new App(), "TestPreview", {
-    emulator: false, preview: true, env: { region: "ap-northeast-1" }, assetRoot, toyamaSha256,
+    emulator: false, preview: true, env: { region: "ap-northeast-1" }, assetRoot, toyamaSha256, dailyBucket,
   }));
 }
 
@@ -129,4 +129,75 @@ test("the observed-data preview requires preview mode and a lowercase SHA-256", 
   assert.throws(() => new ToyamaPulseApiStack(new App(), "WrongMode", {
     emulator: true, assetRoot: assets, toyamaSha256: "a".repeat(64),
   }), /toyamaSha256/);
+});
+
+test("dailyBucket adds an isolated refresh function and schedule only when requested", (t) => {
+  const assets = testAssets(t);
+  const sha256 = "0123456789abcdef".repeat(4);
+  const version = `toyama-${sha256.slice(0, 16)}`;
+  const base = previewTemplate(assets, sha256);
+  base.resourceCountIs("AWS::Lambda::Function", 1);
+  base.resourceCountIs("AWS::Scheduler::Schedule", 0);
+  assert.deepEqual(base.findOutputs("RefreshFunctionName"), {});
+
+  const template = previewTemplate(assets, sha256, "source-daily-bucket");
+  template.resourceCountIs("AWS::Lambda::Function", 2);
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Handler: "refresh.handler", Runtime: "nodejs24.x", Architectures: ["x86_64"],
+    MemorySize: 2048, Timeout: 180,
+    Environment: { Variables: {
+      DAILY_BUCKET: "source-daily-bucket", DAILY_KEY: "daily/preview.zip", TOYAMA_SHA256: sha256,
+      SNAPSHOT_BUCKET: Match.anyValue(),
+    } },
+  });
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Handler: "index.handler", Environment: { Variables: { DAILY_KEY: "daily/preview.zip" } },
+  });
+  template.resourceCountIs("AWS::Logs::LogGroup", 2);
+  template.hasResourceProperties("AWS::Logs::LogGroup", { RetentionInDays: 7 });
+
+  const functions = template.findResources("AWS::Lambda::Function");
+  const roles = Object.values(functions).map((fn) => JSON.stringify(fn.Properties.Role));
+  assert.equal(new Set(roles).size, 2);
+  const refresh = Object.values(functions).find((fn) => fn.Properties.Handler === "refresh.handler")!;
+  assert.equal(Object.values(functions).filter((fn) => fn.Properties.Environment.Variables.DAILY_BUCKET).length, 1);
+  assert.equal(refresh.Properties.Environment.Variables.TOYAMA_SHA256, sha256);
+
+  const statements = Object.values(template.findResources("AWS::IAM::Policy"))
+    .flatMap((policy) => policy.Properties.PolicyDocument.Statement);
+  const text = JSON.stringify(statements);
+  assert.match(text, /source-daily-bucket\/forecast\/state\.zip/);
+  assert.match(text, new RegExp(`snapshots/${version}/preview\\.zip`));
+  assert.match(text, /s3:GetObject.*s3:PutObject|"s3:GetObject","s3:PutObject"/);
+  assert.equal(text.match(/daily\/preview\.zip/g)?.length, 2);
+  assert.doesNotMatch(text, /"s3:(ListBucket|\*)"/);
+
+  template.hasResourceProperties("AWS::Scheduler::Schedule", {
+    ScheduleExpression: "cron(40 8 * * ? *)",
+    ScheduleExpressionTimezone: "Asia/Tokyo",
+    EndDate: "2027-01-12T01:00:00.000Z",
+    FlexibleTimeWindow: { Mode: "OFF" },
+    Target: {
+      Arn: Match.anyValue(), RoleArn: Match.anyValue(),
+      RetryPolicy: { MaximumRetryAttempts: 1, MaximumEventAgeInSeconds: 3600 },
+    },
+  });
+  template.hasResourceProperties("AWS::IAM::Role", {
+    AssumeRolePolicyDocument: { Statement: [Match.objectLike({
+      Principal: { Service: "scheduler.amazonaws.com" },
+    })] },
+  });
+  assert.ok(template.findOutputs("RefreshFunctionName").RefreshFunctionName);
+});
+
+test("dailyBucket requires preview mode, a fixed archive and a valid bucket name", (t) => {
+  const assets = testAssets(t);
+  const sha256 = "a".repeat(64);
+  assert.throws(() => previewTemplate(assets, undefined, "source-daily-bucket"), /dailyBucket/);
+  for (const invalid of ["", "UPPER", "a..b", "ab", "-bad", "192.168.0.1"]) {
+    assert.throws(() => previewTemplate(assets, sha256, invalid), /dailyBucket/);
+  }
+  assert.throws(() => new ToyamaPulseApiStack(new App(), "NoPreview", {
+    emulator: false, assetRoot: assets, toyamaSha256: sha256, dailyBucket: "source-daily-bucket",
+  }), /toyamaSha256|dailyBucket/);
 });
