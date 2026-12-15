@@ -19,9 +19,9 @@ function parseCsv(text) {
   return rows;
 }
 
-for (const dataset of ["synthetic", "sogawa"]) {
-  const real = dataset === "sogawa";
-  const dataUrl = new URL(real ? "../public/data/sogawa/" : "../public/data/", import.meta.url);
+for (const dataset of ["synthetic", "sogawa", "district"]) {
+  const real = dataset !== "synthetic";
+  const dataUrl = new URL(real ? `../public/data/${dataset}/` : "../public/data/", import.meta.url);
   const [data, manifest, surveyText] = await Promise.all([
     readFile(new URL("buildings.geojson", dataUrl), "utf8").then(JSON.parse),
     readFile(new URL("manifest.json", dataUrl), "utf8").then(JSON.parse),
@@ -80,7 +80,11 @@ for (const dataset of ["synthetic", "sogawa"]) {
     } else {
       assert.ok(Number.isFinite(p.height_m) && p.height_m > 0);
       assert.notEqual(p.method, "unknown");
-      if (real) {
+      if (dataset === "district" && p.method === "open_dataset") {
+        assert.equal(p.source_url, p.footprint_source_url);
+        assert.equal(p.height_source_id, p.footprint_source_id);
+        assert.equal(p.verification_status, "needs_review");
+      } else if (real) {
         assert.equal(p.method, "official_document");
         assert.ok(sources.has(p.height_source_id));
         assert.equal(p.source_url, sources.get(p.height_source_id).source_url);
@@ -115,13 +119,23 @@ for (const dataset of ["synthetic", "sogawa"]) {
     assert.ok(manifest.attribution.includes("OpenStreetMap"));
     assert.ok(Date.parse(manifest.osm_base_timestamp) <= Date.parse(manifest.accessed_at));
     assert.equal(manifest.metrics.missing_heights, missing);
-    assert.equal(manifest.metrics.documented_heights, ids.size - missing);
+    assert.equal(manifest.metrics.documented_heights + (manifest.metrics.osm_only_heights ?? 0), ids.size - missing);
     assert.equal(manifest.metrics.field_measured_heights, 0);
     assert.ok(!methods.has("fixture_value"));
   } else {
     assert.deepEqual([...methods].sort(), ["fixture_value", "floors_estimate", "unknown"]);
   }
   const original = structuredClone(data);
+  if (dataset === "district") {
+    const preview = renderCollection(data, 6, 3.5).features;
+    const byId = id => preview.find(f => f.id === "osm-way-" + id).properties;
+    assert.equal(byId(198235103).render_height_m, 35); // Dormy, 10 floors
+    assert.equal(byId(199142931).render_height_is_fallback, true); // ambiguous hotel wing
+    assert.equal(byId(1117992874).render_height_m, 52.42);
+    assert.equal(byId(199752760).render_height_m, 57.21);
+    assert.equal(preview.filter(f => f.properties.render_method === "floors_estimate").length, 27);
+    assert.equal(preview.filter(f => f.properties.render_height_is_fallback).length, 31);
+  }
   const rendered = renderCollection(data, manifest.rendering.fallback_height_m);
   assert.deepEqual(data, original, "Rendering must preserve original values and geometry");
   for (const [i, feature] of rendered.features.entries()) {

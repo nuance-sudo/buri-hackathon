@@ -18,6 +18,7 @@ export interface BuildingProperties {
   verification_status: VerificationStatus;
   height_reference: string | null;
   notes: string;
+  estimate_blocked?: boolean;
   address?: string;
   address_is_area_only?: boolean;
   height_source_id?: string | null;
@@ -92,16 +93,22 @@ export function collectionBounds(data: BuildingCollection): [number, number, num
   return [Math.min(...longitude), Math.min(...latitude), Math.max(...longitude), Math.max(...latitude)];
 }
 
-export function renderCollection(data: BuildingCollection, fallbackHeight: number) {
+export function previewHeight(p: BuildingProperties, fallback: number, perFloor: number) {
+  if (p.height_m !== null) return { render_height_m: p.height_m, render_method: p.method };
+  if (p.data_classification === "real_building_pilot" && !p.estimate_blocked && p.num_floors && perFloor > 0) {
+    return { render_height_m: p.num_floors * perFloor, render_method: "floors_estimate" as const };
+  }
+  return { render_height_m: fallback, render_method: "unknown" as const };
+}
+
+export function renderCollection(data: BuildingCollection, fallbackHeight: number, perFloor = 0) {
   return {
     type: "FeatureCollection" as const,
-    features: data.features.map((feature) => ({
-      ...feature,
-      properties: {
-        ...feature.properties,
-        render_height_m: feature.properties.height_m ?? fallbackHeight,
-        render_height_is_fallback: feature.properties.height_m === null,
-      },
-    })),
+    features: data.features.map(feature => {
+      const view = previewHeight(feature.properties, fallbackHeight, perFloor);
+      return { ...feature, properties: {
+        ...feature.properties, ...view, render_height_is_fallback: view.render_method === "unknown",
+      }};
+    }),
   };
 }
