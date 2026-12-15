@@ -59,6 +59,7 @@ export interface DataSource {
 export interface Manifest {
   dataset_id: string;
   zones?: Exclude<import("maplibre-gl").GeoJSONSourceSpecification["data"], string>;
+  sites?: Exclude<import("maplibre-gl").GeoJSONSourceSpecification["data"], string>;
   streets?: Exclude<import("maplibre-gl").GeoJSONSourceSpecification["data"], string>;
   title?: string;
   description?: string;

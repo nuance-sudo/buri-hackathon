@@ -1,6 +1,6 @@
 # 総曲輪一〜四丁目の3D地図
 
-[制作ビューア](map-lab-cloud.md)の初期データ。オフライン表示は `?dataset=town&basemap=offline` を指定する。丁目ボタンで地図と一覧を絞り込める。調査用CSVは全丁目を収録する。
+[制作ビューア](map-lab-cloud.md)の選択データ（初期表示は[PULSE 27地点](pulse-buildings.md)）。オフライン表示は `?dataset=town&basemap=offline` を指定する。丁目ボタンで地図と一覧を絞り込める。調査用CSVは全丁目を収録する。
 
 | 対象 | 輪郭 | 公表高さ（概数含む） | 階数のみ | 両方未確認 |
 | --- | ---: | ---: | ---: | ---: |

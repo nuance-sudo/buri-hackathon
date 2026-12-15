@@ -5,6 +5,8 @@
   "type": "module",
   "engines": { "node": ">=24" },
   "scripts": {
+    "predev": "node ../../tools/map-lab/build-pulse.mjs",
+    "prebuild": "node ../../tools/map-lab/build-pulse.mjs",
     "dev": "vite",
     "preview": "vite preview",
     "generate:sogawa": "node ../../tools/map-lab/build-sogawa.ts --write",
