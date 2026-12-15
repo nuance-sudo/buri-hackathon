@@ -1,0 +1,2 @@
+building_id,name,longitude,latitude,priority,missing_fields,required_view,survey_status,observed_at,photo_ref,photo_direction_deg,num_floors,measured_height_m,measurement_method,notes
+SYN-003,合成建物 C,137.2135,36.69502,P1,height_m;num_floors,正面・側面の階数と屋上が分かる方向,未調査,,,,,,,環境確認用の架空建物。現地調査の対象ではありません。

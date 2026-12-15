@@ -1,0 +1,80 @@
+{
+  "generated_at_utc": "2026-12-14T23:59:42.202Z",
+  "source_snapshot_utc": "2026-06-01T08:52:28Z",
+  "method": "Local WGS84 tangent-plane linear projection; earcut triangulation; pairwise convex triangle clipping; sum non-overlapping triangle intersection areas.",
+  "projection": {
+    "origin_lon_lat": [
+      137.212,
+      36.69
+    ],
+    "east_m_per_degree": 89371.72121073726,
+    "north_m_per_degree": 110971.84166696132,
+    "notes": "Local approximation for this sub-kilometre area; areas are not cadastral measurements."
+  },
+  "dependencies": {
+    "earcut": "3.2.4",
+    "node": "v24.24.0"
+  },
+  "sanity_checks": [
+    "overlapping squares => 1 m²",
+    "edge-touching squares => 0 m²",
+    "identical squares => 4 m²",
+    "each triangulation area matches its polygon shoelace area"
+  ],
+  "candidate_count": 10,
+  "pair_count": 45,
+  "positive_overlap_pair_count": 0,
+  "overlaps": [],
+  "shared_boundary_contacts": [
+    {
+      "ids": [
+        "osm-way-540901895",
+        "osm-way-540901899"
+      ],
+      "names": [
+        "グンゼスポーツ富山レガートスクエア",
+        "富山調理製菓専門学校"
+      ],
+      "overlap_approx_m2": 0,
+      "segments": [
+        {
+          "endpoints_lon_lat": [
+            [
+              137.2102098,
+              36.6907285
+            ],
+            [
+              137.2101735,
+              36.6910754
+            ]
+          ],
+          "length_approx_m": 38.633
+        }
+      ],
+      "status": "edge_adjacent_without_positive_area_overlap"
+    }
+  ],
+  "deferred_geometry_comparison": {
+    "ids": [
+      "way/461733093",
+      "way/461733092"
+    ],
+    "names": [
+      "ユウタウン",
+      "一番町スクエアビル"
+    ],
+    "area_approx_m2": [
+      2699.029,
+      672.435
+    ],
+    "overlap_approx_m2": 0,
+    "overlap_percent_of_feature_area": [
+      0,
+      0
+    ],
+    "status": "excluded_from_candidates_pending_building_part_match"
+  },
+  "input": "選択したOSM輪郭10棟（原座標）および保留2輪郭",
+  "raw_response_sha256": "017346f9c9cf2c98b734b48b40b26410f36a9abe5579ea5a2d93082605a69eaf",
+  "scope_note": "一回の形状レビュー記録。現地の実体・境界・測量精度の検証ではない。"
+}

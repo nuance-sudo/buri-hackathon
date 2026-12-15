@@ -179,7 +179,18 @@ export function App() {
     dates?.result?.dataClassification ?? locations?.result?.dataClassification;
   const synthetic = classification === "synthetic_fixture";
   const classNames = (typeof classification === "string" ? [classification] : classification ?? []).map((type) => classes[type] ?? type);
-  const basemap = mapChoice ?? initialBasemap(params.get("basemap"), import.meta.env.VITE_DEFAULT_BASEMAP, synthetic);
+  const initialMap = initialBasemap(params.get("basemap"), import.meta.env.VITE_DEFAULT_BASEMAP, synthetic);
+  const [city, setCity] = useState(initialMap === "city-3d");
+  const [cityView, setCityView] = useState<"flat" | "tilted">("tilted");
+  const background = mapChoice ?? (initialMap === "city-3d" ? "gsi-photo" : initialMap);
+  const basemap = city ? "city-3d" : background;
+  const activeView = city ? cityView : view;
+  const changeView = city ? setCityView : setView;
+  function chooseMap(next: Basemap) {
+    if (next === "city-3d") setCityView("tilted");
+    else setMapChoice(next);
+    setCity(next === "city-3d");
+  }
   const activeEvents = useMemo<DayEventEntry[]>(() => {
     if (dayMode !== "date" || !date) return [];
     const venueById = new Map(venues.map((v) => [v.locationId, v]));
@@ -210,7 +221,7 @@ export function App() {
     else {
       setMode(id);
       if (daily && layer === "error") setLayer("predicted");
-      if (id === "columns") setView("tilted");
+      if (id === "columns") changeView("tilted");
     }
   };
   const openSite = (id: string) => {
@@ -308,8 +319,13 @@ export function App() {
           <div className="mode-grid" role="group" aria-label="表示モード">
             {modes.map(([id, name]) => <button key={id} type="button" aria-pressed={mapMode === id} onClick={() => selectMode(id)}><Icon name={id} />{name}</button>)}
           </div>
+          <div className="view-row"><h2>背景</h2>
+            <Segment<"map" | "city"> label="背景モデル" value={city ? "city" : "map"}
+              options={[["map", background === "offline-grid" ? "グリッド" : "地理院地図"], ["city", "3D街並み"]]}
+              choose={id => { if (city !== (id === "city")) chooseMap(id === "city" ? "city-3d" : background); }} />
+          </div>
           <div className="view-row"><h2>視点</h2>
-            <Segment<"flat" | "tilted"> label="地図の視点" value={view} options={[["flat", "2D"], ["tilted", "2.5D"]]} choose={setView} />
+            <Segment<"flat" | "tilted"> label="地図の視点" value={activeView} options={[["flat", city ? "真上" : "2D"], ["tilted", city ? "斜め" : "2.5D"]]} choose={changeView} />
           </div>
         </section>
         <section className="legend">
@@ -348,8 +364,8 @@ export function App() {
           <ForecastMapTitle day={daily} hour={hour} model={model} layer={layer}
             available={samples.filter(s => (layer === "error" ? s.change.delta : s.value) !== null).length} total={sites.length} />
         </div>}
-        {locations?.result && sites.length ? <PulseMap sites={sites} samples={samples} mode={mapMode} readingKind={readingKind} tilted={view === "tilted"}
-          reduced={reducedMotion} maxValue={maxValue} basemap={basemap} setBasemap={setMapChoice}
+        {locations?.result && sites.length ? <PulseMap sites={sites} samples={samples} mode={mapMode} readingKind={readingKind} tilted={activeView === "tilted"}
+          reduced={reducedMotion} maxValue={maxValue} basemap={basemap} setBasemap={chooseMap}
           primary={(daily && !area) || drawer || showRange || (showTram && showTramAccess) ? primary : undefined}
           comparisonId={drawer && tab === "compare" ? other?.locationId : undefined} radius={showRange ? radius : undefined}
           activeEvents={activeEvents} focusPoint={focusPoint} selectSite={openSite} synthetic={synthetic}

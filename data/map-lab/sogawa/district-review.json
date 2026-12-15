@@ -1,0 +1,76 @@
+{
+  "sources": [
+  {
+    "id": "check-otemachi",
+    "title": "大手町地区｜富山市公式ウェブサイト",
+    "source_url": "https://www.city.toyama.lg.jp/shisei/machizukuri/1015125/1015129/1011786/1011769.html",
+    "accessed_at": "2026-12-15"
+  },
+  {
+    "id": "check-ticc",
+    "title": "施設の概要 | 富山国際会議場",
+    "source_url": "https://www.ticc.co.jp/outline/",
+    "accessed_at": "2026-12-15"
+  },
+  {
+    "id": "check-ana",
+    "title": "会社概要 | 富山のホテル｜富山城を部屋から一望｜ANAクラウンプラザホテル富山",
+    "source_url": "https://www.anacrowneplaza-toyama.jp/company/",
+    "accessed_at": "2026-12-15"
+  },
+  {
+    "id": "check-parking-plan",
+    "title": "総曲輪2丁目地区｜富山市公式ウェブサイト",
+    "source_url": "https://www.city.toyama.lg.jp/shisei/machizukuri/1015125/1015129/1011786/1011775.html",
+    "accessed_at": "2026-12-15"
+  },
+  {
+    "id": "check-parking",
+    "title": "富山市営総曲輪駐車場｜富山市公式ウェブサイト",
+    "source_url": "https://www.city.toyama.lg.jp/shisei/shisetsu/1011072/1011073/1018337/1018501.html",
+    "accessed_at": "2026-12-15"
+  },
+  {
+    "id": "check-kenmin",
+    "title": "富山県／富山県民会館リニューアル工事",
+    "source_url": "https://www.pref.toyama.jp/1508/kendodukuri/toshikeikaku/kenchiku/kansei/18kenminkaikan.html",
+    "accessed_at": "2026-12-15"
+  },
+  {
+    "id": "check-bousai",
+    "title": "富山県／施設のご案内",
+    "source_url": "https://www.pref.toyama.jp/1900/20221011-1.html",
+    "accessed_at": "2026-12-15"
+  }
+],
+  "checks": [
+    {
+      "way": 199142864, "osm_floors": 4, "sources": ["check-otemachi","check-ticc"],
+      "height_m": 27, "height_source": "check-otemachi",
+      "reason": "大手町西地区。市の延床13,272.9㎡と会議場の13,272.85㎡が丸めの範囲で一致。市とOSMは地上4階、会議場は地上6階。階数は原属性を残し、高さのみ採用。",
+      "question": "ホールと機械室の段差、4階と6階の数え方を案内板で確認。"
+    },
+    {
+      "way": 199142867, "osm_floors": 5, "sources": ["check-parking-plan","check-parking"],
+      "height_m": 22, "height_source": "check-parking-plan", "floors": 6, "floor_source": "check-parking",
+      "reason": "総曲輪二丁目8番の駐車場。再開発資料と現行施設案内の両方で地上6階。OSMは5階。6階は下階より小さく、塔屋2階は別。",
+      "question": "6階の範囲と屋上駐車場、塔屋の位置を確認。"
+    },
+    {
+      "way": 199142931, "osm_floors": 4, "sources": ["check-otemachi","check-ana"],
+      "candidate_height_m": 81, "block_estimate": true,
+      "reason": "大手町東地区の市資料とホテルは地上19階。市は約81m。3階3,093.7㎡に対し19階763.5㎡。OSMの4階が指す範囲は不明。全体への適用を保留。",
+      "question": "公道の異なる2方向から高層部と低層部の接続、セットバックを確認。"
+    },
+    {
+      "way": 198148142, "osm_floors": 8, "sources": ["check-kenmin"], "block_estimate": true,
+      "reason": "富山県民会館は会議棟8階、ホール棟3階。美術館名義のOSM輪郭に8階を一律適用できるか不明。",
+      "question": "会議棟とホール棟の位置関係、美術館の輪郭範囲を確認。"
+    },
+    {
+      "way": 1117992874, "osm_floors": 10, "sources": ["check-bousai"],
+      "reason": "富山県の地上10階とOSMの階数が一致。県の施設案内に高さ記載はなく52.42mはOSM値のまま。",
+      "question": "屋上ヘリポートを含む高さの基準を竣工資料で確認。"
+    }
+  ]
+}

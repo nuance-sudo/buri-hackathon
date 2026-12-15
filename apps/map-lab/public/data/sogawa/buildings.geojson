@@ -1,0 +1,1019 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "osm-way-199752760",
+      "properties": {
+        "building_id": "osm-way-199752760",
+        "name": "TOYAMAキラリ A棟",
+        "data_classification": "real_building_pilot",
+        "address": "富山県富山市西町5番1号",
+        "address_is_area_only": false,
+        "height_m": 57.21,
+        "height_is_approximate": false,
+        "height_reference": "最高高さ（公表値）",
+        "num_floors": 10,
+        "underground_floors": 1,
+        "penthouse_floors": null,
+        "floors_source_id": "jsca-kirari",
+        "floors_method": "official_document",
+        "floor_height_m": null,
+        "method": "official_document",
+        "verification_status": "needs_review",
+        "source": "jsca-kirari",
+        "height_source_id": "jsca-kirari",
+        "source_url": "https://jsca.or.jp/award/923/",
+        "source_published_at": null,
+        "accessed_at": "2026-12-15",
+        "footprint_source_id": "osm_sogawa_20260601",
+        "source_feature_id": "way/199752760",
+        "footprint_source_url": "https://www.openstreetmap.org/way/199752760",
+        "footprint_source_version": 7,
+        "footprint_element_updated_at": "2025-04-19T04:53:01Z",
+        "footprint_match_status": "名称・所在地等で照合（棟範囲は要確認）",
+        "footprint_match_note": "OSMの同一輪郭にTOYAMAキラリの名前とWikidataが付く。JSCA・美術館の西町5-1のA棟に照合。OSM6階と公式10階の差、および上部・低層部の範囲を要確認。",
+        "identity_source_ids": [
+          "jsca-kirari",
+          "museum-kirari"
+        ],
+        "osm_base_timestamp": "2026-06-01T08:52:28Z",
+        "osm_tags": {
+          "building": "yes",
+          "building:levels": "6",
+          "fee": "yes",
+          "name": "TOYAMAキラリ",
+          "tourism": "gallery",
+          "wikidata": "Q21060996",
+          "wikipedia": "ja:TOYAMAキラリ"
+        },
+        "height_candidates": [
+          {
+            "value_m": 57,
+            "reference": "published_unspecified",
+            "is_approximate": true,
+            "source_id": "city-kirari",
+            "review_status": "公表値の別記載。高さ定義は採用値と同一とは限らない。"
+          }
+        ],
+        "longitude": 137.2150967,
+        "latitude": 36.6883901,
+        "reference_point_method": "footprint_bbox_center_not_entrance",
+        "notes": "最高高さ。B棟（太田口通り1丁目2番7号）を同じ値で扱わない。OSM は building:levels=6、公式は10階なので上書きの理由を残す。外周を最高高さで一様に押し出しても実際の上部形状は再現しない。"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              137.214703,
+              36.6886468
+            ],
+            [
+              137.2147335,
+              36.6883707
+            ],
+            [
+              137.2147898,
+              36.6883718
+            ],
+            [
+              137.2147898,
+              36.6883293
+            ],
+            [
+              137.2147737,
+              36.6883239
+            ],
+            [
+              137.2147456,
+              36.6883228
+            ],
+            [
+              137.2147686,
+              36.6881334
+            ],
+            [
+              137.2152797,
+              36.6881562
+            ],
+            [
+              137.2152807,
+              36.6883013
+            ],
+            [
+              137.2152901,
+              36.6883091
+            ],
+            [
+              137.2154905,
+              36.6883143
+            ],
+            [
+              137.2154865,
+              36.6884696
+            ],
+            [
+              137.2154772,
+              36.6884949
+            ],
+            [
+              137.215459,
+              36.6885169
+            ],
+            [
+              137.2154208,
+              36.6885589
+            ],
+            [
+              137.2153953,
+              36.6885788
+            ],
+            [
+              137.2153625,
+              36.6885949
+            ],
+            [
+              137.2153276,
+              36.6886051
+            ],
+            [
+              137.2152841,
+              36.6886144
+            ],
+            [
+              137.214703,
+              36.6886468
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "osm-way-198882471",
+      "properties": {
+        "building_id": "osm-way-198882471",
+        "name": "総曲輪フェリオ（大和富山店）",
+        "data_classification": "real_building_pilot",
+        "address": "富山県富山市総曲輪3丁目8番6号",
+        "address_is_area_only": false,
+        "height_m": 43.5,
+        "height_is_approximate": false,
+        "height_reference": "最高高さ（公表値）",
+        "num_floors": 7,
+        "underground_floors": 1,
+        "penthouse_floors": 2,
+        "floors_source_id": "dengyo-ferio",
+        "floors_method": "official_document",
+        "floor_height_m": null,
+        "method": "official_document",
+        "verification_status": "source_verified",
+        "source": "dengyo-ferio",
+        "height_source_id": "dengyo-ferio",
+        "source_url": "https://www.t-dengyo.or.jp/wp-content/uploads/2022/11/e-report_no14.pdf#page=22",
+        "source_published_at": "2008-01",
+        "accessed_at": "2026-12-15",
+        "footprint_source_id": "osm_sogawa_20260601",
+        "source_feature_id": "way/198882471",
+        "footprint_source_url": "https://www.openstreetmap.org/way/198882471",
+        "footprint_source_version": 10,
+        "footprint_element_updated_at": "2022-07-27T10:01:30Z",
+        "footprint_match_status": "名称・所在地等で照合（現地未確認）",
+        "footprint_match_note": "OSM name=大和・branch=富山店・総曲輪3-8-6と、施工報告の施設名・所在地・地上7階が一致。最高部の値であり屋上面一様の実測ではない。",
+        "identity_source_ids": [
+          "dengyo-ferio",
+          "ferio-operator",
+          "city-ferio"
+        ],
+        "osm_base_timestamp": "2026-06-01T08:52:28Z",
+        "osm_tags": {
+          "addr:block_number": "8",
+          "addr:city": "富山市",
+          "addr:housenumber": "6",
+          "addr:neighbourhood": "3",
+          "addr:province": "富山県",
+          "addr:quarter": "総曲輪",
+          "branch": "富山店",
+          "building": "retail",
+          "building:levels": "7",
+          "building:levels:underground": "1",
+          "mapillary": "1331682407247180",
+          "name": "大和",
+          "name:en": "Daiwa",
+          "opening_hours": "10:00-19:00",
+          "operator": "大和",
+          "shop": "department_store",
+          "source": "GSI/KIBAN 2500",
+          "website": "https://www.daiwa-dp.co.jp/toyama/",
+          "wheelchair": "yes"
+        },
+        "height_candidates": [
+          {
+            "value_m": 40,
+            "reference": "published_unspecified",
+            "is_approximate": true,
+            "source_id": "city-ferio",
+            "review_status": "公表値の別記載。高さ定義は採用値と同一とは限らない。"
+          },
+          {
+            "value_m": 33.9,
+            "reference": "published_unspecified",
+            "is_approximate": false,
+            "source_id": "urca-ferio",
+            "review_status": "primary PDF search extract; height definition unresolved"
+          }
+        ],
+        "longitude": 137.2130856,
+        "latitude": 36.6893959,
+        "reference_point_method": "footprint_bbox_center_not_entrance",
+        "notes": "富山電業協会の施工現場報告で『最高高さ』と明記。市の約40m、URCA資料の33.9mとの定義差は未確認であり、矛盾とも同一指標とも断定しない。43.5mは塔屋等を含む最高部の公表値で、建物全周の屋上面がこの高さという意味ではない。市の所在地『総曲輪三丁目8番38』と施設の住居表示3-8-6も混同しない。"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              137.2125933,
+              36.6897245
+            ],
+            [
+              137.2125393,
+              36.6891805
+            ],
+            [
+              137.2125538,
+              36.6891495
+            ],
+            [
+              137.2125779,
+              36.6891308
+            ],
+            [
+              137.2135736,
+              36.6890674
+            ],
+            [
+              137.2135859,
+              36.6892487
+            ],
+            [
+              137.2136319,
+              36.6896586
+            ],
+            [
+              137.2125933,
+              36.6897245
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "osm-way-198882472",
+      "properties": {
+        "building_id": "osm-way-198882472",
+        "name": "グランドパーキング",
+        "data_classification": "real_building_pilot",
+        "address": "富山県富山市総曲輪3丁目6番15号",
+        "address_is_area_only": false,
+        "height_m": 30,
+        "height_is_approximate": true,
+        "height_reference": "公表された「高さ」（最高高さ・軒高の別は未記載）",
+        "num_floors": 8,
+        "underground_floors": null,
+        "penthouse_floors": null,
+        "floors_source_id": "oshida-grand-parking",
+        "floors_method": "official_document",
+        "floor_height_m": null,
+        "method": "official_document",
+        "verification_status": "needs_review",
+        "source": "city-cuby",
+        "height_source_id": "city-cuby",
+        "source_url": "https://www.city.toyama.lg.jp/shisei/machizukuri/1015125/1015129/1011786/1011778.html",
+        "source_published_at": null,
+        "accessed_at": "2026-12-15",
+        "footprint_source_id": "osm_sogawa_20260601",
+        "source_feature_id": "way/198882472",
+        "footprint_source_url": "https://www.openstreetmap.org/way/198882472",
+        "footprint_source_version": 8,
+        "footprint_element_updated_at": "2018-05-02T02:53:23Z",
+        "footprint_match_status": "名称・所在地等で照合（棟範囲は要確認）",
+        "footprint_match_note": "OSM名称はグランドパーキング。市と設計者の2005-03竣工・8階・S造・延床約23782㎡、公式カーシェア資料の所在地が一致すると判断。市の約30mは西町・総曲輪地区の再開発建築物の値で、OSM駐車場輪郭への適用範囲は要確認。",
+        "identity_source_ids": [
+          "city-cuby",
+          "toyota-grand-parking",
+          "oshida-grand-parking"
+        ],
+        "osm_base_timestamp": "2026-06-01T08:52:28Z",
+        "osm_tags": {
+          "amenity": "parking",
+          "building": "yes",
+          "building:levels": "8",
+          "covered": "yes",
+          "fee": "yes",
+          "name": "グランドパーキング",
+          "name:en": "Grand Parking",
+          "parking": "multi-storey",
+          "source": "GSI/KIBAN 2500"
+        },
+        "height_candidates": [],
+        "longitude": 137.2142195,
+        "latitude": 36.6893185,
+        "reference_point_method": "footprint_bbox_center_not_entrance",
+        "notes": "市の西町・総曲輪地区（約23,782㎡・地上8階・S造・2005-03竣工）と設計者の『グランドパーキング』（23,781.90㎡・8F・S造・2005-03竣工）が一致し、公式TOYOTA SHARE資料の住所も一致。市の約30mは再開発建築物の公表値。再開発複合施設全体とOSMの駐車場外周の範囲は必ず注記する。"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              137.213903,
+              36.6896219
+            ],
+            [
+              137.213894,
+              36.6894682
+            ],
+            [
+              137.2139201,
+              36.6894682
+            ],
+            [
+              137.2139215,
+              36.6895015
+            ],
+            [
+              137.2140455,
+              36.689501
+            ],
+            [
+              137.2140241,
+              36.6892617
+            ],
+            [
+              137.2139624,
+              36.6892617
+            ],
+            [
+              137.2139611,
+              36.6892334
+            ],
+            [
+              137.2139597,
+              36.6892101
+            ],
+            [
+              137.2140093,
+              36.6892106
+            ],
+            [
+              137.2140107,
+              36.6891407
+            ],
+            [
+              137.2138692,
+              36.6891461
+            ],
+            [
+              137.2138642,
+              36.6890525
+            ],
+            [
+              137.2145313,
+              36.689015
+            ],
+            [
+              137.2145748,
+              36.6894403
+            ],
+            [
+              137.2145149,
+              36.6894418
+            ],
+            [
+              137.2144958,
+              36.6894606
+            ],
+            [
+              137.2144967,
+              36.6895188
+            ],
+            [
+              137.2141515,
+              36.6895364
+            ],
+            [
+              137.2141385,
+              36.6895445
+            ],
+            [
+              137.2141392,
+              36.6895959
+            ],
+            [
+              137.213903,
+              36.6896219
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "osm-way-220014135",
+      "properties": {
+        "building_id": "osm-way-220014135",
+        "name": "ワクル総曲輪／プレミストタワー総曲輪",
+        "data_classification": "real_building_pilot",
+        "address": "富山県富山市総曲輪三丁目4番",
+        "address_is_area_only": false,
+        "height_m": 85,
+        "height_is_approximate": true,
+        "height_reference": "公表された「高さ」（最高高さ・軒高の別は未記載）",
+        "num_floors": 23,
+        "underground_floors": 1,
+        "penthouse_floors": 2,
+        "floors_source_id": "city-wakuru",
+        "floors_method": "official_document",
+        "floor_height_m": null,
+        "method": "official_document",
+        "verification_status": "source_verified",
+        "source": "city-wakuru",
+        "height_source_id": "city-wakuru",
+        "source_url": "https://www.city.toyama.lg.jp/shisei/machizukuri/1015125/1015129/1011786/1006625.html",
+        "source_published_at": null,
+        "accessed_at": "2026-12-15",
+        "footprint_source_id": "osm_sogawa_20260601",
+        "source_feature_id": "way/220014135",
+        "footprint_source_url": "https://www.openstreetmap.org/way/220014135",
+        "footprint_source_version": 2,
+        "footprint_element_updated_at": "2024-01-30T06:49:13Z",
+        "footprint_match_status": "名称・所在地等で照合（現地未確認）",
+        "footprint_match_note": "OSM名プレミストタワー総曲輪・総曲輪3丁目4番・23階を市/施工者のワクル総曲輪に照合。低層店舗と塔屋を未分割。OSM85.62mと市の約85mは別の観察値として保持。",
+        "identity_source_ids": [
+          "city-wakuru",
+          "fujita-wakuru"
+        ],
+        "osm_base_timestamp": "2026-06-01T08:52:28Z",
+        "osm_tags": {
+          "addr:block_number": "4",
+          "addr:city": "富山市",
+          "addr:neighbourhood": "3",
+          "addr:province": "富山県",
+          "addr:quarter": "総曲輪",
+          "building": "yes",
+          "building:levels": "23",
+          "height": "85.62",
+          "name": "プレミストタワー総曲輪",
+          "source": "GSI/KIBAN 2500;NARO"
+        },
+        "height_candidates": [
+          {
+            "value_m": 85.62,
+            "reference": "OSM height tag; ground reference and original evidence unverified",
+            "is_approximate": null,
+            "source_id": "osm_sogawa_20260601",
+            "review_status": "一次資料の精度に格上げせず原属性として保持。"
+          }
+        ],
+        "longitude": 137.2151715,
+        "latitude": 36.689828,
+        "reference_point_method": "footprint_bbox_center_not_entrance",
+        "notes": "市の公表値は『約85m』。OSMのheight=85.62は別の原属性として保持できるが、一次資料の85.62mとして格上げしない。市・施工者の竣工年月が1か月異なるので出典別に保持。"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              137.2147938,
+              36.6900126
+            ],
+            [
+              137.2147907,
+              36.6899346
+            ],
+            [
+              137.2148498,
+              36.6898953
+            ],
+            [
+              137.2148436,
+              36.6897637
+            ],
+            [
+              137.2150505,
+              36.6897568
+            ],
+            [
+              137.2150396,
+              36.689614
+            ],
+            [
+              137.2155017,
+              36.6895922
+            ],
+            [
+              137.215525,
+              36.6896065
+            ],
+            [
+              137.2155522,
+              36.6899808
+            ],
+            [
+              137.2152831,
+              36.6899901
+            ],
+            [
+              137.2152862,
+              36.6900637
+            ],
+            [
+              137.2152613,
+              36.6900619
+            ],
+            [
+              137.215252,
+              36.6900525
+            ],
+            [
+              137.2152496,
+              36.6900182
+            ],
+            [
+              137.2151018,
+              36.6900213
+            ],
+            [
+              137.2151018,
+              36.690012
+            ],
+            [
+              137.2147938,
+              36.6900126
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "osm-way-540896693",
+      "properties": {
+        "building_id": "osm-way-540896693",
+        "name": "ユウタウン総曲輪 B棟（NPC24H駐車場）",
+        "data_classification": "real_building_pilot",
+        "address": "富山県富山市総曲輪三丁目、一番町（総曲輪西地区）",
+        "address_is_area_only": true,
+        "height_m": 34,
+        "height_is_approximate": true,
+        "height_reference": "公表された「高さ」（最高高さ・軒高の別は未記載）",
+        "num_floors": 9,
+        "underground_floors": null,
+        "penthouse_floors": 1,
+        "floors_source_id": "city-youtown",
+        "floors_method": "official_document",
+        "floor_height_m": null,
+        "method": "official_document",
+        "verification_status": "source_verified",
+        "source": "city-youtown",
+        "height_source_id": "city-youtown",
+        "source_url": "https://www.city.toyama.lg.jp/shisei/machizukuri/1015125/1015129/1011786/1011785.html",
+        "source_published_at": null,
+        "accessed_at": "2026-12-15",
+        "footprint_source_id": "osm_sogawa_20260601",
+        "source_feature_id": "way/540896693",
+        "footprint_source_url": "https://www.openstreetmap.org/way/540896693",
+        "footprint_source_version": 2,
+        "footprint_element_updated_at": "2018-02-05T04:09:06Z",
+        "footprint_match_status": "名称・所在地等で照合（現地未確認）",
+        "footprint_match_note": "OSMの独立輪郭にユウタウン総曲輪駐車場の名称。市のB棟（商業・駐車場/地上9階）と施設公式のNPC24H（9層9段）を照合。A棟・住宅棟とは分ける。B棟固有の住居表示は未確認。",
+        "identity_source_ids": [
+          "city-youtown",
+          "youtown-operator"
+        ],
+        "osm_base_timestamp": "2026-06-01T08:52:28Z",
+        "osm_tags": {
+          "amenity": "parking",
+          "building": "yes",
+          "name": "ユウタウン総曲輪駐車場"
+        },
+        "height_candidates": [],
+        "longitude": 137.2118986,
+        "latitude": 36.6900283,
+        "reference_point_method": "footprint_bbox_center_not_entrance",
+        "notes": "市のB棟=店舗・駐車場、地上9階・塔屋1階・約34m。施設公式はNPC24Hを9層9段と案内する。棟固有の住居表示は未確認。addressには再開発地区の所在地を記載。運営サイトの管理事務所所在地3-1-1を無条件でB棟住所に転用しない。"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              137.2115599,
+              36.6898665
+            ],
+            [
+              137.2122126,
+              36.6898266
+            ],
+            [
+              137.2122374,
+              36.6901937
+            ],
+            [
+              137.2115979,
+              36.69023
+            ],
+            [
+              137.2115599,
+              36.6898665
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "osm-way-540901893",
+      "properties": {
+        "building_id": "osm-way-540901893",
+        "name": "富山市医師会看護専門学校（総曲輪レガートスクエア）",
+        "data_classification": "real_building_pilot",
+        "address": "富山県富山市総曲輪4丁目4番10号",
+        "address_is_area_only": false,
+        "height_m": null,
+        "height_is_approximate": false,
+        "height_reference": null,
+        "num_floors": 3,
+        "underground_floors": null,
+        "penthouse_floors": null,
+        "floors_source_id": "mlit-legato-case42",
+        "floors_method": "official_document",
+        "floor_height_m": null,
+        "method": "unknown",
+        "verification_status": "unconfirmed",
+        "source": "osm_sogawa_20260601",
+        "height_source_id": null,
+        "source_url": null,
+        "source_published_at": null,
+        "accessed_at": "2026-12-15",
+        "footprint_source_id": "osm_sogawa_20260601",
+        "source_feature_id": "way/540901893",
+        "footprint_source_url": "https://www.openstreetmap.org/way/540901893",
+        "footprint_source_version": 1,
+        "footprint_element_updated_at": "2017-11-16T02:57:10Z",
+        "footprint_match_status": "名称・所在地等で照合（現地未確認）",
+        "footprint_match_note": "OSMの医師会看護専門学校名と学校公式所在地4-4-10に照合。国交省資料の医師会3階建と対応。青池学園6階建とは別棟。",
+        "identity_source_ids": [
+          "nursing-school",
+          "mlit-legato-case42"
+        ],
+        "osm_base_timestamp": "2026-06-01T08:52:28Z",
+        "osm_tags": {
+          "building": "college",
+          "name": "富山市医師会看護専門学校"
+        },
+        "height_candidates": [],
+        "longitude": 137.2099857,
+        "latitude": 36.6901333,
+        "reference_point_method": "footprint_bbox_center_not_entrance",
+        "notes": "青池学園の6階建校舎とは別棟。公式学校紹介の1〜3階に加え、国交省北陸地方整備局の事例42が3階建と明記。高さmは未確認。"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              137.2096268,
+              36.6900263
+            ],
+            [
+              137.21036,
+              36.6900512
+            ],
+            [
+              137.2103445,
+              36.6902403
+            ],
+            [
+              137.2096113,
+              36.690207
+            ],
+            [
+              137.2096268,
+              36.6900263
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "osm-way-540901894",
+      "properties": {
+        "building_id": "osm-way-540901894",
+        "name": "富山市まちなか総合ケアセンター",
+        "data_classification": "real_building_pilot",
+        "address": "富山県富山市総曲輪4丁目4番8号",
+        "address_is_area_only": false,
+        "height_m": null,
+        "height_is_approximate": false,
+        "height_reference": null,
+        "num_floors": 3,
+        "underground_floors": null,
+        "penthouse_floors": null,
+        "floors_source_id": "daiwa-legato",
+        "floors_method": "official_document",
+        "floor_height_m": null,
+        "method": "unknown",
+        "verification_status": "unconfirmed",
+        "source": "osm_sogawa_20260601",
+        "height_source_id": null,
+        "source_url": null,
+        "source_published_at": null,
+        "accessed_at": "2026-12-15",
+        "footprint_source_id": "osm_sogawa_20260601",
+        "source_feature_id": "way/540901894",
+        "footprint_source_url": "https://www.openstreetmap.org/way/540901894",
+        "footprint_source_version": 1,
+        "footprint_element_updated_at": "2017-11-16T02:57:10Z",
+        "footprint_match_status": "名称・所在地等で照合（現地未確認）",
+        "footprint_match_note": "OSMのケアセンター名と市公式所在地4-4-8に照合。大和リースの3階建施設と対応。",
+        "identity_source_ids": [
+          "city-care",
+          "daiwa-legato"
+        ],
+        "osm_base_timestamp": "2026-06-01T08:52:28Z",
+        "osm_tags": {
+          "amenity": "community_centre",
+          "building": "yes",
+          "name": "富山市まちなか総合ケアセンター"
+        },
+        "height_candidates": [],
+        "longitude": 137.2102201,
+        "latitude": 36.6904646,
+        "reference_point_method": "footprint_bbox_center_not_entrance",
+        "notes": "設計施工を担った大和リース事例の3階建。高さmは未確認。開業日を竣工日と同一視しない。"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              137.2100569,
+              36.6902964
+            ],
+            [
+              137.2104248,
+              36.6903234
+            ],
+            [
+              137.2103834,
+              36.6906329
+            ],
+            [
+              137.2100155,
+              36.6906059
+            ],
+            [
+              137.2100569,
+              36.6902964
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "osm-way-540901895",
+      "properties": {
+        "building_id": "osm-way-540901895",
+        "name": "グンゼスポーツ富山レガートスクエア",
+        "data_classification": "real_building_pilot",
+        "address": "富山県富山市総曲輪4丁目4番3号",
+        "address_is_area_only": false,
+        "height_m": null,
+        "height_is_approximate": false,
+        "height_reference": null,
+        "num_floors": 3,
+        "underground_floors": null,
+        "penthouse_floors": null,
+        "floors_source_id": "gunze-opening",
+        "floors_method": "official_document",
+        "floor_height_m": null,
+        "method": "unknown",
+        "verification_status": "unconfirmed",
+        "source": "osm_sogawa_20260601",
+        "height_source_id": null,
+        "source_url": null,
+        "source_published_at": null,
+        "accessed_at": "2026-12-15",
+        "footprint_source_id": "osm_sogawa_20260601",
+        "source_feature_id": "way/540901895",
+        "footprint_source_url": "https://www.openstreetmap.org/way/540901895",
+        "footprint_source_version": 1,
+        "footprint_element_updated_at": "2017-11-16T02:57:10Z",
+        "footprint_match_status": "名称・所在地等で照合（現地未確認）",
+        "footprint_match_note": "OSMのグンゼ施設名と運営会社の所在地4-4-3・3階建を照合。青池学園輪郭と1辺を共有するが面積重複なし。現地の棟境界は未検証。",
+        "identity_source_ids": [
+          "gunze-opening",
+          "daiwa-legato"
+        ],
+        "osm_base_timestamp": "2026-06-01T08:52:28Z",
+        "osm_tags": {
+          "building": "yes",
+          "leisure": "sports_centre",
+          "name": "グンゼスポーツ富山レガートスクエア"
+        },
+        "height_candidates": [],
+        "longitude": 137.2100013,
+        "latitude": 36.6908947,
+        "reference_point_method": "footprint_bbox_center_not_entrance",
+        "notes": "運営会社のプレスリリースが地上3階・住所を明記。大手町6-14のグンゼスポーツ富山市民プラザ店は別施設。高さmは未確認。"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              137.2098237,
+              36.690714
+            ],
+            [
+              137.2102098,
+              36.6907285
+            ],
+            [
+              137.2101735,
+              36.6910754
+            ],
+            [
+              137.2097927,
+              36.6910547
+            ],
+            [
+              137.2098237,
+              36.690714
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "osm-way-540901899",
+      "properties": {
+        "building_id": "osm-way-540901899",
+        "name": "富山調理製菓専門学校（青池学園校舎）",
+        "data_classification": "real_building_pilot",
+        "address": "富山県富山市総曲輪4丁目4番5号",
+        "address_is_area_only": false,
+        "height_m": null,
+        "height_is_approximate": false,
+        "height_reference": null,
+        "num_floors": 6,
+        "underground_floors": null,
+        "penthouse_floors": null,
+        "floors_source_id": "daiwa-legato",
+        "floors_method": "official_document",
+        "floor_height_m": null,
+        "method": "unknown",
+        "verification_status": "unconfirmed",
+        "source": "osm_sogawa_20260601",
+        "height_source_id": null,
+        "source_url": null,
+        "source_published_at": null,
+        "accessed_at": "2026-12-15",
+        "footprint_source_id": "osm_sogawa_20260601",
+        "source_feature_id": "way/540901899",
+        "footprint_source_url": "https://www.openstreetmap.org/way/540901899",
+        "footprint_source_version": 1,
+        "footprint_element_updated_at": "2017-11-16T02:57:11Z",
+        "footprint_match_status": "名称・所在地等で照合（現地未確認）",
+        "footprint_match_note": "OSM名は富山調理製菓専門学校。学校所在地4-4-5と大和リースの青池学園6階建校舎を照合。調理・リハビリ学校を別々の2棟として数えない。グンゼと1辺を共有。",
+        "identity_source_ids": [
+          "aoike-access",
+          "daiwa-legato",
+          "mlit-legato-case42"
+        ],
+        "osm_base_timestamp": "2026-06-01T08:52:28Z",
+        "osm_tags": {
+          "building": "college",
+          "name": "富山調理製菓専門学校"
+        },
+        "height_candidates": [],
+        "longitude": 137.2103328,
+        "latitude": 36.6909113,
+        "reference_point_method": "footprint_bbox_center_not_entrance",
+        "notes": "大和リースの『学校法人青池学園 6階建』に対応。調理とリハビリの二つの施設名称を二棟分として数えない。看護専門学校（医師会、4-4-10）とは別。高さmは未確認。"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              137.2101735,
+              36.6910754
+            ],
+            [
+              137.2102098,
+              36.6907285
+            ],
+            [
+              137.2104922,
+              36.6907451
+            ],
+            [
+              137.2104559,
+              36.6910941
+            ],
+            [
+              137.2101735,
+              36.6910754
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "osm-way-198235103",
+      "properties": {
+        "building_id": "osm-way-198235103",
+        "name": "天然温泉 剱の湯 ドーミーイン富山",
+        "data_classification": "real_building_pilot",
+        "address": "富山県富山市大手町4番8号",
+        "address_is_area_only": false,
+        "height_m": null,
+        "height_is_approximate": false,
+        "height_reference": null,
+        "num_floors": 10,
+        "underground_floors": null,
+        "penthouse_floors": null,
+        "floors_source_id": "osm_sogawa_20260601",
+        "floors_method": "open_dataset",
+        "floor_height_m": null,
+        "method": "unknown",
+        "verification_status": "unconfirmed",
+        "source": "osm_sogawa_20260601",
+        "height_source_id": null,
+        "source_url": null,
+        "source_published_at": null,
+        "accessed_at": "2026-12-15",
+        "footprint_source_id": "osm_sogawa_20260601",
+        "source_feature_id": "way/198235103",
+        "footprint_source_url": "https://www.openstreetmap.org/way/198235103",
+        "footprint_source_version": 2,
+        "footprint_element_updated_at": "2017-10-07T08:39:17Z",
+        "footprint_match_status": "名称・所在地等で照合（現地未確認）",
+        "footprint_match_note": "OSMのドーミーイン富山名とホテル公式所在地大手町4-8に照合。総曲輪3-9-2の御宿野乃とは別施設。OSM10階は一次資料未確認。",
+        "identity_source_ids": [
+          "dormy-pamphlet"
+        ],
+        "osm_base_timestamp": "2026-06-01T08:52:28Z",
+        "osm_tags": {
+          "building": "yes",
+          "building:levels": "10",
+          "name": "ドーミーイン富山",
+          "source": "GSI/KIBAN 2500",
+          "tourism": "hotel"
+        },
+        "height_candidates": [],
+        "longitude": 137.2121039,
+        "latitude": 36.6905767,
+        "reference_point_method": "footprint_bbox_center_not_entrance",
+        "notes": "公式は住所・2005-09開業を確認できたが建築の高さm/地上階数は未確認。地上10階はOSM属性から採用し、floors_method=open_datasetとする。公式資料による確認は未了。ホテル公式の駐車車両高さ制限2.0/2.05mを建物高さに使わない。"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              137.2119591,
+              36.6906941
+            ],
+            [
+              137.2119532,
+              36.6904655
+            ],
+            [
+              137.2122463,
+              36.6904593
+            ],
+            [
+              137.2122545,
+              36.6906877
+            ],
+            [
+              137.2119591,
+              36.6906941
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { CityMotion } from "./CityMotion.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as maplibre from "maplibre-gl";
 import type { ExpressionSpecification, GeoJSONSource, LayerSpecification } from "maplibre-gl";
@@ -17,6 +18,8 @@ import type { TramFeed, TramMode } from "../tram/analysis.js";
 import type { AccessStop } from "../tram/TramAccessTab.js";
 import { TRAM_SOURCES, tramFeatures, tramLayers } from "../tram/map-layers.js";
 import { tramStopPopup } from "../tram/stop-popup.js";
+
+declare const __CITY_ASSET__: string;
 
 export type Mode = "pulse" | "heat" | "difference" | "columns";
 export type Sample = { site: Location; value: number | null; change: { delta: number | null; rate: number | null } };
@@ -309,6 +312,14 @@ export function PulseMap(props: Props) {
     observer.observe(host.current);
     instance.on("error", (event) => {
       const active = status.current;
+      if ("sourceId" in event && event.sourceId === "city") {
+        if (active.basemap === "city-3d") {
+          setMapError("街並みデータを読み込めないためグリッドに切り替えました。");
+          active.setBasemap("offline-grid");
+        }
+        return;
+      }
+      if (active.basemap === "city-3d") return;
       const tileError = ("sourceId" in event && event.sourceId === "gsi") ||
         /fetch|tile|pmtiles|network/i.test(event.error.message);
       if (tileError) {
@@ -338,18 +349,20 @@ export function PulseMap(props: Props) {
 
   useEffect(() => {
     if (!map) return;
+    const markReady = () => setReady(true);
     function install() {
       if (!map || map.getSource("radius")) return;
       for (const name of ["radius", "heat", "columns", "pulse-sites", ...TRAM_SOURCES]) {
         map.addSource(name, { type: "geojson", data: { ...empty, features: [] } });
       }
       for (const layer of overlays) map.addLayer(layer);
-      map.once("idle", () => setReady(true));
+      map.once("idle", markReady);
     }
     setReady(false);
+    if (basemap !== "offline-grid") { setMapError(""); setFallback(false); }
     map.on("style.load", install);
-    map.setStyle(mapStyle(basemap, camera.center, true), { diff: false });
-    return () => { map.off("style.load", install); };
+    map.setStyle(mapStyle(basemap, camera.center, true, new URL(__CITY_ASSET__, document.baseURI).href), { diff: false });
+    return () => { map.off("style.load", install); map.off("idle", markReady); };
   }, [map, basemap, camera]);
 
   useEffect(() => {
@@ -388,7 +401,7 @@ export function PulseMap(props: Props) {
 
   useEffect(() => {
     if (map) map.easeTo({ pitch: tilted ? 48 : 0, duration: reduced ? 0 : 350 });
-  }, [map, tilted, reduced]);
+  }, [map, tilted, reduced, basemap]);
 
   useEffect(() => {
     if (!map || !focusPoint) return;
@@ -637,7 +650,7 @@ export function PulseMap(props: Props) {
 
   const attribution = useMemo(() => {
     const meta = BASEMAPS[basemap];
-    if (!meta.url) return null;
+    if (!meta.url || basemap === "city-3d") return null;
     const note = basemap === "gsi-photo" ? (dim ? "（調光加工）" : "") : basemap === "gsi-pmtiles-dark" ? "（配色加工）" : "";
     const title = basemap === "gsi-photo" && !dim ? "国土地理院 シームレス空中写真" : meta.source;
     return { note, title };
@@ -654,8 +667,10 @@ export function PulseMap(props: Props) {
     data-tram-access={tram.show && primary && tram.access?.length ? "on" : "off"}
     data-map-ready={ready ? "true" : "false"} data-basemap={basemap} data-ring={primary && radius ? "on" : "off"}>
     <div className="map-canvas" ref={host} />
-    <details className="basemap-menu">
-      <summary><Icon name="layers" />{synthetic ? "観測地点マップ" : "富山市中心市街地"}</summary>
+    {basemap === "city-3d" && ready && map && !synthetic && <CityMotion map={map} reduced={reduced} date={tram.date}
+      hour={tram.hour} show={tram.show} feed={tram.feed} difference={mode === "difference"} samples={samples} />}
+    <details className="basemap-menu" key={basemap}>
+      <summary><Icon name="layers" />{basemap === "city-3d" ? "3D街並み" : synthetic ? "観測地点マップ" : "富山市中心市街地"}</summary>
       <div className="basemap-options">
         {(Object.keys(BASEMAPS) as Basemap[]).map((id) => <button type="button" key={id} aria-pressed={basemap === id}
           onClick={() => { setMapError(""); setFallback(false); setBasemap(id); }}>{BASEMAPS[id].name}</button>)}
@@ -666,17 +681,19 @@ export function PulseMap(props: Props) {
       <button type="button" aria-label="北を上に戻す" onClick={() => map?.setBearing(0)}>N<Icon name="north" /></button>
       <button type="button" aria-label="全地点フィット" onClick={() => map && fit(map)}><Icon name="fit" /></button>
     </div>
-    {(attribution || !synthetic) && (
+    {(attribution || !synthetic || basemap === "city-3d") && (
       <p className="map-attribution">
         {attribution && <span><a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener noreferrer" title={attribution.title}>国土地理院</a>
           {attribution.note}</span>}
+        {basemap === "city-3d" && <span>建物・道路 <a href={BASEMAPS["city-3d"].url} target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+          {" · 富山市資料ほか · 高さは推定・縮尺調整あり"}</span>}
         {!synthetic && <span>
           <a href="https://toyama-ai.com/toyama_aicamera/" target="_blank" rel="noreferrer">富山市 AI カメラ人流データ</a>
-          {" · 地点は参照位置 · "}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+          {" · 地点は参照位置"}{basemap !== "city-3d" && <> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></>}
         </span>}
       </p>
     )}
-    {fallback && !mapError && <p className="map-status" role="status">背景タイルを取得できないため経緯度グリッドを表示しています。</p>}
+    {fallback && basemap === "offline-grid" && !mapError && <p className="map-status" role="status">背景タイルを取得できないため経緯度グリッドを表示しています。</p>}
     {mapError && <p className="map-status" role="alert">{mapError}</p>}
   </section>;
 }

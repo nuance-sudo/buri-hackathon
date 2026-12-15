@@ -5,6 +5,7 @@ export const BASEMAPS = {
   "gsi-photo": { name: "航空写真", source: "国土地理院 シームレス空中写真（調光加工）", url: "https://maps.gsi.go.jp/development/ichiran.html" },
   "gsi-pmtiles-dark": { name: "ベクトル・ダーク", source: "国土地理院 最適化ベクトルタイル（配色加工・建物は一律10mの参考表示）", url: "https://github.com/gsi-cyberjapan/optimal_bvmap" },
   "gsi-pale": { name: "淡色地図", source: "国土地理院 地理院タイル（淡色地図）", url: "https://maps.gsi.go.jp/development/ichiran.html" },
+  "city-3d": { name: "3D街並み", source: "建物・道路 © OpenStreetMap contributors（ODbL）／富山市再開発資料ほか。高さは推定を含む縮尺調整表示", url: "https://www.openstreetmap.org/copyright" },
   "offline-grid": { name: "経緯度グリッド", source: "ローカル経緯度グリッド", url: "" },
 } as const;
 
@@ -38,10 +39,23 @@ function grid([lon, lat]: Position) {
   }).flat();
 }
 
-export function mapStyle(mode: Basemap, center: Position, dim: boolean): StyleSpecification {
+export function mapStyle(mode: Basemap, center: Position, dim: boolean, cityUrl = ""): StyleSpecification {
   const layers: LayerSpecification[] = [{ id: "background", type: "background", paint: { "background-color": "#10242c" } }];
   const style: StyleSpecification = { version: 8, sources: {}, layers };
-  if (mode === "offline-grid") {
+  if (mode === "city-3d") {
+    if (!cityUrl) throw new Error("Missing city asset URL");
+    style.sources.city = { type: "geojson", data: cityUrl, maxzoom: 17, tolerance: 0.35 };
+    layers.push(
+      { id: "city-roads", type: "line", source: "city", filter: ["has", "major"], paint: {
+        "line-color": ["case", ["get", "major"], "#49646c", "#2c464f"],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.7, 16, ["case", ["get", "major"], 6, 2], 19, 16],
+      } },
+      { id: "city-buildings", type: "fill-extrusion", source: "city", filter: ["has", "h"], paint: {
+        "fill-extrusion-color": ["interpolate", ["linear"], ["get", "h"], 0, "#354e58", 32, "#739295"],
+        "fill-extrusion-height": ["get", "h"], "fill-extrusion-opacity": 0.85,
+      } },
+    );
+  } else if (mode === "offline-grid") {
     style.sources.grid = { type: "geojson", data: { type: "FeatureCollection", features: grid(center) } };
     layers.push({ id: "grid", type: "line", source: "grid", paint: {
       "line-color": ["case", ["get", "major"], "#42646e", "#28434d"], "line-opacity": 0.72,

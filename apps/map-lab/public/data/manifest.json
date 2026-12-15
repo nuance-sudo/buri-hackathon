@@ -1,0 +1,28 @@
+{
+  "dataset_id": "toyama-3d-lab-synthetic-v1",
+  "title": "3D Lab 環境確認用の合成3棟",
+  "version": "1",
+  "data_classification": "synthetic_fixture",
+  "coordinate_reference_system": "EPSG:4326",
+  "geometry_file": "buildings.geojson",
+  "survey_file": "survey-template.csv",
+  "feature_count": 3,
+  "source": {
+    "id": "synthetic_fixture_v1",
+    "title": "このLab用に作成した架空の建物輪郭・高さ",
+    "source_url": null,
+    "license": null,
+    "usage_note": "外部データを含まない開発用fixture。実在する富山市の建物やその測量結果を表していない。実データ導入時は提供元ごとに利用条件を記録する。"
+  },
+  "height_methods": {
+    "fixture_value": "合成fixtureの設定値（公表値・実測値ではない）",
+    "floors_estimate": "架空の地上階数 × 仮定した階高による推定",
+    "unknown": "高さ未確認。height_mはnullで保持"
+  },
+  "rendering": {
+    "fallback_height_m": 6,
+    "height_property": "render_height_m",
+    "fallback_flag_property": "render_height_is_fallback",
+    "note": "表示用属性は読み込み後に別のFeatureCollectionへ付与し、原本・ダウンロードには書き戻さない。"
+  }
+}
