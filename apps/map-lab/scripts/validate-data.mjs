@@ -19,7 +19,7 @@ function parseCsv(text) {
   return rows;
 }
 
-for (const dataset of ["synthetic", "sogawa", "district"]) {
+for (const dataset of ["synthetic", "sogawa", "district", "town"]) {
   const real = dataset !== "synthetic";
   const dataUrl = new URL(real ? `../public/data/${dataset}/` : "../public/data/", import.meta.url);
   const [data, manifest, surveyText] = await Promise.all([
@@ -103,8 +103,8 @@ for (const dataset of ["synthetic", "sogawa", "district"]) {
       assert.ok(sources.has(p.footprint_source_id));
       assert.ok(p.footprint_match_status && p.footprint_match_note);
       assert.ok(Number.isInteger(p.footprint_source_version));
-      assert.equal(p.osm_base_timestamp, manifest.osm_base_timestamp);
-      assert.ok(Date.parse(p.footprint_element_updated_at) <= Date.parse(p.osm_base_timestamp));
+      if (dataset !== "town") assert.equal(p.osm_base_timestamp, manifest.osm_base_timestamp);
+      assert.ok(Date.parse(p.footprint_element_updated_at) <= Date.parse(p.osm_base_timestamp ?? manifest.accessed_at));
       assert.ok(surveyIds.has(p.building_id));
       if (p.num_floors !== null) {
         assert.ok(Number.isInteger(p.num_floors) && p.num_floors > 0);
@@ -117,7 +117,7 @@ for (const dataset of ["synthetic", "sogawa", "district"]) {
   if (real) {
     assert.equal(manifest.license, "ODbL-1.0");
     assert.ok(manifest.attribution.includes("OpenStreetMap"));
-    assert.ok(Date.parse(manifest.osm_base_timestamp) <= Date.parse(manifest.accessed_at));
+    assert.ok(Date.parse(manifest.osm_base_timestamp ?? manifest.accessed_at) <= Date.parse(manifest.accessed_at));
     assert.equal(manifest.metrics.missing_heights, missing);
     assert.equal(manifest.metrics.documented_heights + (manifest.metrics.osm_only_heights ?? 0), ids.size - missing);
     assert.equal(manifest.metrics.field_measured_heights, 0);
@@ -126,6 +126,19 @@ for (const dataset of ["synthetic", "sogawa", "district"]) {
     assert.deepEqual([...methods].sort(), ["fixture_value", "floors_estimate", "unknown"]);
   }
   const original = structuredClone(data);
+  if (dataset === "town") {
+    assert.equal(manifest.metrics.retained,21);
+    assert.equal(manifest.zones.features.length,4);
+    assert.ok(manifest.streets.features.length>0);
+    assert.equal(ids.size,352);
+    const view = renderCollection(data,6,3.5).features;
+    for (const z of manifest.metrics.byZone) {
+      const group = view.filter(f=>f.properties.zone===z.zone);
+      assert.equal(group.length,z.total);
+      assert.equal(group.filter(f=>f.properties.render_height_is_fallback).length,z.unknown);
+      assert.equal(group.filter(f=>f.properties.render_method==="floors_estimate").length,z.eligible);
+    }
+  }
   if (dataset === "district") {
     const preview = renderCollection(data, 6, 3.5).features;
     const byId = id => preview.find(f => f.id === "osm-way-" + id).properties;

@@ -7,15 +7,16 @@ import type { BuildingCollection, BuildingFeature, DataSource, Manifest } from "
 
 maplibre.setWorkerUrl(workerUrl);
 
-type Dataset = "district" | "sogawa" | "synthetic";
+type Dataset = "town" | "district" | "sogawa" | "synthetic";
 type Basemap = "gsi-pale" | "offline";
 const DATASETS = {
+  town: { label: "総曲輪一〜四丁目", directory: "town/", classification: "real_building_pilot" },
   district: { label: "総曲輪と周辺・調査候補", directory: "district/", classification: "real_building_pilot" },
   sogawa: { label: "総曲輪・実建物パイロット", directory: "sogawa/", classification: "real_building_pilot" },
   synthetic: { label: "合成3棟・環境確認", directory: "", classification: "synthetic_fixture" },
 } as const;
 const query = new URLSearchParams(location.search);
-let dataset: Dataset = query.get("dataset") === "synthetic" ? "synthetic" : query.get("dataset") === "sogawa" ? "sogawa" : "district";
+let dataset: Dataset = query.get("dataset") === "synthetic" ? "synthetic" : query.get("dataset") === "sogawa" ? "sogawa" : query.get("dataset") === "district" ? "district" : "town";
 let realBasemap: Basemap = location.protocol === "file:" || query.get("basemap") === "offline" ? "offline" : "gsi-pale";
 let basemap: Basemap = dataset === "synthetic" ? "offline" : realBasemap;
 let data: BuildingCollection | undefined;
@@ -23,6 +24,7 @@ let manifest: Manifest | undefined;
 let map: maplibre.Map | undefined;
 let mapReady = false;
 let selectedId = "";
+let zone = "";
 let pitch = 52;
 let requestId = 0;
 let abortLoad: AbortController | undefined;
@@ -31,7 +33,7 @@ const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ?
 document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
   <header class="masthead">
     <a class="brand" href="./" aria-label="TOYAMA 3D LAB ホーム"><span class="brand-mark" aria-hidden="true">▰</span><span>TOYAMA <strong>3D LAB</strong></span></a>
-    <span class="phase">建物データ制作室 <span class="phase-dot">/</span> 03</span>
+    <span class="phase">建物データ制作室 <span class="phase-dot">/</span> 04</span>
   </header>
   <main>
     <section class="intro" aria-labelledby="page-title">
@@ -39,11 +41,12 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
       <div id="dataset-notice" class="fixture-notice"><span id="dataset-badge" class="fixture-badge">実建物パイロット</span><p id="dataset-description">総曲輪のデータを読み込み中です。</p></div>
     </section>
     <section class="dataset-bar" aria-label="表示するデータと背景">
-      <label class="dataset-control" for="dataset-select"><span>データ</span><select id="dataset-select"><option value="district">総曲輪と周辺・調査候補</option><option value="sogawa">総曲輪・実建物パイロット</option><option value="synthetic">合成3棟・環境確認</option></select></label>
+      <label class="dataset-control" for="dataset-select"><span>データ</span><select id="dataset-select"><option value="town">総曲輪一〜四丁目</option><option value="district">総曲輪と周辺・調査候補</option><option value="sogawa">総曲輪・実建物パイロット</option><option value="synthetic">合成3棟・環境確認</option></select></label>
       <label class="dataset-control" for="basemap-select"><span>背景</span><select id="basemap-select"><option value="gsi-pale">地理院タイル・淡色地図</option><option value="offline">背景なし・ローカルグリッド</option></select></label>
       <label class="dataset-control">階数換算<select id="estimate"><option value="0">オフ</option><option value="3">仮定 3 m / 階</option><option value="3.5">仮定 3.5 m / 階</option><option value="4">仮定 4 m / 階</option></select></label>
       <p id="dataset-summary" class="dataset-summary" role="status">読み込み中</p>
     </section>
+    <nav id="zones" aria-label="丁目ごとに表示" hidden></nav>
     <p id="error-message" class="error-message" role="alert" hidden></p>
     <section class="workspace" aria-label="建物の確認">
       <div class="map-panel">
@@ -178,6 +181,19 @@ function mapStyle(): maplibre.StyleSpecification {
     style.sources.grid = { type: "geojson", data: grid() };
     style.layers.push({ id: "grid", type: "line", source: "grid", paint: { "line-color": "#2c424b", "line-width": 1, "line-opacity": 0.55 } });
   }
+  if (manifest?.zones && manifest.streets) {
+    style.sources.zones = {type:"geojson",data:manifest.zones};
+    style.sources.streets = {type:"geojson",data:manifest.streets};
+    if (basemap === "offline") style.layers.push({
+      id:"streets", type:"line",source:"streets",paint:{
+        "line-color":"#50666c","line-width":["interpolate",["linear"],["zoom"],14,1,18,10],
+        "line-opacity":0.72,
+      },
+    });
+    style.layers.push({id:"boundaries", type:"line",source:"zones",paint:{
+      "line-color":basemap==="offline"?"#7bded2":"#136565","line-dasharray":[3,3],"line-width":1.6,
+    }});
+  }
   style.layers.push(
     { id: "footprints", type: "fill", source: "buildings", paint: { "fill-color": "#84b8ac", "fill-opacity": 0.2 } },
     { id: "buildings", type: "fill-extrusion", source: "buildings", paint: {
@@ -198,7 +214,7 @@ function syncViewButtons() {
 
 function fitDataset(animate = false) {
   if (!map || !data) return;
-  const [west, south, east, north] = bounds();
+  const [west, south, east, north] = zone ? collectionBounds({type:"FeatureCollection",features:data.features.filter(f=>f.properties.zone===zone)}) : bounds();
   map.fitBounds([[west, south], [east, north]], {
     padding: { top: 80, bottom: 65, left: 38, right: 38 },
     maxZoom: dataset === "synthetic" ? 18.6 : 17.8,
@@ -223,6 +239,7 @@ function selectBuilding(feature: BuildingFeature) {
     ["輪郭の出典", sourceNode(property.footprint_source_id ?? (property.data_classification === "synthetic_fixture" || property.height_m === null ? property.source : undefined), property.footprint_source_url)],
     ["輪郭の元 ID", property.source_feature_id],
   ];
+  if (property.zone) rows.unshift(["町丁目（推定）",property.zone]);
   if (property.address) rows.unshift([property.address_is_area_only ? "所在地（地区単位）" : "所在地", property.address]);
   if (property.num_floors !== null) {
     const synthetic = property.data_classification === "synthetic_fixture";
@@ -260,11 +277,49 @@ function selectBuilding(feature: BuildingFeature) {
   if (mapReady && map) map.setFilter("selection", ["==", ["get", "building_id"], selectedId]);
 }
 
+function setZone(next: string, animate = true) {
+  zone = next;
+  for (const button of element("zones").querySelectorAll("button")) {
+    button.setAttribute("aria-pressed",String(button.dataset.zone===zone));
+  }
+  filterList();
+  if (map && mapReady) {
+    for (const layer of ["buildings","footprints","boundaries"]) {
+      if (map.getLayer(layer)) map.setFilter(layer,zone ? ["==",["get","zone"],zone] : null);
+    }
+  }
+  if (animate && data) {
+    const first = data.features.find(f=>!zone || f.properties.zone===zone);
+    if (first) selectBuilding(first);
+    fitDataset(true);
+  }
+}
+
+function zoneControls() {
+  const nav = element("zones");
+  nav.replaceChildren();
+  nav.hidden = dataset !== "town";
+  if (nav.hidden) return;
+  const counts = new Map<string,number>();
+  for (const f of data!.features) {
+    const key = f.properties.zone!;
+    counts.set(key,(counts.get(key) ?? 0)+1);
+  }
+  for (const name of ["", "総曲輪一丁目","総曲輪二丁目","総曲輪三丁目","総曲輪四丁目"]) {
+    const button = document.createElement("button");
+    button.dataset.zone = name;
+    button.textContent = (name.replace("総曲輪","") || "全域")+"  "+(counts.get(name) ?? data!.features.length);
+    button.setAttribute("aria-pressed",String(!name));
+    button.onclick = () => { search.value = ""; missingOnly.value = "all"; setZone(name); };
+    nav.append(button);
+  }
+}
+
 function filterList() {
   const term = search.value.trim().normalize("NFKC").toLowerCase().replace(/\s/g, "");
   let count = 0;
   for (const button of element("building-list").querySelectorAll("button")) {
-    button.hidden = !button.dataset.key!.includes(term) || (missingOnly.value !== "all" && button.dataset[missingOnly.value] !== "true");
+    button.hidden = (!!zone && button.dataset.zone !== zone) || !button.dataset.key!.includes(term) || (missingOnly.value !== "all" && button.dataset[missingOnly.value] !== "true");
     if (!button.hidden) count++;
   }
   element("building-count").textContent = `一覧 ${count} / ${data?.features.length ?? 0} 件`;
@@ -283,7 +338,8 @@ function populateBuildings(reset = true) {
     const view = viewOf(feature);
     const predicted = view.render_method === "floors_estimate" && property.height_m === null;
     button.className = `building-row ${view.render_method}`;
-    button.dataset.key = (property.name + property.building_id).normalize("NFKC").toLowerCase().replace(/\s/g, "");
+    button.dataset.zone = property.zone ?? "";
+    button.dataset.key = (button.dataset.zone + property.name + property.building_id).normalize("NFKC").toLowerCase().replace(/\s/g, "");
     button.dataset.missing = String(property.height_m === null);
     button.dataset.field = String(property.height_m === null && (!property.num_floors || property.estimate_blocked === true || dataset === "synthetic"));
     button.dataset.buildingId = property.building_id;
@@ -297,6 +353,7 @@ function populateBuildings(reset = true) {
     name.textContent = property.name;
     const method = document.createElement("small");
     method.textContent = predicted ? "階数換算・未確認" : METHOD_LABELS[property.method];
+    if (property.zone) method.textContent = property.zone.replace("総曲輪","")+" · "+method.textContent;
     label.append(name, method);
     const height = document.createElement("span");
     height.className = "building-height";
@@ -362,6 +419,10 @@ function updateDatasetText() {
   element("dataset-badge").textContent = synthetic ? "合成データ・環境確認用" : "実建物パイロット・整備中";
   element("dataset-notice").classList.toggle("real-notice", !synthetic);
   element("dataset-description").textContent = synthetic ? "この3棟の輪郭・高さは架空です。実在する建物を表していません。" : `${data!.features.length}件の輪郭を表示。OSMの名称・階数は現況と異なる場合があります。`;
+  if (dataset === "town") {
+    element("dataset-badge").textContent = "総曲輪一〜四丁目";
+    element("dataset-description").textContent = "2020年国勢調査の町丁目境界で集計。建物の高さが未確認の場所は仮表示です。";
+  }
   element("dataset-summary").textContent = `${data!.features.length}件 · 高さあり ${data!.features.length - missing} · 未確認 ${missing} · 表示の階数換算 ${estimated}`;
   element("building-count").textContent = `${data!.features.length}棟 / 未確認 ${missing}`;
   element("map-caption-label").textContent = synthetic ? "LOCAL FIXTURE" : "SOGAWA PILOT";
@@ -397,6 +458,7 @@ function createMap() {
     map.addControl(new maplibre.NavigationControl({ showCompass: true }), "top-right");
     map.on("style.load", () => {
       mapReady = true;
+      if (dataset==="town") setZone(zone,false);
       map!.setFilter("selection", ["==", ["get", "building_id"], selectedId]);
       element("map-state").textContent = `${dataset === "synthetic" ? "合成" : "総曲輪の実建物"}${data!.features.length}棟を表示中`;
       for (const button of document.querySelectorAll<HTMLButtonElement>(".view-button")) button.disabled = false;
@@ -451,6 +513,7 @@ async function loadDataset(nextDataset: Dataset) {
     map?.remove();
     map = undefined;
     dataset = nextDataset;
+    zone = "";
     data = nextData;
     manifest = nextManifest;
     basemap = dataset === "synthetic" ? "offline" : realBasemap;
@@ -459,6 +522,7 @@ async function loadDataset(nextDataset: Dataset) {
     for (const button of document.querySelectorAll<HTMLButtonElement>(".view-button")) button.disabled = true;
     updateDatasetText();
     populateBuildings();
+    zoneControls();
     syncViewButtons();
     createMap();
     updateUrl();
@@ -492,5 +556,5 @@ basemapSelect.addEventListener("change", () => {
 });
 element("view-3d").addEventListener("click", () => { pitch = 52; map?.easeTo({ pitch, duration }); syncViewButtons(); });
 element("view-2d").addEventListener("click", () => { pitch = 0; map?.easeTo({ pitch, duration }); syncViewButtons(); });
-element("view-reset").addEventListener("click", () => fitDataset(true));
+element("view-reset").addEventListener("click", () => zone ? setZone("") : fitDataset(true));
 void loadDataset(dataset);

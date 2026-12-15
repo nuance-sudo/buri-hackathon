@@ -325,3 +325,89 @@ for (const [name, content] of [
   else assert.ok((await readFile(path,"utf8")) === content, "Regenerate district/"+name);
 }
 console.log(`District: ${district.length} buildings, ${missing} unknown heights`);
+
+// Census blocks and unnamed buildings are a separate selection, not 64 + 352.
+const townText = await readFile(new URL("town.json",input),"utf8");
+type House = [number,number,string,string,string|null,string|null,string|null,number[][]];
+const town = JSON.parse(townText) as {
+  buildings:House[]; roads:[number,string,object][]; zones:Record<string,object>;
+  osm_sha256:string; topo_sha256:string; query_bounds:object;
+};
+const townDir = new URL("../town/",output);
+const osmId = "osm-town-20261215";
+const census = {
+  id:"codh-town-2020",title:"総曲輪一〜四丁目の境界（抽出・加工）",
+  source_url:"https://geoshape.ex.nii.ac.jp/ka/topojson/2020/16/r2ka16201.topojson",
+  license:"CC BY 4.0",license_url:"https://creativecommons.org/licenses/by/4.0/",
+  attribution:"『国勢調査町丁・字等別境界データセット』（CODH作成）「令和2年国勢調査町丁・字等別境界データ」（e-Stat）を加工 doi:10.20676/00000450",
+  accessed_at:"2026-12-15",
+};
+const osmTown = {
+  id:osmId,title:"OpenStreetMap 建物・道路（2026-12-15取得）",license:"ODbL-1.0",
+  license_url:manifest.license_url, attribution:"© OpenStreetMap contributors",
+  copyright_url:"https://www.openstreetmap.org/copyright",accessed_at:"2026-12-15",
+  source_url:"https://api.openstreetmap.org/api/0.6/map.json?bbox=137.206,36.687,137.217,36.694",
+};
+const oldIndex = new Map(district.map((f,i)=>[f.id,i]));
+const townRows = [];
+let retained = 0;
+const townFeatures = town.buildings.map(([way,version,stamp,zone,name,levels,height,ring])=>{
+  const id = "osm-way-"+way;
+  const i = oldIndex.get(id);
+  const [w,s,e,n]=bounds(ring);
+  const x=+((w+e)/2).toFixed(7), y=+((s+n)/2).toFixed(7);
+  const title = name || zone+" · "+way;
+  const url = "https://www.openstreetmap.org/way/"+way;
+  const mapUrl = `https://www.openstreetmap.org/?mlat=${y}&mlon=${x}#map=19/${y}/${x}`;
+  const geometry = {type:"Polygon",coordinates:[ring]};
+  if (i !== undefined) {
+    const prev = district[i];
+    assert.equal(prev.properties.footprint_source_version,version,"Review changed OSM version: "+id);
+    assert.deepEqual(prev.geometry,geometry,"Review changed footprint: "+id);
+    retained++;
+    townRows.push([...districtRows[i],zone]);
+    return {...prev,properties:{...prev.properties,zone,footprint_source_id:osmId}};
+  }
+  assert.equal(height,null,"Review new height tags before adoption");
+  const count = levels ? Number(levels) : null;
+  assert.ok(count===null || (Number.isInteger(count) && count>0));
+  townRows.push([id,title,x,y,mapUrl,"P2",count?"height_m":"height_m;num_floors",null,count,
+    "公道から外観と側面","階数・隣棟境界・建替えの有無を確認","未調査","","","","","","","位置は外接矩形中心",zone]);
+  return {type:"Feature",id,geometry,properties:{
+    building_id:id,name:title,zone,longitude:x,latitude:y,data_classification:"real_building_pilot",
+    footprint_source_id:osmId,source:osmId,source_feature_id:"way/"+way,footprint_source_version:version,
+    footprint_source_url:url,footprint_element_updated_at:stamp,footprint_match_status:"OSMの輪郭",
+    footprint_match_note:"丁目は国勢調査境界との重なりから判定。現況未確認。",
+    height_m:null,height_source_id:null,height_reference:null,source_url:null,method:"unknown",
+    num_floors:count,floors_method:count?"open_dataset":null,floors_source_id:count?osmId:null,
+    floor_height_m:null,verification_status:"unconfirmed",notes:name?"":"名称未登録。丁目とOSM番号で表示。",
+  }};
+});
+const byZone = Object.keys(town.zones).map(zone=>{
+  const entries = townFeatures.filter(f=>f.properties.zone===zone);
+  const known = entries.filter(f=>f.properties.height_m!==null).length;
+  const eligible = entries.filter(({properties:p})=>p.height_m===null && p.num_floors && !("estimate_blocked" in p && p.estimate_blocked)).length;
+  return {zone,total:entries.length,known,eligible,unknown:entries.length-known-eligible};
+});
+console.table(byZone);
+const known = byZone.reduce((n,z)=>n+z.known,0);
+const townManifest = {
+  dataset_id:"sogawa-town-20261215",title:"総曲輪一〜四丁目",description:"建物内の代表点で採否を判定。丁目は重なる面積が最大の区画。未収録・建替えの可能性あり。",
+  data_classification:"real_building_pilot",coordinate_reference_system:"EPSG:4326",
+  accessed_at:"2026-12-15",feature_count:townFeatures.length,bounds:bounds(townFeatures.flatMap(f=>f.geometry.coordinates[0])),
+  metrics:{buildings:townFeatures.length,retained,documented_heights:known,missing_heights:townFeatures.length-known,field_measured_heights:0,byZone},
+  license:"ODbL-1.0",license_url:manifest.license_url,attribution:osmTown.attribution+" / "+census.attribution,
+  sources:[osmTown,census,...districtManifest.sources],height_methods:manifest.height_methods,rendering:districtManifest.rendering,
+  acquisition:{osm_sha256:town.osm_sha256,topo_sha256:town.topo_sha256,query_bounds:town.query_bounds},
+  streets:{type:"FeatureCollection",features:town.roads.map(([id,kind,geometry])=>({type:"Feature",id,geometry,properties:{kind}}))},
+  zones:{type:"FeatureCollection",features:Object.entries(town.zones).map(([zone,geometry])=>({type:"Feature",geometry,properties:{zone}}))},
+};
+if(args[0]==="--write") await mkdir(townDir,{recursive:true});
+for (const [name,content] of [
+  ["buildings.geojson",JSON.stringify({type:"FeatureCollection",features:townFeatures})+"\n"],
+  ["manifest.json",JSON.stringify(townManifest)+"\n"],
+  ["survey-template.csv",[[...header,"zone"],...townRows].map(row=>row.map(csv).join(",")).join("\n")+"\n"],
+]) {
+  if(args[0]==="--write") await writeFile(new URL(name,townDir),content);
+  else assert.ok(await readFile(new URL(name,townDir),"utf8")===content,"Regenerate town/"+name);
+}

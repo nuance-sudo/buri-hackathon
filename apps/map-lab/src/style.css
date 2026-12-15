@@ -110,3 +110,7 @@ a[aria-disabled=true] { opacity: .45; cursor: default; pointer-events: none; }
 .building-row[hidden] { display:none; }
 .dataset-bar { flex-wrap:wrap; }
 .search-tools select { color:#dfe7e3; background:#192b31; border:1px solid #42595f; border-radius:6px; padding:9px 4px; font-size:12px; }
+#zones:not([hidden]) { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 16px; }
+#zones button { border:1px solid #415258; background:#1a2a30; color:#c9dcd8; border-radius:6px; padding:10px 14px; font-size:12px; white-space:pre; }
+#zones button[aria-pressed=true] { background:#ace1cd; color:#112a2e; }
+@media (max-width:600px) { #zones button { padding:10px 6px; flex:1; font-size:11px; } }

@@ -21,3 +21,7 @@ OSM 原本から建物10棟を選び、元の座標、タグ、要素ID、版、
 - [国土地理院コンテンツ利用規約](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html)
 
 このNOTICEは建物データの利用条件です。アプリケーションのソースコード全体のライセンスを変更するものではありません。
+
+## 一〜四丁目版
+
+[town.json](town.json) と [公開データ](../../../apps/map-lab/public/data/town/) の建物・道路は © OpenStreetMap contributors（ODbL 1.0）。町丁目境界は[『国勢調査町丁・字等別境界データセット』（CODH作成）](https://doi.org/10.20676/00000450)「令和2年国勢調査町丁・字等別境界データ」（e-Stat）を加工。富山市から総曲輪一〜四丁目を抽出し、GeoJSONへの変換、建物の町丁目判定と道路の切り出しに使用。[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。

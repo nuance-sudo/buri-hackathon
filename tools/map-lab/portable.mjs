@@ -13,7 +13,7 @@ const external = 'new URL("'+worker+'",import.meta.url).href';
 assert.ok(js.includes(external), "Review worker URL after Vite upgrade");
 const script = js.replace(external, `URL.createObjectURL(new Blob([Uint8Array.from(atob("${workerData}"),c=>c.charCodeAt(0))],{type:"text/javascript"}))`);
 let embedded = "";
-for (const dir of ["", "sogawa/", "district/"]) {
+for (const dir of ["", "sogawa/", "district/", "town/"]) {
   for (const name of ["buildings.geojson","manifest.json","survey-template.csv"]) {
     const body = await read("data/"+dir+name);
     assert.ok(!/<\/script/i.test(body));

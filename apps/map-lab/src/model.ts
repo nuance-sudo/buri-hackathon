@@ -4,6 +4,7 @@ export type VerificationStatus = "source_verified" | "needs_review" | "unconfirm
 
 export interface BuildingProperties {
   building_id: string;
+  zone?: string;
   name: string;
   data_classification: DataClassification;
   height_m: number | null;
@@ -57,6 +58,8 @@ export interface DataSource {
 
 export interface Manifest {
   dataset_id: string;
+  zones?: Exclude<import("maplibre-gl").GeoJSONSourceSpecification["data"], string>;
+  streets?: Exclude<import("maplibre-gl").GeoJSONSourceSpecification["data"], string>;
   title?: string;
   description?: string;
   data_classification: DataClassification;
