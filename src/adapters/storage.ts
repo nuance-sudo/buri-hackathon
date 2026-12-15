@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+export { readJson, writeJson, sha256 } from "./files.js";
 import { isAbsolute } from "node:path";
 import {
   BIGINT, BOOLEAN, DOUBLE, LIST, VARCHAR, DuckDBDateValue, DuckDBInstance, DuckDBListValue,
@@ -103,18 +102,6 @@ export async function select(db: DuckDBConnection, sql: string, params: Cell[] =
   return result.getRowObjects().map((row) => Object.fromEntries(
     Object.entries(row).map(([name, value]) => [name, normalizeDuckDBValue(value)]),
   ));
-}
-
-export function readJson<T>(path: string): T {
-  return JSON.parse(readFileSync(path, "utf8")) as T;
-}
-
-export function writeJson(path: string, content: unknown): void {
-  writeFileSync(path, JSON.stringify(content, null, 2) + "\n", "utf8");
-}
-
-export function sha256(path: string): string {
-  return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
 export async function copyParquet(db: DuckDBConnection, query: string, path: string): Promise<void> {

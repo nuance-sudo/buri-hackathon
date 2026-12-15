@@ -26,6 +26,7 @@ SMOKE_STEPS = ("deploy", "api-unseeded", "api-v1", "api-version-switch")
 STEPS = (
     "version", "emulator", "health", "build", "fixture-v1", "fixture-v2",
     "snapshot-v1", "snapshot-v2", "lambda-bundle", "cdk-build", "synth", *SMOKE_STEPS,
+    "collector-bundle", "analytics-synth", "analytics-build", "analytics-compare",
 )
 
 
@@ -216,6 +217,19 @@ class Verification:
                            "--snapshots", workdir],
                     env, timeout=150,
                 )
+            self.command("collector-bundle", ["npm", "run", "analytics:lambda"], env, timeout=60, cwd=ROOT)
+            self.command("analytics-synth", [
+                "npm", "run", "synth", "--", "--app", "node dist/analytics.js",
+                "--output", workdir / "analytics.cdk.out",
+            ], env, timeout=120, cwd=CDK)
+            analytics = workdir / "analytics"
+            self.command("analytics-build", [
+                "npm", "run", "analytics:build", "--", "--output", analytics, "--version", "v1",
+                "--published-at-jst", "2026-06-02T09:00:00+09:00", "--bucket", "toyama-analytics",
+            ], env, timeout=120, cwd=ROOT)
+            self.command("analytics-compare", [
+                python, "analytics.py", str(port), run_dir, analytics,
+            ], env, timeout=150)
         finally:
             self.codes["emulator"] = stop(emulator)
         if self.codes["emulator"]:

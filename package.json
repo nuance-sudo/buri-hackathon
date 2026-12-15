@@ -13,6 +13,8 @@
     "fixture:build": "node dist/adapters/fixture-builder.js",
     "parity": "node dist/parity/cli.js",
     "contract:export": "node dist/contracts/export-cli.js",
+    "analytics:build": "node dist/analytics/build.js",
+    "analytics:lambda": "esbuild src/analytics/lambda.ts --bundle --platform=node --target=node24 --external:@aws-sdk/client-s3 --outfile=dist/collector/index.js",
     "build:lambda": "node dist/api/build-lambda.js",
     "snapshot:export": "node dist/adapters/delivery-snapshot-cli.js",
     "preview:toyama": "npm run build && npm --prefix apps/web run build && node dist/api/preview-toyama.js",
