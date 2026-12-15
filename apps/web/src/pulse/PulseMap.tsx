@@ -1,4 +1,5 @@
-import { cityLighting, updateLighting } from "./lighting.js";
+import { noWeather, type CityWeather } from "./weather.js";
+import { weatherLighting, updateLighting } from "./lighting.js";
 import { CityMotion } from "./CityMotion.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as maplibre from "maplibre-gl";
@@ -159,6 +160,7 @@ function registerPmtiles() {
 }
 
 interface Props {
+  weather: CityWeather;
   sites: readonly Location[];
   samples: readonly Sample[];
   mode: Mode;
@@ -274,7 +276,9 @@ function placeLabels(map: maplibre.Map, items: MarkerItem[], tramItems: MarkerIt
 export function PulseMap(props: Props) {
   const { sites, samples, mode, tilted, reduced, maxValue, basemap, setBasemap, primary,
     comparisonId, radius, activeEvents, focusPoint, selectSite, synthetic, readingKind, tram } = props;
-  const lighting = useMemo(() => cityLighting(tram.hour), [tram.hour]);
+  const [weatherOn, setWeatherOn] = useState(true);
+  const effect = weatherOn && !synthetic ? props.weather : noWeather;
+  const lighting = useMemo(() => weatherLighting(tram.hour, effect), [tram.hour, effect]);
   const styleHour = useRef(tram.hour);
   styleHour.current = tram.hour;
   const host = useRef<HTMLDivElement>(null);
@@ -672,7 +676,7 @@ export function PulseMap(props: Props) {
     data-tram-access={tram.show && primary && tram.access?.length ? "on" : "off"}
     data-map-ready={ready ? "true" : "false"} data-basemap={basemap} data-ring={primary && radius ? "on" : "off"}>
     <div className="map-canvas" ref={host} />
-    {basemap === "city-3d" && ready && map && !synthetic && <CityMotion map={map} reduced={reduced} date={tram.date}
+    {basemap === "city-3d" && ready && map && !synthetic && <CityMotion weather={effect} weatherOn={weatherOn} setWeatherOn={setWeatherOn} map={map} reduced={reduced} date={tram.date}
       hour={tram.hour} show={tram.show} feed={tram.feed} difference={mode === "difference"} samples={samples} />}
     <details className="basemap-menu" key={basemap}>
       <summary><Icon name="layers" />{basemap === "city-3d" ? `3D街並み · ${lighting.label}` : synthetic ? "観測地点マップ" : "富山市中心市街地"}</summary>

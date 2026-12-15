@@ -62,3 +62,31 @@ export function updateLighting(map: Pick<CityMap, "setLight" | "setPaintProperty
     }
   }
 }
+
+export function weatherLighting(hour: number, weather: import("./weather.js").CityWeather): Palette {
+  const p = cityLighting(hour);
+  const dark = p.label === "夜";
+  const wet = weather.intensity > 0;
+  if (wet || weather.effect === "cloud" || weather.effect === "fog") {
+    p.sun = "#c6d6e4";
+    p.strength = weather.effect === "fog" ? 0.08 : 0.18;
+    if (!dark) {
+      p.sky = weather.effect === "fog" ? "#566975" : wet ? "#203344" : "#344653";
+      p.low = wet ? "#425868" : "#566977";
+      p.high = "#879aa7";
+    }
+    if (wet) {
+      p.street = dark ? "#1e3449" : "#344755";
+      p.avenue = p.lamps ? "#a98671" : "#648297";
+      p.water = dark ? "#112d4b" : "#225479";
+    }
+  } else if (weather.effect === "sun" && !dark) {
+    p.strength = Math.min(0.65, p.strength + 0.1);
+  }
+  if ((weather.depth ?? 0) > 0) {
+    p.park = dark ? "#51687b" : "#b7d0da";
+    p.low = dark ? "#44586f" : "#93aebe";
+    p.high = dark ? "#98adc0" : "#d6e6ee";
+  }
+  return p;
+}
