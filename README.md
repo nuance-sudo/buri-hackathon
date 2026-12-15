@@ -96,11 +96,10 @@ Chronos-3 Small で翌日の通行量を 1 時間ごとに予測します。駅�
 
 ## 仕組み
 
-![東京のチーム限定プレビュー。Amplify と Cognito、API Gateway と分析 Lambda、配信用 S3、定期実行する予測と更新の Lambda](docs/images/aws-preview-architecture.png)
+![TOYAMA PULSE の AWS 構成図。上段は画面と分析 API、下段は人流予測とデータ更新](docs/images/aws-preview-architecture.png)
 
-- **画面と認証**　React / Vite の静的ファイルを Amplify に手動配備します。Cognito でログインしたメンバーだけが、API Gateway HTTP API の全 13 経路で分析データを取得できます。PR ごとのプレビュー（[#47](https://github.com/nuance-sudo/buri-hackathon/issues/47)）は見送りました。GitHub のマージ時にも自動配備は行いません。
-- **地図の表示**　Node.js 24 の通常の Lambda が DuckDB で非公開 S3 の配信版に含まれる Parquet を検索します。カレンダーで月を移動すると[地図の人流を先読み](docs/api-contract.md#地図の人流を月単位で読む)し、直近に使った最大 3 か月分を再利用します。
-- **毎朝の更新**　[日次予測](docs/forecast-flow.md)と配信更新は別の Lambda です。毎朝 08:40（日本時間）に、前日までの実測と発行済み予測を検証して[配信用 ZIP を更新](docs/aws-preview.md#毎朝の人流更新)します。分析 API は予測台帳に直接アクセスしません。
+- **地図の表示**　Amplify から画面を読み込み、Cognito でログインします。API Gateway がリクエストを受け、分析用の Lambda が S3 のデータを DuckDB で検索します。カレンダーで月を変えると、[その月の人流を先読み](docs/api-contract.md#地図の人流を月単位で読む)します。
+- **予測と更新**　[人流予測](docs/forecast-flow.md)の Lambda が翌日の通行量を予測します。別の Lambda が前日までの実測と発行済みの予測を検証し、[毎朝 08:40（日本時間）に地図のデータを更新](docs/aws-preview.md#毎朝の人流更新)します。
 
 [操作できる構成図](docs/architecture.html) · [構成図のプレビュー](docs/images/architecture.png) · [配備と復旧](docs/aws-preview.md) · [設計判断と予算](docs/adr/0008-aws-hackathon.md) · [AWS 公式アイコン](https://aws.amazon.com/architecture/icons/)
 
