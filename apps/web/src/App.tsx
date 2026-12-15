@@ -66,7 +66,7 @@ export function App() {
   const forecastDates = useMemo(() => days.map(day => day.day), [days]);
   const [mode, setMode] = useState<Mode>("pulse");
   const [dayMode, setDayMode] = useState<DayMode>("date");
-  const [first, setFirst] = useState<0 | 5>(fixedHour < 5 ? 0 : 5);
+  const [first, setFirst] = useState<0 | 5>(0);
   const [view, setView] = useState<"flat" | "tilted">("tilted");
   const [baselineChoice, setBaselineChoice] = useState("");
   const [otherId, setOther] = useState("");

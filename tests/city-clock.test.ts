@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { advance, timeText } from "../apps/web/src/pulse/clock.js";
+import { advance, defaultDuration, durations, timeText } from "../apps/web/src/pulse/clock.js";
 import { schedule, vehicles, type MotionData } from "../apps/web/src/pulse/motion.js";
 
 describe("PULSE shared clock", () => {
+  it("plays a full day in 30 seconds by default", () => {
+    expect(durations).toContain(defaultDuration);
+    expect(advance(0, 1250, "playing", 0, defaultDuration)).toBe(3600);
+    expect(advance(0, 15000, "playing", 0, defaultDuration)).toBe(43200);
+    expect(advance(0, 30000, "playing", 0, defaultDuration)).toBe(0);
+  });
   for (const first of [0, 5]) {
-    for (const duration of [20, 60, 180] as const) {
+    for (const duration of durations) {
       it(`loops ${first}–23 in ${duration}s without losing the offset`, () => {
         const start = first * 3600 + 93;
         const mid = advance(start, duration * 500, "playing", first, duration);

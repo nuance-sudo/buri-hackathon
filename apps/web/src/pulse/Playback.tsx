@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useState } from "react";
-import { advance, type Duration, type PlaybackMode } from "./clock.js";
+import { advance, defaultDuration, durations, type Duration, type PlaybackMode } from "./clock.js";
 import { Icon } from "./ui.js";
 
 interface Clock {
@@ -12,7 +12,7 @@ export function usePlayback(initial: number, first: number, reduced: boolean) {
   const [clock] = useState<Clock>(() => ({ seconds: initial * 3600, animationMs: 0 }));
   const [cityActive, setCityActive] = useState(false);
   const [hour, setHour] = useState(initial);
-  const [duration, setDuration] = useState<Duration>(60);
+  const [duration, setDuration] = useState<Duration>(defaultDuration);
   const [mode, setMode] = useState<PlaybackMode>(reduced ? "paused" : "fixed");
   const seek = (value: number) => {
     clock.seconds = value * 3600;
@@ -58,7 +58,7 @@ export function PlaybackControls() {
     </button>
     <select className="loop-speed" aria-label="再生速度（選択範囲の一周時間）" title="選択範囲の一周時間"
       value={duration} onChange={e => setDuration(Number(e.target.value) as Duration)}>
-      {[20, 60, 180].map(n => <option key={n} value={n}>1周 {n}秒</option>)}
+      {durations.map(n => <option key={n} value={n}>1周 {n}秒</option>)}
     </select>
   </>;
 }

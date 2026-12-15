@@ -1,5 +1,7 @@
 export type PlaybackMode = "fixed" | "playing" | "paused";
-export type Duration = 20 | 60 | 180;
+export const durations = [20, 30, 60, 180] as const;
+export type Duration = typeof durations[number];
+export const defaultDuration: Duration = 30;
 
 // Service time in seconds since midnight. Fixed mode loops inside the selected hour.
 export function advance(seconds: number, ms: number, mode: PlaybackMode, first: number, duration: Duration) {
