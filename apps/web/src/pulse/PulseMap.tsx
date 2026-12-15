@@ -676,7 +676,7 @@ export function PulseMap(props: Props) {
     data-tram-access={tram.show && primary && tram.access?.length ? "on" : "off"}
     data-map-ready={ready ? "true" : "false"} data-basemap={basemap} data-ring={primary && radius ? "on" : "off"}>
     <div className="map-canvas" ref={host} />
-    {basemap === "city-3d" && ready && map && !synthetic && <CityMotion weather={effect} weatherOn={weatherOn} setWeatherOn={setWeatherOn} map={map} reduced={reduced} date={tram.date}
+    {basemap === "city-3d" && ready && map && !synthetic && <CityMotion weather={effect} weatherOn={weatherOn} setWeatherOn={setWeatherOn} map={map} date={tram.date}
       hour={tram.hour} show={tram.show} feed={tram.feed} difference={mode === "difference"} samples={samples} />}
     <details className="basemap-menu" key={basemap}>
       <summary><Icon name="layers" />{basemap === "city-3d" ? `3D街並み · ${lighting.label}` : synthetic ? "観測地点マップ" : "富山市中心市街地"}</summary>

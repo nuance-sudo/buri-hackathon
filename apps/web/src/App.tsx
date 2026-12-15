@@ -1,3 +1,4 @@
+import { Playback, usePlayback } from "./pulse/Playback.js";
 import { cityWeather, usableReadings } from "./pulse/weather.js";
 import { useEffect, useMemo, useState } from "react";
 import type {
@@ -49,7 +50,6 @@ export function App() {
   const locations = useApi<AnalyticsResult<Location>>("locations", { locationType: "camera" });
   const sites = locations?.result?.items ?? emptySites;
   const [mapChoice, setMapChoice] = useState<Basemap>();
-  const [hour, setHour] = useState(fixedHour);
   const [primaryId, setPrimary] = useState("");
   const [forecastArea, setForecastArea] = useState<string | null>("1");
   const [today] = useState(() => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date()));
@@ -67,7 +67,6 @@ export function App() {
   const [mode, setMode] = useState<Mode>("pulse");
   const [dayMode, setDayMode] = useState<DayMode>("date");
   const [first, setFirst] = useState<0 | 5>(fixedHour < 5 ? 0 : 5);
-  const [playing, setPlaying] = useState(false);
   const [view, setView] = useState<"flat" | "tilted">("tilted");
   const [baselineChoice, setBaselineChoice] = useState("");
   const [otherId, setOther] = useState("");
@@ -91,6 +90,8 @@ export function App() {
     if (!published?.sites.some(row => sites.some(s => s.locationId === row.locationId))) return;
     return counts?.result ? withCameraReadings(published, counts.result.items) : published;
   }, [published, sites, counts?.result]);
+  const playback = usePlayback(fixedHour, daily ? 0 : first, reducedMotion);
+  const { hour, seek } = playback;
   const model = daily?.models[0];
   const mapMode = daily && layer === "error" ? "difference" : daily && mode === "difference" ? "pulse" : mode;
   const chooseLayer = (value: ForecastLayer) => {
@@ -101,7 +102,8 @@ export function App() {
     setDate(value);
     setLayer("predicted");
     if (mode === "difference") setMode("pulse");
-    setPlaying(false);
+    playback.setMode(reducedMotion ? "paused" : "fixed");
+    seek(hour);
   };
   const selectedDay = dayList.find((day) => day.observedDateJst === date);
   const baselineDate = baselineChoice || [...dayList].reverse().find((entry) => entry.observedDateJst < date &&
@@ -243,11 +245,6 @@ export function App() {
     if (hour < 5) setFirst(0);
   }, [hour]);
 
-  useEffect(() => {
-    if (!playing) return;
-    const timer = window.setInterval(() => setHour((current) => current === 23 ? (daily ? 0 : first) : current + 1), 850);
-    return () => window.clearInterval(timer);
-  }, [playing, first, daily]);
 
   useEffect(() => {
     if (!drawer) return;
@@ -256,7 +253,7 @@ export function App() {
     return () => window.removeEventListener("keydown", close);
   }, [drawer]);
 
-  return <>
+  return <Playback.Provider value={playback}>
     <header className="topbar">
       <div className="brand-mark" aria-hidden="true"><i /><i /><i /></div>
       <div className="brand"><strong>TOYAMA PULSE</strong><span>富山駅 – 総曲輪・西町</span></div>
@@ -377,10 +374,10 @@ export function App() {
           <section className="map-frame map-empty" aria-label="観測地点の地図">{locations?.result ? "観測地点はありません。" : "観測地点を取得中…"}</section>}
       </div>
       {daily && target ? <ForecastTimeline name={target.name} coverage={target.coverage?.[hour]}
-        predictions={target.predictions} observations={target.observations} hour={hour} onHour={setHour} playing={playing} setPlaying={setPlaying} />
-      : <Timeline sites={sites} slots={slots} weather={weather?.result?.items} hour={hour} first={first} setHour={setHour}
+        predictions={target.predictions} observations={target.observations} hour={hour} onHour={seek} />
+      : <Timeline sites={sites} slots={slots} weather={weather?.result?.items} hour={hour} first={first} setHour={seek}
         tram={{ feed: tramFeed, network, stops, reference: tramReference, show: showTram }}
-        setFirst={(value) => { setFirst(value); setHour((current) => Math.max(current, value)); }} playing={playing} setPlaying={setPlaying} />}
+        setFirst={(value) => { setFirst(value); if (hour < value) seek(value); }} />}
       {drawer && primary && <Drawer tab={tab} chooseTab={setTab} close={() => setDrawer(false)} site={primary} other={other} sites={sites}
         choose={setPrimary} chooseOther={setOther} radius={radius} setRadius={setRadius} contexts={context?.result?.items}
         contextsAvailable={!context?.result?.notes.includes(unavailable)} primarySlot={currentSlot(primary)}
@@ -388,5 +385,5 @@ export function App() {
         rows={rows?.result} sources={sources} basemap={basemap}
         tram={{ primaryStops, otherStops, feed: tramFeed, focusStop }} />}
     </main>
-  </>;
+  </Playback.Provider>;
 }

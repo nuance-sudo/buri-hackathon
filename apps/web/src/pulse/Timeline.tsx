@@ -1,7 +1,8 @@
+import { PlaybackControls } from "../pulse/Playback.js";
 import { useEffect, useRef, useState } from "react";
 import type { Location, TramNetwork, WeatherHour } from "../../../../src/contracts/models.js";
 import { areaColor, areaName, fmt, hourLabel, totalAt, waveform } from "./analysis.js";
-import { Icon, Segment } from "./ui.js";
+import { Segment } from "./ui.js";
 import { summarizeTramTimeline } from "../tram/analysis.js";
 import type { TramFeed } from "../tram/analysis.js";
 
@@ -12,10 +13,9 @@ const PAD_R = 24;
 const PLOT_TOP = 30;
 const PLOT_BOT = 96;
 
-export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst, playing, setPlaying, tram }: {
+export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst, tram }: {
   sites: readonly Location[]; slots: Parameters<typeof totalAt>[1]; weather?: readonly WeatherHour[];
   hour: number; first: 0 | 5; setHour: (hour: number) => void; setFirst: (hour: 0 | 5) => void;
-  playing: boolean; setPlaying: (playing: boolean) => void;
   tram: { feed: TramFeed; network?: TramNetwork; stops: readonly Location[]; reference?: string; show: boolean };
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -135,9 +135,7 @@ export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst
           </svg>
         </div>
         <div className="time-controls">
-          <button type="button" className="icon-button" aria-label={playing ? "停止" : "再生"} onClick={() => setPlaying(!playing)}>
-            <Icon name={playing ? "pause" : "play"} />
-          </button>
+          <PlaybackControls />
           <input
             className="time-slider"
             type="range"

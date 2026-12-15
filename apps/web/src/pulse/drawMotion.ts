@@ -6,7 +6,8 @@ import type { Point } from "./motion.js";
 const paint = ["#ffb755", "#65dafa", "#fd8e80", "#b8e980", "#c3a4ff", "#f8cc63"];
 
 export function draw(ctx: CanvasRenderingContext2D, map: CityMap, people: ReturnType<typeof pedestrians>,
-              runs: ReturnType<typeof schedule>, hour: number, elapsed: number) {
+              runs: ReturnType<typeof schedule>, hour: number, elapsed: number, serviceSeconds: number,
+              previous?: typeof people, mix = 1) {
   const { clientWidth: width, clientHeight: height } = map.getCanvas();
   const ratio = Math.min(2, globalThis.devicePixelRatio || 1);
   if (ctx.canvas.width !== Math.round(width * ratio) || ctx.canvas.height !== Math.round(height * ratio)) {
@@ -24,30 +25,36 @@ export function draw(ctx: CanvasRenderingContext2D, map: CityMap, people: Return
   const seconds = elapsed / 1000;
   const lamps = cityLighting(hour).lamps;
   ctx.lineCap = "round";
-  for (const [i, person] of people.entries()) {
-    const p = visible(walker(person, seconds));
-    if (!p) continue;
-    const color = i % 3 === 0 ? "#ffe49b" : "#c3fff3";
-    if (zoom < 15.5) {
+  function crowd(group: typeof people, opacity: number) {
+    ctx.globalAlpha = opacity;
+    for (const [i, person] of group.entries()) {
+      const p = visible(walker(person, seconds));
+      if (!p) continue;
+      const color = i % 3 === 0 ? "#ffe49b" : "#c3fff3";
+      if (zoom < 15.5) {
+        ctx.fillStyle = color;
+        ctx.fillRect(p.x - 1, p.y - 1, 2, 2);
+        continue;
+      }
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.scale(size, size);
+      const stride = 1.4 * Math.sin(person.offset + seconds * person.speed * 5);
+      ctx.strokeStyle = "#eaf9fc";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-stride, 0); ctx.lineTo(0, -3); ctx.lineTo(stride, 0); ctx.stroke();
       ctx.fillStyle = color;
-      ctx.fillRect(p.x - 1, p.y - 1, 2, 2);
-      continue;
+      ctx.fillRect(-1.5, -6, 3, 3.6);
+      ctx.fillStyle = "#ffe0bd";
+      ctx.beginPath(); ctx.arc(0, -7.6, 1.4, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.scale(size, size);
-    const stride = 1.4 * Math.sin(person.offset + seconds * person.speed * 5);
-    ctx.strokeStyle = "#eaf9fc";
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.moveTo(-stride, 0); ctx.lineTo(0, -3); ctx.lineTo(stride, 0); ctx.stroke();
-    ctx.fillStyle = color;
-    ctx.fillRect(-1.5, -6, 3, 3.6);
-    ctx.fillStyle = "#ffe0bd";
-    ctx.beginPath(); ctx.arc(0, -7.6, 1.4, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
   }
-  for (const car of vehicles(runs, hour * 3600 + seconds * 12)) {
+  if (previous && mix < 1) crowd(previous, 1 - mix);
+  crowd(people, mix);
+  ctx.globalAlpha = 1;
+  for (const car of vehicles(runs, serviceSeconds)) {
     const p = visible(car.position);
     if (!p) continue;
     const a = map.project(car.back), b = map.project(car.front);
