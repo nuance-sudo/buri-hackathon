@@ -81,4 +81,4 @@ Athena は 1 本あたり 20,000,000 バイト、合計 32 本に制限。スキ
 
 東京の既存プレビューを読み取り専用で確認した。Node.js 24、ログ保持 7 日、Lambda のインラインポリシーの S3 読み取り先は指定 ZIP 1 個。全 13 経路が JWT と読み取りスコープを要求し、未認証 GET は全件 401。`/health` の OPTIONS は許可・拒否 Origin ともに 204 で、許可 Origin だけが応答の許可ヘッダーと一致した。
 
-今回の対象外は Cognito ログイン後の実 API の再試験、稼働中の固定 ZIP のクラウド側切り戻し、[Web Functions の採否 #46](https://github.com/nuance-sudo/buri-hackathon/issues/46)、[PR 別環境と本番の分離 #47](https://github.com/nuance-sudo/buri-hackathon/issues/47)。これらは実機で IAM、認証、Origin、ログ、URL、版の相互分離まで確認する。合成版のポインター更新は既存プレビューの配備操作には使えない。
+この試験は稼働中の固定 ZIP を切り戻していない。合成版のポインター更新は既存プレビューの配備操作には使えない。Cognito ログイン後の確認は[実測版の配備記録](aws-preview.md#月別人流の配備)、Web Functions の採用を見送った理由は[比較結果](web-functions.md#東京での比較結果)を参照。[PR 別環境 #47](https://github.com/nuance-sudo/buri-hackathon/issues/47) の作成と分離試験も見送った。

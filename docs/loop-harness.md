@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Stage 1 | 合成 fixture と検証画面の高速ループ。セットアップ後は外部通信・クラウド認証なしで実行できる | `make verify`、`make verify-check-failure`。CI でも実行する |
 | Stage 2 | AWS Emulator 上で分析 API と S3・Glue・Athena の集計結果を検証する | Linux で Emulator 本体と `make setup-emulator` を準備し、`make verify-emulator` を実行する |
-| Stage 3 | 実 AWS の限定環境で集計・配信・PR プレビューを照合する | #14 で接続先と認証を明示的に切り替える |
+| Stage 3 | 実 AWS の限定環境で合成版の集計・切り戻しと固定プレビューの認証・配信を確認する | #14 で接続先と認証を明示的に切り替える |
 | Stage 4 | 会場端末で本番相当の展示とオフライン復旧を試す | #14・#15 で画面と手順を記録する |
 
 AWS 連携の変更は Stage 1、Stage 2 の順に確認し、実環境で確かめる項目は Stage 3 で扱います。 [ハーネス #3](https://github.com/nuance-sudo/buri-hackathon/issues/3) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)

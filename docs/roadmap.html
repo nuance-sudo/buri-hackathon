@@ -213,7 +213,7 @@ footer .wrap,footer nav{flex-wrap:wrap;gap:14px}
 <aside aria-live="polite" aria-label="選択したフェーズの詳細" id="detail"></aside>
 </div>
 <div class="milestones">
-<article class="card"><time datetime="2026-12-13">12 / 13　AWS で運用開始</time><h3>翌日分を発行、実測を待つ</h3><p>14 日分を Mini で発行しました。14 日に CPU の Small へ切り替えました。発行記録と到着した実測を照合します。</p></article>
+<article class="card"><time datetime="2026-12-15">12 / 15　東京の地図を更新</time><h3>前日発行の予測と実測を照合</h3><p>14 日分は Mini、15 日分からは Small で発行。過年度を含む 1,389 日分の人流を確認し、毎朝 8:40 の更新を設定しました。</p></article>
 <article class="card"><time datetime="2026-12-27">12 / 27　中間報告</time><h3>予測と実測を地図で比較</h3><p>前日発行分で照合できた地点と日数を示します。12 月 6〜13 日の過去検証は別に紹介し、チームと参加登録も確認します。</p></article>
 <article class="card"><time datetime="2027-01-09">01 / 09　ぶり会議</time><h3>来場者が時間を動かす</h3><p>富山駅と総曲輪を選び、通行量と電車の予定本数を見比べる 1 分デモ。通信が切れても、固定版の地図で続けます。</p></article>
 </div>
@@ -222,11 +222,11 @@ footer .wrap,footer nav{flex-wrap:wrap;gap:14px}
 <section id="routes" class="card block">
 <div class="eyebrow">DEPENDENCIES</div><h2>次の作業と依存関係</h2>
 <div class="rail" style="--color:var(--teal);--tint:#e4f5f2">
-<h3>過去検証</h3><div class="stops" data-route="27,69"></div>
-<p><a href="forecast-study.html#base">26 地点の未補正比較</a>を終えました。次は Small に雨・雪・行事などの補正を加え、同じ評価枠で WAPE 20% 未満を目指します。</p>
+<h3>展示のテーマ</h3><div class="stops" data-route="75,76,15"></div>
+<p>商店街や主催者が案内係の場所と時間を決める場面を確認します。催事当日と普段の通過数、年代別・性別の構成比を比べます。</p>
 </div>
 <div class="rail" style="--color:var(--teal);--tint:#e4f5f2">
-<h3>事前予測</h3><div class="stops" data-route="29,26+27,28,35"></div>
+<h3>事前予測</h3><div class="stops" data-route="29,26+27,35"></div>
 <p>前日に出した予測と当日午後の更新を別々に評価します。地図では対象日・発行時刻・採用モデルを示し、未着や欠測を実測ゼロと区別します。</p>
 </div>
 <div class="rail" style="--color:var(--teal);--tint:#e4f5f2">
@@ -234,12 +234,12 @@ footer .wrap,footer nav{flex-wrap:wrap;gap:14px}
 <p>雨・雪・前年の行事による補正を実測で検証します。ダイヤや祝日の履歴は、発行時点で使えた版を引き続き確認します。</p>
 </div>
 <div class="rail" style="--color:var(--blue);--tint:#e9f0ff">
-<h3>AWS を並行</h3><div class="stops" data-route="45+48+46+47,14,15"></div>
-<p><a href="aws-preview.md">東京の固定版</a>で認証と地図を確認済みです。次は集計と配信の検証、PR ごとの分離、旧版への切り戻し、通信全断での再演です。</p>
+<h3>AWS での展示</h3><div class="stops" data-route="45+48+46,14,15"></div>
+<p><a href="aws-preview.md">東京の固定プレビュー</a>で認証と地図を確認し、合成データで再集計と切り戻しを検証しました。次は会場端末で通信を切って再演します。</p>
 </div>
 <div class="rail" style="--color:var(--purple);--tint:#f2ebf9">
-<h3>余力で拡張</h3><div class="stops" data-route="12+13+34+49+50"></div>
-<p>AI、イベント比較、降雪分析は検証できたものを展示します。S3 Tables と AWS Context の成否は展示の前提にしません。</p>
+<h3>余力で拡張</h3><div class="stops" data-route="12+34+50"></div>
+<p>都市分析 AI、降雪分析、AWS Context は、効果と費用を確認できた範囲で扱います。いずれも展示の必須条件には含めません。</p>
 </div>
 <p class="summary">矢印は成果を渡す順番、＋は並行して進められる作業です。空間推計 <a href="https://github.com/nuance-sudo/buri-hackathon/issues/36">#36 POTENTIAL</a> と国道交通量 <a href="https://github.com/nuance-sudo/buri-hackathon/issues/38">#38</a> は今回の日程から外しています。</p>
 </section>
@@ -248,48 +248,48 @@ footer .wrap,footer nav{flex-wrap:wrap;gap:14px}
 <div class="flow">
 <article><h3>01　目的と設計を確認</h3><p>Issue の依存関係と受入条件を読み、検証方法を決めます。複雑な変更は HTML で設計を共有し、設計判断を ADR に残します。</p></article>
 <article><h3>02　ブランチで実装</h3><p>合成データを使って実装し、<code>make verify</code> でテストと画面を確認します。AWS 連携を変えたら <code>make verify-emulator</code> も実行します。</p></article>
-<article><h3>03　PR でレビュー</h3><p>コミットして PR を開き、ログと画面の証跡を添えます。CI を確認し、PR 別の配備を導入後は専用 URL でも動作を見てからマージします。</p></article>
+<article><h3>03　PR でレビュー</h3><p>コミットして PR を開き、ログと画面の証跡を添えます。合成データで CI を確認します。画面を更新するときは、マージ後に Amplify へ手動配備します。</p></article>
 <article><h3>04　展示に向けて統合</h3><p>実 AWS では権限と費用を確認。追加料金は月 1,000 円を目標に、新規有料リソースは事前承認後に作成します。最後に会場端末で通信断を試します。</p></article>
 </div>
 </section>
 </main>
-<footer><div class="wrap"><span>TOYAMA PULSE　 /　2026.12.14 更新</span><nav aria-label="関連資料"><a href="forecast-flow.md">予測の運用</a><a href="architecture.html">AWS 構成図</a><a href="adr/0008-aws-hackathon.md">設計方針</a><a href="../HANDOFF.md">引き継ぎ</a><a href="https://github.com/nuance-sudo/buri-hackathon/issues">GitHub Issues ↗</a></nav></div></footer>
+<footer><div class="wrap"><span>TOYAMA PULSE　 /　2026.12.15 更新</span><nav aria-label="関連資料"><a href="forecast-flow.md">予測の運用</a><a href="architecture.html">AWS 構成図</a><a href="adr/0008-aws-hackathon.md">設計方針</a><a href="../HANDOFF.md">引き継ぎ</a><a href="https://github.com/nuance-sudo/buri-hackathon/issues">GitHub Issues ↗</a></nav></div></footer>
 <script>
 const phases = [
   {
     name:'既存データの更新', short:'差分更新', start:0, end:4, color:'teal', tint:'#e4f5f2',
     goal:'東京の Lambda で前日分の人流を取得します。未着地点を再確認し、発行までに取得した気象予報と行事予定を記録します。',
-    issues:[[29,'人流の欠測確認と日次更新'],[30,'気象実測・降雪と予報の版管理'],[31,'ダイヤ・イベント・祝日の版確認'],[26,'予測時点で使える特徴量']],
+    issues:[[29,'人流の欠測確認と日次更新（完了）'],[30,'気象実測・降雪と予報の版管理'],[31,'ダイヤ・イベント・祝日の版確認'],[26,'予測時点で使える特徴量']],
     done:'同じ日付と発行時刻で再現でき、欠測とゼロを区別できます。未来の実測値が混じらないことも確認します。'
   },
   {
     name:'予測の検証と発行', short:'毎日発行・実測と照合', start:0, end:29, color:'teal', tint:'#e4f5f2',
     goal:'CPU で Chronos-3 Small を動かし、前日 21 時 10 分に翌日の予測を作ります。当日の更新と午後の気象補正にも Small を使います。',
-    issues:[[27,'基準モデルの比較（完了）'],[28,'前日発行と実測の照合'],[69,'Small の補正効果を過去検証（P1）']],
+    issues:[[27,'基準モデルの比較（完了）'],[69,'Small の補正効果を過去検証（完了）'],[35,'発行した予測と実測の表示']],
     done:'発行から照合までを記録し、日数・欠測・MAE・WAPE を報告します。1/9 分まで予測し、1/12 まで照合。1/13 に退避・撤収を確認します。'
   },
   {
-    name:'AWS 基盤の構築', short:'分析・配信', start:2, end:10, color:'blue', tint:'#e9f0ff',
-    goal:'Amplify に手動配備した固定版は Cognito でログインします。Gen 3 Basic の適用と PR 別の配備を検証し、現行 API と Web Functions を比べます。',
-    issues:[[45,'S3・Glue・Athena で集計'],[48,'AWS Emulator の検証拡張'],[46,'Lambda Web Functions の比較'],[47,'Amplify と PR プレビュー']],
-    done:'再集計で重複がなく、版の切り戻しができること。プレビューの URL、API、テスト用データの分離を個別に確認します。'
+    name:'AWS 基盤の検証（完了）', short:'分析・配信', start:2, end:10, color:'blue', tint:'#e9f0ff',
+    goal:'東京の固定プレビューは Amplify に手動配備します。Cognito でログインし、API Gateway と通常の Lambda から分析データを取得します。',
+    issues:[[45,'S3・Glue・Athena の集計'],[48,'AWS Emulator の検証拡張'],[46,'Web Functions の比較・採用見送り'],[14,'実環境の統合']],
+    done:'合成データで再集計と切り戻しを確認しました。実測版では過年度の月移動を確認し、毎朝のデータ更新を設定しました。PR ごとの配備は見送りました。'
   },
   {
-    name:'展示機能の開発', short:'予測地図・AI', start:7, end:16, color:'purple', tint:'#f2ebf9',
-    goal:'地図の予測・実測・差分を確認済みです。モデル別の推移と読み取り専用 AI を開発します。過去イベントや雪の日の比較は、条件と標本数を説明できる範囲で加えます。',
-    issues:[[35,'FORECAST　予測と実測の比較'],[12,'都市分析 AI と Generative UI'],[13,'RIPPLE　イベント日の比較'],[34,'SNOW　悪天候時の人流']],
-    done:'実測・予定・予測を見分けられ、未発行や欠測も明示できます。AI が使えないときも地図で確認できるようにします。'
+    name:'展示機能の開発', short:'催事比較・予測', start:7, end:16, color:'purple', tint:'#f2ebf9',
+    goal:'次の催事で案内係を配置する場所と時間を選ぶ場面を想定し、現場の判断基準を確認します。普段の同じ曜日・時間帯と比較します。',
+    issues:[[75,'利用者と判断基準の確認'],[76,'通過数・属性別構成比の比較'],[35,'FORECAST　予測と実測の比較']],
+    done:'比較対象、分類率、欠測を説明でき、実測・予定・予測を見分けられます。過去検証と前日発行分の成績を別々に示します。'
   },
   {
-    name:'新技術の実験', short:'任意の検証', start:13, end:23, color:'purple', tint:'#f2ebf9',
-    goal:'S3 Tables は人流と予測の 2 表だけで検証。AWS Context は合成データを使い、用語定義がある場合とない場合の回答を比べます。',
-    issues:[[49,'S3 Tables と通常の Parquet'],[50,'AWS Context と用語定義']],
-    done:'訂正と履歴保持の手間、回答の正しさ、費用を記録して採否を決めます。時間が足りなければ展示後に回します。'
+    name:'応用機能の検証', short:'任意の検証', start:13, end:23, color:'purple', tint:'#f2ebf9',
+    goal:'読み取り専用 AI と用語定義の効果を合成データで評価します。降雪時の比較は、条件と標本数を説明できる場合に限ります。',
+    issues:[[12,'都市分析 AI と Generative UI'],[50,'AWS Context と用語定義'],[34,'SNOW　悪天候時の人流']],
+    done:'回答の正しさ、比較の限界、費用を記録して採否を決めます。時間が足りなければ展示後に回します。'
   },
   {
     name:'統合・展示準備', short:'リハーサル', start:24, end:28, color:'amber', tint:'#fff0e1',
-    goal:'実 AWS の権限、CORS、ログ、応答と費用を確認します。PULSE と TRAM を軸に通信断でも使える展示を仕上げます。',
-    issues:[[14,'実環境統合と配信の復旧'],[15,'1 分デモとオフライン展示']],
+    goal:'チーム限定プレビューの確認結果を引き継ぎ、PULSE と TRAM を軸に通信断でも使える展示を仕上げます。',
+    issues:[[14,'実環境統合（完了）'],[15,'1 分デモとオフライン展示']],
     done:'会場端末で固定版に戻して実演できます。1 月 9 日は照合済みの実績だけを示し、未着分は 1 月 10 日以降に集計します。'
   }
 ];
@@ -325,7 +325,7 @@ function select(i,move=false){
  if(move&&small.matches) $('#detail').scrollIntoView({block:'nearest'});
 }
 select(1);
-const names={29:'人流',26:'特徴量',27:'モデル',69:'補正',28:'発行',35:'地図',30:'気象',31:'予定',45:'集計',48:'検証',46:'API',47:'画面',14:'統合',15:'展示',12:'AI',13:'RIPPLE',34:'SNOW',49:'Tables',50:'Context'};
+const names={75:'利用場面',76:'属性別比較',29:'人流',26:'特徴量',27:'モデル',35:'地図',30:'気象',31:'予定',45:'集計',48:'検証',46:'API',14:'統合',15:'展示',12:'AI',34:'SNOW',50:'Context'};
 document.querySelectorAll('.stops').forEach(el=>{
  el.innerHTML=el.dataset.route.split(',').map(step=>step.split('+').map(n=>'<a href="'+base+n+'">#'+n+' '+names[n]+'</a>').join(' ＋ ')).join(' → ');
 });
