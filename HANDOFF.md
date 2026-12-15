@@ -1,6 +1,6 @@
 # TOYAMA PULSE — 開発セッション引き継ぎ
 
-2026-12-15 夜（JST）更新。次の目標は 2027-01-09 のぶり会議で PULSE と TRAM を来場者が操作できる展示にすること。実装済みの範囲と移行計画は [README](README.md)、技術選定と予算は [ADR 0008](docs/adr/0008-aws-hackathon.md)、実行手順は [AGENTS.md](AGENTS.md) を参照する。
+2026-12-15 夜（JST）更新。次の目標は 2027-01-09 のぶり会議で PULSE と TRAM を来場者が操作できる展示にすること。実装済みの範囲と開発計画は [README](README.md)、技術選定と予算は [ADR 0008](docs/adr/0008-aws-hackathon.md)、実行手順は [AGENTS.md](AGENTS.md) を参照する。
 
 ## 日次予測の運用状況
 
@@ -13,41 +13,39 @@
 | 21:10、22:10 | 翌日の初回版と降水・雪・行事を含む追加版を順に発行。22:10 は未発行分を再試行 |
 
 - 運用台帳の正本は専用 S3 の `forecast/state.zip`。発行済みの版を保持し、照合結果は別に保存する。ローカルで台帳への書き込みを再開するときは、AWS 側の予定を停止して処理の終了を確認し、S3 の最新版から再開する。 [発行・停止の手順](docs/forecast-daily.md#東京への配備と停止) · [CPU・午後版の手順](docs/forecast-flow.md)
-- 12 月 14 日分の前日発行版は Mini のまま保持し、当日版・午後版も確認した。15 日分は Small の非保存試験を終え、S3 の版が変わらないことを確認した。合成告知を使った OpenAI の接続試験も成功した。次は 15 日分の定刻発行を台帳で確認し、15 日朝以降に 14 日分の実測と照合する。 [評価項目](docs/forecast-daily.md) · [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28)
+- 12 月 14 日分の前日発行版は Mini のまま保持し、当日版・午後版も確認した。15 日分は Small の予測を配信版に収録した。合成告知を使った OpenAI の接続試験も成功した。14 日分は実測と照合し、東京の地図で確認した。 [評価項目](docs/forecast-daily.md) · [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28)
 - GPU 用 Step Functions、監視スタック、GPU 専用イメージは撤収済み。最終予測対象日は 2027 年 1 月 9 日、最終照合日は 1 月 12 日。1 月 13 日 01:00 に台帳を退避し予測専用リソースを撤収する設定で、削除を伴わない事前検査は完了。退避と撤収の結果は実行後に確認する。 [運用の終了条件](docs/forecast-flow.md)
 
 ## 展示用プレビュー
 
-**12 月 15 日更新**　14 日分の実測を東京のプレビューに反映した。人流と予測は[毎朝 08:40 に更新](docs/aws-preview.md#毎朝の人流更新)する。画面ファイルは従来どおり手動配備する。再配備で `dailyBucket` を省くと自動更新を解除するため注意する。以下は 14 日の配備時点の記録。
+東京の [チーム限定プレビュー](docs/aws-preview.md) は Amplify に手動配備する。分析データの読み取りは Cognito、API Gateway HTTP API と通常の Lambda を継続する。[#46](https://github.com/nuance-sudo/buri-hackathon/issues/46) の[比較結果](docs/web-functions.md)を踏まえ、Web Functions の再検証や Hono の導入は予定しない。[#47](https://github.com/nuance-sudo/buri-hackathon/issues/47) の PR ごとの自動配備は見送った。GitHub Actions はテストのみ実行する。
 
-12 月 14 日に東京の ToyamaPulsePreview を TypeScript CDK で配備した。画面は Amplify に手動配備し、API Gateway の全 13 経路は Cognito で認証する。Node.js 24 Lambda が DuckDB で非公開 S3 の固定 ZIP 内の Parquet を読み取る。ログイン後に国土地理院の背景地図、富山市 27 地点、路面電車 39 電停を確認済み。 [配備と停止](docs/aws-preview.md) · [PR #71](https://github.com/nuance-sudo/buri-hackathon/pull/71)
-
-人流実測は 12 月 13 日までで、14 日の前日発行版を収録している。6〜13 日は未補正の Small で再計算した「過去検証」として地図に表示し、事前発行分と分けて集計する。プレビューは日次予測とは独立して手動で更新する。12 月 15 日に東京で合成入力を 2 回集計し、試験用 S3 で破損版の拒否と切り戻しを確認して撤収した。固定 ZIP を使う[通信断の再演手順](docs/aws-rehearsal.md)を #15 に引き継ぐ。稼働中のプレビューの切り戻し、PR 別の環境分離、Web Functions との比較、会場端末での通信全断からの再演は引き続き確認する。 [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) · [予測地図 #35](https://github.com/nuance-sudo/buri-hackathon/issues/35) · [PR #68](https://github.com/nuance-sudo/buri-hackathon/pull/68)
+- **配信データ**　[#29](https://github.com/nuance-sudo/buri-hackathon/issues/29) の過年度分を含め、12 月 15 日の配備時点で 2023-02-25〜2026-12-14 の 1,389 日分を確認。12 月 6〜13 日の過去検証と、14 日の前日発行版（Mini）を区別する。台帳と固定版から専用 Lambda が[毎朝 08:40 に日次版を更新](docs/aws-preview.md#毎朝の人流更新)する。再配備で `dailyBucket` を省くと自動更新が解除される。
+- **配備済みの画面と API**　[PR 92](https://github.com/nuance-sudo/buri-hackathon/pull/92) の月別人流を 12 月 15 日に API → 画面の順に配備した。ログイン後に 11 月と 12 月の間で日付を 5 回表示し、地図の人流取得は 2 回だった。配信版の変更時は月別キャッシュを破棄する。切り戻しは画面が先。
+- **復旧確認**　[#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で東京の一時環境を使って合成入力を 2 回集計し、破損版の拒否と切り戻しを確認して撤収した。実測版はローカルで現行 → 旧版 → 現行を確認。稼働中の実測版の切り戻しと会場端末での全回線切断・復帰は未確認。
 
 ## 次に進める作業
 
-[開発ロードマップ](docs/roadmap.html) の 01 と 02 は並行して進める。P0 は展示に向けて先行する作業。事前に発行した予測は、画面と展示の AWS 環境を準備しながら継続して照合する。P1 の結果を P0 の開始条件にしない。最新の状態は [GitHub Issues](https://github.com/nuance-sudo/buri-hackathon/issues) を確認する。
+[開発ロードマップ](docs/roadmap.html) の日程と [GitHub Issues](https://github.com/nuance-sudo/buri-hackathon/issues) の優先度は分けて扱う。
 
-| 優先 | 順序と担当 | 受け渡すもの |
+| 優先度 | Issue | 次の確認 |
 | --- | --- | --- |
-| P0 | [#29](https://github.com/nuance-sudo/buri-hackathon/issues/29) → [#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) → [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) | 日次の自動取得で未着や部分到着を追跡する。Small・前週値・4 週平均と実測がそろった枠で、地点別・先行時間別に照合し、評価件数を展示準備に渡す。 [照合手順](docs/forecast-daily.md) |
-| P0 | [#30](https://github.com/nuance-sudo/buri-hackathon/issues/30) と [#31](https://github.com/nuance-sudo/buri-hackathon/issues/31) を並行 | 日次予測で保存した予報の発行時刻と対象時刻を点検する。気象の実測、予報、予定ダイヤ、イベント、祝日を区別し、[#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) に結合する。[#32](https://github.com/nuance-sudo/buri-hackathon/issues/32) [#33](https://github.com/nuance-sudo/buri-hackathon/issues/33) の既存成果は追加実験に使う。 |
-| P0 | [#45](https://github.com/nuance-sudo/buri-hackathon/issues/45) と [#48](https://github.com/nuance-sudo/buri-hackathon/issues/48) | 取得台帳、通常 S3 の Parquet、Glue・Athena、配信版の生成。DuckDB の期待値と Emulator の対応操作を別々に検証する。 |
-| P0 | [#46](https://github.com/nuance-sudo/buri-hackathon/issues/46) と [#47](https://github.com/nuance-sudo/buri-hackathon/issues/47) → [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) | API は現行経路と Web Functions を比較。画面は Amplify Gen 3 Basic の適用可否を調べ、PR 別の配信と API の分離を確認する。[#45](https://github.com/nuance-sudo/buri-hackathon/issues/45) [#48](https://github.com/nuance-sudo/buri-hackathon/issues/48) の結果を合わせ、実環境で権限・更新・費用・切戻しを確認する。 |
-| P0 | [#15](https://github.com/nuance-sudo/buri-hackathon/issues/15) を準備し [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で通し確認 | 12/27 の中間報告に向けてチーム・登録と公開条件を確認する。1/9 の展示は富山駅と総曲輪を選ぶ → 時間帯を動かす → 電車の予定本数と比べる。固定版で通信断の練習も行う。 |
-| P1 | [#69](https://github.com/nuance-sudo/buri-hackathon/issues/69) Small の追加検証 | アンサンブルと各補正を同じ評価枠で比較し、WAPE 20% 未満を目指す。未達の場合も改善幅と限界を報告し、日次運用への採用は検証結果を見て別途判断する。 |
-| P1 | [#35](https://github.com/nuance-sudo/buri-hackathon/issues/35) [#12](https://github.com/nuance-sudo/buri-hackathon/issues/12) [#13](https://github.com/nuance-sudo/buri-hackathon/issues/13) [#34](https://github.com/nuance-sudo/buri-hackathon/issues/34) | 予測モデル別の指標推移、読み取り専用 AI、イベント差分、降雪時の比較。検証済みの機能だけを展示に加える。 |
-| P1 | [#49](https://github.com/nuance-sudo/buri-hackathon/issues/49) [#50](https://github.com/nuance-sudo/buri-hackathon/issues/50) | S3 Tables は人流と予測の 2 表で比較する。AWS Context は合成データで用語定義の効果を調べる。 |
-| 保留・終了 | [#36](https://github.com/nuance-sudo/buri-hackathon/issues/36) [#38](https://github.com/nuance-sudo/buri-hackathon/issues/38) [#37](https://github.com/nuance-sudo/buri-hackathon/issues/37) | 空間推計は P2、常時観測交通量は P3。Fabric 専用拡張は見送り。 |
+| P0 | [#75](https://github.com/nuance-sudo/buri-hackathon/issues/75) → [#76](https://github.com/nuance-sudo/buri-hackathon/issues/76) | 次の催事で案内係をどこに何時に置くか、商店街や主催者の判断基準を確認する。開催日と普段の通過数・属性別構成比を比較し、分類率と欠測を示す。 |
+| P1・日程あり | [#15](https://github.com/nuance-sudo/buri-hackathon/issues/15) | 12/27 の中間報告に向けて公開条件と照合済みの件数を確認。1/9 の展示は富山駅と総曲輪の人流と電車の予定本数を見比べる 1 分デモを軸に、[通信断の再演](docs/aws-rehearsal.md)を行う。 |
+| P1 | [#30](https://github.com/nuance-sudo/buri-hackathon/issues/30)・[#31](https://github.com/nuance-sudo/buri-hackathon/issues/31) → [#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) | 予報、ダイヤ、行事、休日の版を発行時点で結合し、将来の情報が混ざらないことを確認。[#77](https://github.com/nuance-sudo/buri-hackathon/issues/77) は [#76](https://github.com/nuance-sudo/buri-hackathon/issues/76) の品質判定を使う。 |
+| P1 | [#35](https://github.com/nuance-sudo/buri-hackathon/issues/35)・[#12](https://github.com/nuance-sudo/buri-hackathon/issues/12) | 前日発行版の精度推移を確認。読み取り専用 AI は固定応答で数値・出典と画面の一致を試す。 |
+| P2・P3 | [#81](https://github.com/nuance-sudo/buri-hackathon/issues/81)・[#36](https://github.com/nuance-sudo/buri-hackathon/issues/36)・[#50](https://github.com/nuance-sudo/buri-hackathon/issues/50)・[#34](https://github.com/nuance-sudo/buri-hackathon/issues/34)・[#38](https://github.com/nuance-sudo/buri-hackathon/issues/38) | 建物の高さ確認、空間推計、用語定義の効果、悪天候時の人流、国道交通量は個別に管理。 |
+
+[#45](https://github.com/nuance-sudo/buri-hackathon/issues/45)・[#46](https://github.com/nuance-sudo/buri-hackathon/issues/46)・[#48](https://github.com/nuance-sudo/buri-hackathon/issues/48) の検証と [#69](https://github.com/nuance-sudo/buri-hackathon/issues/69) の過去検証は完了。[#13](https://github.com/nuance-sudo/buri-hackathon/issues/13) の独立した比較画面と [#49](https://github.com/nuance-sudo/buri-hackathon/issues/49) の S3 Tables は見送った。[#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) は Issue での進捗管理を終了し、日次運用を継続する。
 
 ### 再開時の注意
 
 - [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) の当初目標は 12/11〜1/9 の最大 30 日。実際の前日発行記録を確認し、未発行日を事後予測で補わない。展示には当日までの照合済み件数と未着分を出し、最終照合は 1/10 以降に分ける。
 - 初回の過去検証に使ったローカル版は `.artifacts/real-2026-full/` にある。2026-01-01〜12-05 の 27 地点で 9,018 件の CSV を確認した。全地点で欠けた 5 日と終日ゼロは区別する。[集計と照合手順](docs/forecast-data.md) を確認してから差分を取得する。
-- [PR #71](https://github.com/nuance-sudo/buri-hackathon/pull/71) では既存ローカル版の取得記録にハッシュの不一致があり、配備対象の Parquet と追加原本、GTFS を個別に確認した。[#29](https://github.com/nuance-sudo/buri-hackathon/issues/29) で元の記録を保ち、#45 への取り込み前に不一致の範囲と原因を確認する。
+- [#29](https://github.com/nuance-sudo/buri-hackathon/issues/29) で[取得履歴と原本の照合手順](docs/passages-update.md#過年度の取得結果と再現)を記録した。後から取得した履歴は、前日に使用可能だった入力と区別する。
 - 開発中のローカル表示は [27 地点プレビュー](docs/loop-harness.md#富山-27-地点をローカルで確認する) で再現する。プロトタイプ由来の人流は 05〜23 時のみ。日付ごとの欠測もある。24 時間分の実測がそろうとは限らない。
 - [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) と [#28](https://github.com/nuance-sudo/buri-hackathon/issues/28) の旧コメントにある Fabric 容量・認証・OneLake 接続、および Zenn コンテスト投稿は取り下げた。既存の Notebook や `fabric` 形式のファイルは独立照合と過去版の読み取りに使える。旧版に由来不明の気象が混じらないよう [ADR 0005](docs/adr/0005-weather-obsdl-unification.md) を確認する。
-- 展示本番の配信と復旧（#14）、Small の定刻発行から実測照合までの実績、Web Functions の採否、PR プレビューでの API 分離、S3 Tables の費用、Context の利用条件は未確認。新規有料リソースは事前承認を得る。まちナビのコード流用は主催者への確認まで保留。
+- 12 月 16 日 08:40 の初回定刻更新は配備時点で未確認。[確認手順](docs/aws-preview.md#更新確認と復旧)に沿って配信版と前日実測を確認する。新規有料リソースは事前承認を得る。まちナビのコード流用は主催者への確認まで保留。
 
 ## 完了済みの作業と証跡
 

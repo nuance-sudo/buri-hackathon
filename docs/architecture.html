@@ -187,19 +187,19 @@ footer .wrap,footer nav{gap:15px;flex-wrap:wrap}
 </section>
 <div class="print"></div>
 <details class="panel" id="compare" open>
-<summary>今の構成から何が変わる？</summary>
+<summary>現在の構成と採用理由</summary>
 <div class="compare-row" data-status="0"><span>翌日の人流予測</span><span>→</span><b>東京の AWS で稼働中</b><p>CPU Lambda で Chronos-3 Small を実行し、発行版と照合結果を非公開 S3 に保存します。 <a href="forecast-flow.md">日次運用</a></p></div>
-<div class="compare-row" data-status="1"><span><a href="aws-preview.md">Amplify 手動配備</a></span><span>→</span><b>PR 別プレビュー</b><p>東京の固定版は Cognito ログイン後に実測を表示。Gen 3 Basic の適用と PR ごとの API・合成データの分離は未確認です。 <a href="https://github.com/nuance-sudo/buri-hackathon/issues/47">#47</a></p></div>
-<div class="compare-row" data-status="1"><span>DuckDB と旧 Fabric 用 ETL</span><span>→</span><b>S3 ＋ Glue ＋ Athena</b><p>実 Fabric への配備を見送り、既存のデータ契約と独立したローカル照合を残します。 <a href="https://github.com/nuance-sudo/buri-hackathon/issues/45">#45</a></p></div>
-<div class="compare-row" data-status="2"><span>API Gateway ＋ Lambda</span><span>⇄</span><b>Lambda Web Functions</b><p>共通 12 経路で応答・料金・権限を比較。実測版には予測の取得経路もあります。移行条件を満たさなければ現在の方式を使います。 <a href="https://github.com/nuance-sudo/buri-hackathon/issues/46">#46</a></p></div>
-<div class="compare-row" data-status="2"><span>通常の S3 ＋ Parquet</span><span>⇄</span><b>S3 Tables / Iceberg</b><p>人流の訂正と予測の履歴保存を 2 表で比較。原本と地図配信用 JSON は通常の S3 に置きます。 <a href="https://github.com/nuance-sudo/buri-hackathon/issues/49">#49</a></p></div>
+<div class="compare-row" data-status="0"><span><a href="aws-preview.md">画面の配信</a></span><span>→</span><b>Amplify に手動配備</b><p>東京の固定プレビューを継続します。PR ごとの自動配備は見送り、合成データで CI を実行します。 <a href="https://github.com/nuance-sudo/buri-hackathon/issues/47">#47</a></p></div>
+<div class="compare-row" data-status="0"><span>集計の検証</span><span>→</span><b>Glue ＋ Athena</b><p>東京で合成データを 2 回集計し、旧版への切り戻しを確認しました。日々の地図表示には DuckDB を使います。 <a href="https://github.com/nuance-sudo/buri-hackathon/issues/14">#14</a></p></div>
+<div class="compare-row" data-status="0"><span>分析 API</span><span>→</span><b>API Gateway ＋ Lambda</b><p>Web Functions に直接接続する試験で、ブラウザの事前リクエストが 403 になりました。現行の認証と配信を維持します。 <a href="https://github.com/nuance-sudo/buri-hackathon/issues/46">#46</a></p></div>
+<div class="compare-row" data-status="0"><span>データの保存</span><span>→</span><b>通常の S3 ＋ Parquet</b><p>S3 Tables の導入は見送りました。配信用 ZIP と予測の台帳を分け、分析 API からは台帳を読みません。 <a href="https://github.com/nuance-sudo/buri-hackathon/issues/49">#49</a></p></div>
 </details>
 <div class="lower">
 <section id="test" class="panel">
 <div class="eyebrow">TEST &amp; RELEASE</div><h2>手元の検証から会場まで</h2>
 <div class="stage"><i>01</i><div><b>ローカルで再現</b><a href="https://github.com/nuance-sudo/buri-hackathon/issues/3">#3</a><p><code>make verify</code> で合成データ、DuckDB、API と地図の操作を検証。外部タイルやクラウド認証は不要です。</p></div></div>
-<div class="stage"><i>02</i><div><b>AWS Emulator で接続</b><a href="https://github.com/nuance-sudo/buri-hackathon/issues/48">#48</a><p><code>make verify-emulator</code> で現行の S3・Lambda・HTTP API を確認。Glue、Athena、Web Functions は追加検証の対象です。</p></div></div>
-<div class="stage later"><i>03</i><div><b>実 AWS で照合</b><a href="https://github.com/nuance-sudo/buri-hackathon/issues/14">#14</a><p>東京で認証と実測版の API 応答を確認しました。次は集計 SQL、PR ごとの分離、旧版への切り戻しを検証します。</p></div></div>
+<div class="stage"><i>02</i><div><b>AWS Emulator で接続</b><a href="https://github.com/nuance-sudo/buri-hackathon/issues/48">#48</a><p><code>make verify-emulator</code> でS3・Lambda・HTTP API に加え、Glue 外部表、Athena 集計、Web Functions の版切替を合成データで確認しました。</p></div></div>
+<div class="stage"><i>03</i><div><b>実 AWS で照合</b><a href="https://github.com/nuance-sudo/buri-hackathon/issues/14">#14</a><p>東京でログイン、実測版の地図と API を確認しました。再集計と切り戻しは隔離した合成データで試験しました。</p></div></div>
 <div class="stage later"><i>04</i><div><b>ぶり会議で展示</b><a href="https://github.com/nuance-sudo/buri-hackathon/issues/15">#15</a><p>2027 年 1 月 9 日に向けて、富山駅と総曲輪を比べる 1 分デモを準備。通信を切り、固定版とローカル地図で再演します。</p></div></div>
 </section>
 <section id="cost" class="panel">
@@ -212,10 +212,10 @@ footer .wrap,footer nav{gap:15px;flex-wrap:wrap}
 <li style="--c:#29415c">AI・実験<b>450 円</b></li>
 <li style="--c:#e8a152">ログ・予備<b>150 円</b></li>
 </ul></div>
-<p class="desc"><a href="aws-preview.md#費用と運用判断">日次予測とチーム限定プレビューの試算</a>は予備費込みで月約 866 円です。利用量で変わり、開発環境の費用は別です。Athena のスキャン量と AI の呼び出し回数を制限し、予算を超えそうなときは実験を止めます。新規有料リソースは承認後に作成します。</p>
+<p class="desc"><a href="aws-preview.md#費用と運用判断">日次予測とチーム限定プレビューの試算</a>は朝の更新と予備費込みで月約 884 円です。利用量で変わり、開発環境の費用は別です。Athena のスキャン量と AI の呼び出し回数を制限し、予算を超えそうなときは実験を止めます。新規有料リソースは承認後に作成します。</p>
 </section></div>
 </main>
-<footer><div class="wrap"><span>TOYAMA PULSE　 /　2026.12.14 更新</span><nav aria-label="プロジェクト資料"><a href="adr/0008-aws-hackathon.md">設計方針</a><a href="../HANDOFF.md">開発順序</a><a href="loop-harness.md">検証手順</a><a href="https://github.com/nuance-sudo/buri-hackathon/issues">GitHub Issues ↗</a></nav></div></footer>
+<footer><div class="wrap"><span>TOYAMA PULSE　 /　2026.12.15 更新</span><nav aria-label="プロジェクト資料"><a href="adr/0008-aws-hackathon.md">設計方針</a><a href="../HANDOFF.md">開発順序</a><a href="loop-harness.md">検証手順</a><a href="https://github.com/nuance-sudo/buri-hackathon/issues">GitHub Issues ↗</a></nav></div></footer>
 <script>
 const icons={
 grid:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
@@ -237,31 +237,31 @@ const svg=k=>'<svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="'
 const states=['実装済み','計画','実験'];
 // Each record describes one interface and its current implementation status.
 const screens=[
-['grid','全体構成','都市データの収集と地図への配信','地図には 2 つの経路から、集計済みの値（06）と画面ファイル（08）が届きます。',[
+['grid','全体構成','毎朝のデータ更新と地図への配信','地図には 2 つの経路から、集計済みの値（06）と画面ファイル（08）が届きます。',[
 ['city','都市データ','人流・気象・GTFS',0,'富山市の AI カメラ 27 地点で数えた延べ通過回数に、気象庁の観測値と路面電車 39 電停の予定ダイヤを重ねます。','一人が往復すると複数回数えます。電車の本数は予定値で、実際の乗客数は分かりません。',[4,5,6,39]],
-['clock','定期収集','Scheduler ＋ Lambda',1,'EventBridge Scheduler が日次の収集用 Lambda を起動します。新しい日付や訂正されたデータを取り込みます。','初回の大量取得は分割して再開できるようにします。出典、取得日時、利用条件、データ版を原本と一緒に記録します。',[45,29,30,31]],
-['db','Amazon S3','Bronze → Silver',1,'非公開の S3 に原本と取得台帳を保管し、TypeScript で時刻や単位をそろえます。正規化した 8 表は Parquet 形式で保存します。','通常の S3 が基本です。S3 Tables は人流と予測の 2 表で、訂正処理や履歴保持、維持費を比較します。',[45,49,7]],
-['chart','Athena で集計','Glue Catalog → Gold',1,'Glue Data Catalog に表の定義を登録し、Athena の SQL で人流と気象の結合、曜日別の集計、電停への距離、イベント比較の 4 表を作ります。','同じ入力を 2 回処理し、重複ゼロと DuckDB との一致を確認します。地図の操作回数に応じた集計料金を抑えます。',[45,48]],
-['layers','配信用 S3','固定 ZIP・版付き JSON',0,'東京の実測版は Parquet と表示用の予測を専用 ZIP にまとめ、SHA-256 を指定して手動で更新します。日次予測の台帳は参照しません。','共通の JSON 配信では、マニフェストと各ファイルを検証してから snapshots/current.json を切り替えます。Emulator で版の切り替えを確認しました。',[9,14,45]],
-['api','分析 API','API Gateway ＋ Lambda',0,'既存の分析 API は S3 の同じ版を参照し、地点、時間帯、予定本数などの要求に応じて結果を返します。','Lambda Web Functions は移行候補です。共通 12 経路の互換性、メモリ、初回応答、料金を比較して採否を決めます。',[9,46]],
+['clock','日次予測','Scheduler ＋ Lambda',0,'EventBridge Scheduler が 1 日 6 回、CPU Lambda を起動します。前日までの人流を取得し、Chronos-3 Small で翌日の通行量を予測します。','前日に出した予測と当日の更新を区別し、実測が届いてから照合します。',[29,27,69]],
+['db','日次台帳','非公開 S3',0,'実測、発行済みの予測、照合結果を台帳 forecast/state.zip に保存します。','台帳を扱う日次予測と、画面にデータを返す分析 API の権限を分けます。',[29,14]],
+['chart','毎朝の更新','08:40 JST・Lambda',0,'毎朝 8 時 40 分に専用の Lambda が日次台帳と固定 ZIP を読み、表示用の日次 ZIP を作ります。','検証に合格した版だけを配信用 S3 に保存します。画面の再配備は不要です。',[14,29]],
+['layers','配信用 S3','日次 ZIP・固定 ZIP',0,'日次 ZIP と、ハッシュを指定した固定 ZIP を非公開の S3 に置きます。Parquet と表示用の予測をまとめて配信します。','共通の合成版で使う snapshots/current.json は東京の実測版では参照しません。',[9,14,45]],
+['api','分析 API','API Gateway ＋ Lambda',0,'API Gateway HTTP API が Cognito の JWT を検証し、通常の Lambda が DuckDB で Parquet を検索します。','Web Functions の直接接続は比較を終え、採用を見送りました。Hono は使用していません。',[9,46]],
 ['map','地図を表示','React ＋ MapLibre',0,'PULSE で富山駅と総曲輪の人流を見比べ、TRAM で同時刻の電車の予定本数と電停までの直線距離を確認できます。','地図は分析 API の結果と、別経路の Amplify から届く画面ファイルをブラウザで組み合わせます。',[10,11]],
-['web','画面の配信','Amplify 手動配備',0,'React / Vite でビルドした画面を Amplify から配信しています。静的ファイルは公開し、分析データはチームのログイン後に取得します。','PR ごとの URL は今後の計画です。合成データと読み取り専用 API を使い、実測版から分離します。',[47,14]]
+['web','画面の配信','Amplify 手動配備',0,'React / Vite でビルドした画面を Amplify から配信しています。静的ファイルは公開し、分析データはチームのログイン後に取得します。','GitHub Actions で合成データを使ったテストを実行します。マージしても画面は自動配備されません。',[47,14]]
 ]],
 ['map','地図を開く','地図を開いてから時刻を変えるまで','画面のファイルと分析値は別々に届きます。地図を動かしても Athena は実行しません。',[
 ['web','画面を取得','Amplify ＋ Cognito',0,'東京のチーム限定プレビューでは画面を読み込んだ後、Cognito で個人別にログインします。','管理者がアカウントを作成します。静的ファイルに実測データや鍵は含めません。',[14,47]],
-['map','日時を選ぶ','PULSE / TRAM',0,'利用者が地図のカレンダーとスライダーで日付と時刻を選びます。観測日は日本時間で扱います。','実測ゼロは 0、未計測は null として表示します。予定ダイヤの適用期間外もデータなしとして扱います。',[10,11]],
-['api','分析値を要求','HTTP API ＋ Lambda',0,'東京の実測版は共通 12 経路と GET /forecast の全 13 経路で JWT と読み取りスコープを検証します。','Node.js 24 の Lambda でも Origin と認証情報を確認します。Web Functions との比較はこれからです。',[9,14,46]],
-['layers','固定版を読む','S3 ＋ DuckDB',0,'実測版の Lambda は非公開 S3 の指定 ZIP だけを読み、DuckDB で Parquet を検索します。','CDK で指定したハッシュに対応する版を使います。旧版を指定して実際に切り戻す試験は未実施です。',[9,14]],
+['map','日時を選ぶ','PULSE / TRAM',0,'利用者が地図のカレンダーとスライダーで日付と時刻を選びます。カレンダーの表示月を変えると、その月の人流を先読みします。直近に使った 3 か月分を再利用します。','実測ゼロは 0、未計測は null として表示します。予定ダイヤの適用期間外もデータなしとして扱います。',[10,11]],
+['api','分析値を要求','HTTP API ＋ Lambda',0,'東京の実測版は共通 12 経路と GET /forecast の全 13 経路で JWT と読み取りスコープを検証します。','Node.js 24 の Lambda でも Origin と認証情報を確認します。人流は月単位、気象と電車の予定は日単位で取得します。',[9,14,46]],
+['layers','配信版を読む','S3 ＋ DuckDB',0,'実測版の Lambda は日次 ZIP を優先し、固定 ZIP を予備として使います。DuckDB で Parquet を検索します。','初回起動時には ZIP 全体を読みます。月単位で減らせるのはブラウザとの通信量です。',[9,14]],
 ['chart','地図で比較','波紋・路線・推移',0,'選択時刻の通行量と、同じ時間帯の路面電車の予定本数を地図に重ねます。富山駅と総曲輪のピークの違いを確認できます。','異なるデータの関係を観察する画面です。電車の増便が通行量を変えたとは断定できません。',[10,11]],
-['check','通信断に備える','展示用の固定版',1,'会場で通信が切れた場合は、事前に準備した版と外部タイルに依存しない地図をローカルで起動します。','展示前に通信を切った端末で実際に操作します。自動での切替は未実装です。',[14,15]]
+['check','通信断に備える','展示用の固定版',1,'会場で通信が切れた場合は、事前に準備した版と外部タイルに依存しない地図をローカルで起動します。','ローカルでの切り替えを確認しました。展示前に会場端末でも通信を切って操作します。自動での切替は未実装です。',[14,15]]
 ]],
 ['trend','翌日を予測','前日に予測を出し、公開後の実測と照合する','東京で 27 地点 × 翌日 24 時間の予測を運用。翌日版も当日の更新も CPU で実行します。',[
 ['clock','入力を確定','発行時点までの情報',0,'直近 28 日分の人流と発行時点の気象予報、対象行事の予定と前年実績を使います。予定ダイヤは別途検証します。','翌日の実測気象は後で分かる情報です。過去の検証でも予報の代わりには使用しません。',[29,30,31,26]],
 ['chart','基準を作る','前週値・4 週平均',0,'同じ地点の同じ曜日・時刻で、前週の実測値と直近 4 週の平均を計算します。学習モデルの効果を判断する基準です。','欠測と実測ゼロを分けます。観測可能な時間帯と実際に比較に使えた件数を併記します。',[27]],
 ['ai','翌日を推論','Chronos-3 Small',0,'CPU Lambda で軽量な Small に直近 28 日間の人流を入力し、翌日の通行量を予測します。','前週同時刻と過去 4 週平均も保存します。補正の効果は同じ地点・時刻で過去検証し、前日発行の成績と分けて報告します。',[27,28,69]],
 ['layers','前日に発行','CPU Lambda → S3',0,'21 時 10 分に翌日の初回版と雨・雪・行事を考慮した予測を発行。22 時 10 分に未発行分を再試行します。','BuriKaigi の追加版だけに OpenAI Decisions の告知分類を使います。翌日 12 時 10 分の午後版は朝の気象観測と午後の予報で更新します。',[28,31]],
-['check','実測と照合','MAE / WAPE',0,'実測が公開されたら、平均絶対誤差と、誤差の絶対値の合計を実測合計で割った割合を算出します。実測合計がゼロのとき、後者は未定義です。','12 月 14 日分の実測は 15 日以降に照合します。前日発行分と午後の更新分を分け、過去検証は実績に含めません。',[28]],
-['map','地図で照合','FORECAST',0,'地点・時間帯ごとに予測、実測、差分を切り替えられます。東京の固定版には 12 月 14 日の前日発行分（Mini）を収録しました。','12 月 6〜13 日は Small で再計算した過去検証です。気象・行事の補正はなく、前日発行分と別に集計します。',[35,15]]
+['check','実測と照合','MAE / WAPE',0,'実測が公開されたら、平均絶対誤差と、誤差の絶対値の合計を実測合計で割った割合を算出します。実測合計がゼロのとき、後者は未定義です。','12 月 14 日の実測は照合済みです。前日発行分と午後の更新分を分け、過去検証は実績に含めません。',[28]],
+['map','地図で照合','FORECAST',0,'地点・時間帯ごとに予測、実測、差分を切り替えられます。東京の地図で 12 月 14 日の前日発行分（Mini）と実測を比較できます。','12 月 6〜13 日は Small で再計算した過去検証です。気象・行事の補正はなく、前日発行分と別に集計します。',[35,15]]
 ]],
 ['chat','AI に質問','質問から出典付きの回答まで','「雪の日、通行量が落ちにくい地点は？」を例にした開発案です。実際の AI 呼び出しは行いません。',[
 ['chat','質問を受ける','都市分析エージェント',1,'対象地点、時間帯、降雪条件と比較する日を整理します。条件が不明な場合は利用者に確認します。','最初は固定応答のモデルで確認し、同じ質問でツール選択と UI を再現できるようにします。',[12,34]],

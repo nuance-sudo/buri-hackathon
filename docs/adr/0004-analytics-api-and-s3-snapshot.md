@@ -1,6 +1,6 @@
 # ADR 0004 分析 API と S3 配信スナップショット
 
-> 2026-12-11 [ADR 0008](0008-aws-hackathon.md) で更新。現行 API 契約と版付き S3 配信は維持します。配信元を AWS 集計へ移し、Web Functions を比較します。
+> 2026-12-11 [ADR 0008](0008-aws-hackathon.md) で更新。現行 API 契約と版付き S3 配信は維持します。2026-12-15 に [Web Functions の比較](../web-functions.md) を終え、東京のプレビューでは API Gateway と通常の Lambda の継続を決めました。
 
 2026-12-06 採用。合成データを使う最小垂直スライスに適用します。 [Issue #9](https://github.com/nuance-sudo/buri-hackathon/issues/9) · [API 契約](../api-contract.md) · [ADR 0003](0003-data-contract-and-local-adapter.md)
 
