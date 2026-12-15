@@ -96,9 +96,10 @@ Chronos-3 Small で翌日の通行量を 1 時間ごとに予測します。駅�
 
 ## 仕組み
 
-![TOYAMA PULSE の AWS 構成図。上段は画面と分析 API、下段は人流予測とデータ更新](docs/images/aws-preview-architecture.png)
+![TOYAMA PULSE の AWS 構成図。上段は画面と分析 API、中央の点線枠は合成データで検証した S3・Athena・Glue Data Catalog、下段は人流予測とデータ更新](docs/images/aws-preview-architecture.png)
 
 - **地図の表示**　Amplify から画面を読み込み、Cognito でログインします。API Gateway がリクエストを受け、分析用の Lambda が S3 のデータを DuckDB で検索します。カレンダーで月を変えると、[その月の人流を先読み](docs/api-contract.md#地図の人流を月単位で読む)します。
+- **分析基盤（点線枠）**　AWS Glue Data Catalog に表を定義し、S3 の合成データを Amazon Athena で[集計・照合しました](docs/aws-rehearsal.md#東京での合成データ試験)。試験環境は撤収済みです。現在の地図表示と日次更新では Athena を使いません。
 - **予測と更新**　[人流予測](docs/forecast-flow.md)の Lambda が翌日の通行量を予測します。別の Lambda が前日までの実測と発行済みの予測を検証し、[毎朝 08:40（日本時間）に地図のデータを更新](docs/aws-preview.md#毎朝の人流更新)します。
 
 [操作できる構成図](docs/architecture.html) · [構成図のプレビュー](docs/images/architecture.png) · [配備と復旧](docs/aws-preview.md) · [設計判断と予算](docs/adr/0008-aws-hackathon.md) · [AWS 公式アイコン](https://aws.amazon.com/architecture/icons/)
