@@ -1,3 +1,4 @@
+import { cityWeather, usableReadings } from "./pulse/weather.js";
 import { useEffect, useMemo, useState } from "react";
 import type {
   AnalyticsResult, Event, Location, LocationContextResult, PedestrianCount, PedestrianDateSummary,
@@ -210,14 +211,14 @@ export function App() {
     tramStops, tramNetwork, tramHourly, primaryAccess, comparisonAccess];
   const errors = [...new Set(answers.flatMap((answer) => answer?.error ? [answer.error] : []))];
   const sources = uniqueSources(answers.flatMap((answer) => answer?.result?.provenance ?? []));
-  const hourlyWeather = weather?.result?.items?.filter((reading) => reading.hourJst === hour) ?? [];
-  const readWeather = (key: string) => hourlyWeather.find((reading) => reading.metricKey === key);
-  const rain = readWeather("precipitation_mm")?.value;
-  const label = readWeather("weather_label")?.rawValue ??
-    ((rain ?? 0) > 0 ? "雨" : (readWeather("sunshine_hours")?.value ?? 0) > 0 ? "日照あり" : "—");
-  const temperature = readWeather("air_temperature_c")?.value;
+  const hourlyWeather = useMemo(() => usableReadings(weather?.result?.items?.filter(
+    row => row.observedDateJst === date && row.hourJst === hour) ?? []), [weather?.result, date, hour]);
+  const weatherMode = dayMode !== "date" ? "average" : daily && layer === "predicted" ? "forecast" : "observed";
   const rainForecast = daily?.rain?.[hour];
-  const weatherIcon = (rainForecast ?? 0) > 0 || /雨|雪|みぞれ/.test(label) ? "rain" : /晴|日照/.test(label) ? "sun" : "cloud";
+  const scene = useMemo(() => cityWeather(hourlyWeather, weatherMode, rainForecast), [hourlyWeather, weatherMode, rainForecast]);
+  const temperature = hourlyWeather.find(row => row.metricKey === "air_temperature_c")?.value;
+  const weatherIcon = scene.effect === "snow" || scene.effect === "sleet" ? "snow" :
+    scene.intensity ? "rain" : scene.effect === "sun" ? "sun" : "cloud";
   const selectMode = (id: Mode) => {
     if (daily && id === "difference") setLayer("error");
     else {
@@ -283,11 +284,11 @@ export function App() {
                 <Icon name="chevron" />
               </div>
               <div className="weather-line"><span className={`weather-icon ${weatherIcon}`}><Icon name={weatherIcon} /></span>
-                {dayMode === "date" && rainForecast != null ? <span>降水予報 {rainForecast.toFixed(1)} mm</span>
-                  : dayMode === "date" && !hourlyWeather.length ? <span>気象観測なし</span>
-                  : dayMode === "date" ? <><span>{label === "—" ? "気温" : label}</span><b>{fmt(temperature, "℃")}</b>
-                  <span className="rain-reading">降水 {rain == null ? "—" : `${rain.toFixed(1)} mm`}</span></> :
-                  <span>対象日の時間帯別平均</span>}
+                {weatherMode === "average" ? <span>対象日の時間帯別平均</span>
+                  : weatherMode === "forecast" ? <span>{scene.amount == null ? "降水予報なし" : `降水予報 ${scene.amount.toFixed(1)} mm`}</span>
+                  : !hourlyWeather.length ? <span>気象観測なし</span>
+                  : <><span>{scene.source === "なし" || scene.effect === "neutral" ? "気温" : scene.label}</span><b>{fmt(temperature, "℃")}</b>
+                  <span className="rain-reading">降水 {scene.amount == null ? "—" : `${scene.amount.toFixed(1)} mm`}</span></>}
               </div>
             </summary>
             <div className="date-options">
@@ -366,7 +367,7 @@ export function App() {
           <ForecastMapTitle day={daily} hour={hour} model={model} layer={layer}
             available={samples.filter(s => (layer === "error" ? s.change.delta : s.value) !== null).length} total={sites.length} />
         </div>}
-        {locations?.result && sites.length ? <PulseMap sites={sites} samples={samples} mode={mapMode} readingKind={readingKind} tilted={activeView === "tilted"}
+        {locations?.result && sites.length ? <PulseMap weather={scene} sites={sites} samples={samples} mode={mapMode} readingKind={readingKind} tilted={activeView === "tilted"}
           reduced={reducedMotion} maxValue={maxValue} basemap={basemap} setBasemap={chooseMap}
           primary={(daily && !area) || drawer || showRange || (showTram && showTramAccess) ? primary : undefined}
           comparisonId={drawer && tab === "compare" ? other?.locationId : undefined} radius={showRange ? radius : undefined}

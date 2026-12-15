@@ -65,3 +65,13 @@ npx --no-install vitest run tests/pulse-city.test.ts tests/pulse.test.ts tests/t
 python tools/map-lab/build-landscape.py p0.json p1.json p2.json p3.json rel2596158.json rel9431253.json
 npx --no-install vitest run tests/pulse-city.test.ts
 ```
+
+### 気象演出
+
+3D地図の「気象演出」で切り替える。選択した日付・時間（日本時間）の既存データを市街地全体に適用する。街区ごとの天候や路面状況を示すものではない。地理院地図と人流の集計・予測値には影響しない。
+
+- 観測表示では主データの正常値・準正常値・現象なしを使う。晴れや日照は日中の光を強め、曇りや霧は光を抑える。雨は雨筋と濡れた色の路面、雪は雪片、みぞれは両方で表す。降水量が 0 mm でも天気欄に雪とあれば雪片を描く。建物や公園を白くするのは積雪深が正のときだけ。
+- 日別予測の予測レイヤーでは時別降水予報だけを使う。降水量しか分からない場合は粒で降水を表し、雨雪の判別は行わない。予報の欠損を観測で補わない。
+- 平均表示や気象データの欠損時は時間帯の照明だけを使う。「動きを停止」で降水も停止する。
+
+2026年5月1日8時の雨と翌日同時刻の晴れ、2月8日8時の雪と2月18日20時のみぞれで比較できる。判定と配色のテストは `npx --no-install vitest run tests/city-weather.test.ts` で実行する。
