@@ -98,7 +98,7 @@ Chronos-3 Small で翌日の通行量を 1 時間ごとに予測します。駅�
 
 [構成図のプレビュー](docs/images/architecture.png) で全体像を確認できます。[操作できる HTML](docs/architecture.html) をダウンロードしてブラウザで開くと、地図の表示、翌日の予測、AI への質問を工程ごとにたどれます。実装状況、検証環境、予算配分も確認できます。
 
-**現在**はローカルの DuckDB / Parquet と、版付き S3 配信を読む分析 API を実装済みです。東京のチーム限定プレビューは Amplify に手動配備し、Cognito で 13 経路の読み取りを認証します。Node.js 24 Lambda が DuckDB を使い、非公開 S3 の固定 ZIP 内の Parquet を参照します。日次予測は別の CPU Lambda・EventBridge Scheduler・非公開 S3 で短期運用中です。12 月 14 日に GPU 用の Step Functions を含む専用リソースを撤収しました。 [東京のチーム限定プレビュー](docs/aws-preview.md) · [日次予測の構成](docs/forecast-flow.md)
+**現在**はローカルの DuckDB / Parquet と、版付き S3 配信を読む分析 API を実装済みです。東京のチーム限定プレビューは Amplify に手動配備し、Cognito で 13 経路の読み取りを認証します。Node.js 24 Lambda が DuckDB を使い、非公開 S3 の ZIP 内の Parquet を参照します。[毎朝 08:40（日本時間）](docs/aws-preview.md#毎朝の人流更新)に前日までの実測と発行済み予測を更新します。日次予測は別の CPU Lambda・EventBridge Scheduler・非公開 S3 で短期運用中です。12 月 14 日に GPU 用の Step Functions を含む専用リソースを撤収しました。 [東京のチーム限定プレビュー](docs/aws-preview.md) · [日次予測の構成](docs/forecast-flow.md)
 
 **移行先**は東京リージョンを第一候補とする AWS 構成です。画面操作は集計済みのデータを使い、追加費用を月 1,000 円程度に抑えることを目指します。次の図は計画で、点線は検証してから採否を決める範囲です。 [ADR 0008](docs/adr/0008-aws-hackathon.md)
 

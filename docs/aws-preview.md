@@ -2,7 +2,41 @@
 
 [実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) のうち、東京の独立した `ToyamaPulsePreview` で [ローカルの富山 27 地点](loop-harness.md#富山-27-地点をローカルで確認する) と同じ集計結果を配信する。対象は Cognito に登録したチーム内に限る。日次予測ジョブの変更、GitHub 連携、自動 PR 配備、本番の公開は対象に含めない。API の比較と PR ごとの分離は [#46](https://github.com/nuance-sudo/buri-hackathon/issues/46)・[#47](https://github.com/nuance-sudo/buri-hackathon/issues/47) で続ける。
 
+## 毎朝の人流更新
+
+2026-12-15 に 12 月 14 日の実測を反映した。27 地点 × 24 時間のうち有効 624 枠、延べ通過数 95,219。終日ゼロで注記のない 1 地点は 24 枠とも欠測とし、正常なゼロは保持した。12 月 6〜13 日の過去検証、14 日の前日発行版、15 日の Small の予測を同じ ZIP に収録している。
+
+- 毎朝 **08:40（日本時間）** に EventBridge Scheduler が専用の更新 Lambda を起動する。[日次処理](forecast-daily.md)の 08:10 の照合後に前日までの実測と、その時点で発行済みの予測を取り込む。昼の補正や遅れて到着した実測は次回の対象となる。開いたままの地図は再読み込みする。
+- 更新専用ロールが日次バケットの `forecast/state.zip` と配信用の固定 ZIP を読み、[更新処理](../src/api/daily-archive.ts)で 12 月 14 日から前日までを毎回再集計する。遅れて到着したデータも取り込める。展示の対象は 2027-01-09 まで。路面電車は同じ GTFS 版の平日・土日祝の 39 電停の時刻別予定を使い、[例外日](../data/samples/chitetsu-tram-gtfs/calendar_dates.txt)の 12 月 31 日は土日祝ダイヤにする。実測気象・イベント・道路などの静的データは更新対象外。
+- 元の予測と取得記録のハッシュ、主キー、日付、予測と実測の全時間枠を検査する。予測が発行されていない日は実測のみを扱う。全地点で前日の有効実測がない、評価済みの数値が取得原本と異なる、既存の発行値や有効な観測枠を失うといった場合は更新しない。部分到着では未着の枠をゼロにしない。
+- [公開処理](../src/api/refresh.ts)は検証後に非公開の `daily/preview.zip` を ETag 条件付きで置換する。同じ版なら書き込まない。S3 バージョニングで旧版を 7 日間保持する。API は 60 秒ごとに次のリクエストで変更を確認する。ハッシュ不一致や読込失敗時は手元の検証済み版を保持し、初回なら固定 ZIP を使う。API に日次台帳の権限はない。
+- 最後の起動予定は 2027-01-12 08:40。終了日時は同日 10:00（UTC 01:00）で、日次予測の撤収前に起動を終える。自動停止後も配布済みの版は読める。スケジュール自体と更新 Lambda はスタックの撤収時に削除する。延長時は予測の運用期限、対象日、祝日と GTFS の適用期間を一緒に見直す。
+
+### 更新確認と復旧
+
+CloudFormation の出力 `RefreshFunctionName` から更新 Lambda を特定する。CloudWatch の Errors と 7 日保持のログで `through`（実測対象日）、`version`、`changed` を確認する。認証済みの `/health` の `x-snapshot-version`、`/pedestrian-dates` の最終日と `/forecast` の実測を照合する。スタック出力 `SnapshotVersion` は固定の復旧版。配信中の版は日々変わる。
+
+異常時は対象スタックの `RefreshSchedule` を無効化し、実行中の更新が終わってから調べる。未着・台帳側のエラーなら次の照合後に更新 Lambda を空の JSON で再実行する。配信を戻す場合は S3 のバージョン履歴から検証済み ZIP を選び、保存済み SHA-256 と照合する。現在の ETag を条件に同じキーへ `sha256` メタデータ付きで保存し、60 秒以上待って版を確認する。復旧後に再有効化する。台帳自体は上書きしない。
+
+### 自動更新を維持した再配備
+
+東京の既存スタックで、固定版を 2026-12-14 の確認済み ZIP に固定する。下記の `sha` は固定版の `TOYAMA_SHA256`、`daily_bucket` は同じアカウントの `toyama-daily` の出力 `Bucket`。初期化時のみ固定 ZIP と同じ内容を `daily/preview.zip` に `If-None-Match: *`、メタデータ `sha256`、SHA-256 チェックサム付きで置き、読み戻して検証する。既存の自動更新版を初期化し直さない。
+
+```bash
+npm run build
+npm run build:lambda -- --toyama
+npm --prefix infra/cdk run build
+node --test infra/cdk/dist/preview.test.js
+npm --prefix infra/cdk run synth -- -c deployMode=preview \
+  -c toyamaSha256="${sha:?}" -c dailyBucket="${daily_bucket:?}"
+(cd infra/cdk && ./node_modules/.bin/cdk deploy --app cdk.out ToyamaPulsePreview)
+```
+
+`dailyBucket` を省いた再配備ではスケジュールと更新関数を撤収し、API を固定版に戻す。以下の合成版・固定版単独の配備手順を稼働中の自動更新環境にそのまま適用しない。
+
 ## 費用と運用判断
+
+自動更新に月 0.10 米ドルの予備費を見込む。2 GB の更新関数を 1 日 1 回、各 30 秒と仮定し、S3、スケジュール、ログを含めた運用枠。下記と合わせ月 4.87 米ドル、同じ換算で約 884 円。実行時間や再試行により変動する。
 
 2026-12-14 時点の 30 日分の目安。チームで月 200 回のページ表示、API 1 万回、静的ファイルと API の転送合計 1 GB 以内、ログ 100 MB 以内を想定。Cognito はアカウントの無料枠が使える場合を想定し、その他の無料枠やクレジットは差し引かない。
 
@@ -45,7 +79,7 @@ aws sts get-caller-identity --region ap-northeast-1
 
 [認可コードと PKCE](https://docs.aws.amazon.com/cognito/latest/developerguide/using-pkce-in-authorization-code.html) を使い、ブラウザにクライアントシークレットを渡さない。リダイレクトをまたぐ認可リクエストの状態は sessionStorage、取得したトークンはメモリに保持する。戻り先はプレビューのルート URL のみ。更新トークンは 1 時間有効。認証情報や認可コードを含む URL はログや Git に残さない。 [ログイン画面](images/aws-preview-access.png)
 
-API Gateway の [JWT オーソライザー](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html) は 合成版の GET 全 12 経路と実測版で追加する `/forecast` で発行元、署名、有効期限、アプリクライアントと `toyama-preview/read` スコープを検証する。Lambda も認証済みのクレームからアクセストークンの種別、クライアント、スコープを確認し、許可 Origin 以外を拒否する。拒否したリクエストにも料金が発生し得る。ステージで秒間 15・バースト 40 を目安に制限する。実測版 Lambda の S3 権限は専用バケットの指定 ZIP 1 個の読み取りに限る。合成版は専用バケットの一覧と `snapshots/synthetic-v1/` の読み取りを許可する。ログ保持は 7 日。
+API Gateway の [JWT オーソライザー](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html) は 合成版の GET 全 12 経路と実測版で追加する `/forecast` で発行元、署名、有効期限、アプリクライアントと `toyama-preview/read` スコープを検証する。Lambda も認証済みのクレームからアクセストークンの種別、クライアント、スコープを確認し、許可 Origin 以外を拒否する。拒否したリクエストにも料金が発生し得る。ステージで秒間 15・バースト 40 を目安に制限する。実測版 API の S3 権限は専用バケットの固定 ZIP と、自動更新有効時の `daily/preview.zip` の読み取りに限る。合成版は専用バケットの一覧と `snapshots/synthetic-v1/` の読み取りを許可する。ログ保持は 7 日。
 
 ## 合成版の初回投入と共通の画面配備
 

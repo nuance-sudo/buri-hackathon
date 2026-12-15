@@ -7,10 +7,10 @@ import { zipSync } from "fflate";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
-async function bundleLambda(toyama: boolean) {
+async function bundleLambda(toyama: boolean, refresh = false) {
   const result = await build({
     absWorkingDir: root,
-    entryPoints: [toyama ? "src/api/toyama-lambda.ts" : "src/api/lambda.ts"],
+    entryPoints: [refresh ? "src/api/refresh.ts" : toyama ? "src/api/toyama-lambda.ts" : "src/api/lambda.ts"],
     bundle: true,
     platform: "node",
     target: "node24",
@@ -91,6 +91,7 @@ async function buildToyamaLambda() {
       await cp(directory, join(staging, "node_modules", name), { recursive: true, dereference: true });
     }
     await writeFile(join(staging, "index.js"), bundle);
+    await writeFile(join(staging, "refresh.js"), (await bundleLambda(true, true)).bundle);
     await writeFile(join(staging, "package.json"), '{"type":"commonjs"}\n');
     await rm(codeDir, { recursive: true, force: true });
     await rename(staging, codeDir);
