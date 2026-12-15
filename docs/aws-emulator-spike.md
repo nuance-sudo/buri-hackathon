@@ -93,7 +93,7 @@ Codex の公式 `aws-emulator` Skill は `aws agent-toolkit list-installed-skill
 | Web Function / `web-revisions.log` | HomeRegion・IamAuth・自動配備無効で作成。署名付き GET は r1 → r2 追加後も r1 → r2 に切替 → r1 に切戻しの順に全て 200。本文と配分 100% を照合 |
 | 分析 API / `web-bundle.log`、`web-local-s3.log` | ローカルで比較用 ZIP を起動。Emulator S3 の current=v2 と固定 v1 で共通 12 経路の正常・異常応答が現行の検査に合格 |
 
-初回は Web Function の待ち受け先 `AWS_LAMBDA_HTTP_ENDPOINT` が注入されず、GET が 502 になりました。リビジョン検査用の小さな ZIP だけが未設定時に `127.0.0.1:3000` を使います。比較用 ZIP ではこの代替を使わず、ローカルの別プロセスに試験用の待ち受け先を渡します。Web Functions 上で分析 API 本体が稼働するかは未確認です。[比較条件と残る試験](web-functions.md) を参照してください。
+初回は Web Function の待ち受け先 `AWS_LAMBDA_HTTP_ENDPOINT` が注入されず、GET が 502 になりました。リビジョン検査用の小さな ZIP だけが未設定時に `127.0.0.1:3000` を使います。比較用 ZIP ではこの代替を使わず、ローカルの別プロセスに試験用の待ち受け先を渡します。分析 API 本体の Web Functions 上での起動は [東京の別試験](web-functions.md#東京での比較結果) で確認しました。
 
 `make verify` は親の AWS 設定の破棄、実行ごとの認証情報と CA の選択、STS のアカウント不一致、ループバック外の拒否、異常終了・割り込み時の後片付けを模擬して検査します。Emulator が使えない場合も同コマンドで DuckDB とファイル上の合成版を検査できます。Glue・Athena・Web Functions の操作を省いた場合は Stage 2 未実行として扱います。IAM の権限評価、課金、実 CDN・PR URL、S3 Tables 固有の動作、実サービス上の SQL とランタイムの差は [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) と同じ実環境の検証範囲です。
 
