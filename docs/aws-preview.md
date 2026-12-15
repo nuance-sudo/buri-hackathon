@@ -2,6 +2,25 @@
 
 [実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) のうち、東京の独立した `ToyamaPulsePreview` で [ローカルの富山 27 地点](loop-harness.md#富山-27-地点をローカルで確認する) と同じ集計結果を配信する。対象は Cognito に登録したチーム内に限る。日次予測ジョブの変更、GitHub 連携、自動 PR 配備、本番の公開は対象に含めない。API の比較と PR ごとの分離は [#46](https://github.com/nuance-sudo/buri-hackathon/issues/46)・[#47](https://github.com/nuance-sudo/buri-hackathon/issues/47) で続ける。
 
+## 過年度の人流
+
+2026-12-15 に [#29 の取得済み履歴](passages-update.md#過年度の取得結果と再現)を追加した。地図左側の「日付実測」で年月を選び、日付を押す。2023-02-25〜2026-12-14 の 1,389 日を選択でき、以後は毎朝の更新で日付が増える。平日平均・土日祝平均にも過年度を含む。祝日は[内閣府の CSV](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html)に基づく。
+
+- 過年度の通行人数がない旧形式の 49 地点日は時別の行を作らない。時間枠のある地点のうち、注記のない終日ゼロや機器障害は地図上で未計測として扱う。通常のゼロは保持する。2024 年 4 月の観測時間変更があるため、年をまたぐ比較には 05〜23 時台を推奨する。
+- 2025-09-01 以降の市内電車は保存済み GTFS の有効期間内で予定を表示する。2025 年の対象期間は同じ版の平日・土日祝を使い、例外日 5 日の切り替えを確認した。それより前は有効なダイヤがない。過年度の気象・予測は追加していない。
+- 分析用の時別表と出典表は、既存の非公開バケットの `analytics/passages/<スナップショット ID>/` に保存した。品質レポートとマニフェストも同じ場所にある。配信用 ZIP には履歴全体の出典と時別表の SHA-256 を付け、地点日ごとの詳細な取得記録は分析用の出典表に残す。地図の API に分析用の読み取り権限は追加していない。
+
+### 既存の固定版から履歴入りの版を再現する
+
+[一度限りの移行処理](../src/api/history-archive.ts)は、旧固定版 `toyama-b84c2dafb0d023ab`、過年度の分析用マニフェストと同じ場所の人流 Parquet、内閣府の祝日 CSV、12 月 15 日の照合時に保存した台帳 ZIP を使う。入力版をハッシュで限定する。最新の台帳は日次更新側で読み取る。機密データと出力を Git に含めない。
+
+```sh
+npm run build
+node dist/api/history-archive.js base.zip path/to/manifest.json syukujitsu.csv ledger.zip history.zip
+```
+
+履歴入り固定版は `toyama-23b40f394c978bc6`。非公開 S3 の `snapshots/<版>/preview.zip` に新規保存し、読み戻して照合する。固定版の参照を API と更新関数の両方で切り替えてから更新関数を起動する。日次配信用 ZIP だけを差し替えると、翌朝に旧固定版から作り直される。
+
 ## 毎朝の人流更新
 
 2026-12-15 に 12 月 14 日の実測を反映した。27 地点 × 24 時間のうち有効 624 枠、延べ通過数 95,219。終日ゼロで注記のない 1 地点は 24 枠とも欠測とし、正常なゼロは保持した。12 月 6〜13 日の過去検証、14 日の前日発行版、15 日の Small の予測を同じ ZIP に収録している。
@@ -20,7 +39,7 @@ CloudFormation の出力 `RefreshFunctionName` から更新 Lambda を特定す�
 
 ### 自動更新を維持した再配備
 
-東京の既存スタックで、固定版を 2026-12-14 の確認済み ZIP に固定する。下記の `sha` は固定版の `TOYAMA_SHA256`、`daily_bucket` は同じアカウントの `toyama-daily` の出力 `Bucket`。初期化時のみ固定 ZIP と同じ内容を `daily/preview.zip` に `If-None-Match: *`、メタデータ `sha256`、SHA-256 チェックサム付きで置き、読み戻して検証する。既存の自動更新版を初期化し直さない。
+東京の既存スタックで、過年度と 2026-12-14 までの実測を含む確認済み ZIP を固定版に指定する。下記の `sha` は固定版の `TOYAMA_SHA256`、`daily_bucket` は同じアカウントの `toyama-daily` の出力 `Bucket`。初期化時のみ固定 ZIP と同じ内容を `daily/preview.zip` に `If-None-Match: *`、メタデータ `sha256`、SHA-256 チェックサム付きで置き、読み戻して検証する。既存の自動更新版を初期化し直さない。
 
 ```bash
 npm run build
