@@ -1,3 +1,4 @@
+import { cityLighting, updateLighting } from "./lighting.js";
 import { CityMotion } from "./CityMotion.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as maplibre from "maplibre-gl";
@@ -273,6 +274,9 @@ function placeLabels(map: maplibre.Map, items: MarkerItem[], tramItems: MarkerIt
 export function PulseMap(props: Props) {
   const { sites, samples, mode, tilted, reduced, maxValue, basemap, setBasemap, primary,
     comparisonId, radius, activeEvents, focusPoint, selectSite, synthetic, readingKind, tram } = props;
+  const lighting = useMemo(() => cityLighting(tram.hour), [tram.hour]);
+  const styleHour = useRef(tram.hour);
+  styleHour.current = tram.hour;
   const host = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<maplibre.Map>();
   const [ready, setReady] = useState(false);
@@ -361,7 +365,7 @@ export function PulseMap(props: Props) {
     setReady(false);
     if (basemap !== "offline-grid") { setMapError(""); setFallback(false); }
     map.on("style.load", install);
-    map.setStyle(mapStyle(basemap, camera.center, true, new URL(__CITY_ASSET__, document.baseURI).href), { diff: false });
+    map.setStyle(mapStyle(basemap, camera.center, true, new URL(__CITY_ASSET__, document.baseURI).href, styleHour.current), { diff: false });
     return () => { map.off("style.load", install); map.off("idle", markReady); };
   }, [map, basemap, camera]);
 
@@ -392,12 +396,13 @@ export function PulseMap(props: Props) {
 
   useEffect(() => {
     if (!ready || !map) return;
+    if (basemap === "city-3d" && map.getLayer("city-buildings")) updateLighting(map, lighting);
     if (basemap === "gsi-photo" && map.getLayer("raster")) {
       for (const name of Object.keys(photoPaint) as (keyof typeof photoPaint)[]) {
         map.setPaintProperty("raster", name, dim ? photoPaint[name] : name === "raster-brightness-max" ? 1 : 0);
       }
     }
-  }, [map, ready, basemap, dim]);
+  }, [map, ready, basemap, dim, lighting]);
 
   useEffect(() => {
     if (map) map.easeTo({ pitch: tilted ? 48 : 0, duration: reduced ? 0 : 350 });
@@ -670,10 +675,18 @@ export function PulseMap(props: Props) {
     {basemap === "city-3d" && ready && map && !synthetic && <CityMotion map={map} reduced={reduced} date={tram.date}
       hour={tram.hour} show={tram.show} feed={tram.feed} difference={mode === "difference"} samples={samples} />}
     <details className="basemap-menu" key={basemap}>
-      <summary><Icon name="layers" />{basemap === "city-3d" ? "3D街並み" : synthetic ? "観測地点マップ" : "富山市中心市街地"}</summary>
+      <summary><Icon name="layers" />{basemap === "city-3d" ? `3D街並み · ${lighting.label}` : synthetic ? "観測地点マップ" : "富山市中心市街地"}</summary>
       <div className="basemap-options">
         {(Object.keys(BASEMAPS) as Basemap[]).map((id) => <button type="button" key={id} aria-pressed={basemap === id}
           onClick={() => { setMapError(""); setFallback(false); setBasemap(id); }}>{BASEMAPS[id].name}</button>)}
+        {basemap === "city-3d" && <>
+          <span>水辺に移動</span>
+          {([["環水公園・富岩運河", 137.2126, 36.7092], ["城址公園・松川", 137.2108, 36.6941]] as const)
+            .map(([title, x, y]) => <button key={title} type="button" onClick={event => {
+              event.currentTarget.closest("details")?.removeAttribute("open");
+              map?.easeTo({ center: [x, y], zoom: 15.8, duration: reduced ? 0 : 550 });
+            }}>{title}</button>)}
+        </>}
         {basemap === "gsi-photo" && <label><input type="checkbox" checked={dim} onChange={(event) => setDim(event.target.checked)} />航空写真を調光</label>}
       </div>
     </details>

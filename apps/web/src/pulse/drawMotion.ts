@@ -1,3 +1,4 @@
+import { cityLighting } from "./lighting.js";
 import type { Map as CityMap } from "maplibre-gl";
 import { pedestrians, schedule, vehicles, walker } from "./motion.js";
 import type { Point } from "./motion.js";
@@ -21,6 +22,7 @@ export function draw(ctx: CanvasRenderingContext2D, map: CityMap, people: Return
   };
   const size = Math.min(1.7, 2 ** (zoom - 16));
   const seconds = elapsed / 1000;
+  const lamps = cityLighting(hour).lamps;
   ctx.lineCap = "round";
   for (const [i, person] of people.entries()) {
     const p = visible(walker(person, seconds));
@@ -63,7 +65,15 @@ export function draw(ctx: CanvasRenderingContext2D, map: CityMap, people: Return
     ctx.fillStyle = "#183442";
     for (let x = -9; x < 9; x += 4) ctx.fillRect(x, 1, 3, 2);
     ctx.fillRect(8, -3, 2, 6);
-    ctx.fillStyle = "#fffacb";
+    if (lamps) {
+      const beam = ctx.createLinearGradient(11, 0, 26, 0);
+      beam.addColorStop(0, "#fff4a9ab");
+      beam.addColorStop(1, "#fff4a900");
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(11, -3); ctx.lineTo(26, -7); ctx.lineTo(26, 7); ctx.lineTo(11, 3); ctx.fill();
+    }
+    ctx.fillStyle = lamps ? "#fffacb" : "#d2e4e7";
     ctx.fillRect(11, -3, 2, 2); ctx.fillRect(11, 1, 2, 2);
     ctx.restore();
   }

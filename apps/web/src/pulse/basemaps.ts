@@ -1,3 +1,4 @@
+import { cityLayers, cityLight, cityLighting } from "./lighting.js";
 import type { LayerSpecification, StyleSpecification } from "maplibre-gl";
 import type { Position } from "./geometry.js";
 
@@ -39,22 +40,15 @@ function grid([lon, lat]: Position) {
   }).flat();
 }
 
-export function mapStyle(mode: Basemap, center: Position, dim: boolean, cityUrl = ""): StyleSpecification {
+export function mapStyle(mode: Basemap, center: Position, dim: boolean, cityUrl = "", hour = 12): StyleSpecification {
   const layers: LayerSpecification[] = [{ id: "background", type: "background", paint: { "background-color": "#10242c" } }];
   const style: StyleSpecification = { version: 8, sources: {}, layers };
   if (mode === "city-3d") {
     if (!cityUrl) throw new Error("Missing city asset URL");
     style.sources.city = { type: "geojson", data: cityUrl, maxzoom: 17, tolerance: 0.35 };
-    layers.push(
-      { id: "city-roads", type: "line", source: "city", filter: ["has", "major"], paint: {
-        "line-color": ["case", ["get", "major"], "#49646c", "#2c464f"],
-        "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.7, 16, ["case", ["get", "major"], 6, 2], 19, 16],
-      } },
-      { id: "city-buildings", type: "fill-extrusion", source: "city", filter: ["has", "h"], paint: {
-        "fill-extrusion-color": ["interpolate", ["linear"], ["get", "h"], 0, "#354e58", 32, "#739295"],
-        "fill-extrusion-height": ["get", "h"], "fill-extrusion-opacity": 0.85,
-      } },
-    );
+    const palette = cityLighting(hour);
+    style.light = cityLight(palette);
+    style.layers = cityLayers(palette);
   } else if (mode === "offline-grid") {
     style.sources.grid = { type: "geojson", data: { type: "FeatureCollection", features: grid(center) } };
     layers.push({ id: "grid", type: "line", source: "grid", paint: {

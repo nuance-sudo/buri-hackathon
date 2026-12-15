@@ -33,6 +33,9 @@ export function cityAsset() {
     const major = /^(primary|secondary|tertiary|trunk)$/.test(kind);
     features.push({ type: "Feature", properties: { major }, geometry });
   }
+  for (const { kind, geometry } of JSON.parse(read("data/map-lab/landscape.json"))) {
+    features.push({ type: "Feature", properties: { kind }, geometry });
+  }
   const source = JSON.stringify({ type: "FeatureCollection", features });
   const hash = createHash("sha256").update(source).digest("hex").slice(0, 12);
   return { fileName: "assets/toyama-city-" + hash + ".json", source };

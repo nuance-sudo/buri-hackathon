@@ -50,3 +50,18 @@ npx --no-install vitest run tests/pulse-city.test.ts tests/pulse.test.ts tests/t
 - 歩行者は時間ごとの正の通過量50人につき1記号（切り上げ、地点ごと最大32）。予測時は予測量、平均時は平均量を使う。欠損とゼロは記号を置かず、元の地図の凡例で区別する。差分表示では歩行者を隠す。道路と建物は © OpenStreetMap contributors（ODbL 1.0）。観測地点の周囲85mで歩道などを優先して建物を除いた線を4本選び、演出用の速度で往復する。実際の経路・人数・方向や通行可否は表していない。
 - [描画処理](../apps/web/src/pulse/drawMotion.ts) は地図の座標を画面に投影し、Canvasに市電と歩行者を重ねる。建物による遮蔽は行わない。縮小すると歩行者を点で表す。
 - [生成データ](../data/map-lab/motion.json) は3D表示時に読み込む。再生成は Python 3 と Shapely 2 でリポジトリ直下から `python tools/map-lab/build-motion.py /path/to/feed.zip` を実行する。入力は上記版の原本（SHA-256 f144fe5749ba47078e3f0ee0c8fa53b9dcc1dc3c142676d6c8fd4bd57353669f）。検証コマンドは `npx --no-install vitest run tests/city-motion.test.ts`。
+
+## 水辺・公園と時間帯別の光
+
+3D街並みの左上メニューから「環水公園・富岩運河」「城址公園・松川」を選択するとその付近へ移動する。建物と道路の収録範囲は従来どおり。北端からはみ出る環水公園と富岩運河の水面だけ北緯36.7121度まで延長した。この部分の建物や園路は未整備。
+
+選択中の日本時間で朝（5〜9時台）、昼（10〜15時台）、夕方（16〜18時台）、夜（19〜翌4時台）の4種類を切り替える。建物の光源と地面・公園・水面・道路の色が変わる。夕方・夜には市電の前照灯を描く。時刻は固定の演出で、季節ごとの日出・日没や建物の落とす影は計算しない。通過量の色分けや地理院地図には適用しない。
+
+[地物の抽出結果](../data/map-lab/landscape.json) は © OpenStreetMap contributors、[ODbL 1.0](https://www.openstreetmap.org/copyright)。公園・庭園16面、水面37面、水面のない区間の中心線17本を収録。これらは切り出し後の形状数で、施設数や河川数とは異なる。公園区画には広場や舗装部分も含む。橋の下など中心線のみの部分の幅は表示用の仮定。
+
+再生成には上記4分割の入力と [富岩運河](https://api.openstreetmap.org/api/0.6/relation/2596158/full.json)・[河川水面](https://api.openstreetmap.org/api/0.6/relation/9431253/full.json) の全構成要素を使う。Python 3 と Shapely 2 で以下を実行する。
+
+```sh
+python tools/map-lab/build-landscape.py p0.json p1.json p2.json p3.json rel2596158.json rel9431253.json
+npx --no-install vitest run tests/pulse-city.test.ts
+```
