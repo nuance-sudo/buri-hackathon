@@ -1,5 +1,7 @@
+import { Playback } from "./Playback.js";
+import { timeText } from "./clock.js";
 import { drawWeather, type CityWeather } from "./weather.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
 import type { Map as CityMap } from "maplibre-gl";
 import type { TramFeed } from "../tram/analysis.js";
 import { pedestrians, schedule, service } from "./motion.js";
@@ -9,17 +11,16 @@ import motionUrl from "../../../../data/map-lab/motion.json?url";
 
 type Props = {
   weather: CityWeather; weatherOn: boolean; setWeatherOn: (value: boolean) => void;
-  map: CityMap; reduced: boolean; date: string; hour: number; show: boolean;
+  map: CityMap; date: string; hour: number; show: boolean;
   feed: TramFeed; difference: boolean;
   samples: readonly { site: { locationId: string }; value: number | null }[];
 };
 
-export function CityMotion({ weather, weatherOn, setWeatherOn, map, reduced, date, hour, samples, show, feed, difference }: Props) {
+export function CityMotion({ weather, weatherOn, setWeatherOn, map, date, hour, samples, show, feed, difference }: Props) {
   const [data, setData] = useState<MotionData>();
   const [failed, setFailed] = useState(false);
-  const [paused, setPaused] = useState(reduced);
+  const { mode, setMode, clock: timer, setCityActive } = useContext(Playback)!;
   const [walk, setWalk] = useState(true);
-  const elapsed = useRef(0);
   const clock = useRef<HTMLOutputElement>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -35,8 +36,9 @@ export function CityMotion({ weather, weatherOn, setWeatherOn, map, reduced, dat
     ? service(data, date, feed.uid) : null;
   const runs = useMemo(() => data ? schedule(data, day, hour) : [], [data, day, hour]);
   const people = useMemo(() => data && walk && !difference ? pedestrians(data, samples) : [], [data, walk, difference, samples]);
-  useEffect(() => { elapsed.current = 0; }, [date, hour]);
-  useEffect(() => {
+  const surface = useRef<CanvasRenderingContext2D | null>(null);
+  const prior = useRef<{ hour: number; people: typeof people; weather: CityWeather } | null>(null);
+  useLayoutEffect(() => {
     if (!data) return;
     const canvas = document.createElement("canvas");
     canvas.className = "city-motion-canvas";
@@ -44,46 +46,59 @@ export function CityMotion({ weather, weatherOn, setWeatherOn, map, reduced, dat
     const ctx = canvas.getContext("2d");
     if (!ctx) { setFailed(true); return; }
     map.getCanvas().after(canvas);
-    let frame = 0, last = performance.now();
+    surface.current = ctx;
+    setCityActive(true);
+    return () => {
+      surface.current = null;
+      setCityActive(false);
+      canvas.remove();
+    };
+  }, [data, map, setCityActive]);
+  useLayoutEffect(() => {
+    const ctx = surface.current;
+    if (!ctx) return;
+    const old = prior.current;
+    const fade = mode === "playing" && old && old.hour !== hour ? old : null;
+    prior.current = { hour, people, weather };
+    const start = timer.animationMs;
     function render() {
-      if (!ctx) return;
-      draw(ctx, map, people, runs, hour, elapsed.current);
-      drawWeather(ctx, map.getCanvas().clientWidth, map.getCanvas().clientHeight, elapsed.current / 1000, weather);
-      const t = Math.floor(elapsed.current * 0.012);
-      const text = [hour, Math.floor(t / 60), t % 60].map(n => String(n).padStart(2, "0")).join(":");
+      if (!ctx || Math.floor(timer.seconds / 3600) !== hour) return;
+      const mix = fade ? Math.min(1, (timer.animationMs - start) / 350) : 1;
+      draw(ctx, map, people, runs, hour, timer.animationMs, timer.seconds, fade?.people, mix);
+      const { clientWidth, clientHeight } = map.getCanvas();
+      if (fade && mix < 1) {
+        ctx.globalAlpha = 1 - mix;
+        drawWeather(ctx, clientWidth, clientHeight, timer.animationMs / 1000, fade.weather);
+      }
+      ctx.globalAlpha = mix;
+      drawWeather(ctx, clientWidth, clientHeight, timer.animationMs / 1000, weather);
+      ctx.globalAlpha = 1;
+      const text = timeText(timer.seconds);
       if (clock.current && clock.current.textContent !== text) clock.current.textContent = text;
     }
-    function tick(now: number) {
-      if (now - last >= 40) {
-        elapsed.current = (elapsed.current + Math.min(now - last, 200)) % 300000;
-        last = now;
-        render();
-      }
-      frame = requestAnimationFrame(tick);
-    }
+    timer.render = render;
     render();
-    if (!paused && (people.length || runs.length || weather.intensity)) frame = requestAnimationFrame(tick);
     map.on("move", render);
     map.on("resize", render);
     return () => {
-      cancelAnimationFrame(frame);
+      delete timer.render;
       map.off("move", render);
       map.off("resize", render);
-      canvas.remove();
     };
-  }, [map, data, people, runs, hour, paused, date, weather]);
+  }, [map, data, people, runs, hour, timer, date, weather, mode]);
   if (failed) return <p className="map-status" role="status">動きの表示を開始できません。静止地図を表示しています。</p>;
   if (!data) return null;
   return <div className="city-motion-panel">
-    <div><button type="button" onClick={() => setPaused(!paused)} disabled={!people.length && !runs.length && !weather.intensity}>
-      {paused ? "動きを再生" : "動きを停止"}</button>
+    <div><button type="button" onClick={() => setMode(mode === "paused" ? "fixed" : "paused")}>
+      {mode === "paused" ? "この時間で再生" : mode === "playing" ? "一時停止" : "動きを停止"}</button>
       <output aria-live="off" ref={clock} />
+      <span>{mode === "playing" ? "連動中" : mode === "fixed" ? "固定 ×12" : "停止中"}</span>
       {!difference && <label><input type="checkbox" checked={walk} onChange={e => setWalk(e.target.checked)} />歩行者</label>}
     </div>
     <div><label><input type="checkbox" checked={weatherOn} onChange={e => setWeatherOn(e.target.checked)} />気象演出</label>
       {weatherOn && <span>{weather.source !== "なし" && weather.source + " · "}{weather.label}</span>}
     </div>
-    {show && <div>{day ? runs.length ? "市電 · 予定ダイヤ ×12" : "この時間帯の走行便なし" : "市電 · 対応ダイヤなし"}</div>}
+    {show && <div>{day ? runs.length ? "市電 · 予定ダイヤ" : "この時間帯の走行便なし" : "市電 · 対応ダイヤなし"}</div>}
     {walk && !difference && <div>歩行者は通過量のイメージ</div>}
   </div>;
 }

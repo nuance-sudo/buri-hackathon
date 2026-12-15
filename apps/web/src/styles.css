@@ -440,3 +440,20 @@ td small { display: block; }
 .city-motion-panel output { font-variant-numeric: tabular-nums; color: var(--mint); }
 .city-motion-panel button { padding: 3px 6px; font-size: .7rem; }
 .city-motion-panel input { vertical-align: middle; margin: 0 3px 0 0; }
+
+.loop-speed {
+  color: var(--mint);
+  background: #112832;
+  border: 1px solid #3a5962;
+  border-radius: 6px;
+  height: 28px;
+  font: inherit;
+  font-size: 12px;
+  padding-inline: 4px;
+}
+.city-motion-panel { max-width: calc(100% - 24px); }
+.city-motion-panel > div { flex-wrap: wrap; }
+@media (max-width: 480px) {
+  .time-controls { gap: 4px; }
+  .loop-speed { font-size: 11px; padding-inline: 0; }
+}

@@ -1,7 +1,7 @@
+import { PlaybackControls } from "../pulse/Playback.js";
 import { useEffect, useId, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { difference, signed, waveform } from "../pulse/analysis.js";
-import { Icon } from "../pulse/ui.js";
 import "./timeline.css";
 
 type Series = readonly (number | null)[];
@@ -12,8 +12,6 @@ interface Props {
   predictions: Series;
   observations: Series | null;
   hour: number;
-  playing: boolean;
-  setPlaying: (value: boolean) => void;
   onHour: (value: number) => void;
 }
 
@@ -51,7 +49,7 @@ function areaPath(values: Series, x: (index: number) => number, y: (value: numbe
   return paths.join(" ");
 }
 
-export function ForecastTimeline({ name, coverage, predictions, observations, hour, onHour, playing, setPlaying }: Props) {
+export function ForecastTimeline({ name, coverage, predictions, observations, hour, onHour }: Props) {
   const gradientId = useId();
   const hostRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(720);
@@ -150,9 +148,7 @@ export function ForecastTimeline({ name, coverage, predictions, observations, ho
         </svg>
       </div>
       <div className="forecast-timeline-controls">
-        <button type="button" className="icon-button" aria-label={playing ? "停止" : "再生"} onClick={() => setPlaying(!playing)}>
-          <Icon name={playing ? "pause" : "play"} />
-        </button>
+        <PlaybackControls />
         <button type="button" aria-label="前の時刻" disabled={hour <= 0} onClick={() => onHour(hour - 1)}>
           <span aria-hidden="true">‹</span>
         </button>
