@@ -1,3 +1,4 @@
+import { CityMotion } from "./CityMotion.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as maplibre from "maplibre-gl";
 import type { ExpressionSpecification, GeoJSONSource, LayerSpecification } from "maplibre-gl";
@@ -666,6 +667,8 @@ export function PulseMap(props: Props) {
     data-tram-access={tram.show && primary && tram.access?.length ? "on" : "off"}
     data-map-ready={ready ? "true" : "false"} data-basemap={basemap} data-ring={primary && radius ? "on" : "off"}>
     <div className="map-canvas" ref={host} />
+    {basemap === "city-3d" && ready && map && !synthetic && <CityMotion map={map} reduced={reduced} date={tram.date}
+      hour={tram.hour} show={tram.show} feed={tram.feed} difference={mode === "difference"} samples={samples} />}
     <details className="basemap-menu" key={basemap}>
       <summary><Icon name="layers" />{basemap === "city-3d" ? "3D街並み" : synthetic ? "観測地点マップ" : "富山市中心市街地"}</summary>
       <div className="basemap-options">

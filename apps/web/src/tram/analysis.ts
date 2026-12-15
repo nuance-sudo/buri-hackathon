@@ -58,6 +58,7 @@ export function summarizeTramFeed(rows: readonly TramReading[]) {
     stopRoutes.set(row.stopId, routes);
   }
   return {
+    uid: first?.feedUid ?? null, date: first?.serviceDateJst ?? null,
     validityStatus: first ? first.validityStatus === "valid" ? "valid" : "outside_feed_validity" : "empty",
     feedVersion: first?.feedVersion ?? null,
     feedStartDate: first?.feedStartDate ?? null, feedEndDate: first?.feedEndDate ?? null, byHour, dailyTotals, stopRoutes,
