@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PedestrianCount } from "../src/contracts/models.js";
-import { compareAttributes, comparisonDates } from "../src/passages/attributes.js";
+import { ageHours, compareAttributes, comparisonDates } from "../src/passages/attributes.js";
 
 const day = "2026-06-13";
 const [previous, earlier, third, fourth] = comparisonDates(day);
@@ -20,6 +20,22 @@ function row(date: string, overrides: Partial<PedestrianCount> = {}): Pedestrian
 }
 
 describe("pedestrian attributes", () => {
+  it("keeps hourly map and comparison data aligned across cameras, missing groups and duplicate rows", () => {
+    const rows = [row(day), row(previous), row(day, { hourJst: 12, age30Count: 0 }),
+      row(day, { locationId: "06" }), row(day, { locationId: "07" }),
+      row(day, { locationId: "x" }), row(day, { hourJst: 13 }), row(day, { hourJst: 13 }),
+      row(day, { hourJst: 14, age30Count: 0, age60Count: 0 }), row(day, { locationId: "unknown" })];
+    const map = ageHours(rows, day, ["26", "06", "07", "x"].map(locationId => ({
+      locationId, supportsAttributes: locationId !== "x",
+    })));
+    expect(map.size).toBe(7);
+    expect(map.get("26/11")).toEqual(compareAttributes(rows, "26", day, 11, 12, "age", true).current);
+    expect(map.get("26/12")?.counts?.[3]).toBe(0);
+    for (const id of ["06", "07", "x"]) expect(map.get(id + "/11")).toMatchObject({ status: "unsupported", counts: null });
+    expect(map.get("26/13")).toMatchObject({ status: "invalid", counts: null });
+    expect(map.get("26/14")).toMatchObject({ status: "unclassified", counts: null });
+  });
+
   it("selects the four preceding weeks across month and year boundaries", () => {
     expect(comparisonDates(day)).toEqual(["2026-06-06", "2026-05-30", "2026-05-23", "2026-05-16"]);
     expect(comparisonDates("2024-03-07")[0]).toBe("2024-02-29");

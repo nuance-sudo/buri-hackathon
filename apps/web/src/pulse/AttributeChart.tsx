@@ -1,9 +1,9 @@
 import type { Group } from "../../../../src/passages/attributes.js";
 import { fmt, percent, signed } from "./analysis.js";
+import { small } from "./attributes.js";
 import "./attribute-chart.css";
 
 const roundedChange = (value: number, unit: string) => signed(Math.abs(value) < .05 ? 0 : value, unit);
-const small = (value: number | null) => value !== null && value > 0 && value < 5;
 const caution = (g: Group) => small(g.count) || small(g.mean);
 
 export function AttributeChart({ groups, colors }: { groups: readonly Group[]; colors: readonly string[] }) {

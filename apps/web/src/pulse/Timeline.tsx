@@ -13,8 +13,8 @@ const PAD_R = 24;
 const PLOT_TOP = 30;
 const PLOT_BOT = 96;
 
-export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst, tram }: {
-  sites: readonly Location[]; slots: Parameters<typeof totalAt>[1]; weather?: readonly WeatherHour[];
+export function Timeline({ ageLabel, sites, slots, weather, hour, first, setHour, setFirst, tram }: {
+  ageLabel?: string; sites: readonly Location[]; slots: Parameters<typeof totalAt>[1]; weather?: readonly WeatherHour[];
   hour: number; first: 0 | 5; setHour: (hour: number) => void; setFirst: (hour: 0 | 5) => void;
   tram: { feed: TramFeed; network?: TramNetwork; stops: readonly Location[]; reference?: string; show: boolean };
 }) {
@@ -38,7 +38,9 @@ export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst
   const schedule = summarizeTramTimeline(tram.feed, tram.network, tram.stops, first, hour);
   const areas = [...new Set(sites.map((site) => site.areaId))].map((area) => {
     const members = sites.filter((site) => site.areaId === area);
-    return { area, color: areaColor(area), values: hours.map((h) => totalAt(members, slots, h).value) };
+    const totals = hours.map((h) => totalAt(members, slots, h));
+    return { area, color: areaColor(area), values: totals.map(t => t.value),
+      coverage: totals.map(t => (members.length - t.missing) + "/" + members.length + "地点") };
   });
   const rain = new Map(weather?.filter((reading) => reading.metricKey === "precipitation_mm")
     .map((reading) => [reading.hourJst, reading.value]));
@@ -67,7 +69,7 @@ export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst
     <section className="timeline" aria-label="時間帯別の推移">
       <div className="timeline-main">
         <header>
-          <h2>時間帯別の推移</h2>
+          <h2>時間帯別の推移{ageLabel && " · " + ageLabel}</h2>
           <div className="timeline-legend">
             {areas.map(({ area, color }) => <span key={area}><i style={{ background: color }} />{areaName(area)}人流</span>)}
             <span><i className="rain-key" />降水量</span>
@@ -113,7 +115,7 @@ export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst
                 </rect>
               );
             })}
-            {areas.map(({ area, color, values }) => (
+            {areas.map(({ area, color, values, coverage }) => (
               <g key={area}>
                 <path
                   d={waveform(values, (index) => x(first + index), y)}
@@ -123,9 +125,11 @@ export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
-                {values.map((value, index) => value !== null && (index + first === hour ||
+                {values.map((value, index) => value !== null && (ageLabel || index + first === hour ||
                   (values[index - 1] == null && values[index + 1] == null)) && (
-                  <circle key={index} cx={x(first + index)} cy={y(value)} r={4} fill={color} stroke="#0f1f26" strokeWidth={1.6} />
+                  <circle key={index} cx={x(first + index)} cy={y(value)} r={index + first === hour ? 4 : 2.5} fill={color} stroke="#0f1f26" strokeWidth={1.6}>
+                    {ageLabel && <title>{areaName(area)} {first + index}時台 · {ageLabel} {fmt(value, "件")} · 有効 {coverage[index]}</title>}
+                  </circle>
                 ))}
               </g>
             ))}
@@ -151,14 +155,14 @@ export function Timeline({ sites, slots, weather, hour, first, setHour, setFirst
         </div>
       </div>
       <div className="gauges" aria-label="選択時刻の集計">
-        {areas.map(({ area, color, values }) => (
+        {areas.map(({ area, color, values, coverage }) => (
           <div key={area}>
-            <span>{areaName(area)}合計<small>延べ通過</small></span>
+            <span>{areaName(area)}合計<small>{ageLabel ? "有効 " + coverage[hour - first] : "延べ通過"}</small></span>
             <strong style={{ color }}>{fmt(values[hour - first])}</strong>
           </div>
         ))}
         <div>
-          <span>欠測地点<small>選択時刻</small></span>
+          <span>{ageLabel ? "集計対象外" : "欠測地点"}<small>選択時刻</small></span>
           <strong>{totalAt(sites, slots, hour).missing}<small> 地点</small></strong>
         </div>
         {tram.show && <div className="tram-gauge">

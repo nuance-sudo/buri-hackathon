@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import type { Location } from "../../../../src/contracts/models.js";
-import type { Day, Dimension } from "../../../../src/passages/attributes.js";
+import type { Dimension } from "../../../../src/passages/attributes.js";
 import type { DayEventEntry } from "./Calendar.js";
-import type { Attributes } from "./attributes.js";
+import { status, type Attributes } from "./attributes.js";
 import { AttributeChart } from "./AttributeChart.js";
 import { fmt, hourLabel, percent, signed } from "./analysis.js";
 import { Segment } from "./ui.js";
@@ -15,18 +15,34 @@ export interface AttributeProps {
   chooseWindow: (start: number, end: number) => void;
 }
 
-const statusLabels: Record<Day["status"], string> = {
-  ok: "分類あり", zero: "計測ゼロ", missing: "欠測", unsupported: "属性非対応",
-  outage: "機器障害の注記あり", unclassified: "分類なしの時間あり",
-  invalid: "件数の不整合", suspect: "終日ゼロ・計測状態不明",
-};
 const hours = Array.from({ length: 24 }, (_, i) => i);
-const status = (day: Day) => day.status === "missing" && day.total !== null ? "属性の欠測" : statusLabels[day.status];
-
 function eventHours(start: string | null, end: string | null) {
   if (!start || !end || ![start, end].every(t => /^\d\d:00(:00)?$/.test(t))) return;
   const from = Number(start.slice(0, 2)), to = Number(end.slice(0, 2));
   if (from < to && to <= 24) return { from, to };
+}
+
+export function WindowPicker({ hour, end, chooseWindow, events, children }:
+  Pick<AttributeProps, "chooseWindow" | "events"> & { hour: number; end: number; children: ReactNode }) {
+  return <>
+    <div className="attr-pickers">
+      {children}
+      <label className="site-picker">開始 JST<select value={hour} onChange={e => {
+        const start = Number(e.target.value);
+        chooseWindow(start, Math.min(24, start + end - hour));
+      }}>{hours.map(h => <option key={h} value={h}>{hourLabel(h)}</option>)}</select></label>
+      <label className="site-picker">終了 JST<select value={end} onChange={e => chooseWindow(hour, Number(e.target.value))}>
+        {hours.slice(hour).map(h => <option key={h} value={h + 1}>{hourLabel(h + 1)}</option>)}
+      </select></label>
+    </div>
+    {events.map(({ event, session }, index) => {
+      const range = eventHours(session.comparisonWindowStartJst, session.comparisonWindowEndJst);
+      return range && <button type="button" key={index} aria-pressed={hour === range.from && end === range.to}
+        onClick={() => chooseWindow(range.from, range.to)}>
+        催事の比較枠 {range.from}〜{range.to}時 · {event.eventName}</button>;
+    })}
+    {end > hour + 1 && <button type="button" onClick={() => chooseWindow(hour, hour + 1)}>地図の{hour}時台だけに戻す</button>}
+  </>;
 }
 
 function Results({ attributes, site, hour, colored }: {
@@ -89,23 +105,8 @@ export function AttributePanel({ attributes, site, hour, chooseWindow, colored, 
       <header><h3>{date} · 実測</h3>
         <Segment<Dimension> label="推定属性" value={dimension} choose={setDimension} options={[["age", "年代"], ["sex", "性別"]]} />
       </header>
-      <div className="attr-pickers">
-        {children}
-        <label className="site-picker">開始 JST<select value={hour} onChange={e => {
-          const start = Number(e.target.value);
-          chooseWindow(start, Math.min(24, start + end - hour));
-        }}>{hours.map(h => <option key={h} value={h}>{hourLabel(h)}</option>)}</select></label>
-        <label className="site-picker">終了 JST<select value={end} onChange={e => chooseWindow(hour, Number(e.target.value))}>
-          {hours.slice(hour).map(h => <option key={h} value={h + 1}>{hourLabel(h + 1)}</option>)}
-        </select></label>
-      </div>
-      {events.map(({ event, session }, index) => {
-        const range = eventHours(session.comparisonWindowStartJst, session.comparisonWindowEndJst);
-        return range && <button type="button" key={index} aria-pressed={hour === range.from && end === range.to}
-          onClick={() => chooseWindow(range.from, range.to)}>
-          催事の比較枠 {range.from}〜{range.to}時 · {event.eventName}</button>;
-      })}
-      {end > hour + 1 && <button type="button" onClick={() => chooseWindow(hour, hour + 1)}>地図の{hour}時台だけに戻す</button>}
+      <WindowPicker {...{ hour, end, chooseWindow, events }}>{children}</WindowPicker>
+      {attributes.age !== null && <p className="subnote">この内訳は全体が対象です。地図の年代で絞った件数は「2 地点比較」で確認できます。</p>}
     </section>
     <Results attributes={attributes} site={site} hour={hour} colored={colored} />
   </>;

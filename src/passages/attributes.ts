@@ -11,6 +11,8 @@ const groupsByDimension = {
   sex: [["maleCount", "男性"], ["femaleCount", "女性"]],
 } as const;
 
+export const ageLabels = groupsByDimension.age.map(([, label]) => label);
+
 export interface Day {
   date: string;
   status: "ok" | "zero" | "missing" | "unsupported" | "outage" | "unclassified" | "invalid" | "suspect";
@@ -74,6 +76,26 @@ function summarizeDay(
   return { ...observed, status: total === 0 ? "zero" : "ok", counts, classified, coverage };
 }
 
+function supportsGroups(locationId: string, flag: boolean | null) {
+  return flag !== false && locationId !== "06" && locationId !== "07";
+}
+
+// Validate each hour independently, including duplicates, before projecting a map or chart.
+export function ageHours(rows: readonly PedestrianCount[], date: string,
+                         sites: readonly { locationId: string; supportsAttributes: boolean | null }[]) {
+  const supported = new Map(sites.map(s => [s.locationId, supportsGroups(s.locationId, s.supportsAttributes)]));
+  const groups = new Map<string, PedestrianCount[]>();
+  for (const row of rows) {
+    if (row.observedDateJst !== date || !supported.has(row.locationId)) continue;
+    const key = row.locationId + "/" + row.hourJst;
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  }
+  return new Map(Array.from(groups, ([key, group]) =>
+    [key, summarizeDay(date, group, 1, "age", supported.get(group[0].locationId)!)]));
+}
+
 function metric(count: number | null, baseline: number[]): Metric {
   const mean = ratio(sum(baseline), baseline.length);
   const delta = count !== null && mean !== null ? count - mean : null;
@@ -94,7 +116,7 @@ export function compareAttributes(
       selected.get(row.observedDateJst)?.push(row);
     }
   }
-  const supported = supportsAttributes !== false && locationId !== "06" && locationId !== "07";
+  const supported = supportsGroups(locationId, supportsAttributes);
   const summarize = (day: string) => summarizeDay(day, selected.get(day) ?? [], end - start, dimension, supported);
   const current = summarize(date);
   const days = dates.map(summarize);

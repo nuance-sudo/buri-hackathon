@@ -161,6 +161,20 @@ test("starts on today in Japan even outside the snapshot and honors explicit dat
   await page.getByLabel("予測地点").selectOption("SYN_CAM_01");
   await expect(page.locator(".forecast-timeline-readings")).toContainText("15 人");
   await expect(page.locator(".forecast-scores")).toContainText("0 枠");
+  await page.getByRole("button", { name: "2地点を比較" }).click();
+  const panel = page.getByRole("tabpanel", { name: "2 地点比較" });
+  await panel.getByLabel("終了 JST").selectOption("12");
+  await panel.getByLabel("比較する年代").selectOption({ label: "30代" });
+  await expect(panel).toContainText("件数の不整合");
+  await panel.getByLabel("比較する年代").selectOption("");
+  await expect(panel.getByLabel("終了 JST")).toHaveValue("12");
+  await expect(panel.getByRole("table", { name: "2地点の延べ通過件数" })).toContainText("35件");
+  await expect(page.locator(".forecast-map-title")).toHaveCount(0);
+  await page.getByRole("button", { name: "予測表示に戻る" }).click();
+  await expect(page.locator(".forecast-map-title")).toContainText("実測");
+  await expect(first).toHaveAccessibleName("Synthetic CAM 01 実測 15");
+  await page.getByRole("button", { name: "予測", exact: true }).click();
+  await expect(page.locator(".forecast-map-title")).toContainText("Chronos-3 Small");
 });
 
 test("compares predictions and observations for one area or a camera within it", async ({ page }, info) => {

@@ -6,6 +6,7 @@ import { areaName, compareLocations, fmt, observationLabel, percent, rateLabel, 
 import type { Sample } from "./PulseMap.js";
 import { BASEMAPS } from "./basemaps.js";
 import type { Basemap } from "./basemaps.js";
+import { PairComparison } from "./PairComparison.js";
 import { AttributePanel, type AttributeProps } from "./AttributePanel.js";
 import { Icon, Segment } from "./ui.js";
 
@@ -42,8 +43,9 @@ function Profile({ site, contexts, samples, radius, hour, available }: {
   const observed = (id: string) => samples.find(({ site }) => site.locationId === id)?.value ?? null;
   const sites = samples.map((sample) => sample.site.locationId);
   const getContext = (id: string) => contexts.find((item) => item.locationId === id);
+  const age = samples[0]?.ageLabel;
   const positions = [
-    [`通行量（${hour}時）`, (id: string) => observed(id), " 人", "#69def0"],
+    [`通行量（${age ? age + " · " : ""}${hour}時）`, (id: string) => observed(id), age ? " 件" : " 人", "#69def0"],
     ["周辺人口（R7）", (id: string) => getContext(id)?.mesh?.populationWeightedSum, " 人", "#79e3c9"],
     ["Overture POI", (id: string) => getContext(id)?.urban?.poiTotalCount, " 件", "#ffc786"],
     ["歩行者系道路", (id: string) => {
@@ -151,28 +153,27 @@ function Details({ site, sites, choose, rows, hour }: {
   </>;
 }
 
-function Comparison({ site, other, sites, choose, chooseOther, samples, primarySlot, otherSlot, contexts, radius, tram }: {
-  site: Location; other: Location; sites: readonly Location[]; choose: (id: string) => void; chooseOther: (id: string) => void;
-  samples: readonly Sample[]; primarySlot: Slot; otherSlot: Slot; contexts: readonly LocationContextItem[]; radius: number;
-  tram: Props["tram"];
-}) {
+function Comparison(props: Props & { other: Location; contexts: readonly LocationContextItem[] }) {
+  const { site, other, sites, choose, chooseOther, samples, primarySlot, otherSlot, contexts, radius, tram, attributes } = props;
   const get = (id: string) => contexts.find((item) => item.locationId === id);
   const { flow, metrics } = compareLocations(primarySlot, otherSlot, get(site.locationId), get(other.locationId));
   const names = [{ location: site, slot: primarySlot }, { location: other, slot: otherSlot }];
   const flowMax = Math.max(1, ...samples.map(({ value }) => value ?? 0));
   return <>
-    <Card title="比較する 2 地点" note={`半径 ${radius}m`}>
+    <Card title="比較する 2 地点" note={attributes ? "通過数は各カメラの観測値" : `半径 ${radius}m`}>
       <div className="context-kpis">
         <SitePicker label="主地点" sites={sites} value={site.locationId} choose={choose} />
         <SitePicker label="比較地点" sites={sites.filter((entry) => entry.locationId !== site.locationId)}
           value={other.locationId} choose={chooseOther} />
       </div>
-      <div className="context-kpis compare-sites">{names.map(({ location, slot }, index) => <div key={location.locationId}>
-        <small>{location.displayName}</small><strong>{observationLabel(slot.value)}{slot.value ? " 人" : ""}</strong>
-        <Meter value={(slot.value ?? 0) / flowMax} color={index ? "var(--coral)" : "var(--cyan)"} />
-        <span>{location.coordinatePrecision}</span><span>{slot.quality}</span>{slot.notice && <span>{slot.notice}</span>}
-      </div>)}</div>
-      <p className="comparison-delta">差分 {signed(flow.delta, " 人")} · 増減率 {rateLabel(flow)}</p>
+      {attributes ? <PairComparison {...props} attributes={attributes} /> : <>
+        <div className="context-kpis compare-sites">{names.map(({ location, slot }, index) => <div key={location.locationId}>
+          <small>{location.displayName}</small><strong>{observationLabel(slot.value)}{slot.value ? " 人" : ""}</strong>
+          <Meter value={(slot.value ?? 0) / flowMax} color={index ? "var(--coral)" : "var(--cyan)"} />
+          <span>{location.coordinatePrecision}</span><span>{slot.quality}</span>{slot.notice && <span>{slot.notice}</span>}
+        </div>)}</div>
+        <p className="comparison-delta">差分 {signed(flow.delta, " 人")} · 増減率 {rateLabel(flow)}</p>
+      </>}
     </Card>
     <Card title="最寄り電停（直線距離）" note="左 主地点 / 右 比較地点">
       <div className="context-kpis">{[tram.primaryStops, tram.otherStops].map((entries, index) => {

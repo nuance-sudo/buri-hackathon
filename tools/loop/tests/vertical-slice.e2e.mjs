@@ -130,3 +130,61 @@ test("compares one observed window without treating missing weeks or unsupported
   await expect(panel).toContainText("「日付実測」で比較したい日を選んでください");
   expect(externalRequests).toEqual([]);
 });
+
+test("shares the age filter across map and two-site comparison without refetching by hour or age", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const externalRequests = await intercept(page);
+  const requests = [];
+  // Supply two fully classified hours with different leading cameras, keeping the fixture's location metadata.
+  await page.route(origin + "/pedestrian-counts?*", async route => {
+    const query = new URL(route.request().url()).searchParams;
+    if (!query.has("dateFrom")) return route.fallback();
+    const response = await route.fetch();
+    const payload = await response.json();
+    const id = query.get("locationId");
+    requests.push(id);
+    const items = ["SYN_CAM_01", "SYN_CAM_02", "SYN_CAM_03"].filter(site => !id || id === site).flatMap(locationId =>
+      [10, 11].map(hourJst => ({
+        ...payload.items[0], locationId, observedDateJst: query.get("dateTo"), hourJst, passingCount: 15,
+        qualityFlag: "ok", age0Count: 0, age10Count: 0, age20Count: 2, age40Count: 0,
+        age50Count: 0, age60Count: 0, age70PlusCount: 0,
+        age30Count: locationId === "SYN_CAM_01" ? (hourJst === 10 ? 0 : 9) : 3,
+      })));
+    await route.fulfill({ response, json: { ...payload, items } });
+  });
+  await page.goto(origin + "/?basemap=offline-grid&date=2026-05-04&hour=10&motion=reduce");
+  const filter = page.getByLabel("地図の年代");
+  await filter.selectOption({ label: "30代" });
+  const pin = page.locator('[data-location="SYN_CAM_01"]');
+  await expect(pin).toHaveAttribute("aria-label", /30代 0 \(実測\)/);
+  await expect(page.locator('[data-location="SYN_CAM_02"]')).toHaveAttribute("aria-label", /30代 属性非対応/);
+  await page.getByRole("button", { name: "2地点を比較" }).click();
+  const panel = page.getByRole("tabpanel", { name: "2 地点比較" });
+  await panel.getByLabel("終了 JST").selectOption("12");
+  const summary = panel.getByRole("table", { name: "2地点の延べ通過件数" });
+  await expect(summary.getByRole("row", { name: /当日 9件 6件/ })).toBeVisible();
+  await expect(panel.getByRole("row", { name: "10時台 0 3" })).toBeVisible();
+  await expect(panel.getByRole("row", { name: "11時台 9 3" })).toBeVisible();
+  await expect(panel).toContainText("有効 0/4日");
+  await expect(panel).toContainText("少数の値");
+  await expect(page.locator(".gauges")).toContainText("有効 1/2地点");
+  await page.screenshot({ path: info.outputPath("pulse-age-pair.png") });
+  await panel.getByLabel("開始 JST").selectOption("11");
+  await expect(pin).toHaveAttribute("aria-label", /30代 9/);
+  await panel.getByLabel("比較する年代").selectOption({ label: "20代" });
+  await expect(filter.locator("option:checked")).toHaveText("20代");
+  await expect(pin).toHaveAttribute("aria-label", /20代 2/);
+  await expect(summary).toContainText("欠測");
+  expect(requests.sort()).toEqual(["SYN_CAM_01", "SYN_CAM_03", null]);
+  await panel.getByLabel("終了 JST").selectOption("12");
+  await panel.getByLabel("比較地点").selectOption("SYN_CAM_02");
+  await expect(summary).toContainText("属性非対応");
+  await expect(panel.getByRole("row", { name: "11時台 2 —" })).toBeVisible();
+  await page.getByRole("combobox", { name: "比較基準日", exact: true }).selectOption("2026-04-27");
+  await page.getByRole("button", { name: "差分ピン", exact: true }).click();
+  await expect(pin).toHaveAttribute("aria-label", /20代 0 · 0%/);
+  await page.getByRole("button", { name: "パルス波紋", exact: true }).click();
+  await filter.selectOption("");
+  await expect(pin).toHaveAttribute("aria-label", "Synthetic CAM 01 20");
+  expect(externalRequests).toEqual([]);
+});
