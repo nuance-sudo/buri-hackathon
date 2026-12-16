@@ -14,6 +14,7 @@
     "parity": "node dist/parity/cli.js",
     "contract:export": "node dist/contracts/export-cli.js",
     "analytics:build": "node dist/analytics/build.js",
+    "analytics:daily": "node dist/analytics/build-daily.js",
     "analytics:run": "node dist/analytics/run.js",
     "analytics:lambda": "esbuild src/analytics/lambda.ts --bundle --platform=node --target=node24 --external:@aws-sdk/client-s3 --outfile=dist/collector/index.js",
     "build:lambda": "node dist/api/build-lambda.js",

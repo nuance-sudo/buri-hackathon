@@ -111,16 +111,64 @@ run_toyama_analytics --bundle ".artifacts/analytics/${ANALYTICS_VERSION:?}"
 
 全表が一致した場合に `runs/<版>/athena-verified.json` を保存し、最後に `snapshots/current.json` を ETag 条件付きで切り替える。クエリ ID、SQL、スキャン量、概算費用、照合ページ数と件数、成功・失敗はローカルの報告と `runs/<版>/athena-attempts/` に残す。分析版のポインターは、稼働中の地図・予測・配信用 ZIP の切替には使わない。
 
+## 日次分析の運用
+
+東京の `ToyamaPulseDailyAnalytics` が既存の [予測の取得処理](forecast-daily.md)と [08:40 の地図更新](aws-preview.md)の後、毎朝 09:10 JST に [分析 Lambda](../src/analytics/daily.ts) を起動する。対象は前日までの 11 日間、全 27 地点。予測スタックの観測日上限 `Through=2027-01-09` に合わせ、1 月 11・12 日は 12 月 30 日〜1 月 9 日の遅着・訂正を再確認する。最終起動は 2027-01-12 09:10 JST。延長時は取得側の期間、[分析の上限](../src/analytics/daily-input.ts)、暦と [Scheduler の期限](../infra/cdk/analytics-daily.ts)を一緒に見直す。
+
+1. 実行ロールは予測用 S3 の `forecast/state.zip` だけを読み取る。1 回の GET で取得した版の最終更新秒の末尾を締切とし、人流の原本と取得台帳だけを展開する。圧縮 64 MiB、対象の展開後合計 128 MiB を超えたら停止する。
+2. 地点・暦・気象・GTFS・イベントは分析用 S3 の固定版を使う。暦は保存済みの内閣府 CSV から 2026-12-01〜2027-01-12 を生成し、元日と成人の日を含めた。気象などの収録範囲は自動で広がらない。原本を更新するときは取得記録と利用条件も確認し、下記の入力設定を差し替える。
+3. 台帳の全 297 地点日を検査する。404 と指標なしは取得済みの欠測とする。未取得・通信エラー・不正 CSV、末日の全地点未着、現行版からの締切や期間の後退、重複期間に採用済みの地点日の実測消失では公開しない。
+4. 同じ入力なら配信ファイルと現行版を再検査し、追加クエリなしで終了する。変更時は実行ごとに別の `daily_観測終端日_識別子` を割り当てる。全 12 表の一致と、開始時点の ETag を条件に分析用の現行版だけを切り替える。取得や地図の配信には書き込まない。
+
+### 配備と停止
+
+[データ用スタック](../infra/cdk/analytics-data.ts)と検証済みの初回版が必要。Linux x64、Node.js 24 でルートと `infra/cdk` の依存をロックファイルから準備する。東京の実行先アカウントと一時認証を確認する。
+
+```sh
+npm run build
+npm run analytics:daily
+npm --prefix infra/cdk run build
+node --test infra/cdk/dist/analytics-daily.test.js
+npm --prefix infra/cdk run synth -- --app 'node dist/analytics-daily.js' --output ../../.artifacts/daily.cdk.out
+```
+
+- `dist/analytics-daily/function.zip` を分析用 S3 の `daily-code/<CodeSha256>.zip` に置く。入力設定から `locations`、`calendar`、`weather`、`transit`、`events` を抜き出した JSON は `daily-input/<InputSha256>.json` に置く。各原本の `path` は英数字・ハイフン・下線のファイル名に拡張子 json / csv / zip を付ける。保存先は `bronze/originals/<sha256>.<拡張子>`。いずれも内容の SHA-256 の小文字 16 進表記を使い、既存キーは上書きしない。
+- 初回は生成した `ToyamaPulseDailyAnalytics.template.json` を CloudFormation で配備する。`CAPABILITY_IAM` と `ForecastBucket`、`AnalyticsBucket`、`CodeSha256`、`InputSha256`、`Enabled=false` を指定する。既存配備を変更する場合は先に停止し、実行中の処理がなくなってから対象パラメーターを更新する。
+- 停止は次の例で `Enabled=false` に変更する。再開も同じテンプレートで `Enabled=true` に変更する。スタック更新後、出力 `ScheduleName` を使い `aws scheduler get-schedule` で状態を確認する。停止しても開始済みの処理は継続する。
+
+```sh
+export AWS_REGION=ap-northeast-1
+stack=ToyamaPulseDailyAnalytics
+aws cloudformation deploy --stack-name "$stack" --capabilities CAPABILITY_IAM \
+  --template-file .artifacts/daily.cdk.out/ToyamaPulseDailyAnalytics.template.json \
+  --parameter-overrides Enabled=false --no-fail-on-empty-changeset
+```
+
+### 失敗時と再実行
+
+管理者は 7 日保持の CloudWatch Logs で `status`、対象日、行数、スキャン量または失敗工程 `phase` を確認する。Scheduler の送信と Lambda の関数エラーの再試行は 0 回。遅延 30 分超のイベントは拒否する。追加の通知は設定していない。
+
+- `coverage` なら地点・日付・状態と予測側の取得結果を確認する。直近 3 日分は次の取得後に再検査する。古い欠損は 11 日の窓を外れるまで更新を止め得るため、取得担当が [対象日だけを補う手順](passages-update.md)で隔離コピーを検証する。正本は予測側の復旧手順で扱い、分析から書き戻さない。
+- `athena-and-publish` なら非公開の `runs/<版>/athena-attempts/` と Athena の履歴を照合し、残ったクエリを停止して現行版を確認する。強制終了時は記録が残らない場合がある。失敗した版は再利用しない。
+- 原因を解消してから次のコマンドで当日分を試運転する。実際に公開まで進むため、並行実行を避ける。関数エラーがなく、出力が `published` または `unchanged` で、S3 の現行版と一致することを確認してから再開する。
+
+```sh
+fn=$(aws cloudformation describe-stacks --stack-name "$stack" \
+  --query "Stacks[0].Outputs[?OutputKey=='FunctionName'].OutputValue | [0]" --output text)
+aws lambda invoke --function-name "$fn" --cli-read-timeout 660 \
+  --cli-binary-format raw-in-base64-out --payload '{}' .artifacts/daily-result.json
+```
+
 ## 後続更新・停止・復旧
 
-運用担当はリポジトリ管理者。既存の 08:10 の人流取得の完了を確認した後に、固定コピーの取得 → 入力設定の締切・範囲の確認 → ローカルビルド → 実行 → 報告確認の順で、1 日 1 回を基本とする。開始時点では手動実行を使い、確認できた起動方法・実行日時を Issue に残す。時刻だけを見て取得成功と判断せず、台帳の最終取得状態と対象範囲で判定する。
+運用担当はリポジトリ管理者。通常は日次分析に任せる。手動で対象期間を変更したり旧版へ戻したりするときは、先に日次分析を停止し、既存台帳の最終取得状態と対象範囲を確認する。
 
 後続更新は、実際に到着した原本または訂正を含む新しい入力版で行う。初回と後続の `inputFingerprint`、対象地点日、件数、照合結果を比較する。同じ原本の再照会や合成訂正は、実データの後続更新の実績に数えない。各版は入力設定の対象範囲を全件再集計するため、遅着・訂正の対象日をその範囲に含める。対象範囲外の過年度を更新したことにはならない。
 
 - **同じ候補の再実行**：検証済み記録とバンドルが一致し、現行も同じ版なら再クエリせず終了する。
 - **集計・照合失敗**：現行版を保持する。実行中のクエリは停止し、失敗記録を確認する。未完了の CTAS がある版は使い回さず、新しい版名と空の出力先で再実行する。
 - **公開競合**：別の更新が先にポインターを切り替えたら上書きしない。最新の版と ETag を確認して、採用する検証済み版を選び直す。
-- **停止**：分析実行を起動しない。実行中なら SIGINT / SIGTERM で停止し、報告にあるクエリ ID の停止を確認する。取得・予測の既存スケジュールは別の運用である。
+- **手動実行の停止**：新しい分析実行を起動しない。実行中なら SIGINT / SIGTERM で停止し、報告にあるクエリ ID の停止を確認する。取得・予測の既存スケジュールは別の運用である。
 - **旧版への切り戻し**では、次のコマンドに現在のポインターの ETag を引用符ごと渡す。実 AWS では検証記録とマニフェストを確認し、指定した版の 12 表を Athena で再照合する。照合中に別の操作が現行版を切り替えた場合も条件付き書き込みで拒否する。切替ごとに `activationId` を発行するので、同じ版に戻しても古い ETag は使えない。
 
 ```sh
@@ -136,9 +184,11 @@ run_toyama_analytics \
 
 [Athena の料金例](https://aws.amazon.com/athena/pricing/)の 5 USD/TB、最低 10 MB/クエリ・MB 単位の切り上げを使って実績を概算する。上記スキャン枠を全部使う場合は約 0.008 USD/回、30 回で約 0.24 USD のクエリ分。S3、Glue、転送、ログ、実行ホスト、税・為替は含めない。[東京の料金表](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonAthena/current/ap-northeast-1/index.json)と請求明細を確認し、分析分が月 250 円の目安に近づいたら追加実行を止める。特に S3 の原本・版別データの累積とリクエスト件数を確認する。
 
+日次関数は 2,048 MB、タイムアウト 600 秒、予約同時実行なし。[東京の Lambda 料金表](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSLambda/current/ap-northeast-1/index.json)の x86 第 1 段階 0.0000166667 USD/GB 秒では、30 回すべて 600 秒なら計算料は約 0.60 USD。Athena のスキャン枠を毎回使い切ると 2 項目で約 0.84 USD。無料枠、リクエスト、追加の一時領域、Scheduler、再実行、前述の保管料等を含まない。月 250 円は運用目安で、自動停止する予算設定はない。
+
 ## 東京での実行記録
 
-2026-12-16（JST）に Studio から `analytics:build` と `analytics:run` を手動で実行した。集計期間は両版とも 2026-12-05〜15、地点は 01〜27。日次予測の S3 に保存されていた異なる時点の `forecast/state.zip` を順に使った。新規収集や分析用の定期起動は追加していない。
+2026-12-16（JST）に Studio から `analytics:build` と `analytics:run` を手動で実行した。集計期間は両版とも 2026-12-05〜15、地点は 01〜27。日次予測の S3 に保存されていた異なる時点の `forecast/state.zip` を順に使った。この段階では定期起動を使わず、その後に日次分析へ移行した。
 
 | 対象 | 初回 `real_20261216_a` | 更新 `real_20261216_b` |
 | --- | --- | --- |
@@ -173,8 +223,19 @@ run_toyama_analytics \
 | 12:34:17 | 全体枠を 100 MB に絞り、2 本目の開始を拒否して b を維持 | 1 | 5,948 | 0.00005 |
 | 12:34:27〜12:34:54 | a の 12 表を再照合して切り戻し | 12 | 236,996 | 0.00060 |
 | 12:35:00〜12:35:32 | b の 12 表を再照合して復元 | 12 | 252,868 | 0.00060 |
-| 合計 | 現行は `real_20261216_b` | 57 | 1,160,778 | 0.00285 |
+| 手動分合計 | 復元直後は `real_20261216_b` | 57 | 1,160,778 | 0.00285 |
 
 Athena の `BatchGetQueryExecution` で全 57 ID の成功とスキャン量を照合した。Glue は各版 12 表の名前と S3 参照先、S3 は全 8 件の実行記録と復元後のポインターを読み戻した。確認時点の分析バケットはクエリ結果を含む現行オブジェクト 796 件、91,882,832 バイト。過去版を含む課金容量や確定請求額は未確認。
 
 クエリ ID の一覧は非公開 S3 に保持する。各版の `runs/<版>/athena-verified.json` の `queries` に初回照合時の SQL と ID があり、`athena-attempts/` と `activation-attempts/` に失敗や再実行を含む記録がある。取得コピーの VersionId・ETag・SHA-256 は、`bronze/batches/<版>/receipts.json` の `analytics-input-selection` が指す設定原本の `ledgerSnapshot` に保存した。次回もこの情報を残し、公開前後で `inputFingerprint` と `input.selection` を比較する。
+
+### 日次 Lambda の試運転
+
+2026-12-16 13:07〜13:09 JST に、スケジュール無効のまま関数を直接実行した。同じ 12/5〜15 の 27 地点で、暦を年越し対応版に更新した。`real_20261216_b` から `daily_20261215_72bc82ff3f4b4657` に切り替えた。新着人流の追加はなく、人流 7,128 行を含む 12 表の件数は手動更新 b と同じ。Glue の参照先と Athena の全 16 ID を読み戻し、最大 11 ページ、計 30,856 行が DuckDB と一致した。不足・注意は気象 52 件とイベントの網羅性 1 件。分析側から予測台帳の版を変更していない。
+
+| 実行 | 結果 | スキャン量 | Athena 概算 | Lambda 課金時間 |
+| --- | --- | ---: | ---: | ---: |
+| 初回 | 16 クエリ、公開成功 | 341,965 バイト | 0.00080 USD | 94.877 秒 |
+| 13:09 の再実行 | 定刻イベントと同形式の入力、現行版と ETag を維持 | 0 バイト | 0 USD | 2.779 秒 |
+
+2 回の Lambda 計算料は無料枠適用前で約 0.00326 USD。分析用ポインターの読戻し後に日次起動を有効化した。初回定刻は 12/17 09:10 JST の予定で、上表は定刻起動の実績に含めない。

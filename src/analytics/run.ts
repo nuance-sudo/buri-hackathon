@@ -23,7 +23,7 @@ import { TABLES, columnMetadata } from "../contracts/schemas.js";
 import { compareQueryResults, comparisonSql, executeQuery } from "./athena.js";
 import type { AthenaAccess, QueryRecord, QueryStatus } from "./athena.js";
 import { analyticsPlan } from "./catalog.js";
-import { activateVersion, publishBundle } from "./publish.js";
+import { activateVersion, publishUploaded } from "./publish.js";
 import { AnalyticsStore } from "./store.js";
 
 const TOKYO = "ap-northeast-1";
@@ -48,6 +48,8 @@ export interface AnalyticsRunOptions {
   bucket: string;
   workgroup: string;
   accountId: string;
+  /** Pin the current version before a scheduled job reads and builds its inputs. */
+  expectedCurrentETag?: string;
   maxQueryScannedBytes?: number;
   maxTotalScannedBytes?: number;
   usdPerTb?: number;
@@ -150,7 +152,7 @@ async function inspectBundle(directory: string, bucket: string, allowSynthetic: 
   return { root, objects, pointer, manifest, plan, files, reader, bundleSha256, verifiedManifestSha256: digest(delivery) };
 }
 
-function validateVerified(value: unknown, expected: {
+export function validateVerified(value: unknown, expected: {
   version: string; accountId: string; bucket: string; workgroup: string; bundleSha256?: string; verifiedManifestSha256?: string;
   environment?: AnalyticsCloud["environment"]; region?: string;
 }): asserts value is AnalyticsRunReport {
@@ -223,6 +225,9 @@ export async function runAnalytics(cloud: AnalyticsCloud, options: AnalyticsRunO
     const currentPointer = current ? parsePointer(current.bytes, POINTER_KEY) : null;
     report.previousETag = current?.etag ?? null;
     report.previousVersion = currentPointer?.version ?? null;
+    if (options.expectedCurrentETag !== undefined && report.previousETag !== options.expectedCurrentETag) {
+      throw new Error("Analytics pointer changed during input preparation");
+    }
     const verifiedBytes = await optionalObject(cloud.store, verifiedKey);
     if (verifiedBytes) {
       const verified: unknown = JSON.parse(Buffer.from(verifiedBytes).toString("utf8"));
@@ -282,9 +287,10 @@ export async function runAnalytics(cloud: AnalyticsCloud, options: AnalyticsRunO
     report.finishedAt = new Date().toISOString();
     progress();
     await cloud.store.putImmutable(verifiedKey, Buffer.from(JSON.stringify(report) + "\n"));
-    // Re-hash the candidate after potentially long-running queries. Publication reads it again.
+    // All immutable objects were uploaded before CTAS. Do not re-upload every source CSV and receipt.
     for (const file of bundle.files) assert.equal(sha256(file.path), file.sha256, `Bundle changed during verification: ${file.key}`);
-    await publishBundle(cloud.store, bundle.root, bundle.verifiedManifestSha256, report.previousETag);
+    options.signal?.throwIfAborted();
+    await publishUploaded(cloud.store, pointer, bundle.verifiedManifestSha256, report.previousETag);
     report.status = "published";
     return report;
   } catch (error) {
@@ -330,12 +336,12 @@ export function readTemporaryCredentials(path: string): TemporaryCredentials {
     sessionToken: sessionToken as string, expiration };
 }
 
-function realAwsCloud(options: { bucket: string; workgroup: string; accountId: string; credentials: TemporaryCredentials }): AnalyticsCloud {
+export function realAwsCloud(options: { bucket: string; workgroup: string; accountId: string; signal?: AbortSignal; credentials: Omit<TemporaryCredentials, "expiration"> }): AnalyticsCloud {
   if (!/^\d{12}$/.test(options.accountId) || options.accountId === "000000000000") throw new Error("Specify the real AWS account ID");
   const base = {
     region: TOKYO, credentials: options.credentials, maxAttempts: 2, retryMode: "standard" as const,
     useFipsEndpoint: false, useDualstackEndpoint: false,
-    requestHandler: { connectionTimeout: 10_000, requestTimeout: 30_000 },
+    requestHandler: { connectionTimeout: 10_000, requestTimeout: 15_000, throwOnRequestTimeout: true },
   };
   const s3 = new S3Client({ ...base, endpoint: `https://s3.${TOKYO}.amazonaws.com`, forcePathStyle: true, followRegionRedirects: false });
   const glue = new GlueClient({ ...base, endpoint: `https://glue.${TOKYO}.amazonaws.com` });
@@ -390,18 +396,18 @@ function realAwsCloud(options: { bucket: string; workgroup: string; accountId: s
           ResultConfiguration: { OutputLocation: input.output, ExpectedBucketOwner: options.accountId,
             EncryptionConfiguration: { EncryptionOption: "SSE_S3" } },
           ResultReuseConfiguration: { ResultReuseByAgeConfiguration: { Enabled: false } },
-        }));
+        }), { abortSignal: options.signal });
         if (!result.QueryExecutionId) throw new Error("Athena did not return a query ID");
         return result.QueryExecutionId;
       },
       async status(queryId) {
-        const query = (await athena.send(new GetQueryExecutionCommand({ QueryExecutionId: queryId }))).QueryExecution;
+        const query = (await athena.send(new GetQueryExecutionCommand({ QueryExecutionId: queryId }), { abortSignal: options.signal })).QueryExecution;
         if (!query?.Status?.State) throw new Error("Athena did not return the query status");
         return { state: query.Status.State as QueryStatus["state"], reason: query.Status.StateChangeReason,
           scannedBytes: query.Statistics?.DataScannedInBytes };
       },
       async results(queryId, nextToken) {
-        const page = await athena.send(new GetQueryResultsCommand({ QueryExecutionId: queryId, MaxResults: 1000, NextToken: nextToken }));
+        const page = await athena.send(new GetQueryResultsCommand({ QueryExecutionId: queryId, MaxResults: 1000, NextToken: nextToken }), { abortSignal: options.signal });
         return {
           columns: (page.ResultSet?.ResultSetMetadata?.ColumnInfo ?? []).map(column => ({ name: column.Name!, type: column.Type! })),
           rows: (page.ResultSet?.Rows ?? []).map(row => (row.Data ?? []).map(field => field.VarCharValue ?? null)),

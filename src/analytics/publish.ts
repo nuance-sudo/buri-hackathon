@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { DeliverySnapshotAdapter, POINTER_KEY, digest, parsePointer } from "../adapters/delivery-repository.js";
+import type { SnapshotPointer } from "../adapters/delivery-repository.js";
 import type { AnalyticsStore } from "./store.js";
 
 type Store = Pick<AnalyticsStore, "getObject" | "putImmutable" | "replacePointer">;
@@ -24,7 +25,6 @@ export async function activateVersion(store: Store, version: string, expectedETa
 export async function publishBundle(store: Store, bundle: string, verifiedManifestSha256: string, expectedETag: string | null) {
   const directory = resolve(bundle, "objects");
   const pointer = parsePointer(readFileSync(join(directory, POINTER_KEY)), POINTER_KEY);
-  const { version } = pointer;
   if (digest(readFileSync(join(directory, pointer.manifestKey))) !== verifiedManifestSha256) {
     throw new Error("Manifest differs from the Athena comparison");
   }
@@ -34,6 +34,11 @@ export async function publishBundle(store: Store, bundle: string, verifiedManife
     const key = relative(directory, file);
     if (key !== POINTER_KEY) await store.putImmutable(key, readFileSync(file));
   }
+  await publishUploaded(store, pointer, verifiedManifestSha256, expectedETag);
+}
+
+export async function publishUploaded(store: Store, pointer: SnapshotPointer, verifiedManifestSha256: string, expectedETag: string | null) {
+  const { version } = pointer;
   await store.putImmutable(`runs/${version}/pointer.json`, Buffer.from(JSON.stringify({ pointer, verifiedManifestSha256 })));
   await activateVersion(store, version, expectedETag);
 }

@@ -267,6 +267,10 @@ it("publishes only after all 12 full-table comparisons, reuses the same input, a
   expect((await runAnalytics(fake.cloud, fake.options("v1"))).status).toBe("unchanged");
   expect(fake.queries).toHaveLength(before);
   expect(fake.databases.size).toBe(1);
+  await expect(runAnalytics(fake.cloud, { ...fake.options("v2"), expectedCurrentETag: "stale" }))
+    .rejects.toThrow("pointer changed");
+  expect(fake.databases.size).toBe(1);
+  expect(fake.queries).toHaveLength(before);
   const stale = fake.etag();
   expect((await runAnalytics(fake.cloud, fake.options("v2"))).status).toBe("published");
   expect(fake.currentVersion()).toBe("v2");
