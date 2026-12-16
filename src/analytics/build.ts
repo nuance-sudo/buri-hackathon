@@ -70,7 +70,11 @@ async function materialize(directory: string, input: BuildInput) {
       }
       else await db.run(`INSERT INTO ${name} ${queries[name]}`);
       const file = join(directory, name + ".parquet");
-      const ordered = `SELECT * FROM ${name} ORDER BY ${table.primaryKey.join(", ")}`;
+      // Athena engine 3 reads millisecond timestamps; Bronze and ledger values keep their original precision.
+      const stamps = table.columns.filter(c => c.logicalType === "timestamp_jst")
+        .map(c => `date_trunc('milliseconds', ${c.name}) AS ${c.name}`);
+      const projection = stamps.length ? `* REPLACE (${stamps.join(", ")})` : "*";
+      const ordered = `SELECT ${projection} FROM ${name} ORDER BY ${table.primaryKey.join(", ")}`;
       await db.run(`COPY (${ordered}) TO ${sqlString(file)} (FORMAT PARQUET, COMPRESSION SNAPPY)`);
       await db.run(`DROP TABLE ${name}`);
       await db.run(`CREATE VIEW ${name} AS SELECT * FROM read_parquet(${sqlString(file)})`);

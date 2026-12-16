@@ -14,7 +14,7 @@ export function analyticsPlan(bucket: string, version: string, generation: Gener
   }
   const prefix = `s3://${bucket}`;
   const silver = Object.values(TABLES).filter(t => t.layer === "silver").map(table => ({
-    Name: table.name, TableType: "EXTERNAL_TABLE", Parameters: { classification: "parquet", EXTERNAL: "TRUE" },
+    Name: table.name, PartitionKeys: [], TableType: "EXTERNAL_TABLE", Parameters: { classification: "parquet", EXTERNAL: "TRUE" },
     StorageDescriptor: {
       Columns: table.columns.map(c => ({ Name: c.name, Type: glueTypes[c.logicalType] })),
       Location: `${prefix}/silver/${version}/${table.name}/`,

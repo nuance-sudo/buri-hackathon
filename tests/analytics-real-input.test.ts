@@ -254,4 +254,20 @@ describe("explicit analytics inputs from an existing acquisition ledger", () => 
     }
     expect(hashes(ledger)).toEqual(before);
   }, 30_000);
+
+  it("keeps microsecond acquisition times in the ledger, truncates delivered timestamps to milliseconds, and leaves Silver unpartitioned", async () => {
+    config.calendar.fetchedAtJst = "2026-06-01T12:00:00.123987+09:00";
+    const input = load();
+    const output = join(root, "precision-bundle");
+    await buildAnalyticsInput(output, "precision_synthetic_v1", "2026-06-02T09:00:00+09:00", "test-analytics", input);
+    const receipts = readJson<Record<string, unknown>[]>(
+      join(output, "objects/bronze/batches/precision_synthetic_v1/receipts.json"));
+    expect(receipts.find(row => row.source_id === "clock")?.fetched_at_jst).toBe(config.calendar.fetchedAtJst);
+    const published = await DeliverySnapshotAdapter.load(new FileSnapshotObjectStore(join(output, "objects")), "precision_synthetic_v1");
+    const delivered = await published.readTable("dim_dataset_provenance");
+    expect(delivered.find(row => row.source_id === "clock")?.fetched_at_jst).toBe("2026-06-01T12:00:00.123000+09:00");
+    const plan = readJson<{ silver: { PartitionKeys?: unknown[] }[] }>(join(output, "plan.json"));
+    expect(plan.silver).toHaveLength(8);
+    for (const table of plan.silver) expect(table.PartitionKeys).toEqual([]);
+  }, 30_000);
 });

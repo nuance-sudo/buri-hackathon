@@ -184,9 +184,8 @@ it("cancels a timed-out query and records its ID, replay token, SQL, and scan es
 function fakeCloud() {
   const objects = new Map<string, Uint8Array>();
   const databases = new Set<string>();
-  const queries: { id: string; version: string; table?: string; sql: string }[] = [];
+  const queries: { id: string; version: string; table?: string; sql: string; output: string; database: string }[] = [];
   let currentETag: string | null = null;
-  let etags = 0;
   let mismatchVersion: string | undefined;
   let rejectPublication = false;
   const cloud: AnalyticsCloud = {
@@ -202,7 +201,7 @@ function fakeCloud() {
       },
       async replacePointer(key, bytes, expectedETag) {
         if (rejectPublication || expectedETag !== currentETag) throw new Error("Pointer precondition failed");
-        currentETag = `"etag-${++etags}"`;
+        currentETag = digest(bytes);
         objects.set(key, Uint8Array.from(bytes));
       },
       async list(prefix) { return [...objects.keys()].filter(key => key.startsWith(prefix)); },
@@ -219,7 +218,7 @@ function fakeCloud() {
         const id = `query-${queries.length + 1}`;
         const version = input.database.slice("pulse_".length);
         const table = /FROM "(\w+)" ORDER BY/.exec(input.sql)?.[1];
-        queries.push({ id, version, table, sql: input.sql });
+        queries.push({ id, version, table, sql: input.sql, output: input.output, database: input.database });
         if (!table) {
           const name = /^CREATE TABLE (\w+)/.exec(input.sql)?.[1];
           objects.set(`gold/${version}/${name}/generated.parquet`, Buffer.from("synthetic test output"));
@@ -276,6 +275,7 @@ it("publishes only after all 12 full-table comparisons, reuses the same input, a
   await expect(activateVerified(fake.cloud, fake.activateOptions("v1", stale))).rejects.toThrow("ETag differs");
   await activateVerified(fake.cloud, fake.activateOptions("v1", fake.etag()));
   expect(fake.currentVersion()).toBe("v1");
+  expect(fake.etag()).not.toBe(stale);
 }, 20_000);
 
 it("keeps the last validated version on a late-page mismatch and blocks reuse of failed CTAS output", async () => {
@@ -309,6 +309,69 @@ it("can recover an explicitly selected verified version after publication fails"
   await activateVerified(fake.cloud, fake.activateOptions("v3", previous));
   expect(fake.currentVersion()).toBe("v3");
 }, 20_000);
+
+function asRealAws(fake: ReturnType<typeof fakeCloud>, version: string): AnalyticsCloud {
+  const key = `runs/${version}/athena-verified.json`;
+  const verified = JSON.parse(Buffer.from(fake.objects.get(key)!).toString("utf8"));
+  Object.assign(verified, { environment: "real-aws", region: "ap-northeast-1", inputFingerprint: "a".repeat(64) });
+  fake.objects.set(key, Buffer.from(JSON.stringify(verified) + "\n"));
+  return { ...fake.cloud, environment: "real-aws", region: "ap-northeast-1" };
+}
+
+function activationRecord(fake: ReturnType<typeof fakeCloud>, version: string) {
+  const key = [...fake.objects.keys()].find(item => item.startsWith(`runs/${version}/activation-attempts/`))!;
+  return JSON.parse(Buffer.from(fake.objects.get(key)!).toString("utf8"));
+}
+
+it("re-compares all 12 live tables before a real-AWS explicit activation and records the queries", async () => {
+  const fake = fakeCloud();
+  await runAnalytics(fake.cloud, fake.options("v1"));
+  await runAnalytics(fake.cloud, fake.options("v2"));
+  const real = asRealAws(fake, "v1");
+  const before = fake.queries.length;
+  const record = await activateVerified(real, fake.activateOptions("v1", fake.etag()));
+  expect(fake.currentVersion()).toBe("v1");
+  const added = fake.queries.slice(before);
+  expect(added).toHaveLength(12);
+  expect(new Set(added.map(query => query.table))).toEqual(new Set(Object.keys(TABLES)));
+  expect(added.every(query => query.database === "pulse_v1" && query.output.startsWith(`s3://${bucket}/query-results/`))).toBe(true);
+  expect(record).toMatchObject({ status: "activated", reverification: "passed", totalScannedBytes: 240 });
+  expect(record.queries.map((query: QueryRecord) => query.queryId)).toEqual(added.map(query => query.id));
+  expect(record.tables).toHaveLength(12);
+  expect(activationRecord(fake, "v1").queries).toHaveLength(12);
+});
+
+it("keeps the current version and records the failed queries when the real-AWS re-comparison differs", async () => {
+  const fake = fakeCloud();
+  await runAnalytics(fake.cloud, fake.options("v1"));
+  await runAnalytics(fake.cloud, fake.options("v2"));
+  const real = asRealAws(fake, "v1");
+  const previous = fake.etag();
+  fake.mismatch("v1");
+  await expect(activateVerified(real, fake.activateOptions("v1", previous))).rejects.toThrow("Athena value differs");
+  expect(fake.currentVersion()).toBe("v2");
+  expect(fake.etag()).toBe(previous);
+  const record = activationRecord(fake, "v1");
+  expect(record).toMatchObject({ status: "failed", reverification: "failed" });
+  expect(record.queries.length).toBeGreaterThan(0);
+  expect(record.queries.every((query: QueryRecord) => query.queryId)).toBe(true);
+  expect(record.totalScannedBytes).toBeGreaterThan(0);
+  expect(record.error).toContain("Athena value differs");
+});
+
+it("rejects a real-AWS verification whose database differs from the version without querying", async () => {
+  const fake = fakeCloud();
+  await runAnalytics(fake.cloud, fake.options("v1"));
+  await runAnalytics(fake.cloud, fake.options("v2"));
+  const real = asRealAws(fake, "v1");
+  const key = "runs/v1/athena-verified.json";
+  const verified = JSON.parse(Buffer.from(fake.objects.get(key)!).toString("utf8"));
+  fake.objects.set(key, Buffer.from(JSON.stringify({ ...verified, database: "pulse_v2" })));
+  const before = fake.queries.length;
+  await expect(activateVerified(real, fake.activateOptions("v1", fake.etag()))).rejects.toThrow("database differs");
+  expect(fake.queries).toHaveLength(before);
+  expect(fake.currentVersion()).toBe("v2");
+});
 
 it("rejects fixtures on the real-cloud boundary and unsafe budgets before changing the cloud", async () => {
   const fake = fakeCloud();

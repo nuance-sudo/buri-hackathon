@@ -53,7 +53,7 @@ npm run preview:toyama
 
 ![TOYAMA PULSE の AWS 構成図。画面・分析 API・人流予測・データ更新と、点線枠の分析検証構成](docs/images/aws-preview-architecture.png)
 
-*点線枠は合成データで検証した分析構成です。*
+*点線枠の分析構成では、既存の日次台帳を使って[実データの集計と更新](docs/aws-analytics-real-data.md#東京での実行記録)を検証しました。分析は手動で実行します。*
 
 [配信と運用](docs/aws-preview.md) · [予測の仕組み](docs/forecast-flow.md) · [予測の評価結果](docs/forecast-rain.md#small)
 

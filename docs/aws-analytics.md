@@ -42,7 +42,7 @@ make logs-emulator
 
 実行結果は `.artifacts/emulator/<実行ID>/analytics-compare.log` に残ります。Emulator 1.0.1241 は Zstandard の読み取りで失敗したため、この処理には Snappy を使います。空間結合の上限処理には CASE、時刻の秒換算には固定桁の部分文字列を使います。既存の DuckDB・旧 Fabric 用出力は変更しません。
 
-Emulator 1.0.1246 は DATE / TIMESTAMP の結果メタデータを `varchar`、一部の真偽値の式を `integer` と返すため、Emulator 実行時だけこの表現を受け付けます。値は厳密に照合し、実 AWS の列型検証は変更しません。同版の JSON CAST は非空配列で `0` を返すため、合成試験ドライバーだけで既知の配列列を直接読み、単純な ID 配列であることを検査して JSON 化します。通常実行の配列投影 SQL は維持し、実 AWS での確認を残します。検証ログには元の SQL と Emulator で実行した SQL の両方を記録します。
+Emulator 1.0.1246 は DATE / TIMESTAMP の結果メタデータを `varchar`、一部の真偽値の式を `integer` と返すため、Emulator 実行時だけこの表現を受け付けます。値は厳密に照合し、実 AWS の列型検証は変更しません。同版の JSON CAST は非空配列で `0` を返すため、合成試験ドライバーだけで既知の配列列を直接読み、単純な ID 配列であることを検査して JSON 化します。東京では通常の配列投影 SQL を使い、市電の有効サービス ID を含めて照合しました。検証ログには元の SQL と Emulator で実行した SQL の両方を記録します。
 
 ## 独立した収集スタック
 
@@ -59,4 +59,4 @@ Emulator 1.0.1246 は DATE / TIMESTAMP の結果メタデータを `varchar`、�
 
 [Athena 料金例](https://aws.amazon.com/athena/pricing/)の 5 USD/TB で、仮に 100 MB を 4 回、30 日間毎日スキャンすると、12 GB で月約 0.06 USD です。これは集計分の試算です。検証クエリ、最低課金量、再試行、S3、Glue、Lambda、ログなどを含む実際の東京の費用と停止条件は配備前に確認します。
 
-Stage 2 で確認する配信版は DuckDB 出力と Athena 結果が全件一致した合成版です。東京の合成入力による [#14 の試験](aws-rehearsal.md#東京での合成データ試験)と、実データの継続運用は分けて扱います。実データ量での投入・後続更新・照合・復旧と費用の実績は #96 に記録し、確認できるまで完了にしません。
+Stage 2 で確認する配信版は DuckDB 出力と Athena 結果が全件一致した合成版です。東京の合成入力による [#14 の試験](aws-rehearsal.md#東京での合成データ試験)と、実データの継続運用は分けて扱います。12 月の実データの投入・後続更新・照合・復旧と費用は [#96 の実行記録](aws-analytics-real-data.md#東京での実行記録)を参照してください。

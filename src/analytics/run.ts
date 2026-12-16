@@ -415,16 +415,24 @@ function realAwsCloud(options: { bucket: string; workgroup: string; accountId: s
 
 export async function activateVerified(cloud: AnalyticsCloud, options: {
   version: string; bucket: string; workgroup: string; accountId: string; expectedETag: string | null; maxQueryScannedBytes: number;
-  reportPath?: string;
+  reportPath?: string; maxTotalScannedBytes?: number; usdPerTb?: number; timeoutMs?: number; pollMs?: number; signal?: AbortSignal;
 }) {
   assertVersion(options.version);
   if (!Number.isSafeInteger(options.maxQueryScannedBytes) || options.maxQueryScannedBytes <= 0) throw new Error("Invalid query scan limit");
+  const maxTotal = options.maxTotalScannedBytes ?? 1_600_000_000;
+  const usdPerTb = options.usdPerTb ?? 5;
+  if (!Number.isSafeInteger(maxTotal) || maxTotal < options.maxQueryScannedBytes || !Number.isFinite(usdPerTb) || usdPerTb < 0) {
+    throw new Error("Invalid analytics scan or cost limits");
+  }
   await cloud.checkTarget(options.maxQueryScannedBytes);
   const record = {
     format: "toyama-pulse-analytics-activation-v1", attemptId: randomUUID(), version: options.version,
     accountId: options.accountId, bucket: options.bucket, workgroup: options.workgroup, environment: cloud.environment, region: cloud.region,
     startedAt: new Date().toISOString(), finishedAt: "", expectedETag: options.expectedETag,
     previousVersion: null as string | null, status: "requested", error: undefined as string | undefined,
+    reverification: "skipped" as "skipped" | "running" | "passed" | "failed",
+    limits: { maxQueryScannedBytes: options.maxQueryScannedBytes, maxTotalScannedBytes: maxTotal, maxQueries: 12, usdPerTb },
+    queries: [] as QueryRecord[], tables: [] as Comparison[], totalScannedBytes: 0, estimatedAthenaUsd: 0,
   };
   try {
     const verified: unknown = JSON.parse(Buffer.from(await cloud.store.getObject(`runs/${options.version}/athena-verified.json`)).toString("utf8"));
@@ -436,12 +444,47 @@ export async function activateVerified(cloud: AnalyticsCloud, options: {
     const current = await cloud.store.current();
     record.previousVersion = current ? parsePointer(current.bytes, POINTER_KEY).version : null;
     if ((current?.etag ?? null) !== options.expectedETag) throw new Error("Current pointer ETag differs; inspect the latest version before activation");
+    if (cloud.environment === "real-aws") {
+      // Old Glue tables or Gold Parquet may be gone: compare the live tables again before moving the pointer.
+      const database = `pulse_${options.version}`;
+      if (verified.database !== database) throw new Error("Archived Athena verification database differs from the version");
+      assert.equal(digest(await cloud.store.getObject(verified.pointer.manifestKey)), verified.verifiedManifestSha256,
+        "Archived delivery manifest differs from the Athena verification");
+      const reader = await DeliverySnapshotAdapter.load(cloud.store, options.version);
+      const output = `s3://${options.bucket}/query-results/activation/${options.version}/${record.attemptId}/`;
+      record.reverification = "running";
+      try {
+        for (const table of Object.values(TABLES)) {
+          if (record.queries.length >= 12 || record.totalScannedBytes + options.maxQueryScannedBytes > maxTotal) {
+            throw new Error("The next Athena query would exceed the activation budget");
+          }
+          const index = record.queries.length;
+          const query = await executeQuery(cloud.athena, {
+            label: `activate-compare:${table.name}`, sql: comparisonSql(table), database, workgroup: options.workgroup, output,
+            attemptId: record.attemptId, maxScannedBytes: options.maxQueryScannedBytes, usdPerTb,
+            timeoutMs: options.timeoutMs, pollMs: options.pollMs, signal: options.signal,
+            onChange(change) {
+              record.queries[index] = change;
+              record.totalScannedBytes = record.queries.reduce((sum, item) => sum + (item.scannedBytes ?? 0), 0);
+              record.estimatedAthenaUsd = record.queries.reduce((sum, item) => sum + (item.estimatedUsd ?? 0), 0);
+            },
+          });
+          record.tables.push(await compareQueryResults(cloud.athena, query.queryId, table, await reader.readTable(table.name),
+            { signal: options.signal }));
+        }
+        record.reverification = "passed";
+      } catch (error) {
+        record.reverification = "failed";
+        throw error;
+      }
+    }
     // All data was uploaded before the queries. A failure between verification and publication
     // may have left only this pointer archive unwritten; its contents are bound by the verification.
     await cloud.store.putImmutable(`runs/${options.version}/pointer.json`,
       Buffer.from(JSON.stringify({ pointer: verified.pointer, verifiedManifestSha256: verified.verifiedManifestSha256 })));
     const archived = JSON.parse(Buffer.from(await cloud.store.getObject(`runs/${options.version}/pointer.json`)).toString("utf8"));
     if (archived.verifiedManifestSha256 !== verified.verifiedManifestSha256) throw new Error("Archived pointer differs from the Athena verification");
+    options.signal?.throwIfAborted();
     await activateVersion(cloud.store, options.version, options.expectedETag);
     record.status = "activated";
     return record;
@@ -481,26 +524,28 @@ async function main() {
   const maxQuery = Number(values["max-query-scan-bytes"] ?? 100_000_000);
   if (!Number.isSafeInteger(maxQuery) || maxQuery <= 0) throw new Error("Invalid --max-query-scan-bytes");
   const reportPath = values.report ?? resolve(".artifacts/analytics-runs", `${randomUUID()}.json`);
-  if (values["activate-version"]) {
-    if (Boolean(values["expected-etag"]) === Boolean(values["if-absent"])) {
-      throw new Error("Activation requires exactly one of --expected-etag or --if-absent");
-    }
-    console.log(JSON.stringify(await activateVerified(cloud, {
-      version: values["activate-version"], bucket, workgroup, accountId, expectedETag: values["expected-etag"] ?? null,
-      maxQueryScannedBytes: maxQuery, reportPath,
-    })));
-    return;
-  }
   const controller = new AbortController();
   const interrupt = () => controller.abort(new Error("Analytics run interrupted"));
   process.once("SIGINT", interrupt);
   process.once("SIGTERM", interrupt);
   try {
-    const report = await runAnalytics(cloud, {
-      bundle: bundle!, bucket, workgroup, accountId, reportPath, maxQueryScannedBytes: maxQuery,
-      maxTotalScannedBytes: Number(values["max-total-scan-bytes"] ?? 1_600_000_000), usdPerTb: Number(values["usd-per-tb"] ?? 5),
-      timeoutMs: Number(values["timeout-seconds"] ?? 120) * 1000, signal: controller.signal,
-    });
+    const limits = {
+      maxQueryScannedBytes: maxQuery, maxTotalScannedBytes: Number(values["max-total-scan-bytes"] ?? 1_600_000_000),
+      usdPerTb: Number(values["usd-per-tb"] ?? 5), timeoutMs: Number(values["timeout-seconds"] ?? 120) * 1000,
+      signal: controller.signal, reportPath,
+    };
+    if (values["activate-version"]) {
+      if (Boolean(values["expected-etag"]) === Boolean(values["if-absent"])) {
+        throw new Error("Activation requires exactly one of --expected-etag or --if-absent");
+      }
+      const activation = await activateVerified(cloud, {
+        version: values["activate-version"], bucket, workgroup, accountId, expectedETag: values["expected-etag"] ?? null, ...limits,
+      });
+      console.log(JSON.stringify({ status: activation.status, version: activation.version, tables: activation.tables.length,
+        scannedBytes: activation.totalScannedBytes, estimatedAthenaUsd: activation.estimatedAthenaUsd, reportPath }));
+      return;
+    }
+    const report = await runAnalytics(cloud, { bundle: bundle!, bucket, workgroup, accountId, ...limits });
     console.log(JSON.stringify({ status: report.status, version: report.version, database: report.database,
       tables: report.tables.length, scannedBytes: report.totalScannedBytes, estimatedAthenaUsd: report.estimatedAthenaUsd, reportPath }));
     if (report.status === "verified_inactive") process.exitCode = 2;

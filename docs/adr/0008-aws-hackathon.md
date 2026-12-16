@@ -16,7 +16,7 @@
 | 認証と API | Cognito と API Gateway HTTP API の JWT 認証を全 13 経路で維持する。通常の Node.js 24 Lambda が TypeScript の共通ルーターで読み取りを処理する。 |
 | 予測 | EventBridge Scheduler が予測用の CPU Lambda を 1 日 6 回起動し、実測・予測・照合結果を非公開 S3 の日次台帳に保存する。 |
 | 配信 | 毎朝 08:40（日本時間）に別の Lambda が日次台帳と固定 ZIP を検証し、配信用 S3 の日次 ZIP を更新する。分析 API は固定版と日次版だけを読み、DuckDB で Parquet を検索する。 |
-| 分析 | 過年度の時別表と出典表は通常の S3 に保管する。[#45](https://github.com/nuance-sudo/buri-hackathon/issues/45) の [Glue・Athena 集計](../aws-analytics.md)と `snapshots/current.json` による版切替は合成版で検証した。実測地図のリクエストは Athena を呼ばない。 |
+| 分析 | 過年度の時別表と出典表は通常の S3 に保管する。[#45](https://github.com/nuance-sudo/buri-hackathon/issues/45) の [Glue・Athena 集計](../aws-analytics.md)と `snapshots/current.json` による版切替を、[12 月の実データ](../aws-analytics-real-data.md#東京での実行記録)でも確認した。実測地図のリクエストは Athena を呼ばない。 |
 
 ### 2026-12-15 の判断
 
@@ -44,7 +44,9 @@
 
 各版の Silver 8 表と DuckDB 参照 Gold 4 表を生成し、東京の版別 Glue DB / Athena CTAS の結果を全ページ照合してから分析用ポインターを切り替える。原本・入力範囲・再現用 SQL・実行記録を版とともに保存する。失敗した候補は現行にしない。既存の予測台帳・地図プレビューの配備経路は別のままとする。[運用手順](../aws-analytics-real-data.md)
 
-初回の実 AWS 集計だけで完了にせず、新着または訂正を含む後続更新と照合・復旧を確認する。[#96](https://github.com/nuance-sudo/buri-hackathon/issues/96) をその実行記録の確認先とする。
+2026-12-16 に東京で初回と後続の集計を実行した。[Athena engine 3](https://docs.aws.amazon.com/athena/latest/ug/engine-versions-reference-0003.html) の時刻精度に合わせて、分析用 Parquet ではミリ秒未満を切り捨てる。取得締切付近の版選択が変わらないよう、原本と入力台帳には元の精度を残す。[Glue の無分割表](https://docs.aws.amazon.com/glue/latest/webapi/API_TableInput.html)には空の分割キーを指定する。
+
+検証後も Glue の登録や集計ファイルが失われる可能性がある。そこで実 AWS での切り戻しは、対象版の全 12 表を再照合してから実施する。切替ごとにポインターに固有の ID を付け、同じ版への復元で以前の ETag が再び有効になるのを防ぐ。[#96](https://github.com/nuance-sudo/buri-hackathon/issues/96) をその実行記録の確認先とする。
 
 ## 予測と任意機能
 

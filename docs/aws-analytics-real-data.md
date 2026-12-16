@@ -1,6 +1,6 @@
 # 既存の実データを集計する
 
-[#96](https://github.com/nuance-sudo/buri-hackathon/issues/96) の入力・実行手順。実データの初回投入と後続更新を東京の実 AWS で確認してから完了にする。ローカル検証や PR のマージだけでは Issue を閉じない。[合成入力の検証](aws-analytics.md) · [設計判断](adr/0008-aws-hackathon.md)
+[#96](https://github.com/nuance-sudo/buri-hackathon/issues/96) の入力・実行手順。東京での[実行記録](#東京での実行記録)には、初回と新着反映後の対象範囲、照合結果、費用をまとめた。[合成入力の検証](aws-analytics.md) · [設計判断](adr/0008-aws-hackathon.md)
 
 ## 取得済みの入力を固定する
 
@@ -45,17 +45,19 @@
 
 ## ローカルで集計する
 
-次は AWS に接続せず、入力検査、Silver 8 表、同じ SQL による DuckDB の Gold 4 表、原本・台帳、照合用 JSON を生成する。
+`ANALYTICS_BUCKET` は承認済みの分析スタック出力 `BucketName` とする。次は AWS に接続せず、入力検査、Silver 8 表、同じ SQL による DuckDB の Gold 4 表、原本・台帳、照合用 JSON を生成する。
 
 ```sh
 npm ci
 npm run build
+ANALYTICS_VERSION="real_$(date -u +%Y%m%d_%H%M%S)"
+PUBLISHED_AT_JST=$(TZ=Asia/Tokyo date +%Y-%m-%dT%H:%M:%S+09:00)
 npm run analytics:build -- \
   --input .artifacts/analytics-input/input.json \
-  --output .artifacts/analytics/real_20261216_a \
-  --version real_20261216_a \
+  --output ".artifacts/analytics/$ANALYTICS_VERSION" \
+  --version "$ANALYTICS_VERSION" \
   --bucket "$ANALYTICS_BUCKET" \
-  --published-at-jst 2026-12-16T09:00:00+09:00
+  --published-at-jst "$PUBLISHED_AT_JST"
 ```
 
 版名・公開時刻はその実行で固定する。同じコマンドの再実行は全ファイルのハッシュを照合し、同一版を再利用する。別の入力を同じ出力先へ上書きしない。採用した入力が変わると `inputFingerprint` が変わる。締切だけを進めて採用原本が変わらなければ指紋は同じになるが、実行の締切・取得記録は保持する。
@@ -63,6 +65,8 @@ npm run analytics:build -- \
 `objects/runs/<版>/manifest.json` に対象範囲、入力指紋、欠けた入力、全表の件数・主キー・型・ハッシュを保存する。同じディレクトリの `plan.json` と `sql/*.sql` が Glue 定義・CTAS とその実行順である。S3 上の原本はハッシュで共有し、`bronze/batches/<版>/` にはその版の取得台帳・入力報告を置く。
 
 ## 東京の既存リソースで実行する
+
+2026-12-16 に `ToyamaPulseRealAnalytics` を CloudFormation で作成した。以降の更新ではこのスタックを使う。既存の日次予測用バケットを分析の出力先に指定しない。
 
 実 AWS の実行前に、対象アカウント、バケット、ワークグループ、実データ移送の範囲を確定する。新規有料リソースの作成には [AGENTS.md](../AGENTS.md) の事前承認を適用する。この CLI はバケット、ワークグループ、IAM、Lambda、Scheduler を作成しない。版別 Glue DB・表の登録、S3 保存、Athena クエリには料金が発生し得る。
 
@@ -81,17 +85,29 @@ npm --prefix infra/cdk run synth -- --app 'node dist/analytics-data.js' \
 
 一時資格情報は実行端末のモード 0600 のファイルから明示的に渡す。STS 形式の `Credentials` オブジェクト、または `accessKeyId` / `secretAccessKey` / `sessionToken` / `expiration` を受け取る。親プロセスの `AWS_*` 設定を破棄し、実アカウントを STS で照合する。鍵を入力設定・ログ・Git に保存しない。
 
+対象プロファイルで AWS CLI にログインし、承認済みの `ANALYTICS_ACCOUNT_ID` とビルド時の変数を指定する。次の関数は実行ごとにスタックの出力を照合し、一時資格情報を終了時に削除する。
+
 ```sh
-npm run analytics:run -- \
-  --real-aws --account-id "$ANALYTICS_ACCOUNT_ID" \
-  --credentials-file "$ANALYTICS_CREDENTIALS_FILE" \
-  --bucket "$ANALYTICS_BUCKET" --workgroup toyama-pulse-analytics \
-  --bundle .artifacts/analytics/real_20261216_a \
-  --report .artifacts/analytics-runs/real_20261216_a.json \
-  --max-query-scan-bytes 100000000 --max-total-scan-bytes 1600000000
+run_toyama_analytics() (
+  set -eu
+  umask 077
+  export AWS_REGION=ap-northeast-1
+  test "$(aws sts get-caller-identity --query Account --output text)" = "${ANALYTICS_ACCOUNT_ID:?}"
+  bucket=$(aws cloudformation describe-stacks --stack-name ToyamaPulseRealAnalytics \
+    --query "Stacks[0].Outputs[?OutputKey=='BucketName'].OutputValue | [0]" --output text)
+  test "$bucket" = "${ANALYTICS_BUCKET:?}"
+  credentials=$(mktemp)
+  trap 'unlink "$credentials"' EXIT
+  aws configure export-credentials --format process > "$credentials"
+  npm run analytics:run -- --real-aws --account-id "$ANALYTICS_ACCOUNT_ID" \
+    --credentials-file "$credentials" --bucket "$bucket" --workgroup toyama-pulse-analytics \
+    --max-query-scan-bytes 100000000 --max-total-scan-bytes 1600000000 "$@"
+)
+
+run_toyama_analytics --bundle ".artifacts/analytics/${ANALYTICS_VERSION:?}"
 ```
 
-実行は Silver の登録、Gold 4 本の CTAS、12 表の照合の順。照合は [GetQueryResults の NextToken](https://docs.aws.amazon.com/athena/latest/APIReference/API_GetQueryResults.html) を最後までたどり、先頭ページのヘッダーだけを除く。列名・順番・型・行数・自然キー・全セルを確認する。時点は UTC と JST の同一時刻、浮動小数点は絶対差 `1e-8` 以内。配列は SQL で JSON 文字列へ変換してから比較する。
+実行は Silver の登録、Gold 4 本の CTAS、12 表の照合の順。照合は [GetQueryResults の NextToken](https://docs.aws.amazon.com/athena/latest/APIReference/API_GetQueryResults.html) を最後までたどり、先頭ページのヘッダーだけを除く。列名・順番・型・行数・自然キー・全セルを確認する。[Athena engine 3 の時刻精度](https://docs.aws.amazon.com/athena/latest/ug/engine-versions-reference-0003.html)に合わせ、分析用 Parquet の書き出し時にミリ秒未満を切り捨てる。入力版の選択と Bronze の取得記録はマイクロ秒精度を維持する。時点は UTC と JST の同一時刻、浮動小数点は絶対差 `1e-8` 以内。配列は SQL で JSON 文字列へ変換してから比較する。
 
 全表が一致した場合に `runs/<版>/athena-verified.json` を保存し、最後に `snapshots/current.json` を ETag 条件付きで切り替える。クエリ ID、SQL、スキャン量、概算費用、照合ページ数と件数、成功・失敗はローカルの報告と `runs/<版>/athena-attempts/` に残す。分析版のポインターは、稼働中の地図・予測・配信用 ZIP の切替には使わない。
 
@@ -105,22 +121,60 @@ npm run analytics:run -- \
 - **集計・照合失敗**：現行版を保持する。実行中のクエリは停止し、失敗記録を確認する。未完了の CTAS がある版は使い回さず、新しい版名と空の出力先で再実行する。
 - **公開競合**：別の更新が先にポインターを切り替えたら上書きしない。最新の版と ETag を確認して、採用する検証済み版を選び直す。
 - **停止**：分析実行を起動しない。実行中なら SIGINT / SIGTERM で停止し、報告にあるクエリ ID の停止を確認する。取得・予測の既存スケジュールは別の運用である。
-- **旧版への切り戻し**：保存済みの Athena 検証記録・マニフェスト・全表を再確認してから、最新 ETag を指定する。
+- **旧版への切り戻し**では、次のコマンドに現在のポインターの ETag を引用符ごと渡す。実 AWS では検証記録とマニフェストを確認し、指定した版の 12 表を Athena で再照合する。照合中に別の操作が現行版を切り替えた場合も条件付き書き込みで拒否する。切替ごとに `activationId` を発行するので、同じ版に戻しても古い ETag は使えない。
 
 ```sh
-npm run analytics:run -- \
-  --real-aws --account-id "$ANALYTICS_ACCOUNT_ID" \
-  --credentials-file "$ANALYTICS_CREDENTIALS_FILE" \
-  --bucket "$ANALYTICS_BUCKET" --workgroup toyama-pulse-analytics \
+run_toyama_analytics \
   --activate-version "$VERIFIED_VERSION" --expected-etag "$CURRENT_ETAG"
 ```
 
-切替後に `snapshots/current.json`、対応する `pulse_<版>` データベース、12 表と入力範囲を照合する。失敗版の削除は調査・記録の退避後に対象の版だけへ行い、現行・旧版の原本や共有ハッシュを巻き込まない。
+切り戻しと復元はそれぞれ最大 12 クエリ。結果は `runs/<版>/activation-attempts/` に残る。切替後に `snapshots/current.json`、対応する `pulse_<版>` データベース、12 表と入力範囲を照合する。失敗版の削除は調査・記録の退避後に対象の版だけへ行い、現行・旧版の原本や共有ハッシュを巻き込まない。
 
 ## 費用と完了記録
 
 既定では 100 MB/クエリ、16 本、実行全体で 1.6 GB のスキャン枠を設定する。次のクエリの上限を確保できなければ開始しない。ワークグループの上限超過による停止でも料金が発生し得るため、請求額の保証ではない。[スキャン量の制御](https://docs.aws.amazon.com/athena/latest/ug/workgroups-setting-control-limits-cloudwatch.html)
 
-[Athena の料金例](https://aws.amazon.com/athena/pricing/)の 5 USD/TB、最低 10 MB/クエリ・MB 単位の切り上げを使って実績を概算する。上記スキャン枠を全部使う場合は約 0.008 USD/回、30 回で約 0.24 USD のクエリ分。S3、Glue、転送、ログ、実行ホスト、税・為替は含めない。実際の東京料金・請求明細と既存の月 1,000 円程度の予算を併せて確認し、上限に近づいたら分析の追加実行を止める。
+[Athena の料金例](https://aws.amazon.com/athena/pricing/)の 5 USD/TB、最低 10 MB/クエリ・MB 単位の切り上げを使って実績を概算する。上記スキャン枠を全部使う場合は約 0.008 USD/回、30 回で約 0.24 USD のクエリ分。S3、Glue、転送、ログ、実行ホスト、税・為替は含めない。[東京の料金表](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonAthena/current/ap-northeast-1/index.json)と請求明細を確認し、分析分が月 250 円の目安に近づいたら追加実行を止める。特に S3 の原本・版別データの累積とリクエスト件数を確認する。
 
-初回と後続のそれぞれについて、日時、起動方法、入力版・取得コピーの識別子、対象範囲・欠けた入力、Silver 8 / Gold 4 の行数と照合、クエリ ID・スキャン量・概算費用、有効化した版を記録する。再実行、失敗時の現行保持、旧版への切り戻しも実 AWS で確認する。**この記録がそろうまで #96 は未完了**である。
+## 東京での実行記録
+
+2026-12-16（JST）に Studio から `analytics:build` と `analytics:run` を手動で実行した。集計期間は両版とも 2026-12-05〜15、地点は 01〜27。日次予測の S3 に保存されていた異なる時点の `forecast/state.zip` を順に使った。新規収集や分析用の定期起動は追加していない。
+
+| 対象 | 初回 `real_20261216_a` | 更新 `real_20261216_b` |
+| --- | --- | --- |
+| 台帳の保存日時（JST） | 12/15 21:11:01 | 12/16 12:10:44 |
+| ZIP の SHA-256 先頭 16 桁 | `c601dbe21cea4799` | `f6cb15746eb3be5e` |
+| 入力指紋の先頭 16 桁 | `098f5073f442291c` | `9cc7af7a77a38ce9` |
+| 人流の採用地点日 | 270、15 日分は未取得 | 297、15 日分が新着 |
+| Glue データベース | `pulse_real_20261216_a` | `pulse_real_20261216_b` |
+| 地点 / 日時 / 出典 | 69 / 264 / 282 | 69 / 264 / 309 |
+| 人流 / 市電予定 / 気象 | 6,480 / 10,296 / 73 | 7,128 / 10,296 / 73 |
+| イベント / 開催枠 | 0 / 0 | 0 / 0 |
+| 人流・気象結合 / 曜日時間帯 / 電停アクセス / イベント比較 | 6,480 / 4,536 / 1,053 / 0 | 7,128 / 4,536 / 1,053 / 0 |
+| 12 表の照合 | 29,533 行一致 | 30,856 行一致 |
+
+両版で既存の人流 6,480 行は同一。新着の 648 行中 624 行が `ok`、1 地点の 24 行は終日ゼロで注記のない `all_zero_unannotated`。分析表には元の値と品質フラグを保存し、地図の欠測処理とは区別する。
+
+- 地点と暦は `toyama-2026-full-v1` の取得記録を参照した。元の暦の日付列が 12/5 で終わるため、保存済み内閣府 CSV と 2026 年の祝日 18 日が一致することを確認し、12 月の日付を列挙した `toyama-2026-dec-v1` を作成した。
+- 富山地方鉄道の GTFS は `0abf15c1-4fed-4f52-817a-79ca7a70cf20`（2026-03-14〜2027-03-13 有効、CC0）。39 電停の予定を全日で集計した。
+- 富山観測所 47607 の保存済み 12 月 obsdl は 12/5 の気温・降水量・日照各 24 枠と 12/6 の 00 時の気温だけが対象範囲に入った。以降の実測と雪の不足は `input.gaps` に残した。対象期間に[調査マスター](../data/samples/toyama-events-weather/events_master.json)の収録イベントはなく、実イベントを含む比較は未検証。
+
+### クエリと復旧の記録
+
+12 月 16 日の各操作を東京の専用ワークグループ `toyama-pulse-analytics` で実行した。末尾の a、b は上表の版を示す。
+
+| 時刻（JST） | 操作と結果 | クエリ数 | スキャン（バイト） | Athena 概算（USD） |
+| --- | --- | ---: | ---: | ---: |
+| 12:29:42〜12:31:31 | a を公開 | 16 | 321,607 | 0.00080 |
+| 12:31:57 | a の再実行で変更なし | 0 | 0 | 0 |
+| 12:32:02〜12:33:55 | b を公開 | 16 | 343,359 | 0.00080 |
+| 12:34:04 | b の再実行で変更なし | 0 | 0 | 0 |
+| 12:34:11 | 古い ETag を拒否し b を維持 | 0 | 0 | 0 |
+| 12:34:17 | 全体枠を 100 MB に絞り、2 本目の開始を拒否して b を維持 | 1 | 5,948 | 0.00005 |
+| 12:34:27〜12:34:54 | a の 12 表を再照合して切り戻し | 12 | 236,996 | 0.00060 |
+| 12:35:00〜12:35:32 | b の 12 表を再照合して復元 | 12 | 252,868 | 0.00060 |
+| 合計 | 現行は `real_20261216_b` | 57 | 1,160,778 | 0.00285 |
+
+Athena の `BatchGetQueryExecution` で全 57 ID の成功とスキャン量を照合した。Glue は各版 12 表の名前と S3 参照先、S3 は全 8 件の実行記録と復元後のポインターを読み戻した。確認時点の分析バケットはクエリ結果を含む現行オブジェクト 796 件、91,882,832 バイト。過去版を含む課金容量や確定請求額は未確認。
+
+クエリ ID の一覧は非公開 S3 に保持する。各版の `runs/<版>/athena-verified.json` の `queries` に初回照合時の SQL と ID があり、`athena-attempts/` と `activation-attempts/` に失敗や再実行を含む記録がある。取得コピーの VersionId・ETag・SHA-256 は、`bronze/batches/<版>/receipts.json` の `analytics-input-selection` が指す設定原本の `ledgerSnapshot` に保存した。次回もこの情報を残し、公開前後で `inputFingerprint` と `input.selection` を比較する。

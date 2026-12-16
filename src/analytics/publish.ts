@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { DeliverySnapshotAdapter, POINTER_KEY, digest, parsePointer } from "../adapters/delivery-repository.js";
@@ -15,7 +16,9 @@ export async function activateVersion(store: Store, version: string, expectedETa
     throw new Error("Archived pointer or verified manifest mismatch");
   }
   await DeliverySnapshotAdapter.load(store, version);
-  await store.replacePointer(POINTER_KEY, bytes, expectedETag);
+  // An A → B → A rollback must not restore the ETag seen by an older writer.
+  const current = Buffer.from(JSON.stringify({ ...archived, activationId: randomUUID() }) + "\n");
+  await store.replacePointer(POINTER_KEY, current, expectedETag);
 }
 
 export async function publishBundle(store: Store, bundle: string, verifiedManifestSha256: string, expectedETag: string | null) {
