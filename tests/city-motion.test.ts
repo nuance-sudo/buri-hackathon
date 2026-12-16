@@ -33,6 +33,13 @@ describe("3D city simulation", () => {
       .concat(vehicles(runs.filter(r => r.times[0] === 7 * 3600), 7 * 3600)));
     expect(vehicles([tie], tie.times.at(-1)!)).toEqual([]);
   });
+  it("samples one selected attribute distribution including unclassified passages without changing volume", () => {
+    const samples = ["01", "02"].map(locationId => ({ site: { locationId }, value: 200 }));
+    const base = pedestrians(data, samples);
+    const colored = pedestrians(data, samples, { locationId: "01", counts: [50, 100], colors: ["a", "b"] });
+    expect(colored.map(person => person.color)).toEqual(["a", "b", "b", "#9daeb6", ...Array(4).fill("#849ca5")]);
+    expect(colored.map(person => walker(person, 2))).toEqual(base.map(person => walker(person, 2)));
+  });
   it("links symbols to positive volumes only, with bounded deterministic movement", () => {
     const make = (value: number | null) => pedestrians(data, [{site:{locationId:"01"}, value}]);
     expect(Object.keys(data.paths)).toHaveLength(27);

@@ -1,0 +1,18 @@
+.pair-chart { width: 100%; box-sizing: border-box; background: #172c35; color: #e6f0f2; font-size: 12px; line-height: 1.3; }
+.pair-chart .pair-chart-meta { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 11px; color: #9ab3bc; }
+.pair-chart table { width: 100%; table-layout: fixed; border-collapse: collapse; border-spacing: 0; margin: 0; border: 0; background: transparent; }
+.pair-chart tr { background: transparent; }
+.pair-chart th, .pair-chart td { box-sizing: border-box; padding: 4px; border: 0; border-bottom: 1px solid rgba(255, 255, 255, .08); background: #172c35; color: inherit; font: inherit; text-align: left; text-transform: none; letter-spacing: normal; vertical-align: middle; }
+.pair-chart thead th { padding: 0 4px 6px; font-weight: 600; vertical-align: bottom; white-space: normal; overflow-wrap: anywhere; border-bottom: 2px solid rgba(255, 255, 255, .14); }
+.pair-chart th:first-child { width: 3.8em; padding-left: 0; white-space: nowrap; color: #9ab3bc; font-variant-numeric: tabular-nums; }
+.pair-chart :is(th, td):nth-child(2) { --c: var(--mint); }
+.pair-chart :is(th, td):nth-child(3) { --c: var(--coral); }
+.pair-chart thead th:not(:first-child) { border-bottom-color: var(--c); }
+.pair-chart thead th:not(:first-child)::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 2px; background: var(--c); vertical-align: -1px; }
+.pair-chart tbody tr:last-child :is(th, td) { border-bottom: 0; }
+.pair-chart .pair-chart-cell { display: grid; grid-template-columns: 3.6em 1fr; align-items: center; gap: 5px; }
+.pair-chart .pair-chart-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pair-chart .pair-chart-cell.is-null .pair-chart-num { color: #7d9aa4; }
+.pair-chart .pair-chart-track { display: block; height: 8px; border-radius: 3px; background: rgba(255, 255, 255, .09); overflow: hidden; }
+.pair-chart .pair-chart-cell.is-null .pair-chart-track { background: transparent; }
+.pair-chart .pair-chart-bar { display: block; height: 100%; min-width: 2px; border-radius: 3px; background: var(--c); }

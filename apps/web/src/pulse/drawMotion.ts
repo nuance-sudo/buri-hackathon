@@ -30,7 +30,7 @@ export function draw(ctx: CanvasRenderingContext2D, map: CityMap, people: Return
     for (const [i, person] of group.entries()) {
       const p = visible(walker(person, seconds));
       if (!p) continue;
-      const color = i % 3 === 0 ? "#ffe49b" : "#c3fff3";
+      const color = person.color ?? (i % 3 === 0 ? "#ffe49b" : "#c3fff3");
       if (zoom < 15.5) {
         ctx.fillStyle = color;
         ctx.fillRect(p.x - 1, p.y - 1, 2, 2);

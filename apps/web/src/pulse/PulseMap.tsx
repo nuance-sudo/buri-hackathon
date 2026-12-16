@@ -1,5 +1,6 @@
 import { noWeather, type CityWeather } from "./weather.js";
 import { weatherLighting, updateLighting } from "./lighting.js";
+import type { Crowd } from "./motion.js";
 import { CityMotion } from "./CityMotion.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as maplibre from "maplibre-gl";
@@ -24,7 +25,7 @@ import { tramStopPopup } from "../tram/stop-popup.js";
 declare const __CITY_ASSET__: string;
 
 export type Mode = "pulse" | "heat" | "difference" | "columns";
-export type Sample = { site: Location; value: number | null; change: { delta: number | null; rate: number | null } };
+export type Sample = { ageLabel?: string; quality?: string; site: Location; value: number | null; change: { delta: number | null; rate: number | null } };
 
 const empty = { type: "FeatureCollection", features: [] } as const;
 const collection = (features: object[]) => ({ type: "FeatureCollection", features }) as Parameters<GeoJSONSource["setData"]>[0];
@@ -160,6 +161,7 @@ function registerPmtiles() {
 }
 
 interface Props {
+  crowd?: Crowd;
   weather: CityWeather;
   sites: readonly Location[];
   samples: readonly Sample[];
@@ -233,6 +235,13 @@ function placeLabels(map: maplibre.Map, items: MarkerItem[], tramItems: MarkerIt
       ? { x: box.left - mapRect.left - 4, y: box.top - mapRect.top - 4, w: box.width + 8, h: box.height + 8 }
       : { x: 0, y: Math.max(0, clientHeight - 36), w: clientWidth, h: 36 });
   }
+  if (comparisonId) {
+    const bounds = container.getBoundingClientRect();
+    container.querySelectorAll(".venue-badge").forEach(badge => {
+      const rect = badge.getBoundingClientRect();
+      reserved.push({ x: rect.left - bounds.left, y: rect.top - bounds.top, w: rect.width, h: rect.height });
+    });
+  }
   const positions = ordered.map((item) => map.project(position(item.site)));
   for (const { x, y } of positions) reserved.push({ x: x - 8, y: y - 8, w: 16, h: 16 });
   const fixedDistance = 16;
@@ -247,16 +256,17 @@ function placeLabels(map: maplibre.Map, items: MarkerItem[], tramItems: MarkerIt
       [-w / 2, -h - fixedDistance],
       [-w / 2, fixedDistance],
     ];
-    // Forecast sites are tightly clustered around the station. Give the selected
-    // label a second ring of positions before hiding it behind another marker.
-    if (index === 0 && ordered[0].site.locationId === primaryId && map.getContainer().closest(".forecast-map")) {
+    // Try additional positions for the selected sites in dense clusters.
+    const id = ordered[index].site.locationId;
+    const isPair = comparisonId && (id === primaryId || id === comparisonId);
+    if (isPair || (id === primaryId && container.closest(".forecast-map"))) {
       for (const distance of [32, 48]) {
         offsets.push([distance, -h / 2], [-distance - w, -h / 2],
           [-w / 2, -h - distance], [-w / 2, distance]);
       }
     }
-    if (index >= items.length) {
-      // Major stops can use diagonal positions around the point when camera labels occupy the nearer slots.
+    if (isPair || index >= items.length) {
+      // Try diagonal positions when venue badges or neighbouring pins occupy the nearer slots.
       offsets.push([fixedDistance, -h - fixedDistance], [-w - fixedDistance, -h - fixedDistance],
         [fixedDistance, fixedDistance], [-w - fixedDistance, fixedDistance]);
     }
@@ -644,6 +654,7 @@ export function PulseMap(props: Props) {
       const readingText = mode === "difference"
         ? `${signed(change.delta)} · ${rateLabel(change)}`
         : readingKind === "予測" ? value === null ? "予測なし" : Math.round(value).toLocaleString("ja-JP")
+        : sample?.ageLabel && value === null ? sample.quality ?? "分類なし"
         : observationLabel(value);
       const color = mode === "difference" ? diffColor(change.delta, change.rate) : volumeColor(value, maxValue);
       const rank = site.locationId === primary?.locationId ? 3 : site.locationId === comparisonId ? 2 : 1;
@@ -653,7 +664,7 @@ export function PulseMap(props: Props) {
       button.dataset.focus = rank === 3 ? "primary" : rank === 2 ? "comparison" : "";
       button.style.zIndex = String(rank);
       reading.textContent = readingText;
-      button.setAttribute("aria-label", [site.displayName, readingKind, readingText].filter(Boolean).join(" "));
+      button.setAttribute("aria-label", [site.displayName, readingKind, sample?.ageLabel, readingText].filter(Boolean).join(" "));
     }
   }, [map, samples, mode, maxValue, primary, comparisonId, readingKind]);
 
@@ -676,7 +687,13 @@ export function PulseMap(props: Props) {
     data-tram-access={tram.show && primary && tram.access?.length ? "on" : "off"}
     data-map-ready={ready ? "true" : "false"} data-basemap={basemap} data-ring={primary && radius ? "on" : "off"}>
     <div className="map-canvas" ref={host} />
-    {basemap === "city-3d" && ready && map && !synthetic && <CityMotion weather={effect} weatherOn={weatherOn} setWeatherOn={setWeatherOn} map={map} date={tram.date}
+    {basemap === "city-3d" && ready && map && !synthetic && <CityMotion crowd={props.crowd} weather={effect} weatherOn={weatherOn} setWeatherOn={setWeatherOn} map={map} date={tram.date}
+      zoomToCrowd={() => {
+        if (!primary) return;
+        // Centre the camera in the map area left visible by the details drawer.
+        const shift = Math.min(240, map.getContainer().clientWidth * .28);
+        map.easeTo({ center: position(primary), zoom: 17.5, offset: [-shift, 0], duration: reduced ? 0 : 450 });
+      }}
       hour={tram.hour} show={tram.show} feed={tram.feed} difference={mode === "difference"} samples={samples} />}
     <details className="basemap-menu" key={basemap}>
       <summary><Icon name="layers" />{basemap === "city-3d" ? `3D街並み · ${lighting.label}` : synthetic ? "観測地点マップ" : "富山市中心市街地"}</summary>

@@ -98,11 +98,11 @@ test("opens camera context, compares radii and places, and toggles the extension
   await expect(drawer.getByText(/^被覆率 77%（/)).toBeVisible();
   await page.screenshot({ path: info.outputPath("pulse-context.png") });
   await drawer.getByRole("tab", { name: "2 地点比較" }).click();
-  await expect(drawer.getByText(/差分 -3 人/)).toBeVisible();
+  await expect(drawer.getByText(/差分 -3 件/)).toBeVisible();
   await expect(drawer.getByText("Overture POI", { exact: true })).toBeVisible();
   await expect(page.locator('[data-location="SYN_CAM_03"]')).toHaveAttribute("data-focus", "comparison");
   await drawer.getByLabel("比較地点").selectOption("SYN_CAM_02");
-  await expect(drawer.getByText(/差分 \+3 人/)).toBeVisible();
+  await expect(drawer.getByText(/差分 \+3 件/)).toBeVisible();
   await expect(page.locator('[data-location="SYN_CAM_02"]')).toHaveAttribute("data-focus", "comparison");
   await drawer.getByRole("button", { name: "詳細を閉じる" }).click();
 

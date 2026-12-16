@@ -5,18 +5,19 @@ import { useContext, useLayoutEffect, useEffect, useMemo, useRef, useState } fro
 import type { Map as CityMap } from "maplibre-gl";
 import type { TramFeed } from "../tram/analysis.js";
 import { pedestrians, schedule, service } from "./motion.js";
-import type { MotionData } from "./motion.js";
+import type { Crowd, MotionData } from "./motion.js";
 import { draw } from "./drawMotion.js";
 import motionUrl from "../../../../data/map-lab/motion.json?url";
 
 type Props = {
+  crowd?: Crowd; zoomToCrowd: () => void;
   weather: CityWeather; weatherOn: boolean; setWeatherOn: (value: boolean) => void;
   map: CityMap; date: string; hour: number; show: boolean;
   feed: TramFeed; difference: boolean;
   samples: readonly { site: { locationId: string }; value: number | null }[];
 };
 
-export function CityMotion({ weather, weatherOn, setWeatherOn, map, date, hour, samples, show, feed, difference }: Props) {
+export function CityMotion({ crowd, zoomToCrowd, weather, weatherOn, setWeatherOn, map, date, hour, samples, show, feed, difference }: Props) {
   const [data, setData] = useState<MotionData>();
   const [failed, setFailed] = useState(false);
   const { mode, setMode, clock: timer, setCityActive } = useContext(Playback)!;
@@ -35,7 +36,7 @@ export function CityMotion({ weather, weatherOn, setWeatherOn, map, date, hour, 
   const day = data && show && feed.validityStatus === "valid" && feed.date === date
     ? service(data, date, feed.uid) : null;
   const runs = useMemo(() => data ? schedule(data, day, hour) : [], [data, day, hour]);
-  const people = useMemo(() => data && walk && !difference ? pedestrians(data, samples) : [], [data, walk, difference, samples]);
+  const people = useMemo(() => data && walk && !difference ? pedestrians(data, samples, crowd) : [], [data, walk, difference, samples, crowd]);
   const surface = useRef<CanvasRenderingContext2D | null>(null);
   const prior = useRef<{ hour: number; people: typeof people; weather: CityWeather } | null>(null);
   useLayoutEffect(() => {
@@ -99,6 +100,7 @@ export function CityMotion({ weather, weatherOn, setWeatherOn, map, date, hour, 
       {weatherOn && <span>{weather.source !== "なし" && weather.source + " · "}{weather.label}</span>}
     </div>
     {show && <div>{day ? runs.length ? "市電 · 予定ダイヤ" : "この時間帯の走行便なし" : "市電 · 対応ダイヤなし"}</div>}
-    {walk && !difference && <div>歩行者は通過量のイメージ</div>}
+    {walk && !difference && <div>歩行者は通過量のイメージ
+      {crowd && <button type="button" onClick={zoomToCrowd}>地点 {crowd.locationId} の歩行者を拡大</button>}</div>}
   </div>;
 }
