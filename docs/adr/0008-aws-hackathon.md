@@ -1,6 +1,6 @@
 # ADR 0008 ぶり会議に向けた AWS 分析基盤と展示の範囲
 
-2026-12-11 採用、2026-12-15 更新。東京での統合検証は [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で完了した。展示端末での確認は [#15](https://github.com/nuance-sudo/buri-hackathon/issues/15) で扱う。[引き継ぎ](../../HANDOFF.md)
+2026-12-11 採用、2026-12-16 更新。東京での統合検証は [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で完了した。展示端末での確認は [#15](https://github.com/nuance-sudo/buri-hackathon/issues/15) で扱う。[引き継ぎ](../../HANDOFF.md)
 
 ## 判断の背景
 
@@ -16,7 +16,7 @@
 | 認証と API | Cognito と API Gateway HTTP API の JWT 認証を全 13 経路で維持する。通常の Node.js 24 Lambda が TypeScript の共通ルーターで読み取りを処理する。 |
 | 予測 | EventBridge Scheduler が予測用の CPU Lambda を 1 日 6 回起動し、実測・予測・照合結果を非公開 S3 の日次台帳に保存する。 |
 | 配信 | 毎朝 08:40（日本時間）に別の Lambda が日次台帳と固定 ZIP を検証し、配信用 S3 の日次 ZIP を更新する。分析 API は固定版と日次版だけを読み、DuckDB で Parquet を検索する。 |
-| 分析 | 過年度の時別表と出典表は通常の S3 に保管する。[#45](https://github.com/nuance-sudo/buri-hackathon/issues/45) の [Glue・Athena 集計](../aws-analytics.md)と `snapshots/current.json` による版切替は合成版で検証した。実測地図のリクエストは Athena を呼ばない。 |
+| 分析 | 過年度の時別表と出典表は通常の S3 に保管する。[#45](https://github.com/nuance-sudo/buri-hackathon/issues/45) の [Glue・Athena 集計](../aws-analytics.md)と `snapshots/current.json` による版切替を、[12 月の実データ](../aws-analytics-real-data.md#東京での実行記録)でも確認した。実測地図のリクエストは Athena を呼ばない。 |
 
 ### 2026-12-15 の判断
 
@@ -37,6 +37,18 @@
 12 月 6〜13 日は前日発行版がないため、プレビューを作る際に限り過去検証を追加する。対象日の 2 日前までの 28 日間を使い、推論後に当日の実測を照合する。後日訂正された入力が含まれ得るため、再計算時刻を記録し、カレンダー、地図、精度表で事前発行と区別する。発行済みの日付と重なる指定は拒否する。
 
 [月別の人流取得](../api-contract.md#地図の人流を月単位で読む) では既存の API Gateway と Cognito を維持する。日付選択のたびに 27 地点の全項目を送ると、同じ月を見比べる際の通信が増える。そこで DuckDB で指定した月の地図用の列を抽出し、画面で最大 3 か月分を再利用する。最初の 1 日だけなら圧縮後の送信量が増えるため、カレンダーに表示した月と実際に必要な月だけを読む。毎朝の台帳更新では過去の値も訂正され得る。月別の版がないため、配信版が変わったら全キャッシュを無効化し、表示する月から読み直す。
+
+## 実データ集計の接続（#96）
+
+既存の日次取得が保存する人流 Bronze 台帳と、版を固定した気象・GTFS・イベント原本を [TypeScript の入力処理](../../src/analytics/real-input.ts)で受け取る。分析用の独立した人流収集は起動しない。取得締切と原本ハッシュを照合し、未提供・有効版なし・計測されたゼロを区別する。合成 fixture の既存経路はテスト用に維持する。
+
+各版の Silver 8 表と DuckDB 参照 Gold 4 表を生成し、東京の版別 Glue DB / Athena CTAS の結果を全ページ照合してから分析用ポインターを切り替える。原本・入力範囲・再現用 SQL・実行記録を版とともに保存する。失敗した候補は現行にしない。既存の予測台帳・地図プレビューの配備経路は別のままとする。[運用手順](../aws-analytics-real-data.md)
+
+2026-12-16 に東京で初回と後続の集計を実行した。[Athena engine 3](https://docs.aws.amazon.com/athena/latest/ug/engine-versions-reference-0003.html) の時刻精度に合わせて、分析用 Parquet ではミリ秒未満を切り捨てる。取得締切付近の版選択が変わらないよう、原本と入力台帳には元の精度を残す。[Glue の無分割表](https://docs.aws.amazon.com/glue/latest/webapi/API_TableInput.html)には空の分割キーを指定する。
+
+2026-12-16 に手動検証から[日次分析](../aws-analytics-real-data.md#日次分析の運用)へ移行した。既存の 08:10 取得と 08:40 地図更新の後、09:10 JST に専用の Lambda を起動する。取得側を変更せず、分析が失敗しても予測・地図を継続できるようにする。直近 11 日間を保存済みの台帳から再集計し、遅着や訂正を反映し、取得エラーや採用済み実測の消失があれば更新を保留する。対象期間と採用入力が同じなら Athena を再実行しない。取得の観測日上限が 1/9 のため、1/11・12 も 1/9 を終端とする。
+
+検証後も Glue の登録や集計ファイルが失われる可能性がある。そこで実 AWS での切り戻しは、対象版の全 12 表を再照合してから実施する。切替ごとにポインターに固有の ID を付け、同じ版への復元で以前の ETag が再び有効になるのを防ぐ。[#96](https://github.com/nuance-sudo/buri-hackathon/issues/96) をその実行記録の確認先とする。
 
 ## 予測と任意機能
 
