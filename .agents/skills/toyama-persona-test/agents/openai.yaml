@@ -1,0 +1,4 @@
+interface:
+  display_name: "TOYAMA PULSE ペルソナテスト"
+  short_description: "出店担当・店長・市職員の視点で画面を操作し、判断に必要な情報を確認する"
+  default_prompt: "$toyama-persona-test で今回の変更に関係する1役を選んで試してください。"
