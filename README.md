@@ -67,6 +67,7 @@ npm run preview:toyama
 
 ## 開発資料
 
+- [企画・ペルソナ・困りごと](docs/personas-and-use-cases.md)
 - [開発手順](AGENTS.md) · [ローカル検証](docs/loop-harness.md)
 - [設計方針](docs/adr/0008-aws-hackathon.md) · [データ契約](docs/data-contract.md)
 - [進捗・引き継ぎ](HANDOFF.md) · [GitHub Issues](https://github.com/nuance-sudo/buri-hackathon/issues)
