@@ -6,6 +6,7 @@ import { areaName, compareLocations, fmt, observationLabel, percent, rateLabel, 
 import type { Sample } from "./PulseMap.js";
 import { BASEMAPS } from "./basemaps.js";
 import type { Basemap } from "./basemaps.js";
+import { AttributePanel, type AttributeProps } from "./AttributePanel.js";
 import { Icon, Segment } from "./ui.js";
 
 import { TramAccessTab } from "../tram/TramAccessTab.js";
@@ -13,9 +14,9 @@ import type { AccessStop } from "../tram/TramAccessTab.js";
 import { departureLabel, distanceLabel, feedLabel, walkLabel } from "../tram/analysis.js";
 import type { TramFeed } from "../tram/analysis.js";
 
-export type Tab = "context" | "tram" | "compare" | "details" | "sources";
+export type Tab = "attributes" | "context" | "tram" | "compare" | "details" | "sources";
 const tabs: readonly [Tab, string][] = [
-  ["context", "都市プロファイル"], ["tram", "電車アクセス"], ["compare", "2 地点比較"], ["details", "明細表"], ["sources", "出典"],
+  ["context", "都市プロファイル"], ["attributes", "通行者"], ["tram", "電車アクセス"], ["compare", "2 地点比較"], ["details", "明細表"], ["sources", "出典"],
 ];
 type Slot = ReturnType<typeof slotAt>;
 
@@ -191,7 +192,7 @@ function Comparison({ site, other, sites, choose, chooseOther, samples, primaryS
   </>;
 }
 
-interface Props {
+interface Props extends AttributeProps {
   tab: Tab; chooseTab: (tab: Tab) => void; close: () => void;
   site: Location; other?: Location; sites: readonly Location[];
   choose: (id: string) => void; chooseOther: (id: string) => void;
@@ -215,7 +216,7 @@ export function Drawer(props: Props) {
           {contexts?.find((item) => item.locationId === site.locationId)?.dataClassification === "estimated" &&
             <span className="badge">推定 · estimated</span>}</div></div>
       <button type="button" className="icon-button" aria-label="詳細を閉じる" onClick={close}><Icon name="close" /></button>
-      <Segment<250 | 500> label="集計半径" options={[[250, "250m"], [500, "500m"]]} value={radius} choose={setRadius} />
+      {tab !== "attributes" && <Segment<250 | 500> label="集計半径" options={[[250, "250m"], [500, "500m"]]} value={radius} choose={setRadius} />}
     </header>
     <div className="drawer-tabs" role="tablist" aria-label="地点詳細の表示">
       {tabs.map(([value, name], index) => <button key={value} id={id(value)} type="button" role="tab" aria-selected={tab === value}
@@ -240,6 +241,9 @@ export function Drawer(props: Props) {
         {contexts ? <Profile {...props} contexts={contexts} available={props.contextsAvailable} /> :
           <p role="status" className="context-empty">都市特徴量を取得中…</p>}
       </>}
+      {tab === "attributes" && <AttributePanel {...props}>
+        <SitePicker label="観測地点" sites={props.sites} value={site.locationId} choose={props.choose} />
+      </AttributePanel>}
       {tab === "tram" && <TramAccessTab radius={radius} entries={tram.primaryStops} hour={hour}
         feed={tram.feed} focusStop={tram.focusStop} />}
       {tab === "compare" && (props.other ? <Comparison {...props} other={props.other} contexts={contexts ?? []} /> : <p className="context-empty">比較できる地点がありません。</p>)}

@@ -1,0 +1,21 @@
+.attr-pickers { display: grid; grid-template-columns: minmax(0, 1fr) 78px 78px; gap: 6px; }
+.attr-pickers label { min-width: 0; }
+.attr-pickers select { font-size: .8rem; padding: 5px 2px; }
+.attr-controls > button { margin: 7px 5px 0 0; font-size: .74rem; padding: 5px 7px; text-align: left; }
+.attr-report { font-variant-numeric: tabular-nums; }
+.attr-totals { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.attr-totals > div { display: grid; gap: 5px; color: var(--muted); font-size: .7rem; align-items: baseline; }
+.attr-totals strong, .attr-totals b { align-self: end; line-height: 1.25; font-size: .88rem; color: #e3f3fb; }
+.attr-totals strong { color: var(--mint); font-size: 1.2rem; }
+.attr-report .attr-coverage, .attr-warning { margin-top: 9px; }
+.attr-coverage b { color: var(--mint); }
+.attr-warning { color: var(--amber); }
+.attr-report details { font-size: .76rem; line-height: 1.6; margin-top: 9px; color: var(--muted); }
+.attr-report summary { color: var(--cyan); }
+.attr-report summary::before { content: "＋ "; }
+.attr-report details[open] summary::before { content: "− "; }
+.attr-report textarea { width: 100%; background: #102029; color: inherit; font: inherit; resize: vertical; }
+@media (max-width: 440px) {
+  .attr-pickers { grid-template-columns: 1fr 1fr; }
+  .attr-pickers label:first-child { grid-column: 1 / -1; }
+}

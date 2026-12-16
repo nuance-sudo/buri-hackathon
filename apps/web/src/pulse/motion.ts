@@ -5,6 +5,7 @@ export type MotionData = {
   runs: [string, string, number[]][];
   paths: Record<string, Point[][]>;
 };
+export type Crowd = { locationId: string; colors: readonly string[]; counts: readonly number[] };
 type Sample = { site: { locationId: string }; value: number | null };
 export type Track = { points: Point[]; distances: number[]; length: number };
 export function track(points: Point[]): Track {
@@ -56,15 +57,23 @@ export function vehicles(runs: ReturnType<typeof schedule>, seconds: number) {
 }
 
 // Symbols illustrate relative flow. They are neither unique people nor observed trajectories.
-export function pedestrians(data: MotionData, samples: readonly Sample[]) {
+export function pedestrians(data: MotionData, samples: readonly Sample[], crowd?: Crowd) {
   return samples.flatMap(({ site, value }) => {
     const paths = data.paths[site.locationId]?.map(track);
     if (!paths?.length || value == null || !Number.isFinite(value) || value <= 0) return [];
     const count = Math.min(32, Math.ceil(value / 50));
+    // Sample the cumulative distribution at evenly spaced midpoints, including unclassified passages.
+    const selected = crowd?.locationId === site.locationId ? crowd : undefined;
     return Array.from({ length: count }, (_, i) => {
       const path = paths[i % paths.length];
       const seed = i * 0.618034 + Number(site.locationId) * 0.371;
-      return { path, offset: (seed % 1) * path.length * 2, speed: 1.1 + (seed % 0.55) };
+      let color: string | undefined;
+      if (selected) {
+        let position = (i + 0.5) * value / count;
+        const group = selected.counts.findIndex(n => (position -= n) < 0);
+        color = selected.colors[group] ?? "#9daeb6";
+      } else if (crowd) color = "#849ca5";
+      return { color, path, offset: (seed % 1) * path.length * 2, speed: 1.1 + (seed % 0.55) };
     });
   });
 }

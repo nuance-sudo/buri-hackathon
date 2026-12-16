@@ -84,3 +84,49 @@ test("shows the HTTP API error code and message", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveText("SNAPSHOT_UNAVAILABLE · The analytics snapshot is temporarily unavailable.");
   expect(externalRequests).toEqual([]);
 });
+
+test("compares one observed window without treating missing weeks or unsupported attributes as zero", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const externalRequests = await intercept(page);
+  await page.goto(origin + "/?basemap=offline-grid&date=2026-05-04&hour=10&motion=reduce");
+  await page.getByRole("button", { name: "都市プロファイル／詳細を開く" }).click();
+  const response = page.waitForResponse(r => {
+    const url = new URL(r.url());
+    return url.pathname === "/pedestrian-counts" && url.searchParams.get("locationId") === "SYN_CAM_01" &&
+      url.searchParams.get("dateFrom") === "2026-04-06" && url.searchParams.get("dateTo") === "2026-05-04";
+  });
+  await page.getByRole("tab", { name: "通行者" }).click();
+  const panel = page.getByRole("tabpanel", { name: "通行者" });
+  const { items } = await (await response).json();
+  expect(items.find(r => r.observedDateJst === "2026-05-04" && r.hourJst === 10)).toMatchObject({
+    passingCount: 15, maleCount: 2, femaleCount: 2, age30Count: 2, age70PlusCount: 2,
+  });
+  // This fixture deliberately sums to 16 estimated ages for 15 passages.
+  await expect(panel).toContainText("件数の不整合");
+  await expect(panel).toContainText("15件");
+  await panel.getByRole("button", { name: "性別" }).click();
+  await expect(panel).toContainText("26.7%");
+  await expect(panel).toContainText("未分類 11件");
+  await expect(panel).toContainText("1/4日有効");
+  await expect(panel).toContainText("+5件 · +50%");
+  const male = panel.getByRole("row", { name: /男性/ });
+  await expect(male).toContainText("+100%");
+  await expect(male).toContainText("0pt");
+  await expect(male).toContainText("少数");
+  await expect(panel).toContainText("男性");
+  await expect(panel).toContainText("女性");
+  await panel.getByLabel("終了 JST").selectOption("12");
+  await expect(panel).toContainText("35件");
+  await expect(panel).toContainText("未分類 25件");
+  await expect(male).toContainText("+400%");
+  await panel.getByText("エージェント用の分析メモ").click();
+  await expect(panel.getByLabel("分析メモ")).toHaveValue(/2026-05-04 10:00〜12:00 JST/);
+  await page.screenshot({ path: info.outputPath("pulse-attributes.png") });
+  await panel.getByLabel("観測地点").selectOption("SYN_CAM_02");
+  await expect(panel).toContainText("属性非対応");
+  await expect(panel.getByText("男性")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "平日平均" }).click();
+  await expect(panel).toContainText("「日付実測」で比較したい日を選んでください");
+  expect(externalRequests).toEqual([]);
+});

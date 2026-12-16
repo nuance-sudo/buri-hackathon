@@ -18,6 +18,7 @@ import { useApi, usePreviewLogout, VERSION_CHANGED } from "./api/client.js";
 import { averageSlots, difference, fmt, measuredSlots, slotAt, uniqueSources } from "./pulse/analysis.js";
 import { initialBasemap } from "./pulse/basemaps.js";
 import type { Basemap } from "./pulse/basemaps.js";
+import { useAttributes } from "./pulse/attributes.js";
 import { Drawer } from "./pulse/Drawer.js";
 import type { Tab } from "./pulse/Drawer.js";
 import { Calendar } from "./pulse/Calendar.js";
@@ -129,6 +130,8 @@ export function App() {
   const context = useApi<LocationContextResult>("location-context", { radiusM: radius }, Boolean(sites.length));
   const rows = useApi<AnalyticsResult<PedestrianCount>>("pedestrian-counts", { locationId: primary?.locationId, hourJst: hour },
     dateReady && Boolean(primary) && drawer && tab === "details", snapshot);
+  const attributes = useAttributes(primary, date, hour,
+    dateReady && dayMode === "date" && drawer && tab === "attributes", snapshot);
   const tramStops = useApi<AnalyticsResult<Location>>("locations", { locationType: "tram_stop" });
   const tramNetwork = useApi<AnalyticsResult<TramNetwork>>("transit-network");
   const tramDate = tramReferenceDate(date, dayMode, dayList);
@@ -191,6 +194,13 @@ export function App() {
   const [cityView, setCityView] = useState<"flat" | "tilted">("tilted");
   const background = mapChoice ?? (initialMap === "city-3d" ? "gsi-photo" : initialMap);
   const basemap = city ? "city-3d" : background;
+  // A multi-hour comparison or a forecast must never colour a single observed hour.
+  const crowd = useMemo(() => {
+    const day = attributes.report?.current;
+    if (!city || synthetic || mapMode === "difference" || (daily && layer !== "observed") ||
+        attributes.end !== hour + 1 || !day?.counts || !day.total || day.total !== currentSlot(primary).value) return;
+    return { locationId: primary.locationId, colors: attributes.colors, counts: day.counts };
+  }, [city, synthetic, mapMode, daily, layer, attributes.end, attributes.report, attributes.colors, hour, primary, samples]);
   const activeView = city ? cityView : view;
   const changeView = city ? setCityView : setView;
   function chooseMap(next: Basemap) {
@@ -211,7 +221,7 @@ export function App() {
     return out;
   }, [dayMode, date, eventList, venues]);
 
-  const answers = [locations, venueLocations, eventsApi, dates, counts, baseline, profiles, weather, context, rows,
+  const answers = [locations, venueLocations, eventsApi, dates, counts, baseline, profiles, weather, context, rows, attributes.rows,
     tramStops, tramNetwork, tramHourly, primaryAccess, comparisonAccess];
   const errors = [...new Set([...answers, teamPreview ? forecast : undefined].flatMap((answer) => answer?.error ? [answer.error] : []))];
   const mismatched = errors.includes(VERSION_CHANGED);
@@ -378,7 +388,7 @@ export function App() {
           <ForecastMapTitle day={daily} hour={hour} model={model} layer={layer}
             available={samples.filter(s => (layer === "error" ? s.change.delta : s.value) !== null).length} total={sites.length} />
         </div>}
-        {locations?.result && sites.length ? <PulseMap weather={scene} sites={sites} samples={samples} mode={mapMode} readingKind={readingKind} tilted={activeView === "tilted"}
+        {locations?.result && sites.length ? <PulseMap weather={scene} sites={sites} samples={samples} crowd={crowd} mode={mapMode} readingKind={readingKind} tilted={activeView === "tilted"}
           reduced={reducedMotion} maxValue={maxValue} basemap={basemap} setBasemap={chooseMap}
           primary={(daily && !area) || drawer || showRange || (showTram && showTramAccess) ? primary : undefined}
           comparisonId={drawer && tab === "compare" ? other?.locationId : undefined} radius={showRange ? radius : undefined}
@@ -393,6 +403,13 @@ export function App() {
         tram={{ feed: tramFeed, network, stops, reference: tramReference, show: showTram }}
         setFirst={(value) => { setFirst(value); if (hour < value) seek(value); }} />}
       {drawer && primary && <Drawer tab={tab} chooseTab={setTab} close={() => setDrawer(false)} site={primary} other={other} sites={sites}
+        attributes={dayMode === "date" ? attributes : undefined} events={activeEvents} colored={!!crowd}
+        chooseWindow={(start, end) => {
+          playback.setMode(reducedMotion ? "paused" : "fixed");
+          if (start < first) setFirst(0);
+          seek(start);
+          attributes.setDuration(end - start);
+        }}
         choose={setPrimary} chooseOther={setOther} radius={radius} setRadius={setRadius} contexts={context?.result?.items}
         contextsAvailable={!context?.result?.notes.includes(unavailable)} primarySlot={currentSlot(primary)}
         otherSlot={other ? currentSlot(other) : { value: null, quality: "" }} samples={samples} hour={hour}

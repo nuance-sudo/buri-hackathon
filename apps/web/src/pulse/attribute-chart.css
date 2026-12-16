@@ -1,0 +1,18 @@
+.attr-chart table { table-layout: fixed; font-size: .81rem; margin-top: 8px; }
+.attr-chart th, .attr-chart td { padding: 5px 4px; text-align: right; line-height: 1.25; }
+.attr-chart th:first-child { text-align: left; width: 22%; }
+.attr-chart thead th { font-size: .68rem; color: var(--muted); background: #10242b; }
+.attr-chart tbody th { font-size: .76rem; }
+.attr-chart svg { margin-right: 4px; }
+.attr-chart small { display: block; font-size: .71rem; margin-top: 2px; }
+.attr-chart th small { color: var(--amber); }
+.attr-chart .increase, .attr-chart .increase small { color: var(--mint); }
+.attr-chart .decrease, .attr-chart .decrease small { color: var(--coral); }
+.attr-bar { display: block; position: relative; margin-top: 4px; height: 4px; background: #304955; border-radius: 2px; }
+.attr-bar i { display: block; height: 100%; border-radius: inherit; }
+.attr-bar b { position: absolute; width: 2px; height: 8px; top: -2px; margin-left: -1px; background: white; box-shadow: 0 0 2px #000; }
+@media (max-width: 420px) {
+  .attr-chart th, .attr-chart td { padding-inline: 2px; }
+  .attr-chart svg { margin-right: 1px; width: 11px; }
+  .attr-chart tbody th { font-size: .68rem; }
+}

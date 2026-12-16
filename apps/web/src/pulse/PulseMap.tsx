@@ -1,5 +1,6 @@
 import { noWeather, type CityWeather } from "./weather.js";
 import { weatherLighting, updateLighting } from "./lighting.js";
+import type { Crowd } from "./motion.js";
 import { CityMotion } from "./CityMotion.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as maplibre from "maplibre-gl";
@@ -160,6 +161,7 @@ function registerPmtiles() {
 }
 
 interface Props {
+  crowd?: Crowd;
   weather: CityWeather;
   sites: readonly Location[];
   samples: readonly Sample[];
@@ -676,7 +678,13 @@ export function PulseMap(props: Props) {
     data-tram-access={tram.show && primary && tram.access?.length ? "on" : "off"}
     data-map-ready={ready ? "true" : "false"} data-basemap={basemap} data-ring={primary && radius ? "on" : "off"}>
     <div className="map-canvas" ref={host} />
-    {basemap === "city-3d" && ready && map && !synthetic && <CityMotion weather={effect} weatherOn={weatherOn} setWeatherOn={setWeatherOn} map={map} date={tram.date}
+    {basemap === "city-3d" && ready && map && !synthetic && <CityMotion crowd={props.crowd} weather={effect} weatherOn={weatherOn} setWeatherOn={setWeatherOn} map={map} date={tram.date}
+      zoomToCrowd={() => {
+        if (!primary) return;
+        // Centre the camera in the map area left visible by the details drawer.
+        const shift = Math.min(240, map.getContainer().clientWidth * .28);
+        map.easeTo({ center: position(primary), zoom: 17.5, offset: [-shift, 0], duration: reduced ? 0 : 450 });
+      }}
       hour={tram.hour} show={tram.show} feed={tram.feed} difference={mode === "difference"} samples={samples} />}
     <details className="basemap-menu" key={basemap}>
       <summary><Icon name="layers" />{basemap === "city-3d" ? `3D街並み · ${lighting.label}` : synthetic ? "観測地点マップ" : "富山市中心市街地"}</summary>
