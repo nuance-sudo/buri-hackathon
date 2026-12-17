@@ -48,8 +48,12 @@ npx --no-install vitest run tests/pulse-city.test.ts tests/pulse.test.ts tests/t
 
 - 市電は富山地方鉄道 [GTFS](../data/samples/chitetsu-tram-gtfs/README.md) 0abf15c1（CC0 1.0）の17経路、平日と土日祝を合わせて723便を対象とする。2026-03-14〜2027-03-13のうち、APIが同じ日付と版の有効なダイヤを返す場合だけ表示。平均表示では本体の参照日を使う。運行情報は予定で、車両色は識別用。電停間の形状を累積距離で等速補間し、時刻が同じ2区間は瞬時に次の位置へ進む。時間帯固定時は12倍速で5分間ループする。市電の表示設定で車両も非表示にできる。
 - 歩行者は時間ごとの正の通過量50人につき1記号（切り上げ、地点ごと最大32）。予測時は予測量、平均時は平均量を使う。欠損とゼロは記号を置かず、元の地図の凡例で区別する。差分表示では歩行者を隠す。道路と建物は © OpenStreetMap contributors（ODbL 1.0）。観測地点の周囲85mで歩道などを優先して建物を除いた線を4本選び、演出用の速度で往復する。実際の経路・人数・方向や通行可否は表していない。
-- [描画処理](../apps/web/src/pulse/drawMotion.ts) は地図の座標を画面に投影し、Canvasに市電と歩行者を重ねる。建物による遮蔽は行わない。縮小すると歩行者を点で表す。
+- [描画処理](../apps/web/src/pulse/drawMotion.ts) は地図の座標を画面に投影し、Canvasに市電と歩行者を重ねる。地図の傾きと進行方向に合わせて車体や歩行者の各部を投影する。建物による遮蔽は行わない。縮小すると歩行者を点で表す。
 - [生成データ](../data/map-lab/motion.json) は3D表示時に読み込む。再生成は Python 3 と Shapely 2 でリポジトリ直下から `python tools/map-lab/build-motion.py /path/to/feed.zip` を実行する。入力は上記版の原本（SHA-256 f144fe5749ba47078e3f0ee0c8fa53b9dcc1dc3c142676d6c8fd4bd57353669f）。検証コマンドは `npx --no-install vitest run tests/city-motion.test.ts`。
+
+![市電と歩行者の描画比較。左が変更前、右が変更後。上段は昼、下段は夜](images/city-miniatures.png)
+
+同じ位置と向きに並べた合成例。右側の市電は屋根の縁にも識別色を付け、夜は窓と前照灯を点灯する。歩行者の髪やバッグは演出で、観測した属性を表さない。
 
 ### タイムラプス
 
