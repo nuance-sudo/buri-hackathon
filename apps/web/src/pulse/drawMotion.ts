@@ -1,3 +1,4 @@
+import { drawPedestrian, drawTram, miniatureView } from "./miniatures.js";
 import { cityLighting } from "./lighting.js";
 import type { Map as CityMap } from "maplibre-gl";
 import { pedestrians, schedule, vehicles, walker } from "./motion.js";
@@ -21,7 +22,9 @@ export function draw(ctx: CanvasRenderingContext2D, map: CityMap, people: Return
     const { x, y } = map.project(p);
     return x < -40 || x > width + 40 || y < -40 || y > height + 40 ? null : { x, y };
   };
-  const size = Math.min(1.7, 2 ** (zoom - 16));
+  const size = Math.min(2.1, 2 ** (zoom - 15.8));
+  const pitch = map.getPitch();
+  const view = miniatureView(pitch);
   const seconds = elapsed / 1000;
   const lamps = cityLighting(hour).lamps;
   ctx.lineCap = "round";
@@ -39,15 +42,10 @@ export function draw(ctx: CanvasRenderingContext2D, map: CityMap, people: Return
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.scale(size, size);
-      const stride = 1.4 * Math.sin(person.offset + seconds * person.speed * 5);
-      ctx.strokeStyle = "#eaf9fc";
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.moveTo(-stride, 0); ctx.lineTo(0, -3); ctx.lineTo(stride, 0); ctx.stroke();
-      ctx.fillStyle = color;
-      ctx.fillRect(-1.5, -6, 3, 3.6);
-      ctx.fillStyle = "#ffe0bd";
-      ctx.beginPath(); ctx.arc(0, -7.6, 1.4, 0, Math.PI * 2); ctx.fill();
+      const ahead = map.project(walker(person, seconds + .12));
+      const behind = map.project(walker(person, Math.max(0, seconds - .12)));
+      drawPedestrian(ctx, view(ahead.x - behind.x, ahead.y - behind.y), color,
+        person.offset + seconds * person.speed * 5, i);
       ctx.restore();
     }
   }
@@ -58,30 +56,14 @@ export function draw(ctx: CanvasRenderingContext2D, map: CityMap, people: Return
     const p = visible(car.position);
     if (!p) continue;
     const a = map.project(car.back), b = map.project(car.front);
-    const length = Math.min(60, Math.max(15, Math.hypot(b.x - a.x, b.y - a.y)));
+    // The model projection applies pitch, so measure its scale on the ground plane.
+    const groundLength = Math.hypot(b.x - a.x, (b.y - a.y) / Math.cos(pitch * Math.PI / 180));
+    const length = Math.min(64, Math.max(18, groundLength));
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x));
     ctx.scale(length / 24, length / 24);
-    ctx.fillStyle = "#0d202a";
-    ctx.fillRect(-13, -5, 26, 10);
-    ctx.fillStyle = paint[(Number(car.id[3]) - 1) % paint.length];
-    ctx.fillRect(-12, -4, 24, 8);
-    ctx.fillStyle = "#f3f9fd";
-    ctx.fillRect(-10, -2, 18, 4);
-    ctx.fillStyle = "#183442";
-    for (let x = -9; x < 9; x += 4) ctx.fillRect(x, 1, 3, 2);
-    ctx.fillRect(8, -3, 2, 6);
-    if (lamps) {
-      const beam = ctx.createLinearGradient(11, 0, 26, 0);
-      beam.addColorStop(0, "#fff4a9ab");
-      beam.addColorStop(1, "#fff4a900");
-      ctx.fillStyle = beam;
-      ctx.beginPath();
-      ctx.moveTo(11, -3); ctx.lineTo(26, -7); ctx.lineTo(26, 7); ctx.lineTo(11, 3); ctx.fill();
-    }
-    ctx.fillStyle = lamps ? "#fffacb" : "#d2e4e7";
-    ctx.fillRect(11, -3, 2, 2); ctx.fillRect(11, 1, 2, 2);
+    drawTram(ctx, view(b.x - a.x, b.y - a.y),
+      paint[(Number(car.id[3]) - 1) % paint.length] ?? paint[0], lamps);
     ctx.restore();
   }
 }

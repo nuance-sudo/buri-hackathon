@@ -1,6 +1,5 @@
 import type { Location, PedestrianDateSummary, TramNetwork, TramRouteLine, TramTrackSegment, TransitHour, TransitHourResponse } from "../../../../src/contracts/models.js";
 
-export type TramMode = "density" | "systems";
 type Departures = ReadonlyMap<string, number | null>;
 type TramReading = TransitHour | TransitHourResponse;
 type Position = readonly [number, number];

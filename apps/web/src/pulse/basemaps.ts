@@ -4,8 +4,6 @@ import type { Position } from "./geometry.js";
 
 export const BASEMAPS = {
   "gsi-photo": { name: "航空写真", source: "国土地理院 シームレス空中写真（調光加工）", url: "https://maps.gsi.go.jp/development/ichiran.html" },
-  "gsi-pmtiles-dark": { name: "ベクトル・ダーク", source: "国土地理院 最適化ベクトルタイル（配色加工・建物は一律10mの参考表示）", url: "https://github.com/gsi-cyberjapan/optimal_bvmap" },
-  "gsi-pale": { name: "淡色地図", source: "国土地理院 地理院タイル（淡色地図）", url: "https://maps.gsi.go.jp/development/ichiran.html" },
   "city-3d": { name: "3D街並み", source: "建物・道路 © OpenStreetMap contributors（ODbL）／富山市再開発資料ほか。高さは推定を含む縮尺調整表示", url: "https://www.openstreetmap.org/copyright" },
   "offline-grid": { name: "経緯度グリッド", source: "ローカル経緯度グリッド", url: "" },
 } as const;
@@ -54,25 +52,9 @@ export function mapStyle(mode: Basemap, center: Position, dim: boolean, cityUrl 
     layers.push({ id: "grid", type: "line", source: "grid", paint: {
       "line-color": ["case", ["get", "major"], "#42646e", "#28434d"], "line-opacity": 0.72,
     } });
-  } else if (mode === "gsi-pmtiles-dark") {
-    style.sources.gsi = { type: "vector", url: `pmtiles://${endpoint}optimal_bvmap-v1/optimal_bvmap-v1.pmtiles`, minzoom: 4, maxzoom: 16 };
-    layers.push(
-      { id: "water", type: "fill", source: "gsi", "source-layer": "WA", paint: { "fill-color": "#193d4d" } },
-      { id: "river", type: "line", source: "gsi", "source-layer": "RvrCL", paint: { "line-color": "#346378" }, minzoom: 10 },
-      { id: "roads", type: "line", source: "gsi", "source-layer": "RdCL", paint: {
-        "line-color": "#3a4c53", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.4, 14, 1.1, 18, 4],
-      } },
-      { id: "rail", type: "line", source: "gsi", "source-layer": "RailCL", paint: {
-        "line-color": "#75868d", "line-dasharray": [3, 2], "line-width": 1.25,
-      } },
-      { id: "buildings", type: "fill-extrusion", source: "gsi", "source-layer": "BldA", minzoom: 14, paint: {
-        "fill-extrusion-color": "#4b626a", "fill-extrusion-height": 10, "fill-extrusion-opacity": 0.66,
-      } },
-    );
   } else {
-    const tiles = mode === "gsi-photo" ? "seamlessphoto/{z}/{x}/{y}.jpg" : "pale/{z}/{x}/{y}.png";
-    style.sources.gsi = { type: "raster", tiles: [endpoint + tiles], tileSize: 256, maxzoom: 18 };
-    layers.push({ id: "raster", type: "raster", source: "gsi", paint: mode === "gsi-photo" && dim ? photoPaint : {} });
+    style.sources.gsi = { type: "raster", tiles: [endpoint + "seamlessphoto/{z}/{x}/{y}.jpg"], tileSize: 256, maxzoom: 18 };
+    layers.push({ id: "raster", type: "raster", source: "gsi", paint: dim ? photoPaint : {} });
   }
   return style;
 }

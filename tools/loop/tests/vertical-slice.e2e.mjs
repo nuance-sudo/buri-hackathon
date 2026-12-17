@@ -33,19 +33,9 @@ test("renders fixture measurements, provenance, and the selected camera through 
   const externalRequests = await intercept(page);
   await page.goto(origin + "/?basemap=offline-grid&date=2026-05-04&hour=10&motion=reduce");
   await page.getByRole("button", { name: "都市プロファイル／詳細を開く" }).click();
-  await page.getByRole("tab", { name: "明細表" }).click();
-  const selector = page.getByRole("combobox", { name: "カメラ地点" });
-  await expect(selector).toHaveValue("SYN_CAM_01");
-  await expect(selector.locator("option:checked")).toHaveText("Synthetic CAM 01");
-  await expect(page.getByText("12.34", { exact: true })).toBeVisible();
-  await expect(page.getByText("EPSG:4326")).toBeVisible();
-  await expect(page.getByText("Asia/Tokyo")).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: "2026-05-02" })).toContainText("未計測");
-  await expect(page.getByRole("row").filter({ hasText: "2026-05-02" })).toContainText("missing_source_file");
-  await expect(page.getByText("0 人", { exact: true })).toBeVisible();
-  await expect(page.getByText("all_zero_unannotated")).toBeVisible();
-  await expect(page.getByText("15 人", { exact: true })).toBeVisible();
-  await expect(page.getByText("synthetic_reference", { exact: true })).toBeVisible();
+  await expect(page.getByRole("tab")).toHaveText(["都市プロファイル", "通行者", "2 地点比較", "出典"]);
+  await expect(page.locator('[data-location="SYN_CAM_01"]')).toHaveAccessibleName("Synthetic CAM 01 15");
+  await expect(page.locator('[data-location="SYN_CAM_02"]')).toHaveAttribute("data-state", "positive");
   await page.screenshot({ path: testInfo.outputPath("vertical-slice.png"), fullPage: true });
   await page.getByRole("tab", { name: "出典", exact: true }).click();
   const sources = page.getByRole("tabpanel", { name: "出典" });
@@ -54,27 +44,12 @@ test("renders fixture measurements, provenance, and the selected camera through 
   await expect(passages.getByText("synthetic_fixture", { exact: true })).toBeVisible();
   await expect(sources.getByText(/^GTFS 版 SYN_SPECIAL/)).toBeVisible();
   await expect(sources.getByText("ローカル経緯度グリッド", { exact: true })).toBeVisible();
-  await page.getByRole("tab", { name: "明細表" }).click();
-
-  const measurements = page.waitForResponse((response) => {
-    const url = new URL(response.url());
-    return url.pathname === "/pedestrian-counts" && url.searchParams.get("locationId") === "SYN_CAM_02" &&
-      response.status() === 200;
-  });
+  await page.getByRole("tab", { name: "通行者" }).click();
+  const selector = page.getByRole("combobox", { name: "観測地点" });
+  await expect(selector).toHaveValue("SYN_CAM_01");
   await selector.selectOption("SYN_CAM_02");
   await expect(selector.locator("option:checked")).toHaveText("Synthetic CAM 02");
-  await expect(page.getByText("12.342", { exact: true })).toBeVisible();
-  const { items } = await (await measurements).json();
-  expect(items.length).toBeGreaterThan(0);
-  await expect(page.locator("tbody tr")).toHaveCount(items.length);
-  for (const item of items) {
-    const row = page.getByRole("row").filter({ hasText: item.observedDateJst });
-    await expect(row.getByRole("cell").first()).toHaveText(item.passingCount === null ? "未計測" : `${item.passingCount} 人`);
-    await expect(row).toContainText(item.qualityFlag);
-  }
-  await selector.selectOption("SYN_CAM_03");
-  await expect(page.getByText("device_outage_notice").first()).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: "2026-05-05" })).toContainText("未計測");
+  await expect(page.locator('[data-location="SYN_CAM_02"]')).toHaveAttribute("data-focus", "primary");
   expect(externalRequests).toEqual([]);
 });
 

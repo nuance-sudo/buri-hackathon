@@ -3,7 +3,7 @@ import { cityWeather, usableReadings } from "./pulse/weather.js";
 import { useEffect, useMemo, useState } from "react";
 import type {
   AnalyticsResult, Event, Location, LocationContextResult, PedestrianCount,
-  PedestrianProfile, TramAccess, TramNetwork, TransitHourResponse, WeatherHour,
+  PedestrianProfile, TramNetwork, TransitHourResponse, WeatherHour,
 } from "../../../src/contracts/models.js";
 import type { ForecastResponse } from "../../../src/contracts/forecast.js";
 import { isIsoDate } from "../../../src/contracts/dates.js";
@@ -25,14 +25,13 @@ import { Drawer } from "./pulse/Drawer.js";
 import type { Tab } from "./pulse/Drawer.js";
 import { Calendar } from "./pulse/Calendar.js";
 import type { DayEventEntry } from "./pulse/Calendar.js";
+import { areaCamera, type MapFocus } from "./pulse/geometry.js";
 import { PulseMap } from "./pulse/PulseMap.js";
 import type { Mode } from "./pulse/PulseMap.js";
 import { Timeline } from "./pulse/Timeline.js";
 import { Icon, Segment } from "./pulse/ui.js";
 import { summarizeTramFeed, tramReferenceDate } from "./tram/analysis.js";
-import type { TramMode } from "./tram/analysis.js";
 import { TramPanel } from "./tram/TramPanel.js";
-import { accessStops } from "./tram/TramAccessTab.js";
 
 const params = new URLSearchParams(location.search);
 const teamPreview = import.meta.env.VITE_TEAM_PREVIEW === "true";
@@ -42,7 +41,7 @@ const reducedMotion = params.get("motion") === "reduce" || matchMedia("(prefers-
 const emptySites: readonly Location[] = [];
 const dayModes = [["date", "日付実測"], ["weekday", "平日平均"], ["weekend_holiday", "土日祝平均"]] as const;
 type DayMode = typeof dayModes[number][0];
-const modes = [["pulse", "パルス波紋"], ["heat", "ヒートマップ"], ["difference", "差分ピン"], ["columns", "3D 柱"]] as const;
+const modes = [["pulse", "パルス波紋"], ["difference", "差分ピン"]] as const;
 const classes: Record<string, string> = { observed: "実測", estimated: "推定", synthetic_fixture: "合成" };
 const unavailable = "このスナップショットには準静的都市特徴量が含まれていません";
 const sameDay = (date: string) => ({ dateFrom: date, dateTo: date });
@@ -72,18 +71,13 @@ export function App() {
   const [mode, setMode] = useState<Mode>("pulse");
   const [dayMode, setDayMode] = useState<DayMode>("date");
   const [first, setFirst] = useState<0 | 5>(0);
-  const [view, setView] = useState<"flat" | "tilted">("tilted");
   const [baselineChoice, setBaselineChoice] = useState("");
   const [otherId, setOther] = useState("");
   const [drawer, setDrawer] = useState(false);
   const [tab, setTab] = useState<Tab>("context");
   const [radius, setRadius] = useState<250 | 500>(250);
   const [showRange, setShowRange] = useState(false);
-  const [showTram, setShowTram] = useState(true);
-  const [tramMode, setTramMode] = useState<TramMode>("density");
-  const [showTramAccess, setShowTramAccess] = useState(false);
-  const [focusedStop, setFocusedStop] = useState<{ stop: Location; key: number }>();
-  const [focusPoint, setFocusPoint] = useState<{ longitude: number; latitude: number; key: number }>();
+  const [focusPoint, setFocusPoint] = useState<MapFocus>();
 
   const venueLocations = useApi<AnalyticsResult<Location>>("locations", { locationType: "event_venue" });
   const eventsApi = useApi<AnalyticsResult<Event>>("events");
@@ -114,7 +108,6 @@ export function App() {
     if (forecastDates.includes(value)) setSelectedAge(null);
     setLayer("predicted");
     if (mode === "difference") setMode("pulse");
-    playback.setMode(reducedMotion ? "paused" : "fixed");
     seek(hour);
   };
   const selectedDay = dayList.find((day) => day.observedDateJst === date);
@@ -141,8 +134,6 @@ export function App() {
   const profiles = useApi<AnalyticsResult<PedestrianProfile>>("pedestrian-profiles", { coreHoursOnly: false }, dateReady && dayMode !== "date", snapshot);
   const weather = useApi<AnalyticsResult<WeatherHour>>("weather-hourly", sameDay(date), dateReady && dayMode === "date", snapshot);
   const context = useApi<LocationContextResult>("location-context", { radiusM: radius }, Boolean(sites.length));
-  const rows = useApi<AnalyticsResult<PedestrianCount>>("pedestrian-counts", { locationId: primary?.locationId, hourJst: hour },
-    dateReady && Boolean(primary) && drawer && tab === "details", snapshot);
   const compareObserved = tab === "compare" && (!daily || layer === "observed") && dayMode === "date";
   const openMeasurements = () => {
     if (daily && primary) setPrimary(primary.locationId);
@@ -161,16 +152,9 @@ export function App() {
   // Local snapshots only materialize schedules for their observation dates.
   const hasSchedule = dayList.some(day => day.observedDateJst === tramDate);
   const tramHourly = useApi<AnalyticsResult<TransitHourResponse>>("transit-stop-hourly", { date: tramDate }, hasSchedule, snapshot);
-  const primaryAccess = useApi<AnalyticsResult<TramAccess>>("location-tram-access", { cameraLocationId: primary?.locationId },
-    Boolean(primary));
-  const comparisonAccess = useApi<AnalyticsResult<TramAccess>>("location-tram-access", { cameraLocationId: other?.locationId },
-    Boolean(other) && drawer && tab === "compare");
   const stops = tramStops?.result?.items ?? emptySites;
   const network = tramNetwork?.result?.items[0];
   const tramFeed = useMemo(() => summarizeTramFeed(tramHourly?.result?.items ?? []), [tramHourly?.result]);
-  const primaryStops = useMemo(() => primaryAccess?.result && accessStops(primaryAccess.result.items, stops, tramFeed, hour),
-    [primaryAccess?.result, stops, tramFeed, hour]);
-  const otherStops = comparisonAccess?.result && accessStops(comparisonAccess.result.items, stops, tramFeed, hour);
   const tramReference = dayMode !== "date" && tramDate
     ? `${tramDate}（${dayMode === "weekday" ? "平日" : "土日祝"}予定）` : undefined;
 
@@ -218,11 +202,8 @@ export function App() {
   const classNames = (typeof classification === "string" ? [classification] : classification ?? []).map((type) => classes[type] ?? type);
   const initialMap = initialBasemap(params.get("basemap"), import.meta.env.VITE_DEFAULT_BASEMAP, synthetic);
   // Classification arrives asynchronously. Follow it until a background is chosen.
-  const [cityOverride, setCity] = useState<boolean>();
-  const city = cityOverride ?? (initialMap === "city-3d");
-  const [cityView, setCityView] = useState<"flat" | "tilted">("tilted");
-  const background = mapChoice ?? (initialMap === "city-3d" ? "gsi-photo" : initialMap);
-  const basemap = city ? "city-3d" : background;
+  const basemap = mapChoice ?? initialMap;
+  const city = basemap === "city-3d";
   // A multi-hour comparison or a forecast must never colour a single observed hour.
   const crowd = useMemo(() => {
     const day = attributes.report?.current;
@@ -230,13 +211,6 @@ export function App() {
         attributes.end !== hour + 1 || !day?.counts || !day.total || day.total !== currentSlot(primary).value) return;
     return { locationId: primary.locationId, colors: attributes.colors, counts: day.counts };
   }, [tab, age, city, synthetic, mapMode, daily, layer, attributes.end, attributes.report, attributes.colors, hour, primary, samples]);
-  const activeView = city ? cityView : view;
-  const changeView = city ? setCityView : setView;
-  function chooseMap(next: Basemap) {
-    if (next === "city-3d") setCityView("tilted");
-    else setMapChoice(next);
-    setCity(next === "city-3d");
-  }
   const activeEvents = useMemo<DayEventEntry[]>(() => {
     if (dayMode !== "date" || !date) return [];
     const venueById = new Map(venues.map((v) => [v.locationId, v]));
@@ -250,8 +224,8 @@ export function App() {
     return out;
   }, [dayMode, date, eventList, venues]);
 
-  const answers = [locations, venueLocations, eventsApi, dates, counts, baseline, profiles, weather, context, rows, attributes.rows, attributes.otherRows, ageRows, ageBaseline,
-    tramStops, tramNetwork, tramHourly, primaryAccess, comparisonAccess];
+  const answers = [locations, venueLocations, eventsApi, dates, counts, baseline, profiles, weather, context, attributes.rows, attributes.otherRows, ageRows, ageBaseline,
+    tramStops, tramNetwork, tramHourly];
   const errors = [...new Set([...answers, teamPreview ? forecast : undefined].flatMap((answer) => answer?.error ? [answer.error] : []))];
   const mismatched = errors.includes(VERSION_CHANGED);
   const canReload = mismatched || dates?.error || counts?.error || baseline?.error || (teamPreview && forecast?.error);
@@ -276,7 +250,6 @@ export function App() {
     else {
       setMode(id);
       if (daily && layer === "error") setLayer("predicted");
-      if (id === "columns") changeView("tilted");
     }
   };
   const openSite = (id: string) => {
@@ -284,13 +257,16 @@ export function App() {
     if (daily) setForecastArea(null);
     else { setShowRange(true); setDrawer(true); }
   };
-  const focusVenue = (venue: Location) => setFocusPoint({ longitude: venue.longitude, latitude: venue.latitude, key: Date.now() });
-  const focusStop = (stop: Location) => {
-    setShowTram(true);
-    setDrawer(false);
-    setFocusedStop((previous) => ({ stop, key: (previous?.key ?? 0) + 1 }));
+  const focusVenue = (venue: Location) => setFocusPoint({ center: [venue.longitude, venue.latitude] });
+  const chooseArea = (id: string) => {
+    setForecastArea(id);
+    setFocusPoint(areaCamera(sites, id));
   };
-
+  const chooseSite = (id: string, select: (id: string) => void) => {
+    select(id);
+    const site = sites.find(item => item.locationId === id);
+    if (site) setFocusPoint({ center: [site.longitude, site.latitude], zoom: 17.5, drawer });
+  };
   useEffect(() => {
     if (hour < 5) setFirst(0);
   }, [hour]);
@@ -389,12 +365,8 @@ export function App() {
             {modes.map(([id, name]) => <button key={id} type="button" aria-pressed={mapMode === id} onClick={() => selectMode(id)}><Icon name={id} />{name}</button>)}
           </div>
           <div className="view-row"><h2>背景</h2>
-            <Segment<"map" | "city"> label="背景モデル" value={city ? "city" : "map"}
-              options={[["map", background === "offline-grid" ? "グリッド" : "地理院地図"], ["city", "3D街並み"]]}
-              choose={id => { if (city !== (id === "city")) chooseMap(id === "city" ? "city-3d" : background); }} />
-          </div>
-          <div className="view-row"><h2>視点</h2>
-            <Segment<"flat" | "tilted"> label="地図の視点" value={activeView} options={[["flat", city ? "真上" : "2D"], ["tilted", city ? "斜め" : "2.5D"]]} choose={changeView} />
+            <Segment<Basemap> label="背景モデル" value={basemap}
+              options={[["gsi-photo", "航空写真"], ["city-3d", "3D街並み"]]} choose={setMapChoice} />
           </div>
         </section>
         <section className="legend">
@@ -409,13 +381,11 @@ export function App() {
                 : <><span>0</span><span>{fmt(Math.round(maxValue * 0.35))}</span><span>{fmt(maxValue)}+</span></>}
             </div>
           </div>
-          <div><i className="legend-zero" /><b>{daily ? "0 人" : "実測 0"}</b><span>{readingKind ?? "通過数"}がゼロ</span></div>
-          <div><i className="legend-missing" /><b>データなし</b><span>対象の値なし</span></div>
-          {mapMode === "heat" && <p>正の通過量を定点の熱量で表示。地点間は非補間。</p>}
+          <div className="legend-note"><i className="legend-zero" /><b>{daily ? "0 人" : "実測 0"}</b><span>{readingKind ?? "通過数"}がゼロ</span></div>
+          <div className="legend-note"><i className="legend-missing" /><b>データなし</b><span>対象の値なし</span></div>
           {mapMode === "difference" && <p>{daily ? "赤は過大予測、青は過小予測" : dayMode === "date" ? `${date} − ${baselineDate}` : "土日祝平均 − 平日平均"}</p>}
         </section>
-        <TramPanel scheduleMissing={Boolean(dates?.result) && !hasSchedule} show={showTram} setShow={setShowTram} mode={tramMode} setMode={setTramMode}
-          accessLine={showTramAccess} setAccessLine={setShowTramAccess} hasCamera={Boolean(primary)}
+        <TramPanel scheduleMissing={Boolean(dates?.result) && !hasSchedule}
           network={network} feed={tramFeed} reference={tramReference} />
         <section className="context-controls">
           <div className="ring-row">
@@ -429,37 +399,35 @@ export function App() {
         {daily && model && target && <div>
           <ForecastPanel day={daily} days={days} sites={sites} areas={areas} selected={target}
             hour={hour} model={model} layer={layer} setLayer={chooseLayer}
-            setArea={setForecastArea} setPrimary={openSite} synthetic={synthetic} basemap={basemap} />
+            setArea={chooseArea} setPrimary={id => chooseSite(id, openSite)} synthetic={synthetic} basemap={basemap} />
           <ForecastMapTitle day={daily} hour={hour} model={model} layer={layer}
             available={samples.filter(s => (layer === "error" ? s.change.delta : s.value) !== null).length} total={sites.length} />
         </div>}
-        {locations?.result && sites.length ? <PulseMap weather={scene} sites={sites} samples={samples} crowd={crowd} mode={mapMode} readingKind={readingKind} tilted={activeView === "tilted"}
-          reduced={reducedMotion} maxValue={maxValue} basemap={basemap} setBasemap={chooseMap}
-          primary={(daily && !area) || drawer || showRange || (showTram && showTramAccess) ? primary : undefined}
+        {locations?.result && sites.length ? <PulseMap weather={scene} sites={sites} samples={samples} crowd={crowd} mode={mapMode} readingKind={readingKind}
+          reduced={reducedMotion} maxValue={maxValue} basemap={basemap} setBasemap={setMapChoice}
+          primary={(daily && !area) || drawer || showRange ? primary : undefined}
           comparisonId={drawer && tab === "compare" ? other?.locationId : undefined} radius={showRange ? radius : undefined}
           activeEvents={activeEvents} focusPoint={focusPoint} selectSite={openSite} synthetic={synthetic}
-          tram={{ show: showTram, mode: tramMode, stops, network, feed: tramFeed, date: tramDate, hour,
-            access: showTramAccess ? primaryStops : undefined, accessRadius: radius, focus: focusedStop }} /> :
+          tram={{ stops, network, feed: tramFeed, date: tramDate, hour }} /> :
           <section className="map-frame map-empty" aria-label="観測地点の地図">{locations?.result ? "観測地点はありません。" : "観測地点を取得中…"}</section>}
       </div>
       {daily && target ? <ForecastTimeline name={target.name} coverage={target.coverage?.[hour]}
         predictions={target.predictions} observations={target.observations} hour={hour} onHour={seek} />
       : <Timeline ageLabel={ageLabel} sites={sites} slots={slots} weather={weather?.result?.items} hour={hour} first={first} setHour={seek}
-        tram={{ feed: tramFeed, network, stops, reference: tramReference, show: showTram }}
+        tram={{ feed: tramFeed, network, stops, reference: tramReference }}
         setFirst={(value) => { setFirst(value); if (hour < value) seek(value); }} />}
       {drawer && primary && <Drawer tab={tab} chooseTab={setTab} close={() => setDrawer(false)} site={primary} other={other} sites={sites}
         attributes={dayMode === "date" && (tab !== "compare" || compareObserved) ? attributes : undefined} events={activeEvents} colored={!!crowd}
         chooseWindow={(start, end) => {
-          playback.setMode(reducedMotion ? "paused" : "fixed");
+          playback.setMode("paused");
           if (start < first) setFirst(0);
           seek(start);
           attributes.setDuration(end - start);
         }}
-        choose={setPrimary} chooseOther={setOther} radius={radius} setRadius={setRadius} contexts={context?.result?.items}
+        choose={id => chooseSite(id, setPrimary)} chooseOther={id => chooseSite(id, setOther)} radius={radius} setRadius={setRadius} contexts={context?.result?.items}
         contextsAvailable={!context?.result?.notes.includes(unavailable)} primarySlot={currentSlot(primary)}
         otherSlot={other ? currentSlot(other) : { value: null, quality: "" }} samples={samples} hour={hour}
-        rows={rows?.result} sources={sources} basemap={basemap}
-        tram={{ primaryStops, otherStops, feed: tramFeed, focusStop }} />}
+        sources={sources} basemap={basemap} tramFeed={tramFeed} />}
     </main>
   </Playback.Provider>;
 }

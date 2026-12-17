@@ -36,7 +36,6 @@
 .pair-summary + .comparison-delta { margin: 8px 0 12px; }
 @media (min-width: 1280px) {
   .workspace[data-comparing="true"][data-forecast="false"] { padding-right: 495px; }
-  .workspace[data-comparing="true"] .loop-speed { width: auto; }
   .workspace[data-comparing="true"] .timeline { grid-template-columns: minmax(0, 1fr); }
   .workspace[data-comparing="true"] .gauges { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .workspace[data-comparing="true"] .gauges > div { flex-wrap: wrap; }

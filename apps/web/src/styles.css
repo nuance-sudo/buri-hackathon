@@ -146,6 +146,9 @@ button.calendar-date[data-missing] .day-total { color: #95a4ad; }
   display: flex; justify-content: space-between; margin-top: 3px;
   color: var(--muted); font-size: .65rem; font-variant-numeric: tabular-nums;
 }
+.legend > .legend-note { min-height: 22px; font-size: .7rem; }
+.legend > .legend-note span { font-size: .67rem; }
+.legend > .legend-note i { width: 14px; height: 14px; }
 .legend-zero { border: 2px solid var(--blue); background: radial-gradient(circle, var(--blue) 0 22%, #253c68 27%); }
 .legend-missing { border: 1.5px dashed #abbfc8; background: #9ab4be20; }
 .legend p { margin-top: 6px; line-height: 1.55; }
@@ -184,8 +187,6 @@ button.calendar-date[data-missing] .day-total { color: #95a4ad; }
 .map-point[data-focus="primary"] .focus-ring { border: 2px solid #cfffee; box-shadow: 0 0 10px #72e5ce99; }
 .map-point[data-focus="comparison"] .focus-ring { border: 2px dashed #ffcf99; }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: 0s !important; transition-duration: 0s !important; } }
-[data-mode="heat"] .map-point[data-state="positive"]:not([data-focus]:not([data-focus=""])) .site-label { opacity: 0; }
-[data-mode="heat"] .map-point:focus-visible .site-label, [data-mode="heat"] .map-point:hover .site-label { opacity: 1 !important; }
 .site-label {
   position: absolute; left: 50%; top: 50%; display: inline-flex; gap: 8px; align-items: center;
   max-width: 196px; width: max-content; overflow: hidden; border-radius: 7px; border: 1px solid currentColor;
@@ -271,7 +272,7 @@ button.calendar-date[data-missing] .day-total { color: #95a4ad; }
 .badge[data-status="r3_local_observed"] { color: #a8f0d9; border-color: #477e70; }
 .badge[data-status="r3_observed_elsewhere"] { color: #ffce90; border-color: #856245; }
 .badge[data-status="not_r3_observed"] { color: #ffc0a9; border-color: #915d54; }
-.drawer-tabs { display: grid; grid-template-columns: repeat(6, auto); padding: 0 10px; border-bottom: 1px solid var(--border); }
+.drawer-tabs { display: grid; grid-template-columns: repeat(4, auto); padding: 0 10px; border-bottom: 1px solid var(--border); }
 .drawer-tabs button { font-size: .77rem; border: 0; border-bottom: 2px solid transparent; background: transparent; border-radius: 0; padding: 8px 2px; }
 .drawer-tabs button:last-child { color: var(--muted); }
 .drawer-tabs button[aria-selected="true"] { border-color: var(--mint); color: var(--mint); background: #80e6cc0c; font-weight: 750; }
@@ -344,7 +345,6 @@ td small { display: block; }
   .section-name { display: none; }
 }
 @media (max-width: 470px) {
-  .drawer-tabs { grid-template-columns: 1.3fr 1fr 1fr; }
   .topbar { gap: 6px; padding-inline: 8px; }
   .brand strong { font-size: .89rem; }
   .brand span, .detail-toggle, .classification { font-size: .66rem; }
@@ -359,19 +359,15 @@ td small { display: block; }
 }
 
 .tram-panel { display: grid; gap: 6px; }
-.tram-panel > label { display: flex; align-items: center; gap: 5px; font-size: .76rem; }
-.tram-panel > .segment { width: fit-content; }
-.tram-panel .segment button { padding-inline: 6px; }
 .tram-reference, .tram-warning { font-size: .72rem; line-height: 1.45; }
 .tram-reference { color: var(--muted); }
 .tram-warning { color: var(--amber); }
 .tram-density-key { display: flex; gap: 5px 12px; flex-wrap: wrap; }
-.tram-density-key span, .tram-system-key li {
+.tram-density-key span {
   display: inline-flex; align-items: center; gap: 4px; font-size: .7rem; color: var(--muted);
 }
-.tram-density-key i, .tram-system-key i { width: 11px; flex: 0 0 11px; border-top: 2px solid currentColor; }
+.tram-density-key i { width: 11px; flex: 0 0 11px; border-top: 2px solid currentColor; }
 .tram-density-key span:first-child i { border-top-style: dashed; }
-.tram-system-key { padding: 0; margin: 0; list-style: none; display: grid; gap: 3px; }
 .tram-label-anchor { width: 0; height: 0; pointer-events: none !important; }
 .tram-label {
   padding: 3px 6px; gap: 5px; color: #e1edff; background: #16243cf5; border-color: #779bd1;
@@ -386,17 +382,6 @@ td small { display: block; }
 .timeline-legend i.tram-key { height: 8px; width: 3px; background: #aebde1; opacity: .7; }
 .wave-tram { stroke: #aebde1; stroke-width: 2.5; opacity: .58; }
 .tram-gauge strong { color: #c7d9f8; white-space: nowrap; }
-.tram-nearest, .tram-summary { display: grid; gap: 4px; font-size: .78rem; }
-.tram-nearest > strong { color: var(--mint); font-size: 1rem; }
-.tram-summary > div { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.tram-summary button, .tram-ranking button { padding: 3px 6px; font-size: .72rem; }
-.tram-ranking table { width: 100%; border-collapse: collapse; margin-top: 5px; font-size: .7rem; }
-.tram-ranking th, .tram-ranking td { padding: 5px 3px; border-bottom: 1px solid var(--border); text-align: left; }
-.tram-ranking tbody tr { cursor: pointer; }
-.tram-ranking tbody tr:hover, .tram-ranking tbody tr:focus-within { background: #23404a; }
-.tram-ranking td:nth-child(3), .tram-ranking td:nth-child(4) { white-space: nowrap; }
-.tram-ranking .badge { padding-inline: 3px; }
-.tram-ranking .badge[data-inside="true"] { color: var(--mint); border-color: #498d83; }
 @media (max-width: 790px) {
   .tram-panel { grid-column: span 2; }
 }
@@ -434,15 +419,6 @@ td small { display: block; }
 }
 
 .city-motion-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.city-motion-panel {
-  position: absolute; left: 12px; top: 56px; z-index: 4; font-size: .7rem; color: #bad4df;
-  background: #102028eb; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px;
-}
-.city-motion-panel > div { display: flex; align-items: center; gap: 7px; line-height: 1.6; }
-.city-motion-panel output { font-variant-numeric: tabular-nums; color: var(--mint); }
-.city-motion-panel button { padding: 3px 6px; font-size: .7rem; }
-.city-motion-panel input { vertical-align: middle; margin: 0 3px 0 0; }
-
 .loop-speed {
   color: var(--mint);
   background: #112832;
@@ -453,8 +429,6 @@ td small { display: block; }
   font-size: 12px;
   padding-inline: 4px;
 }
-.city-motion-panel { max-width: calc(100% - 24px); }
-.city-motion-panel > div { flex-wrap: wrap; }
 @media (max-width: 480px) {
   .time-controls { gap: 4px; }
   .loop-speed { font-size: 11px; padding-inline: 0; }

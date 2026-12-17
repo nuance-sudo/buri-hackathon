@@ -105,7 +105,7 @@ export function ForecastTimeline({ name, coverage, predictions, observations, ho
           <h2>{name}</h2>
           {coverage && <small className="forecast-timeline-meta">延べ通過 · {coverage}</small>}
         </div>
-        <span className="forecast-timeline-time">{formatTime(hour)} JST</span>
+        <span className="forecast-timeline-time">{hour}時台 JST</span>
         <div className="forecast-timeline-readings">
           <span><i className="forecast-key" aria-hidden="true" />予測 <strong>{predictedText}</strong></span>
           <span><i className="observed-key" aria-hidden="true" />実測 <strong>{observedText}</strong></span>

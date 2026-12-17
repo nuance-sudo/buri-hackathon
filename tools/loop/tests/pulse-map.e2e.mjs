@@ -35,7 +35,7 @@ async function open(page, target = upstream.href) {
   await expect(page.getByRole("button", { name: "Synthetic CAM 01 15", exact: true })).toBeVisible();
 }
 
-test("draws MapLibre offline and updates time, missing states, profiles, viewpoints and all four modes", async ({ page }, info) => {
+test("draws MapLibre offline and updates time, missing states, profiles and both display modes", async ({ page }, info) => {
   const traffic = await track(page, upstream.origin);
   await open(page);
   const frame = page.getByRole("region", { name: "観測地点の地図" });
@@ -69,19 +69,26 @@ test("draws MapLibre offline and updates time, missing states, profiles, viewpoi
   await page.getByRole("button", { name: "土日祝平均" }).click();
   await expect(page.locator(".date-line strong")).toHaveText("土日祝平均");
   await page.locator(".date-card summary").click();
-  for (const [mode, label] of [["heat", "ヒートマップ"], ["difference", "差分ピン"], ["columns", "3D 柱"], ["pulse", "パルス波紋"]]) {
+  for (const [mode, label] of [["difference", "差分ピン"], ["pulse", "パルス波紋"]]) {
     await page.getByRole("button", { name: label, exact: true }).click();
     await expect(frame).toHaveAttribute("data-mode", mode);
-    if (mode === "heat") await expect(page.getByText(/地点間は非補間/)).toBeVisible();
     if (mode === "difference") await expect(page.getByText(/土日祝平均 − 平日平均/)).toBeVisible();
   }
-  for (const view of ["2D", "2.5D"]) {
-    const button = page.getByRole("button", { name: view, exact: true });
-    await button.click();
-    await expect(button).toHaveAttribute("aria-pressed", "true");
-  }
+  await expect(page.getByRole("group", { name: "表示モード" }).getByRole("button")).toHaveCount(2);
+  await expect(page.getByRole("group", { name: "地図の視点" })).toHaveCount(0);
+  await frame.locator(".basemap-menu summary").click();
+  await expect(frame.locator(".basemap-options button")).toHaveText(["3D街並み", "航空写真"]);
+  await frame.locator(".basemap-menu summary").click();
   await page.getByRole("button", { name: "00–23時" }).click();
   await expect(time).toHaveAttribute("min", "0");
+  const clock = page.locator(".playback-clock");
+  const speed = page.getByLabel("再生速度（選択範囲の一周時間）");
+  await expect(clock).toHaveText("11:00:00");
+  await expect(speed.locator("option:checked")).toHaveText("1周 120分");
+  await speed.selectOption("30");
+  await page.getByRole("button", { name: "再生", exact: true }).click();
+  await expect(clock).not.toHaveText("11:00:00");
+  await page.getByRole("button", { name: "停止", exact: true }).click();
   expect(traffic).toEqual({ external: [], console: [], httpErrors: [] });
 });
 
@@ -104,6 +111,22 @@ test("opens camera context, compares radii and places, and toggles the extension
   await drawer.getByLabel("比較地点").selectOption("SYN_CAM_02");
   await expect(drawer.getByText(/差分 \+3 件/)).toBeVisible();
   await expect(page.locator('[data-location="SYN_CAM_02"]')).toHaveAttribute("data-focus", "comparison");
+  // A selected comparison camera should land in the part of the map visible beside the drawer.
+  const canvas = page.locator("canvas.maplibregl-canvas");
+  const visibleCenter = async id => {
+    const [mapBox, panel, pin] = await Promise.all([
+      canvas.boundingBox(), drawer.boundingBox(), page.locator(`[data-location="${id}"]`).boundingBox(),
+    ]);
+    if (!mapBox || !panel || !pin) return Infinity;
+    return Math.hypot(pin.x + pin.width / 2 - (mapBox.x + Math.min(panel.x, mapBox.x + mapBox.width)) / 2,
+      pin.y + pin.height / 2 - (mapBox.y + mapBox.height / 2));
+  };
+  await expect.poll(() => visibleCenter("SYN_CAM_02")).toBeLessThan(4);
+  // Below the side-by-side breakpoint the panel overlaps the map.
+  await page.setViewportSize({ width: 1180, height: 720 });
+  await expect.poll(async () => (await canvas.boundingBox())?.width).toBeGreaterThan(700);
+  await drawer.getByLabel("主地点").selectOption("SYN_CAM_03");
+  await expect.poll(() => visibleCenter("SYN_CAM_03")).toBeLessThan(4);
   await drawer.getByRole("button", { name: "詳細を閉じる" }).click();
 
   const frame = page.locator("[data-map-ready]");
