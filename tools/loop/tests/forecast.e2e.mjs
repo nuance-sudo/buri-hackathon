@@ -59,7 +59,7 @@ test("shares a single calendar and map with published Chronos-3 Small and Mini, 
   await expect(page.locator(".forecast-sources")).not.toContainText("補正済");
   await page.locator(".forecast-sources summary").click();
   await page.keyboard.press("Escape");
-  await expect(page.locator(".map-frame")).toHaveAttribute("data-tram", "on");
+  await expect(page.locator('.map-frame [data-tram-stop="SYN_STOP_01"]')).toBeVisible();
   const canvas = await page.locator("canvas.maplibregl-canvas").elementHandle();
   await expect(page.locator(".classification")).toHaveText("合成データ");
   await expect(page.locator('[data-map-ready=true]')).toBeVisible();
