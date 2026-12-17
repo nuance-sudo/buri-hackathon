@@ -55,11 +55,11 @@ async function fetchRun(day: string, now: () => number, request: typeof fetch) {
 
 type Series = Record<string, (number | null)[]>;
 interface Payload { day: string; contexts: Series; chronos: Series; history: Series; rain: (number | null)[] }
-type Blend = (model: string, payload: Payload) => Series;
-const blend: Blend = (model, payload) => JSON.parse(execFileSync(
-  process.env.RAIN_PYTHON ?? "python3", ["-m", "tools.forecast.rain_daily", model], {
-    input: JSON.stringify(payload), encoding: "utf8", timeout: 60000,
-    env: { ...process.env, OPENBLAS_NUM_THREADS: "1", OMP_NUM_THREADS: "1", MKL_NUM_THREADS: "1" },
+type WeatherPredictor = (model: string, payload: Payload) => Series;
+const predictJoint: WeatherPredictor = (model, payload) => JSON.parse(execFileSync(
+  process.env.CHRONOS_PYTHON ?? process.env.RAIN_PYTHON ?? "python3", ["-m", "tools.forecast.chronos_weather", model], {
+    input: JSON.stringify(payload), encoding: "utf8", timeout: 180_000,
+    env: { ...process.env, HF_HUB_OFFLINE: "1", OPENBLAS_NUM_THREADS: "1", OMP_NUM_THREADS: "1", MKL_NUM_THREADS: "1" },
   }));
 
 export function weatherRows(forecast: DayAhead, values: Series, rain: (number | null)[]) {
@@ -88,6 +88,7 @@ export function weatherRows(forecast: DayAhead, values: Series, rain: (number | 
 }
 
 interface Publication {
+  weather_version?: "toyama-chronos-weather-v2";
   day: string; issued_at_jst: string; baseline_sha256: string; model_sha256: string;
   primary_model?: NonNullable<DayAhead["primary_model"]>; gpu_sha256?: string;
   run: Run; rows: ReturnType<typeof weatherRows>; content_sha256: string;
@@ -108,7 +109,7 @@ export function readWeather(root: string, forecast: DayAhead): Publication | und
 }
 
 export async function issueWeather(root: string, day: string, cameras: readonly Camera[], now: () => number,
-    offline: boolean, request = fetch, predict = blend) {
+    offline: boolean, request = fetch, predict = predictJoint) {
   const model = join(root, "day-ahead", "weather-model.json");
   if (!existsSync(model)) return;
   const forecast = readDayAhead(root, day);
@@ -130,9 +131,9 @@ export async function issueWeather(root: string, day: string, cameras: readonly 
     chronos[r.location_id][Number(r.target_at_jst.slice(11,13))] = r.predicted_count;
   }
   const model_sha256 = digest(readFileSync(model));
-  // For each historical count use the forecast archived before that day, never observed rain.
+  // D-29..D-2 align with the 28 days of counts. D-1 only supplies a forecast for the bridge day.
   const history: Series = {};
-  for (let lag = 2; lag <= 43; lag++) {
+  for (let lag = 1; lag <= 29; lag++) {
     const prior = new Date(Date.parse(day) - lag * 24 * HOUR).toISOString().slice(0, 10);
     const file = join(root, "day-ahead", prior, "weather-run.json");
     if (existsSync(file)) history[prior] = alignRun(prior, JSON.parse(readFileSync(file, "utf8")), forecast.cutoff_jst);
@@ -142,8 +143,9 @@ export async function issueWeather(root: string, day: string, cameras: readonly 
   if (issued_at_jst.slice(0,10) !== forecast.issued_at_jst.slice(0,10) ||
       issued_at_jst < timestampJst(run.fetched_at_jst) || issued_at_jst < timestampJst(forecast.issued_at_jst) ||
       model_sha256 !== digest(readFileSync(model))) throw new Error("Weather issuance changed during prediction");
+  const weather_version = "toyama-chronos-weather-v2" as const;
   const body = {
-    day, issued_at_jst, baseline_sha256: forecast.content_sha256, model_sha256, primary_model,
+    weather_version, day, issued_at_jst, baseline_sha256: forecast.content_sha256, model_sha256, primary_model,
     ...(primary_model === "chronos_base" && { gpu_sha256: forecast.gpu_sha256 }),
     attribution: "Open-Meteo / JMA MSM, CC BY 4.0", run, rain,
     ...(Object.keys(history).length && { history_sha256: digest(JSON.stringify(history)) }), rows };
@@ -152,5 +154,5 @@ export async function issueWeather(root: string, day: string, cameras: readonly 
   try { linkSync(temp, join(directory, "gold_weather.json")); }
   finally { rmSync(temp, {force:true}); }
   return { status:"published", day, issued_at_jst, available: rows.filter(r => r.latest !== null).length,
-    run_utc: run.run_utc, model_sha256, primary_model };
+    run_utc: run.run_utc, model_sha256, primary_model, weather_version };
 }

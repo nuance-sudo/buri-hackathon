@@ -139,11 +139,13 @@ describe("weather supplement", () => {
     expect(payload.rain).toEqual(alignRun(day, sampleRun(), weatherAt));
     expect(payload.history).toEqual({
       "2026-12-12": alignRun("2026-12-12", sampleRun("06", "2026-12-11"), baselineAt),
+      "2026-12-13": alignRun("2026-12-13", sampleRun("06", "2026-12-12"), baselineAt),
     });
     expect(weather()).toMatchObject({
       issued_at_jst: prior + "T21:10:00.000000+09:00",
       baseline_sha256: forecast().content_sha256,
       model_sha256: digest("{}"),
+      weather_version: "toyama-chronos-weather-v2",
       run: { run_utc: sampleRun().run_utc, sha256: sampleRun().sha256 },
     });
     expect(row("07", 4)).toMatchObject({ method: "chronos_small", latest: 50 });
@@ -158,6 +160,16 @@ describe("weather supplement", () => {
     expect(readFileSync(weatherFile(), "utf8")).toBe(update);
     expect(request).toHaveBeenCalledTimes(1);
     expect(predict).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects bridge-day rain received after the bridge day started", async () => {
+    const directory = join(root, "day-ahead", prior);
+    mkdirSync(directory);
+    const late = { ...sampleRun("06", "2026-12-12"), fetched_at_jst: prior + "T00:01:00+09:00" };
+    writeFileSync(join(directory, "weather-run.json"), JSON.stringify(late));
+    await expect(publishWeather()).rejects.toThrow("late forecast run");
+    expect(predict).not.toHaveBeenCalled();
+    expect(existsSync(weatherFile())).toBe(false);
   });
 
   it("uses the next forecast run after a 404 and skips collection offline", async () => {
@@ -236,7 +248,7 @@ describe("weather supplement", () => {
     for (const row of baseline.rows) if (row.model === "chronos_small") row.model = "chronos_mini";
     writeFileSync(baselines(), JSON.stringify({ ...baseline, content_sha256: digest(JSON.stringify(baseline)) }));
     await publishWeather();
-    const { content_sha256: _weatherHash, primary_model: _weatherPrimary, ...publication } = weather();
+    const { content_sha256: _weatherHash, primary_model: _weatherPrimary, weather_version: _version, ...publication } = weather();
     const old = JSON.stringify({ ...publication, content_sha256: digest(JSON.stringify(publication)) });
     writeFileSync(weatherFile(), old);
     expect((await publishWeather())?.status).toBe("unchanged");

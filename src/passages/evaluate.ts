@@ -192,15 +192,16 @@ export function evaluateDay({ root, cameras, forecast, now = Date.now, onGpuErro
   const primary = forecast.primary_model ? { primary_model: forecast.primary_model } : {};
   const origin = forecast.primary_model === "chronos_small" ? "small-" + forecast.models.chronos_small + "-"
     : forecast.primary_model === "chronos_base" ? "base-" + forecast.models?.chronos_base + "-" : "";
+  const weatherVersion = supplement?.weather_version ? "v2" : "v1";
   if (supplement) {
     for (const model of ["chronos_weather", "latest"] as const) {
-      add(model, model + "-v1-" + origin + supplement.model_sha256, supplement.issued_at_jst,
+      add(model, model + "-" + weatherVersion + "-" + origin + supplement.model_sha256, supplement.issued_at_jst,
         supplement.rows.map(row => ({ location_id: row.location_id, target_at_jst: row.target_at_jst, predicted_count: row[model] })));
     }
   }
   if (outlook) {
     for (const [model, field] of [["chronos_snow", "chronos_snow"], ["outlook", "latest"]] as const) {
-      add(model, model + "-v1-" + origin + outlook.snow_model_sha256, outlook.issued_at_jst,
+      add(model, model + "-" + weatherVersion + "-" + origin + outlook.snow_model_sha256, outlook.issued_at_jst,
         outlook.rows.map(row => ({ location_id: row.location_id, target_at_jst: row.target_at_jst, predicted_count: row[field] })));
     }
   }
@@ -214,11 +215,13 @@ export function evaluateDay({ root, cameras, forecast, now = Date.now, onGpuErro
       location_id, target_at_jst: hourStart(day, hour), predicted_count: gpu.predictions[location_id][hour],
     }))));
   }
-  const afternoonModels = ["afternoon_chronos", "afternoon_weather", "afternoon_roof", "afternoon_route"] as const;
+  const noRoutes = afternoon?.adjustment?.model_version === "toyama-afternoon-v2";
+  const afternoonModels = ["afternoon_chronos", "afternoon_weather", "afternoon_roof",
+    ...(noRoutes ? [] : ["afternoon_route"])] as const;
   const afternoonPredictions: Prediction[] = afternoon
     ? afternoon.rows.flatMap(row => afternoonModels.map((model, index) => ({
       location_id: row.location_id, target_at_jst: row.target_at_jst, model,
-      model_version: model + "-v1-" + afternoon.model_sha256,
+      model_version: model + (noRoutes ? "-v2-" : "-v1-") + afternoon.model_sha256,
       predicted_count: row[(["chronos", "weather", "roof", "latest"] as const)[index]],
     }))) : [];
 

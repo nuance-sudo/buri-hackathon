@@ -1,4 +1,4 @@
-"""Freeze the selected rain blend and predict a single day from as-of inputs."""
+"""Legacy LightGBM bundle for reproducing historical backtests only. See chronos_weather for daily use."""
 
 from __future__ import annotations
 

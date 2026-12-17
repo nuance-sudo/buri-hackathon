@@ -241,11 +241,12 @@ async function readDay(directory: string, initial: Document, expectedDay: string
   const matchingSupplement = (artifact: Artifact, earliest: string) =>
     artifact.baseline_sha256 === baseline.content_sha256 && (artifact.primary_model ?? "chronos_mini") === primary &&
     Date.parse(artifact.issued_at_jst) >= Date.parse(earliest);
+  const versionPrefix = weather?.weather_version === "toyama-chronos-weather-v2" ? "chronos-weather-v2-" : "";
   if (weather) {
     if (!matchingSupplement(weather, issued) || weather.gpu_sha256 !== baseline.gpu_sha256) {
       return invalid("Weather supplement does not match the initial forecast");
     }
-    add("weather", "降水・行事版", weather.issued_at_jst, digest(weather.model_sha256),
+    add("weather", "降水・行事版", weather.issued_at_jst, versionPrefix + digest(weather.model_sha256),
       slots(objects(weather.rows), day, locations, "latest"));
   }
   if (outlook) {
@@ -255,7 +256,7 @@ async function readDay(directory: string, initial: Document, expectedDay: string
         (primary === "chronos_base" && outlook.gpu_sha256 !== baseline.gpu_sha256)) {
       return invalid("Outlook does not match the weather supplement");
     }
-    add("outlook", "雨・雪・行事の補正版", outlook.issued_at_jst, digest(outlook.snow_model_sha256),
+    add("outlook", "雨・雪・行事の補正版", outlook.issued_at_jst, versionPrefix + digest(outlook.snow_model_sha256),
       slots(objects(outlook.rows), day, locations, "latest"));
   }
 
@@ -278,7 +279,9 @@ async function readDay(directory: string, initial: Document, expectedDay: string
                     slots(intradayRows, day, locations, "predicted_count", 13))) {
         return invalid("Afternoon predictions do not match their baseline");
       }
-      add("afternoon_route", "当日午後版", afternoon.issued_at_jst, digest(afternoon.model_sha256),
+      const prefix = afternoon.adjustment && document(afternoon.adjustment).model_version === "toyama-afternoon-v2"
+        ? "afternoon-v2-" : "";
+      add("afternoon_route", "当日午後版", afternoon.issued_at_jst, prefix + digest(afternoon.model_sha256),
         slots(afternoonRows, day, locations, "latest", 13));
     }
   }

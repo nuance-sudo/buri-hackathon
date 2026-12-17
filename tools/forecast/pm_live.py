@@ -10,22 +10,18 @@ import math
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-
-import lightgbm as lgb
-import numpy as np
 
 from .afternoon import archived_runs, extend, read_inputs, train
 from .afternoon_run import RUN_HOST, RUN_PATH, read_run
 from .amedas_now import read_morning
 from .morning_weather import Morning, TRAIN, mornings, predict
-from .route_pairs import SITES as ROUTE_SITES, load_pairs, share
-from .route_share import FEATURES, FIT, PARAMS, ROUNDS, allocate, features
 from .site_weights import FIT_FROM, FIT_THROUGH, Fit, apply_alpha, fit as fit_strength, read_inputs as read_strength
 from .weather_obs import JST, read_obsdl
 
-VERSION = "toyama-afternoon-v1"
+VERSION = "toyama-afternoon-v2"
+# The v1 bundle also carried a route model, which is ignored when reading.
+LEGACY_VERSIONS = ("toyama-afternoon-v1",)
 HOURS = range(13, 24)
 SITES = tuple(f"{i:02d}" for i in range(1, 28))
 MAX_RESPONSE = 64 * 1024
@@ -68,37 +64,19 @@ def fit_bundle(args):
     group_alpha = {group: next(alpha for name, _, _, _, alpha in stats.weights(shrink=True)
                                if name == "morning_forecast") for group, stats in grouped.items()}
 
-    route_weather = {}
-    route_rows = [row for row in load_pairs(args.route, weather_by_slot=route_weather)
-                  if FIT[0] <= row.day <= FIT[1]]
-    if not route_rows:
-        raise ValueError("No paired route training forecasts")
-    columns = FEATURES["context"]
-    rows = [features(row, route_weather) for row in route_rows]
-    y = [share(row.actual) for row in route_rows]
-    dataset = lgb.Dataset(matrix(rows, columns), label=y, feature_name=list(columns))
-    route_model = lgb.train(PARAMS, dataset, num_boost_round=ROUNDS)
-
     return {
         "version": VERSION, "sites": SITES,
         "morning": [[*key, *value] for key, value in sorted(prior.items())],
         "forecast": [[list(key), value] for key, value in sorted(factors.items(), key=lambda item: repr(item[0]))],
         "site_alpha": strengths, "group_alpha": group_alpha,
-        "route_model": route_model.model_to_string(), "route_slots": len(route_rows),
-        "training_periods": {"weather": list(map(str, TRAIN)), "strength": list(map(str, (FIT_FROM, FIT_THROUGH))),
-                             "route": list(map(str, FIT))},
+        "training_periods": {"weather": list(map(str, TRAIN)), "strength": list(map(str, (FIT_FROM, FIT_THROUGH)))},
         "source_sha256": {
             **{key: [file_hash(path) for path in getattr(args, key)]
-               for key in ("input", "obsdl", "strength", "route")},
+               for key in ("input", "obsdl", "strength")},
             "ifs_forecasts": {str(day): file_hash(args.runs / f"{day}.json") for day in runs},
         },
         "missing_training_runs": list(map(str, missing)),
-        "versions": {"lightgbm": lgb.__version__, "numpy": np.__version__},
     }
-
-
-def matrix(rows, columns):
-    return np.array([[row[column] for column in columns] for row in rows], dtype=np.float64)
 
 
 def urls(day):
@@ -194,41 +172,11 @@ def weather_rows(bundle, baseline, measured, forecast):
     return rows
 
 
-def apply_routes(bundle, rows, day, measured, forecast):
-    if measured.rain_mm is None:
-        return 0
-    weather = {(day, hour): mm for hour, mm in forecast.items()}
-    columns = FEATURES["context"]
-    # features() consumes only day, hour, morning_mm, forecast_mm and Chronos counts.
-
-    slots, inputs = [], []
-    for hour, mm in forecast.items():
-        pair = [rows[site, hour] for site in ROUTE_SITES]
-        counts = tuple(row["chronos"] for row in pair)
-        if mm is not None and None not in counts and sum(counts) > 0:
-            slot = SimpleNamespace(day=day, hour=hour, forecast_mm=mm, morning_mm=measured.rain_mm, chronos=counts)
-            slots.append(pair)
-            inputs.append(features(slot, weather))
-    if not slots:
-        return 0
-    model = lgb.Booster(model_str=bundle["route_model"])
-    if model.feature_name() != list(columns):
-        raise ValueError("Unexpected route model feature order")
-    results = model.predict(matrix(inputs, columns), num_threads=1)
-    for pair, estimate in zip(slots, results, strict=True):
-        if not math.isfinite(estimate):
-            raise ValueError("Non-finite route share")
-        fraction = min(1., max(0., float(estimate)))
-        for row, count in zip(pair, allocate(tuple(row["roof"] for row in pair), fraction), strict=True):
-            row.update(latest=count, method="route", route_share=fraction)
-    return len(slots)
-
-
 def issue(bundle, request, now=lambda: datetime.now(JST), fetch=receive):
     day = date.fromisoformat(request["day"])
-    if day.isoformat() != request["day"] or day <= max(FIT[1], FIT_THROUGH, TRAIN[1]):
+    if day.isoformat() != request["day"] or day <= max(FIT_THROUGH, TRAIN[1]):
         raise ValueError("Invalid forecast day or model training period overlap")
-    if bundle["version"] != VERSION or tuple(bundle["sites"]) != SITES:
+    if bundle["version"] not in (VERSION, *LEGACY_VERSIONS) or tuple(bundle["sites"]) != SITES:
         raise ValueError("Unexpected afternoon model bundle")
     baseline = load_baseline(request["chronos"])
     start = now().astimezone(JST)
@@ -255,7 +203,6 @@ def issue(bundle, request, now=lambda: datetime.now(JST), fetch=receive):
         raise ValueError("Noon forecast window closed")
     measured, forecast, observations = weather_for(day, issued, receipts)
     rows = weather_rows(bundle, baseline, measured, forecast)
-    route_slots = apply_routes(bundle, rows, day, measured, forecast)
     completed = now().astimezone(JST)
     if completed.date() != day or completed.hour != 12:
         raise ValueError("Noon forecast window closed")
@@ -263,7 +210,7 @@ def issue(bundle, request, now=lambda: datetime.now(JST), fetch=receive):
     return {
         "status": status, "rows": list(rows.values()), "weather_inputs": receipts, "errors": errors,
         "morning": asdict(measured), "observations": observations,
-        "forecast_mm": forecast, "route_slots": route_slots, "model_version": VERSION,
+        "forecast_mm": forecast, "route_slots": 0, "model_version": VERSION,
         "attribution": {"observation": "JMA AMeDAS Toyama 55102",
                         "forecast": "Open-Meteo / ECMWF IFS, CC BY 4.0"},
     }
@@ -272,7 +219,7 @@ def issue(bundle, request, now=lambda: datetime.now(JST), fetch=receive):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     if sys.argv[1:2] == ["train"]:
-        for option in ("input", "obsdl", "strength", "route"):
+        for option in ("input", "obsdl", "strength"):
             parser.add_argument(f"--{option}", required=True, type=Path, nargs="+")
         for option in ("runs", "output"):
             parser.add_argument(f"--{option}", required=True, type=Path)

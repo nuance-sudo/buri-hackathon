@@ -44,8 +44,8 @@ def forecast(history, target_day, locations, predict_medians):
     return result
 
 
-def load_chronos_medians(revision: str):
-    """Load the pinned offline CPU model and return its hourly predictor and metadata."""
+def load_pipeline(revision: str):
+    """Verify the pinned local files before loading a CPU model."""
     if revision == SMALL_REVISION:
         model_id, files = "amazon/chronos-3-small", SMALL_FILES
     elif revision == REVISION:
@@ -66,6 +66,20 @@ def load_chronos_medians(revision: str):
     model = Chronos3Pipeline.from_pretrained(
         str(model_path), device_map="cpu", dtype=torch.float32, local_files_only=True,
     )
+    metadata = {
+        "model": model_id, "revision": revision, "sha256": files,
+        "context_days": CONTEXT_DAYS, "seed": 0, "device": "cpu", "threads": 1,
+        "quantile": 0.5, "dtype": "float32", "cross_learning": False,
+        "context_upsampling": False, "snap_integers": False,
+        "libraries": {name: version(name) for name in ("chronos-forecasting", "transformers", "torch")},
+    }
+    return model, metadata
+
+
+def load_chronos_medians(revision: str):
+    model, metadata = load_pipeline(revision)
+    import torch
+
     median = model.quantiles.index(0.5)
 
     def predict_medians(contexts, horizon):
@@ -77,13 +91,6 @@ def load_chronos_medians(revision: str):
             )
             return [output[0, median].tolist() for output in outputs]
 
-    metadata = {
-        "model": model_id, "revision": revision, "sha256": files,
-        "context_days": CONTEXT_DAYS, "seed": 0, "device": "cpu", "threads": 1,
-        "quantile": 0.5, "dtype": "float32", "cross_learning": False,
-        "context_upsampling": False, "snap_integers": False,
-        "libraries": {name: version(name) for name in ("chronos-forecasting", "transformers", "torch")},
-    }
     return predict_medians, metadata
 
 

@@ -1,13 +1,12 @@
-"""Check the afternoon feature clocks, fallbacks and allocation with synthetic data."""
+"""Check the afternoon feature clocks, fallbacks and bundle versions with synthetic data."""
 
 from datetime import date, datetime, timedelta
 from hashlib import sha256
 import json
 from unittest import TestCase, main
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 from . import pm_live as live
-from .route_share import FEATURES
 
 
 DAY = date(2026, 12, 14)
@@ -53,15 +52,7 @@ def model():
         prior.append([site, "afternoon", "calibrated", [], 1., 80])
         factors.append([[site, True, 2, True], .8])
     return {"version": live.VERSION, "sites": live.SITES, "morning": prior, "forecast": factors,
-            "site_alpha": site_alpha, "group_alpha": {"roof_interior": .5}, "route_model": "fixture"}
-
-
-class Booster:
-    def feature_name(self):
-        return list(FEATURES["context"])
-
-    def predict(self, values, **kwargs):
-        return [.25] * len(values)
+            "site_alpha": site_alpha, "group_alpha": {"roof_interior": .5}}
 
 
 class AfternoonForecastTest(TestCase):
@@ -76,8 +67,7 @@ class AfternoonForecastTest(TestCase):
         self.bundle = model()
 
     def publish(self, now=lambda: NOON):
-        with patch.object(live.lgb, "Booster", return_value=Booster()):
-            return live.issue(self.bundle, self.request, now=now, fetch=self.fetch)
+        return live.issue(self.bundle, self.request, now=now, fetch=self.fetch)
 
     def test_select_known_morning_and_forecast_time_boundaries(self):
         result = self.publish()
@@ -91,7 +81,7 @@ class AfternoonForecastTest(TestCase):
         self.assertEqual(result["weather_inputs"], self.request["weather_inputs"])
         self.fetch.assert_not_called()
 
-    def test_roof_and_route_adjustment_use_forecast_only_and_keep_gaps(self):
+    def test_roof_adjustment_uses_forecast_only_and_keeps_gaps(self):
         result = self.publish()
         rows = {(row["location_id"], row["hour"]): row for row in result["rows"]}
         self.assertEqual(len(rows), 27 * 11)
@@ -100,17 +90,19 @@ class AfternoonForecastTest(TestCase):
         self.assertAlmostEqual(rows["18", 13]["roof"], 89.)
         self.assertIsNone(rows["24", 13]["setting"])
         self.assertAlmostEqual(rows["24", 13]["latest"], 78.)
-        self.assertEqual(rows["08", 13]["latest"], 50.)
-        self.assertEqual(rows["11", 13]["latest"], 150.)
-        self.assertEqual(rows["08", 13]["latest"] + rows["11", 13]["latest"],
-                         rows["08", 13]["roof"] + rows["11", 13]["roof"])
+        for site in ("08", "11"):
+            self.assertEqual(rows[site, 13]["latest"], rows[site, 13]["roof"])
+            self.assertIsNone(rows[site, 13]["route_share"])
         self.assertIsNone(rows["08", 14]["route_share"])
         self.assertIsNone(rows["08", 15]["latest"])
         self.assertIsNone(rows["11", 15]["route_share"])
         self.assertEqual(rows["11", 16]["chronos"], 0.)
-        self.assertEqual(rows["11", 16]["method"], "route")
+        self.assertNotEqual(rows["11", 16]["method"], "route")
+        self.assertEqual(rows["11", 16]["latest"], rows["11", 16]["roof"])
         self.assertTrue(all(rows["20", h]["latest"] is None for h in live.HOURS))
-        self.assertEqual(result["route_slots"], 9)
+        self.assertEqual(result["route_slots"], 0)
+        self.assertEqual(result["model_version"], "toyama-afternoon-v2")
+        self.assertTrue(all(row["route_share"] is None and row["method"] != "route" for row in result["rows"]))
 
     def test_bad_or_late_inputs_do_not_influence_prediction(self):
         self.request["weather_inputs"]["amedas"]["fetched"] = (NOON + timedelta(seconds=1)).isoformat()
@@ -134,8 +126,20 @@ class AfternoonForecastTest(TestCase):
     def test_noon_and_model_training_boundaries(self):
         with self.assertRaisesRegex(ValueError, "noon hour"):
             self.publish(now=lambda: when(13))
-        self.request["day"] = "2026-07-31"
+        self.request["day"] = max(live.FIT_THROUGH, live.TRAIN[1]).isoformat()
         with self.assertRaisesRegex(ValueError, "training period"):
+            self.publish()
+
+    def test_legacy_bundle_ignores_route_model(self):
+        self.bundle.update(version="toyama-afternoon-v1", route_model="fixture", route_slots=5)
+        result = self.publish()
+        self.assertEqual(result["model_version"], "toyama-afternoon-v2")
+        self.assertEqual(result["route_slots"], 0)
+        self.assertTrue(all(row["route_share"] is None for row in result["rows"]))
+
+    def test_unknown_bundle_version_is_rejected(self):
+        self.bundle["version"] = "toyama-afternoon-v3"
+        with self.assertRaisesRegex(ValueError, "Unexpected afternoon model bundle"):
             self.publish()
 
 

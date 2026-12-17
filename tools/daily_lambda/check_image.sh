@@ -39,6 +39,10 @@ with TemporaryDirectory() as folder:
     assert "gpu_sha256" not in initial and "chronos_base" not in initial["models"]
     assert not any(r["model"] == "chronos_base" for r in initial["rows"])
     assert len([r for r in initial["rows"] if r["model"] == primary]) == 648
+    if (directory / "weather-run.json").is_file():
+        assert result["weather"]["weather_version"] == "toyama-chronos-weather-v2"
+        assert result["weather"]["available"] > 0
+        assert (directory / "gold_weather.json").is_file()
     for name in ("gold_weather.json", "gold_outlook.json"):
         if (directory / name).is_file():
             assert json.loads((directory / name).read_bytes())["primary_model"] == primary

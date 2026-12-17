@@ -43,7 +43,7 @@ npm run forecast:daily -- --root .artifacts/passages --watch --through 2027-01-0
 2026 年 12 月 14 日に 18 時の GPU 定期実行を停止した。12 月 14 日分は Chronos-3 Mini で発行済み。新規発行には CPU での動作検証を通過した Small を採用する。AWS では Small を同梱した CPU Lambda イメージで非保存試験を行い、台帳が変わらないことを確認して CPU の定期実行を再開した。[日次運用](forecast-flow.md)
 
 - このソースで新規発行する初回版は、同日の `gpu.json` が保存済みでも Chronos-3 Small を必須とする。初回版の `primary_model` には `chronos_small` を記録し、`chronos_metadata` に CPU 推論の情報を保存する。Small の推論に失敗した回はエラーを記録し、初回版は未発行のままにする。21:10 に未発行だった場合は 22:10 に再試行する。
-- 初回版は前週同時刻、直近 4 週の同曜日同時刻の平均、Small の 3 モデルで、年次行事の対象日は行事補正を加える。降水のブレンド、夜間と予報欠測時の値、雪の倍率、前年行事の加算は初回版の基準モデルを使う。当日版・午後版は、朝に届く前日分の実測を取り込む Small を使う。新しい午後版の発行時に当日版が旧 Mini のままなら発行を見送る。
+- 初回版は前週同時刻、直近 4 週の同曜日同時刻の平均、Small の 3 モデルで、年次行事の対象日は行事補正を加える。降水版の多地点予測、夜間と予報欠測時の値、雪の倍率、前年行事の加算は初回版の基準モデルを使う。当日版・午後版は、朝に届く前日分の実測を取り込む Small を使う。新しい午後版の発行時に当日版が旧 Mini のままなら発行を見送る。
 - 12 月 14 日分など発行済みの版はそのまま保存し、読み取りと実測照合を続ける。過去に Base を採用した版は `models.chronos_base` と `gpu_sha256` を手掛かりに同日の `gpu.json` を照合する。初回版に含めた Base と GPU 保存分は重複計上せず、Base の先行時間は GPU で発行した時刻から計算する。
 
 ### Small のモデルファイル
@@ -69,10 +69,10 @@ SUMS
 
 ## 降水予報付きの更新版
 
-[過去の比較](forecast-study.html#rain)で選んだ [combined の計算](forecast-rain.md) を前日発行で検証する。2026 年 11 月 1 日〜12 月 12 日の共通 18,278 枠では、Chronos と従来の LightGBM の平均に比べ、MAE は 57.73 人から 52.82 人に下がった。これは過去の予報を使った再現実験。今回の運用ではモデルと地点倍率を固定し、実測が届いてから改めて評価する。
+2026 年 12 月 17 日の変更で、降水版は Chronos-3 Small による多地点同時予測と地点別倍率を使う。比較結果と採用理由は [ADR 0008](adr/0008-aws-hackathon.md#日次予測モデルの統一) を参照。[従来の併用版](forecast-rain.md) は過去検証用に残す。
 
 - 初回の人流入力と締切を再現する。[Open-Meteo の気象庁 MSM](https://open-meteo.com/en/docs/single-runs-api) から富山駅周辺の代表点の時間降水量を取得し、前日 15 時、12 時、9 時 JST 初期値の順に利用可能な 1 版を選ぶ。実際に前日中に取得できた値だけを使う。時台の終わりに対応する値を使い、1 mm 以上はモデル入力では 1 とする。降水確率とは異なる。
-- 05〜23 時台は Chronos と従来の LightGBM の平均を過去の地点別の降水反応に応じて増減し、気象付き LightGBM の予測と平均する。平日・休日、時刻、52 週前の人流、過去 42 日分の予報別の人流も使う。運用開始後の予報履歴は対象日の 2 日前までの保存済み予報を使う。降雪・積雪と当日の気象・屋根・経路補正は、[追加版](forecast-flow.md)に分けて保存する。
+- 05〜23 時台の降水予報がある枠では、有効な履歴のある地点を一つの多変量系列として推論する。28 日分の人流は対象日の 2 日前まで。曜日番号・土日祝フラグ・時間降水量の予報は人流の履歴に加え、発行日と対象日の 48 時間にも指定する。発行日の降水には、その前日中に保存済みの予報だけを使う。欠測はゼロに置換しない。後半 24 時間の中央値に、[過去の降水反応から求めた倍率](forecast-rain.md) を掛ける。雪と行事は[追加版](forecast-flow.md)で扱う。
 - `chronos_weather` は 0〜4 時台と予報欠測の枠で Chronos 単体を維持する。人流の予測不能は空欄を維持する。`latest` は年次行事の対象地点・時台だけ行事補正を優先し、それ以外は `chronos_weather` を使う。二重に補正しない。
 - 予報原本は対象日ディレクトリの `weather-run.json`、更新版は `gold_weather.json` に一度だけ保存する。更新版には実際の発行時刻、初回版・モデル・予報のハッシュ、各枠の採用方法が入る。先行時間も更新版の発行時刻から数える。年次版を含め、初回版を上書きしない。
 - 全版の予報が未着なら `weather.status=no_forecast`。通信・推論の失敗は `errors` に残る。初回版は保持し、同じ日の次の実行で更新版を再試行する。更新版がなければ行事対象には `chronos_event`、通常時には初回版の `primary_model` に対応する行を参照する。旧版で指定がない場合は `chronos_mini` を使う。破損した更新版がある場合は照合を止め、S3 の検証済みの版から復旧する。
@@ -80,20 +80,20 @@ SUMS
 
 ### 気象モデルの準備
 
-[学習用 CSV と予報版の台帳](forecast-rain.md#予報版と入力)、年次人流の NPZ（連続日付の dates、日付 × 地点番号順 × 24 時間の flow）、除外する地点日の CSV（observed_date_jst、location_id）、[内閣府の祝日 CSV](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html) を用意する。Python 3.13、LightGBM 4.7.0、pandas 2.3.3、NumPy 2.2.6 を使用。モデルを用意しなければ従来どおり気象の通信・計算を行わない。
+[人流の CSV と予報版の台帳](forecast-rain.md#予報版と入力)、[内閣府の祝日 CSV](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html) を用意する。係数の準備には Python 3.13、pandas 2.3.3、NumPy 2.2.6 を使用。日次の降水版は初回版と同じ `CHRONOS_PYTHON` と重みを使う。係数ファイルがなければ降水予報を取得せず、初回版を維持する。
 
 ```sh
 export RAIN_PYTHON=python3
 mkdir -p .artifacts/passages/day-ahead
-"$RAIN_PYTHON" -m tools.forecast.rain_daily train \
+"$RAIN_PYTHON" -m tools.forecast.prepare_weather \
   --input input.csv --rain rain.csv --rain-ledger rain.runs.json \
-  --flow flow.npz --flow-quality excluded.csv --holidays cabinet-holidays.csv \
+  --holidays cabinet-holidays.csv \
   --first 2026-12-14 --last 2027-01-09 --cutoff 2026-12-12 \
   --output .artifacts/passages/day-ahead/weather-model.json
-"$RAIN_PYTHON" -m unittest tools.forecast.test_rain_daily tools.forecast.test_rain_model tools.forecast.test_rain_blend
+"$RAIN_PYTHON" -m unittest tools.forecast.test_prepare_weather tools.forecast.test_pm_live
 ```
 
-この学習処理は登録前に 1 回だけ実行する。LightGBM の学習期間は 2026 年 2 月 1 日から 12 月 12 日まで。Chronos-3 Small の重みは固定して CPU Lambda イメージに同梱する。気象モデルは台帳と一緒に ZIP に入れ、Lambda でも同じ予測処理を使う。単発の非保存試験ではモデルと保存済みの予報原本のみを気象入力として渡し、新規に推論する。原本がなければ外部には取りに行かない。
+係数は対象期間の初日より 2 日以上前を締切に一度だけ計算し、運用中は固定する。出力先は新規ファイルを指定する。新形式は `toyama-chronos-weather-v2`。既存の `toyama-rain-combined-v1` も読める。旧形式の木モデル・過去の人流・前年ラグは使用しない。過去の予報は発行時の台帳を優先し、保存がなければ締切までの同梱履歴を使用する。新しい降水版には `weather_version` と設定ファイルのハッシュを保存する。発行済みの旧版はそのまま保つ。
 
 ## 年次行事の翌日予測
 
@@ -182,7 +182,9 @@ make verify
 
 ## 東京への配備と停止
 
-[CloudFormation テンプレート](../tools/daily_lambda/daily.yaml) は CPU 版 3,008 MB、タイムアウト 600 秒。EventBridge Scheduler は 01:10、03:10、08:10、12:10、21:10、22:10 JST。配備時は無効。Scheduler からの送信失敗は最大 1 回再試行、関数エラーの非同期再試行は 0 回。失敗時はキューに残り、SQS と CloudWatch Logs の保持は 7 日間。メール通知は設定しない。
+[CloudFormation テンプレート](../tools/daily_lambda/daily.yaml) は CPU 版 3,008 MB、タイムアウト 600 秒。EventBridge Scheduler は 01:10、03:10、08:10、12:10、21:10、22:10 JST。初回配備時は無効。Scheduler からの送信失敗は最大 1 回再試行、関数エラーの非同期再試行は 0 回。失敗時はキューに残り、SQS と CloudWatch Logs の保持は 7 日間。メール通知は設定しない。
+
+既存の稼働環境でイメージだけを更新するときは、定期実行と重ならない時間を選ぶ。元のイメージのダイジェストと台帳の版を控え、既存テンプレートと `ImageUri` 以外のパラメーターを維持する。CloudFormation の変更セットが `Forecast` のコード更新だけで、置換なしと確認して適用する。下記の初回登録は省き、単発試験と台帳の版の照合を行う。失敗時は元のダイジェストに戻す。v1 の係数ファイルはそのまま使用できる。
 
 1. 対象アカウントと東京の認証を確認する。同一アカウント・リージョンの非公開 ECR にイメージを push し、タグから取得したダイジェストを ImageUri として固定する。[Lambda の ECR 読み取り権限](https://docs.aws.amazon.com/lambda/latest/dg/images-create.html#images-create-permissions) を対象リポジトリで確認する。自動追加を使う場合、配備者には GetRepositoryPolicy と SetRepositoryPolicy も必要。
 2. 下記の例は最終予測対象日を 1 月 9 日、最終照合日を 1 月 12 日に固定する。ローカル監視の更新処理と重ならないように、最新の台帳から新規の seed.zip を作る。非公開・暗号化・版管理ありの S3 に初回だけ登録する。台帳を初期化し直さない。

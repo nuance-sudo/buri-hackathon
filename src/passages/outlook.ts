@@ -236,6 +236,7 @@ function readIntraday(root: string, day: string, id?: string) {
 }
 
 interface Afternoon {
+  adjustment?: { model_version?: string };
   day: string; issued_at_jst: string; intraday_sha256: string; model_sha256: string;
   rows: (AfternoonRow & { target_at_jst: string })[];
 }

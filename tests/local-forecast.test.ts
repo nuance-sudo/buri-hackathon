@@ -85,6 +85,17 @@ describe("local forecast", () => {
     expect(forecast.sites[0].predictions.prior_week).toEqual(hours.map(() => 0));
   });
 
+  it("distinguishes joint weather forecasts even with a reused settings digest", async () => {
+    const baseline = seal(initial());
+    await save(root, "gold_forecast.json", baseline);
+    const weather = { day, issued_at_jst: issued, baseline_sha256: baseline.content_sha256,
+      model_sha256: "a".repeat(64), rows: latestRows(8) };
+    await save(root, "gold_weather.json", seal(weather));
+    expect((await readLocalForecast(root)).days[0].models[0].version).toBe(weather.model_sha256);
+    await save(root, "gold_weather.json", seal({ ...weather, weather_version: "toyama-chronos-weather-v2" }));
+    expect((await readLocalForecast(root)).days[0].models[0].version).toBe("chronos-weather-v2-" + weather.model_sha256);
+  });
+
   it("validates adopted Base against the GPU source", async () => {
     const base = baseOnly(21);
     const body = initial();

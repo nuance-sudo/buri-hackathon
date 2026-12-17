@@ -288,12 +288,17 @@ describe("operational outlook supplements", () => {
     expect(readAfternoon(root, day)).toBeUndefined();
   });
 
-  it("evaluates Base with its own lead time and afternoon methods only on 13–23 JST", async () => {
+  it.each([1, 2])("evaluates Base and only the published afternoon v%i methods", async version => {
     vi.mocked(readGpu).mockReturnValue(gpuFixture({}));
     await publishNight();
     issueOutlook(root, day, now, true, snow);
     await publishNoon();
-    issueAfternoon(root, day, cameras, now, true, afternoon);
+    issueAfternoon(root, day, cameras, now, true, (model, input) => {
+      const result = afternoon(model, input);
+      if (version === 1) return result;
+      return { ...result, model_version: "toyama-afternoon-v2",
+        rows: result.rows.map(r => ({ ...r, latest: r.roof })) };
+    });
     const actualAt = "2026-12-15T01:10:00+09:00";
     receive(day, actualAt, 120);
     const result = evaluateDay({ root, cameras, forecast: baseline(), now: () => Date.parse(actualAt) });
@@ -303,8 +308,11 @@ describe("operational outlook supplements", () => {
     expect(summary.by_model.chronos_base.all_24.mae).toBe(2);
     expect(summary.by_model.chronos_snow.all_24.predicted).toBe(24);
     expect(details.rows.find((r: { model: string }) => r.model === "chronos_base").lead_minutes).toBe(349);
-    expect(summary.afternoon_13_23.by_model.afternoon_route).toMatchObject({ slots: 22, matched: 11, mae: 16 });
-    expect(details.afternoon_rows).toHaveLength(22 * 4);
+    const pm = summary.afternoon_13_23.by_model;
+    expect(pm.afternoon_roof).toMatchObject({ slots: 22, matched: 11, mae: 17 });
+    if (version === 1) expect(pm.afternoon_route).toMatchObject({ slots: 22, matched: 11, mae: 16 });
+    else expect(pm.afternoon_route).toBeUndefined();
+    expect(details.afternoon_rows).toHaveLength(22 * (version === 1 ? 4 : 3));
     expect(details.afternoon_rows[0].lead_minutes).toBe(50);
     expect(summary.by_model.afternoon_route).toBeUndefined();
   });
