@@ -29,6 +29,7 @@
     "urban-structure:contracts": "node dist/static-features/urban-structure/cli.js contracts",
     "urban-structure:build": "node dist/static-features/urban-structure/cli.js build",
     "urban-structure:verify": "node dist/static-features/urban-structure/cli.js verify",
+    "forecast:attributes": "node dist/passages/attribute-study-cli.js",
     "forecast:daily": "node dist/passages/daily-cli.js",
     "forecast:today": "node dist/passages/today-cli.js",
     "passages": "node dist/passages/cli.js"

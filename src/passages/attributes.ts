@@ -12,6 +12,7 @@ const groupsByDimension = {
 } as const;
 
 export const ageLabels = groupsByDimension.age.map(([, label]) => label);
+export const sexLabels = groupsByDimension.sex.map(([, label]) => label);
 
 export interface Day {
   date: string;
@@ -78,6 +79,10 @@ function summarizeDay(
 
 function supportsGroups(locationId: string, flag: boolean | null) {
   return flag !== false && locationId !== "06" && locationId !== "07";
+}
+
+export function attributeHour(date: string, row: PedestrianCount | undefined, dimension: Dimension, supported: boolean) {
+  return summarizeDay(date, row ? [row] : [], 1, dimension, !!row && supportsGroups(row.locationId, supported));
 }
 
 // Validate each hour independently, including duplicates, before projecting a map or chart.
