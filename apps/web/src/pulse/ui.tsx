@@ -3,9 +3,7 @@ import type { ReactNode } from "react";
 const icons: Record<string, ReactNode> = {
   trend: <path d="M3 18 10 11l4 4 7-9m-6 0h6v6" />,
   pulse: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5.5" /><circle cx="12" cy="12" r="2" /></>,
-  heat: <path d="M13 2c2 5-3 6-2 9 1 1 3 0 4-2 3 3 5 6 3 9-3 5-11 5-14 0-2-4 1-7 3-10 0 3 1 4 2 4 0-4 3-6 4-10Z" />,
   difference: <><path d="M19 10c0 5-7 11-7 11s-7-6-7-11a7 7 0 1 1 14 0Z" /><circle cx="12" cy="10" r="2" /></>,
-  columns: <path d="M3 21h18M5 21V11h3v10m3 0V4h3v17m3 0v-8h3v8" />,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v5m10-5v5M3 11h18" /></>,
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2" /></>,
   snow: <path d="M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4-1-1-4M17 19l-1-4 4-1M4 14l4 1-1 4M17 5l-1 4 4 1" />,

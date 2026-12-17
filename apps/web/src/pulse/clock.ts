@@ -1,15 +1,22 @@
-export type PlaybackMode = "fixed" | "playing" | "paused";
-export const durations = [20, 30, 60, 180] as const;
+export type PlaybackMode = "playing" | "paused";
+export const durations = ["realistic", 20, 30, 60, 180] as const;
 export type Duration = typeof durations[number];
-export const defaultDuration: Duration = 30;
+export const defaultDuration: Duration = "realistic";
 
-// Service time in seconds since midnight. Fixed mode loops inside the selected hour.
+function spanSeconds(first: number) {
+  return (24 - first) * 3600;
+}
+
+export function loopDuration(first: number, duration: Duration) {
+  return duration === "realistic" ? spanSeconds(first) / 12 : duration;
+}
+
 export function advance(seconds: number, ms: number, mode: PlaybackMode, first: number, duration: Duration) {
   if (mode === "paused") return seconds;
-  const start = mode === "fixed" ? Math.floor(seconds / 3600) * 3600 : first * 3600;
-  const span = mode === "fixed" ? 3600 : 86400 - start;
-  const rate = mode === "fixed" ? 12 : span / duration;
-  return start + (seconds - start + ms * rate / 1000) % span;
+  const start = first * 3600;
+  const span = spanSeconds(first);
+  const rate = span / loopDuration(first, duration);
+  return start + (Math.max(0, seconds - start) + ms * rate / 1000) % span;
 }
 
 export function timeText(seconds: number) {

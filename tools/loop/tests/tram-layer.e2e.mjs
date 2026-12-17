@@ -24,7 +24,7 @@ async function expectPopupInMap(popup, map) {
   }).toEqual({ top: true, bottom: true, left: true, right: true });
 }
 
-test("shows scheduled TRAM service and straight-line access with no external traffic", async ({ page }, info) => {
+test("always shows scheduled TRAM service and stop information with no external traffic", async ({ page }, info) => {
   test.setTimeout(60_000);
   const traffic = { external: [], console: [], httpErrors: [] };
   page.on("console", (entry) => { if (entry.type() === "error") traffic.console.push(entry.text()); });
@@ -45,8 +45,6 @@ test("shows scheduled TRAM service and straight-line access with no external tra
   const tram = page.locator(".tram-panel");
   const stop = map.locator('[data-tram-stop="SYN_STOP_01"]');
   await expect(map).toHaveAttribute("data-map-ready", "true", { timeout: 12_000 });
-  await expect(map).toHaveAttribute("data-tram", "on");
-  await expect(map).toHaveAttribute("data-tram-mode", "density");
   await expect(map).toHaveAttribute("data-tram-validity", "valid");
   await expect(map.locator("[data-location]")).toHaveCount(3);
   await expect(stop).toContainText("2本/時");
@@ -60,19 +58,8 @@ test("shows scheduled TRAM service and straight-line access with no external tra
   await tram.scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("tram-density.png") });
 
-  await tram.getByRole("button", { name: "系統別カラー" }).click();
-  await expect(map).toHaveAttribute("data-tram-mode", "systems");
-  await expect(tram.getByRole("list", { name: "系統色の凡例" })).toContainText("幹線");
-  await page.screenshot({ path: info.outputPath("tram-systems.png") });
-  await tram.getByRole("button", { name: "ダイヤ密度グロー" }).click();
-  await expect(map).toHaveAttribute("data-tram-mode", "density");
-  const show = tram.getByRole("checkbox", { name: "路面電車（TRAM）を表示" });
-  await show.uncheck();
-  await expect(map).toHaveAttribute("data-tram", "off");
-  await expect(stop).toHaveCount(0);
-  await show.check();
-  await expect(map).toHaveAttribute("data-tram", "on");
-
+  await expect(tram.getByRole("checkbox")).toHaveCount(0);
+  await expect(tram.getByRole("button")).toHaveCount(0);
   await stop.click();
   const popup = map.locator(".tram-stop-popup");
   const popupFrame = map.locator(".maplibregl-popup:has(.tram-stop-popup)");
@@ -104,30 +91,6 @@ test("shows scheduled TRAM service and straight-line access with no external tra
   await map.getByRole("button", { name: "全地点フィット" }).click();
   await expect(stop).toContainText("0本/時");
   await expect(stop).toHaveAttribute("data-schedule", "zero");
-
-  await map.locator('[data-location="SYN_CAM_01"]').click();
-  const drawer = page.getByRole("complementary", { name: "地点詳細" });
-  await expect(drawer.locator(".tram-summary")).toContainText("111.2 m");
-  await drawer.getByRole("button", { name: "電車アクセスを開く" }).click();
-  await expect(drawer.getByRole("tab", { name: "電車アクセス" })).toHaveAttribute("aria-selected", "true");
-  await expect(drawer.getByRole("heading", { name: "最寄り電停（直線距離）" })).toBeVisible();
-  for (const name of ["直線距離", "徒歩目安", "予定発車", "半径 250m"]) {
-    await expect(drawer.getByRole("columnheader", { name })).toBeVisible();
-  }
-  const nearest = drawer.locator("tbody tr").first();
-  await expect(nearest).toContainText("111.2 m");
-  await expect(nearest).toContainText("約 1.4 分");
-  await expect(nearest).toContainText("0本/時");
-  await expect(nearest).toContainText("圏内");
-  await page.screenshot({ path: info.outputPath("tram-access.png") });
-  await nearest.getByRole("cell", { name: "111.2 m", exact: true }).click();
-  await expect(popup).toContainText("12:00 JST · 予定 0本/時");
-  await expectPopupInMap(popupFrame, map);
-  await map.locator(".maplibregl-popup-close-button").click();
-  const accessLine = tram.getByRole("checkbox", { name: "最寄り電停への直線アクセス線" });
-  await expect(map).toHaveAttribute("data-tram-access", "off");
-  await accessLine.check();
-  await expect(map).toHaveAttribute("data-tram-access", "on");
 
   await page.getByRole("button", { name: "平日平均" }).click();
   await expect(tram.locator(".tram-reference")).toHaveText("参照 2026-05-01（平日予定）");

@@ -23,16 +23,6 @@ export function mapCamera(sites: readonly Site[]) {
   return { center, bounds };
 }
 
-export function metersRing([lon, lat]: Position, radius: number, sides = 64): Position[] {
-  const dx = radius / (111_320 * Math.cos(lat * Math.PI / 180));
-  const dy = radius / 110_574;
-  const ring: Position[] = Array.from({ length: sides }, (_, index) => {
-    const angle = index * Math.PI * 2 / sides;
-    return [lon + dx * Math.cos(angle), lat + dy * Math.sin(angle)];
-  });
-  return [...ring, ring[0]];
-}
-
 export function meshRing(lon: number, lat: number): Position[] {
   // JIS X 0410 quarter mesh: 11.25 arcseconds longitude, 7.5 arcseconds latitude.
   const dx = 11.25 / 7200;

@@ -30,8 +30,8 @@ describe("PULSE presentation", () => {
   });
 
   it("resolves the basemap by query, configuration and source, with an offline style", () => {
-    expect(initialBasemap("gsi-pale", "gsi-photo", true)).toBe("gsi-pale");
-    expect(initialBasemap("typo", "gsi-pmtiles-dark", true)).toBe("gsi-pmtiles-dark");
+    expect(initialBasemap("gsi-pale", "gsi-photo", true)).toBe("gsi-photo");
+    expect(initialBasemap("typo", "gsi-pmtiles-dark", true)).toBe("offline-grid");
     expect(initialBasemap(null, "auto", true)).toBe("offline-grid");
     expect(initialBasemap(null, undefined, false)).toBe("city-3d");
     expect(initialBasemap(null, "auto", false)).toBe("city-3d");
@@ -39,9 +39,6 @@ describe("PULSE presentation", () => {
     expect(initialBasemap("gsi-photo", "city-3d", false)).toBe("gsi-photo");
     expect(initialBasemap(null, undefined, true)).toBe("offline-grid");
     expect(JSON.stringify(mapStyle("offline-grid", [12.34, -23.45], true))).not.toMatch(/https?:|pmtiles:|glyphs/);
-    expect(mapStyle("gsi-pmtiles-dark", [137.21, 36.69], true).layers).toContainEqual(expect.objectContaining({
-      type: "fill-extrusion", "source-layer": "BldA", paint: expect.objectContaining({ "fill-extrusion-height": 10 }),
-    }));
   });
 
   it("derives a camera for arbitrary fixture coordinates and computes the JIS quarter-mesh dimensions", () => {

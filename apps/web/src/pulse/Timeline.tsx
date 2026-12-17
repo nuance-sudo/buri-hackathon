@@ -6,7 +6,6 @@ import { Segment } from "./ui.js";
 import { summarizeTramTimeline } from "../tram/analysis.js";
 import type { TramFeed } from "../tram/analysis.js";
 
-const ticks = [0, 3, 5, 8, 12, 15, 18, 21, 23];
 const CHART_H = 122;
 const PAD_L = 48;
 const PAD_R = 24;
@@ -16,7 +15,7 @@ const PLOT_BOT = 96;
 export function Timeline({ ageLabel, sites, slots, weather, hour, first, setHour, setFirst, tram }: {
   ageLabel?: string; sites: readonly Location[]; slots: Parameters<typeof totalAt>[1]; weather?: readonly WeatherHour[];
   hour: number; first: 0 | 5; setHour: (hour: number) => void; setFirst: (hour: 0 | 5) => void;
-  tram: { feed: TramFeed; network?: TramNetwork; stops: readonly Location[]; reference?: string; show: boolean };
+  tram: { feed: TramFeed; network?: TramNetwork; stops: readonly Location[]; reference?: string };
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(720);
@@ -50,6 +49,8 @@ export function Timeline({ ageLabel, sites, slots, weather, hour, first, setHour
   const ceiling = Math.ceil(rawMax / unit) * unit;
 
   const plotW = Math.max(160, width - PAD_L - PAD_R);
+  const ticks = plotW >= 480 ? [0, 3, 5, 8, 12, 15, 18, 21, 23]
+    : first === 0 ? [0, 6, 12, 18, 23] : [5, 10, 15, 19, 23];
   const x = (h: number) => PAD_L + ((h - first) / (23 - first)) * plotW;
   const y = (value: number) => PLOT_BOT - (value / ceiling) * (PLOT_BOT - PLOT_TOP);
   const currentX = x(hour);
@@ -73,7 +74,7 @@ export function Timeline({ ageLabel, sites, slots, weather, hour, first, setHour
           <div className="timeline-legend">
             {areas.map(({ area, color }) => <span key={area}><i style={{ background: color }} />{areaName(area)}人流</span>)}
             <span><i className="rain-key" />降水量</span>
-            {tram.show && <span><i className="tram-key" />電車予定</span>}
+            <span><i className="tram-key" />電車予定</span>
           </div>
         </header>
         <div className="wave-host" ref={hostRef}>
@@ -83,7 +84,7 @@ export function Timeline({ ageLabel, sites, slots, weather, hour, first, setHour
             viewBox={`0 0 ${width} ${CHART_H}`}
             className="wave"
             role="img"
-            aria-label={tram.show ? "エリア別の時間帯別人流、降水量、電車予定発車本数" : "エリア別の時間帯別人流と降水量"}
+            aria-label="エリア別の時間帯別人流、降水量、電車予定発車本数"
             onClick={handleChartClick}
           >
             {[0, ceiling / 2, ceiling].map((value) => (
@@ -99,7 +100,7 @@ export function Timeline({ ageLabel, sites, slots, weather, hour, first, setHour
               </g>
             ))}
             <rect x={currentX - 4} y={PLOT_TOP} width={8} height={PLOT_BOT - PLOT_TOP} rx={2} className="wave-band" />
-            {tram.show && schedule.counts.map((count, index) => count !== null && (
+            {schedule.counts.map((count, index) => count !== null && (
               <line key={index} className="wave-tram" x1={x(first + index)} x2={x(first + index)} y1={PLOT_BOT}
                 y2={PLOT_BOT - Math.max(1, 28 * count / Math.max(1, schedule.maxCount))}>
                 <title>{hourLabel(first + index)} GTFS 予定発車 {count}本/時</title>
@@ -135,7 +136,7 @@ export function Timeline({ ageLabel, sites, slots, weather, hour, first, setHour
             ))}
             <line x1={currentX} x2={currentX} y1={22} y2={PLOT_BOT} className="wave-cursor" />
             <rect className="time-pill" x={pillX} y={2} width={pillW} height={20} rx={5} />
-            <text className="time-text" x={pillX + pillW / 2} y={16} textAnchor="middle">{hourLabel(hour)} JST</text>
+            <text className="time-text" x={pillX + pillW / 2} y={16} textAnchor="middle">{hour}時台 JST</text>
           </svg>
         </div>
         <div className="time-controls">
@@ -165,7 +166,7 @@ export function Timeline({ ageLabel, sites, slots, weather, hour, first, setHour
           <span>{ageLabel ? "集計対象外" : "欠測地点"}<small>選択時刻</small></span>
           <strong>{totalAt(sites, slots, hour).missing}<small> 地点</small></strong>
         </div>
-        {tram.show && <div className="tram-gauge">
+        <div className="tram-gauge">
           <span>市内電車
             <small>{schedule.representativeName ? `${schedule.representativeName} · 予定` : "予定"}</small>
             {schedule.loopName && <small>{schedule.loopName} {schedule.loopCount ?? "—"}本/時</small>}
@@ -173,7 +174,7 @@ export function Timeline({ ageLabel, sites, slots, weather, hour, first, setHour
           </span>
           <strong>{schedule.count ?? "—"}<small>{schedule.count !== null ? " 本/時" :
             tram.feed.validityStatus === "outside_feed_validity" ? " 有効版なし" : " データなし"}</small></strong>
-        </div>}
+        </div>
       </div>
     </section>
   );

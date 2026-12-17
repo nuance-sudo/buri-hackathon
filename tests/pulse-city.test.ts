@@ -13,7 +13,7 @@ describe("PULSE city background", () => {
     expect(city.sources).toEqual({ city: expect.objectContaining({ type: "geojson", data: asset }) });
     expect(city.layers.map(layer => layer.id)).toEqual(["background", "city-parks", "city-water", "city-channels", "city-roads", "city-buildings"]);
     expect(city.layers.at(-1)).toMatchObject({ type: "fill-extrusion", paint: { "fill-extrusion-height": ["get", "h"] } });
-    for (const mode of ["offline-grid", "gsi-photo", "gsi-pale", "gsi-pmtiles-dark"] as const) {
+    for (const mode of ["offline-grid", "gsi-photo"] as const) {
       expect(JSON.stringify(mapStyle(mode, center, true, asset))).not.toContain(asset);
     }
   });

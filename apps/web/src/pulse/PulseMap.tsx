@@ -5,7 +5,6 @@ import { CityMotion } from "./CityMotion.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as maplibre from "maplibre-gl";
 import type { ExpressionSpecification, GeoJSONSource, LayerSpecification } from "maplibre-gl";
-import { Protocol } from "pmtiles";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import type { Location, TramNetwork } from "../../../../src/contracts/models.js";
@@ -13,18 +12,17 @@ import { diffColor, observationLabel, observationState, rateLabel, shortName, si
 import { BASEMAPS, mapStyle, photoPaint } from "./basemaps.js";
 import type { Basemap } from "./basemaps.js";
 import type { DayEventEntry } from "./Calendar.js";
-import { areaCamera, mapCamera, metersRing, type MapFocus } from "./geometry.js";
+import { areaCamera, mapCamera, type MapFocus } from "./geometry.js";
 import type { Position } from "./geometry.js";
 import { Icon } from "./ui.js";
 import { densityColorHex, straightLineRing } from "../tram/analysis.js";
-import type { TramFeed, TramMode } from "../tram/analysis.js";
-import type { AccessStop } from "../tram/TramAccessTab.js";
+import type { TramFeed } from "../tram/analysis.js";
 import { TRAM_SOURCES, tramFeatures, tramLayers } from "../tram/map-layers.js";
 import { tramStopPopup } from "../tram/stop-popup.js";
 
 declare const __CITY_ASSET__: string;
 
-export type Mode = "pulse" | "heat" | "difference" | "columns";
+export type Mode = "pulse" | "difference";
 export type Sample = { ageLabel?: string; quality?: string; site: Location; value: number | null; change: { delta: number | null; rate: number | null } };
 
 const empty = { type: "FeatureCollection", features: [] } as const;
@@ -84,7 +82,6 @@ function keepPopupInFrame(map: maplibre.Map, popup: maplibre.Popup) {
 
 const positive: ExpressionSpecification = ["==", ["get", "status"], "positive"];
 const missing: ExpressionSpecification = ["==", ["get", "status"], "missing"];
-const zeroOrMissing: ExpressionSpecification = ["!", positive];
 
 // Well-spaced Toyama landmarks stay prioritized so visible badges stay stable across hours.
 const STABLE_PRIORITY: readonly string[] = ["07", "09", "01", "12", "14", "17", "19", "22", "26", "05"];
@@ -95,14 +92,6 @@ const overlays: LayerSpecification[] = [
     "line-color": "#94f4d9", "line-width": 2, "line-dasharray": [4, 2],
   } },
   ...tramLayers,
-  { id: "flow-heat", type: "heatmap", source: "heat", paint: {
-    "heatmap-weight": ["get", "weight"], "heatmap-radius": 42, "heatmap-intensity": 1.35, "heatmap-opacity": 0.90,
-    "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(0,0,0,0)",
-      0.15, "#1b5485", 0.38, "#2fbec5", 0.68, "#f1d78f", 1, "#ff906b"],
-  } },
-  { id: "flow-columns", type: "fill-extrusion", source: "columns", paint: {
-    "fill-extrusion-color": ["get", "color"], "fill-extrusion-height": ["get", "height"], "fill-extrusion-opacity": 0.92,
-  } },
   { id: "pulse-glow", type: "circle", source: "pulse-sites", filter: ["all", ["==", ["get", "mode"], "pulse"], positive], paint: {
     "circle-radius": ["+", ["get", "ringRadius"], 7],
     "circle-color": ["get", "color"],
@@ -125,13 +114,6 @@ const overlays: LayerSpecification[] = [
     "circle-stroke-width": ["case", positive, 1.2, 2],
     "circle-stroke-color": ["case", missing, "#b4bec6", "#132630"],
   } },
-  { id: "heat-sites", type: "circle", source: "pulse-sites", filter: ["==", ["get", "mode"], "heat"], paint: {
-    "circle-radius": ["case", positive, 3.2, 5],
-    "circle-color": ["case", positive, "#d9f1ee", "#4c81f2"],
-    "circle-opacity": ["case", missing, 0, 1],
-    "circle-stroke-width": ["case", positive, 1, 2],
-    "circle-stroke-color": ["case", missing, "#b4bec6", "#132630"],
-  } },
   { id: "diff-sites", type: "circle", source: "pulse-sites", filter: ["==", ["get", "mode"], "difference"], paint: {
     "circle-radius": ["case", ["==", ["get", "diffStatus"], "missing"], 5, ["get", "diffRadius"]],
     "circle-color": ["get", "diffColor"],
@@ -139,26 +121,11 @@ const overlays: LayerSpecification[] = [
     "circle-stroke-width": 1.6,
     "circle-stroke-color": ["case", ["==", ["get", "diffStatus"], "missing"], "#b4bec6", "#132630"],
   } },
-  { id: "columns-ground", type: "circle", source: "pulse-sites", filter: ["all", ["==", ["get", "mode"], "columns"], zeroOrMissing], paint: {
-    "circle-radius": 5,
-    "circle-color": "#4c81f2",
-    "circle-opacity": ["case", missing, 0, 1],
-    "circle-stroke-width": 2,
-    "circle-stroke-color": ["case", missing, "#b4bec6", "#132630"],
-  } },
 ];
 
-const CLICK_LAYERS = ["pulse-core", "pulse-ring", "diff-sites", "heat-sites", "flow-columns", "columns-ground"];
+const CLICK_LAYERS = ["pulse-core", "pulse-ring", "diff-sites"];
 
 maplibre.setWorkerUrl(workerUrl);
-
-let protocolRegistered = false;
-function registerPmtiles() {
-  if (protocolRegistered) return;
-  const protocol = new Protocol();
-  maplibre.addProtocol("pmtiles", protocol.tile);
-  protocolRegistered = true;
-}
 
 interface Props {
   crowd?: Crowd;
@@ -166,7 +133,6 @@ interface Props {
   sites: readonly Location[];
   samples: readonly Sample[];
   mode: Mode;
-  tilted: boolean;
   reduced: boolean;
   maxValue: number;
   basemap: Basemap;
@@ -180,16 +146,11 @@ interface Props {
   synthetic: boolean;
   readingKind?: "予測" | "実測" | "予測差";
   tram: {
-    show: boolean;
-    mode: TramMode;
     stops: readonly Location[];
     network?: TramNetwork;
     feed: TramFeed;
     date: string;
     hour: number;
-    access?: readonly AccessStop[];
-    accessRadius: number;
-    focus?: { stop: Location; key: number };
   };
 }
 
@@ -294,10 +255,9 @@ function drawerShift(map: maplibre.Map) {
 }
 
 export function PulseMap(props: Props) {
-  const { sites, samples, mode, tilted, reduced, maxValue, basemap, setBasemap, primary,
+  const { sites, samples, mode, reduced, maxValue, basemap, setBasemap, primary,
     comparisonId, radius, activeEvents, focusPoint, selectSite, synthetic, readingKind, tram } = props;
-  const [weatherOn, setWeatherOn] = useState(true);
-  const effect = weatherOn && !synthetic ? props.weather : noWeather;
+  const effect = synthetic ? noWeather : props.weather;
   const lighting = useMemo(() => weatherLighting(tram.hour, effect), [tram.hour, effect]);
   const styleHour = useRef(tram.hour);
   styleHour.current = tram.hour;
@@ -323,12 +283,11 @@ export function PulseMap(props: Props) {
 
   useEffect(() => {
     if (!host.current) return;
-    registerPmtiles();
     const initial = areaCamera(sites, "1") ?? areaCamera(sites, sites[0].areaId);
     let instance: maplibre.Map;
     try {
       instance = new maplibre.Map({
-        container: host.current, ...initial, pitch: 0, maxPitch: 62,
+        container: host.current, ...initial, pitch: 48, minPitch: 48, maxPitch: 48, touchPitch: false, pitchWithRotate: false,
         attributionControl: false, fadeDuration: 0, renderWorldCopies: false,
         canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true, failIfMajorPerformanceCaveat: false },
       });
@@ -349,7 +308,7 @@ export function PulseMap(props: Props) {
       }
       if (active.basemap === "city-3d") return;
       const tileError = ("sourceId" in event && event.sourceId === "gsi") ||
-        /fetch|tile|pmtiles|network/i.test(event.error.message);
+        /fetch|tile|network/i.test(event.error.message);
       if (tileError) {
         // In-flight tile requests may still fail after switching to the local grid.
         if (active.basemap === "offline-grid") return;
@@ -380,7 +339,7 @@ export function PulseMap(props: Props) {
     const markReady = () => setReady(true);
     function install() {
       if (!map || map.getSource("radius")) return;
-      for (const name of ["radius", "heat", "columns", "pulse-sites", ...TRAM_SOURCES]) {
+      for (const name of ["radius", "pulse-sites", ...TRAM_SOURCES]) {
         map.addSource(name, { type: "geojson", data: { ...empty, features: [] } });
       }
       for (const layer of overlays) map.addLayer(layer);
@@ -429,10 +388,6 @@ export function PulseMap(props: Props) {
   }, [map, ready, basemap, dim, lighting]);
 
   useEffect(() => {
-    if (map) map.easeTo({ pitch: tilted ? 48 : 0, duration: reduced ? 0 : 350 });
-  }, [map, tilted, reduced, basemap]);
-
-  useEffect(() => {
     if (!map || !focusPoint) return;
     setSelectedStop(undefined);
     const shift = focusPoint.drawer ? drawerShift(map) : 0;
@@ -440,18 +395,7 @@ export function PulseMap(props: Props) {
       offset: [-shift, 0], duration: reduced ? 0 : 450 });
   }, [map, focusPoint, reduced]);
 
-  useEffect(() => {
-    if (!map || !tram.focus) return;
-    const { stop } = tram.focus;
-    map.easeTo({ center: position(stop), zoom: Math.max(map.getZoom(), 15.2), duration: reduced ? 0 : 450 });
-    setSelectedStop(stop.locationId);
-  }, [map, tram.focus, reduced]);
-
-  useEffect(() => {
-    if (!tram.show) setSelectedStop(undefined);
-  }, [tram.show]);
-
-  const popupStop = tram.show ? tram.stops.find((stop) => stop.locationId === selectedStop) : undefined;
+  const popupStop = tram.stops.find((stop) => stop.locationId === selectedStop);
   useEffect(() => {
     if (!map || !popupStop) return;
     const popup = new maplibre.Popup({ ...popupOptions, offset: 14, closeOnClick: false, focusAfterOpen: false })
@@ -498,18 +442,6 @@ export function PulseMap(props: Props) {
       });
     });
     (map.getSource("pulse-sites") as GeoJSONSource | undefined)?.setData(collection(sitePoints));
-
-    const positiveFeatures = samples.flatMap(({ site, value }) => {
-      if (value === null || value <= 0) return [];
-      const ratio = Math.min(1, value / Math.max(1, maxValue));
-      return [{ site, color: volumeColor(value, maxValue), weight: Math.sqrt(ratio), ratio }];
-    });
-    (map.getSource("heat") as GeoJSONSource | undefined)?.setData(collection(mode === "heat"
-      ? positiveFeatures.map(({ site, weight }) => point(position(site), { weight })) : []));
-    (map.getSource("columns") as GeoJSONSource | undefined)?.setData(collection(mode === "columns"
-      ? positiveFeatures.map(({ site, ratio, color }) => polygon(metersRing(position(site), 14, 8), {
-        id: site.locationId, color, height: 18 + 185 * ratio,
-      })) : []));
   }, [map, ready, samples, mode, maxValue]);
 
   useEffect(() => {
@@ -521,12 +453,11 @@ export function PulseMap(props: Props) {
   const departures = tram.feed.byHour.get(tram.hour);
   useEffect(() => {
     if (!map || !ready) return;
-    const features = tram.show ? tramFeatures(tram.mode, tram.network, tram.stops, departures ?? new Map(),
-      tram.access ?? [], tram.access ? primary : undefined, tram.accessRadius) : undefined;
+    const features = tramFeatures(tram.network, tram.stops, departures);
     for (const source of TRAM_SOURCES) {
-      (map.getSource(source) as GeoJSONSource | undefined)?.setData(collection(features?.[source] ?? []));
+      (map.getSource(source) as GeoJSONSource | undefined)?.setData(collection(features[source]));
     }
-  }, [map, ready, tram.show, tram.mode, tram.network, tram.stops, departures, tram.access, primary, tram.accessRadius]);
+  }, [map, ready, tram.network, tram.stops, departures]);
 
   // Active event venue pins on the map
   useEffect(() => {
@@ -612,7 +543,7 @@ export function PulseMap(props: Props) {
   }, [map, sites]);
 
   useEffect(() => {
-    if (!map || !tram.show) return;
+    if (!map) return;
     const majorIds = tram.network?.majorStopIds ?? [];
     const items = majorIds.flatMap((id) => {
       const site = tram.stops.find((stop) => stop.locationId === id);
@@ -639,7 +570,7 @@ export function PulseMap(props: Props) {
       items.forEach(({ marker }) => marker.remove());
       tramItems.current = [];
     };
-  }, [map, tram.show, tram.network, tram.stops]);
+  }, [map, tram.network, tram.stops]);
 
   useEffect(() => {
     for (const { site, button, reading } of tramItems.current) {
@@ -650,7 +581,7 @@ export function PulseMap(props: Props) {
       reading.textContent = count === null ? (readingKind ? "電停" : "データなし") : `${count}本/時`;
       button.setAttribute("aria-label", `${site.displayName} · GTFS 予定発車 ${count === null ? "データなし" : reading.textContent}`);
     }
-  }, [map, tram.show, tram.network, tram.stops, departures, readingKind]);
+  }, [map, tram.network, tram.stops, departures, readingKind]);
 
   // Update text and colors on hourly change WITHOUT reshuffling label positions
   useEffect(() => {
@@ -683,8 +614,8 @@ export function PulseMap(props: Props) {
   const attribution = useMemo(() => {
     const meta = BASEMAPS[basemap];
     if (!meta.url || basemap === "city-3d") return null;
-    const note = basemap === "gsi-photo" ? (dim ? "（調光加工）" : "") : basemap === "gsi-pmtiles-dark" ? "（配色加工）" : "";
-    const title = basemap === "gsi-photo" && !dim ? "国土地理院 シームレス空中写真" : meta.source;
+    const note = dim ? "（調光加工）" : "";
+    const title = !dim ? "国土地理院 シームレス空中写真" : meta.source;
     return { note, title };
   }, [basemap, dim]);
 
@@ -692,34 +623,19 @@ export function PulseMap(props: Props) {
   useEffect(() => {
     if (!map || !ready) return;
     placeLabels(map, markerItems.current, tramItems.current, primary?.locationId, comparisonId);
-  }, [map, ready, sites, mode, primary?.locationId, comparisonId, tram.show, tram.stops, tram.network, basemap, dim]);
+  }, [map, ready, sites, mode, primary?.locationId, comparisonId, tram.stops, tram.network, basemap, dim]);
 
   return <section className="map-frame" aria-label="観測地点の地図" data-mode={mode} data-motion={reduced ? "reduce" : "full"}
-    data-tram={tram.show ? "on" : "off"} data-tram-mode={tram.mode} data-tram-validity={tram.feed.validityStatus}
-    data-tram-access={tram.show && primary && tram.access?.length ? "on" : "off"}
+    data-tram-validity={tram.feed.validityStatus}
     data-map-ready={ready ? "true" : "false"} data-basemap={basemap} data-ring={primary && radius ? "on" : "off"}>
     <div className="map-canvas" ref={host} />
-    {basemap === "city-3d" && ready && map && !synthetic && <CityMotion crowd={props.crowd} weather={effect} weatherOn={weatherOn} setWeatherOn={setWeatherOn} map={map} date={tram.date}
-      zoomToCrowd={() => {
-        if (!primary) return;
-        // Centre the camera in the map area left visible by the details drawer.
-        const shift = drawerShift(map);
-        map.easeTo({ center: position(primary), zoom: 17.5, offset: [-shift, 0], duration: reduced ? 0 : 450 });
-      }}
-      hour={tram.hour} show={tram.show} feed={tram.feed} difference={mode === "difference"} samples={samples} />}
+    {ready && map && !synthetic && <CityMotion crowd={props.crowd} weather={effect} map={map} date={tram.date}
+      hour={tram.hour} feed={tram.feed} difference={mode === "difference"} samples={samples} />}
     <details className="basemap-menu" key={basemap}>
       <summary><Icon name="layers" />{basemap === "city-3d" ? `3D街並み · ${lighting.label}` : synthetic ? "観測地点マップ" : "富山市中心市街地"}</summary>
       <div className="basemap-options">
-        {(Object.keys(BASEMAPS) as Basemap[]).map((id) => <button type="button" key={id} aria-pressed={basemap === id}
+        {(["city-3d", "gsi-photo"] as const).map((id) => <button type="button" key={id} aria-pressed={basemap === id}
           onClick={() => { setMapError(""); setFallback(false); setBasemap(id); }}>{BASEMAPS[id].name}</button>)}
-        {basemap === "city-3d" && <>
-          <span>水辺に移動</span>
-          {([["環水公園・富岩運河", 137.2126, 36.7092], ["城址公園・松川", 137.2108, 36.6941]] as const)
-            .map(([title, x, y]) => <button key={title} type="button" onClick={event => {
-              event.currentTarget.closest("details")?.removeAttribute("open");
-              map?.easeTo({ center: [x, y], zoom: 15.8, duration: reduced ? 0 : 550 });
-            }}>{title}</button>)}
-        </>}
         {basemap === "gsi-photo" && <label><input type="checkbox" checked={dim} onChange={(event) => setDim(event.target.checked)} />航空写真を調光</label>}
       </div>
     </details>
