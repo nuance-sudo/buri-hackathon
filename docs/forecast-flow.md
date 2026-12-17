@@ -1,6 +1,6 @@
 # 翌日版と当日午後版の運用
 
-[日次予測](forecast-daily.md)の追加検証。日々の取得・推論・保存・照合はすべて AWS 東京で行う。ローカルで学習して固定した気象補正係数と、ビルド時に固定したモデルを使用する。手元の PC や Studio の起動は不要。
+[日次予測](forecast-daily.md)の追加検証。日々の取得・推論・保存・照合はすべて AWS 東京で行う。過去の実測と予報から計算して固定した気象補正係数と、ビルド時に固定したモデルを使用する。手元の PC や Studio の起動は不要。
 
 2026 年 12 月 14 日に 18 時の定期実行を停止し、GPU 専用の `toyama-daily-flow` と [監視スタック](gpu-guard.md) `toyama-gpu-guard`、GPU 用の ECR イメージを削除した。GPU 上の Chronos-3 Base 推論と Strands Decider による告知分類は日次運用から外した。12 月 14 日分は Chronos-3 Mini で発行済み。GPU は手動でも起動しない。CPU での動作検証を経て、Small を同梱したイメージに切り替えた。[CPU Lambda の配備手順](forecast-daily.md#東京への配備と停止)
 
@@ -25,13 +25,13 @@
 
 [朝の観測と午後予報](morning-weather.md)には富山アメダスと前日 21 時初期値の ECMWF IFS を使う。予報だけ、朝の観測だけでも使える範囲で補正する。両方欠けた場合はその時間の Chronos を保つ。全枠で補正できない場合や正午台を過ぎた場合は午後版を発行しない。
 
-両方の降水情報がある時間には[駅構内・広場・屋根の内側など](weather-routes.md)で補正の強さを変える。さらに[富山駅地下道南口とマリエ富山西側](route-share.md)について、補正後の合計を保って 2 地点への配分を予測する。これは通過数の比率であり、同じ人がどちらの道を選んだかは特定できない。
+両方の降水情報がある時間には[駅構内・広場・屋根の内側など](weather-routes.md)で補正の強さを変える。午後版 v2 は富山駅地下道南口とマリエ富山西側も各地点の補正値をそのまま使う。旧 v1 の係数ファイルも読み取れるが、[旧版の再配分](route-share.md)は実行しない。新しい記録では `route_slots` は 0、`route_share` は null。
 
-照合時は `gold_model_metrics.json` の翌日分と `afternoon_13_23` を分ける。午後の 4 列は当日の Chronos、地点別気象、屋根などの環境、2 地点への再配分の順。比較は同じ地点・時台で実測と各予測がそろった枠に限定し、枠数と MAE・WAPE を併記する。
+照合時は `gold_model_metrics.json` の翌日分と `afternoon_13_23` を分ける。午後の比較列は当日の Chronos、地点別気象、屋根などの環境の 3 列。旧版の発行分には再配分を含む 4 列を保つ。比較は同じ地点・時台で実測と各予測がそろった枠に限定し、枠数と MAE・WAPE を併記する。
 
 ## 再現と配備
 
-[雪の検証入力](snow-study.md)、朝・午後・地点別・経路別の各研究に使用した入力を用意する。次は非公開の作業ディレクトリを `DATA`、日次台帳を `LEDGER` に指定した例。係数の学習に予測対象日の実測は含めない。
+[雪の検証入力](snow-study.md)、朝・午後・地点別の各研究に使用した入力を用意する。次は非公開の作業ディレクトリを `DATA`、日次台帳を `LEDGER` に指定した例。係数の学習に予測対象日の実測は含めない。
 
 ```sh
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
@@ -40,7 +40,7 @@ python3 -m tools.forecast.snow_live train --input "$DATA/forecast-input.csv" \
 python3 -m tools.forecast.pm_live train --input "$DATA/weather/train.csv" \
   --obsdl "$DATA/weather/obs"/2024-*.csv "$DATA/weather/obs"/2025-0[123].csv \
   --runs "$DATA/afternoon/raw" --strength "$DATA/roof/first.csv" "$DATA/roof/late.csv" \
-  "$DATA/roof/spring/result/forecasts.csv" --route "$DATA/routes/paired-input.csv" \
+  "$DATA/roof/spring/result/forecasts.csv" \
   --output "$LEDGER/day-ahead/pm-model.json"
 ```
 

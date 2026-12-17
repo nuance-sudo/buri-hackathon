@@ -4,7 +4,7 @@
 
 ## 日次予測の運用状況
 
-東京の CPU Lambda で翌日・当日・午後の人流予測を Chronos-3 Small に統一した。12 月 14 日に GPU の定期実行と Strands Decider による告知分類を停止した。年次行事は開催予定と前年実績で判定し、OpenAI Decisions API による公開告知の分類は BuriKaigi の翌日追加版に限る。 [モデルの選択条件](docs/forecast-daily.md#翌日版の基準モデル) · [告知分類](docs/forecast-decider.md#日次運用の告知分類) · [PR #67](https://github.com/nuance-sudo/buri-hackathon/pull/67) · [PR #70](https://github.com/nuance-sudo/buri-hackathon/pull/70)
+東京の CPU Lambda で翌日・当日・午後の人流予測を Chronos-3 Small に統一した。12 月 17 日の変更で、降水版は複数地点をまとめて曜日・土日祝・降水予報を与え、午後版は屋根などの補正後の人数をそのまま使う。旧台帳の木モデルは実行しない。[比較と採用理由](docs/adr/0008-aws-hackathon.md#日次予測モデルの統一)を参照。12 月 14 日に GPU の定期実行と Strands Decider による告知分類を停止した。年次行事は開催予定と前年実績で判定し、OpenAI Decisions API による公開告知の分類は BuriKaigi の翌日追加版に限る。 [モデルの選択条件](docs/forecast-daily.md#翌日版の基準モデル) · [告知分類](docs/forecast-decider.md#日次運用の告知分類) · [PR #67](https://github.com/nuance-sudo/buri-hackathon/pull/67) · [PR #70](https://github.com/nuance-sudo/buri-hackathon/pull/70)
 
 | 時刻（JST） | 処理 |
 | --- | --- |

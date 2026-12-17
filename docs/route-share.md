@@ -1,5 +1,7 @@
 # 雨の予報で地下道側の通過割合を予測する
 
+2026 年 12 月 17 日の[日次予測の変更](forecast-flow.md#当日午後版)で、この再配分の適用を終えた。以下は旧方式の検証記録。
+
 [地点別の検証](weather-routes.md) に続き、[予測 #27](https://github.com/nuance-sudo/buri-hackathon/issues/27)、[気象 #30](https://github.com/nuance-sudo/buri-hackathon/issues/30)、[悪天候時の人流 #34](https://github.com/nuance-sudo/buri-hackathon/issues/34) の研究用に 2 地点の相対的な混み方を調べた。時刻は日本時間。実測降水量を使う観測後の分析と、発行前に得られる情報だけを想定した予測は分ける。
 
 ## 対象と時系列

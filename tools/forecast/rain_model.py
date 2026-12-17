@@ -12,7 +12,6 @@ import platform
 from time import perf_counter
 import warnings
 
-import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
@@ -228,6 +227,8 @@ def sha256(path: Path) -> str:
 
 
 def run(args: argparse.Namespace) -> None:
+    import lightgbm as lgb
+
     started = perf_counter()
     frame = parse_input(args.input)
     dates = frame["date"]
