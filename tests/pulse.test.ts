@@ -5,10 +5,22 @@ import {
   slotAt, sourceLines, volumeColor, waveform,
 } from "../apps/web/src/pulse/analysis.js";
 import { initialBasemap, mapStyle } from "../apps/web/src/pulse/basemaps.js";
-import { mapCamera, meshRing } from "../apps/web/src/pulse/geometry.js";
+import { areaCamera, mapCamera, meshRing } from "../apps/web/src/pulse/geometry.js";
 import type { PedestrianProfile, Provenance } from "../src/contracts/models.js";
 
 describe("PULSE presentation", () => {
+  it("centers the station cluster independently of other areas", () => {
+    const sites = [
+      { areaId: "2", longitude: 14, latitude: -25 },
+      { areaId: "1", longitude: 10, latitude: -23 },
+      { areaId: "1", longitude: 11, latitude: -22 },
+      { areaId: "1", longitude: 15, latitude: -21 },
+    ];
+    expect(areaCamera(sites, "1")?.center).toEqual([12, -22]);
+    expect(areaCamera(sites, "2")?.center).toEqual([14, -25]);
+    expect(areaCamera(sites, "missing")).toBeUndefined();
+  });
+
   it("preserves the SageMaker proxy prefix unless an explicit origin is supplied", () => {
     const relative = apiUrl("/locations", { areaId: "a/b c", use: false, omit: undefined });
     expect(relative).toBe("./locations?areaId=a%2Fb+c&use=false");

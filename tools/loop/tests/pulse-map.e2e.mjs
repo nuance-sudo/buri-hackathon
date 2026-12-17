@@ -104,6 +104,22 @@ test("opens camera context, compares radii and places, and toggles the extension
   await drawer.getByLabel("比較地点").selectOption("SYN_CAM_02");
   await expect(drawer.getByText(/差分 \+3 件/)).toBeVisible();
   await expect(page.locator('[data-location="SYN_CAM_02"]')).toHaveAttribute("data-focus", "comparison");
+  // A selected comparison camera should land in the part of the map visible beside the drawer.
+  const canvas = page.locator("canvas.maplibregl-canvas");
+  const visibleCenter = async id => {
+    const [mapBox, panel, pin] = await Promise.all([
+      canvas.boundingBox(), drawer.boundingBox(), page.locator(`[data-location="${id}"]`).boundingBox(),
+    ]);
+    if (!mapBox || !panel || !pin) return Infinity;
+    return Math.hypot(pin.x + pin.width / 2 - (mapBox.x + Math.min(panel.x, mapBox.x + mapBox.width)) / 2,
+      pin.y + pin.height / 2 - (mapBox.y + mapBox.height / 2));
+  };
+  await expect.poll(() => visibleCenter("SYN_CAM_02")).toBeLessThan(4);
+  // Below the side-by-side breakpoint the panel overlaps the map.
+  await page.setViewportSize({ width: 1180, height: 720 });
+  await expect.poll(async () => (await canvas.boundingBox())?.width).toBeGreaterThan(700);
+  await drawer.getByLabel("主地点").selectOption("SYN_CAM_03");
+  await expect.poll(() => visibleCenter("SYN_CAM_03")).toBeLessThan(4);
   await drawer.getByRole("button", { name: "詳細を閉じる" }).click();
 
   const frame = page.locator("[data-map-ready]");

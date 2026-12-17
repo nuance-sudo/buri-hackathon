@@ -25,6 +25,7 @@ import { Drawer } from "./pulse/Drawer.js";
 import type { Tab } from "./pulse/Drawer.js";
 import { Calendar } from "./pulse/Calendar.js";
 import type { DayEventEntry } from "./pulse/Calendar.js";
+import { areaCamera, type MapFocus } from "./pulse/geometry.js";
 import { PulseMap } from "./pulse/PulseMap.js";
 import type { Mode } from "./pulse/PulseMap.js";
 import { Timeline } from "./pulse/Timeline.js";
@@ -83,7 +84,7 @@ export function App() {
   const [tramMode, setTramMode] = useState<TramMode>("density");
   const [showTramAccess, setShowTramAccess] = useState(false);
   const [focusedStop, setFocusedStop] = useState<{ stop: Location; key: number }>();
-  const [focusPoint, setFocusPoint] = useState<{ longitude: number; latitude: number; key: number }>();
+  const [focusPoint, setFocusPoint] = useState<MapFocus>();
 
   const venueLocations = useApi<AnalyticsResult<Location>>("locations", { locationType: "event_venue" });
   const eventsApi = useApi<AnalyticsResult<Event>>("events");
@@ -284,7 +285,16 @@ export function App() {
     if (daily) setForecastArea(null);
     else { setShowRange(true); setDrawer(true); }
   };
-  const focusVenue = (venue: Location) => setFocusPoint({ longitude: venue.longitude, latitude: venue.latitude, key: Date.now() });
+  const focusVenue = (venue: Location) => setFocusPoint({ center: [venue.longitude, venue.latitude] });
+  const chooseArea = (id: string) => {
+    setForecastArea(id);
+    setFocusPoint(areaCamera(sites, id));
+  };
+  const chooseSite = (id: string, select: (id: string) => void) => {
+    select(id);
+    const site = sites.find(item => item.locationId === id);
+    if (site) setFocusPoint({ center: [site.longitude, site.latitude], zoom: 17.5, drawer });
+  };
   const focusStop = (stop: Location) => {
     setShowTram(true);
     setDrawer(false);
@@ -429,7 +439,7 @@ export function App() {
         {daily && model && target && <div>
           <ForecastPanel day={daily} days={days} sites={sites} areas={areas} selected={target}
             hour={hour} model={model} layer={layer} setLayer={chooseLayer}
-            setArea={setForecastArea} setPrimary={openSite} synthetic={synthetic} basemap={basemap} />
+            setArea={chooseArea} setPrimary={id => chooseSite(id, openSite)} synthetic={synthetic} basemap={basemap} />
           <ForecastMapTitle day={daily} hour={hour} model={model} layer={layer}
             available={samples.filter(s => (layer === "error" ? s.change.delta : s.value) !== null).length} total={sites.length} />
         </div>}
@@ -455,7 +465,7 @@ export function App() {
           seek(start);
           attributes.setDuration(end - start);
         }}
-        choose={setPrimary} chooseOther={setOther} radius={radius} setRadius={setRadius} contexts={context?.result?.items}
+        choose={id => chooseSite(id, setPrimary)} chooseOther={id => chooseSite(id, setOther)} radius={radius} setRadius={setRadius} contexts={context?.result?.items}
         contextsAvailable={!context?.result?.notes.includes(unavailable)} primarySlot={currentSlot(primary)}
         otherSlot={other ? currentSlot(other) : { value: null, quality: "" }} samples={samples} hour={hour}
         rows={rows?.result} sources={sources} basemap={basemap}

@@ -13,7 +13,7 @@ import { diffColor, observationLabel, observationState, rateLabel, shortName, si
 import { BASEMAPS, mapStyle, photoPaint } from "./basemaps.js";
 import type { Basemap } from "./basemaps.js";
 import type { DayEventEntry } from "./Calendar.js";
-import { mapCamera, metersRing } from "./geometry.js";
+import { areaCamera, mapCamera, metersRing, type MapFocus } from "./geometry.js";
 import type { Position } from "./geometry.js";
 import { Icon } from "./ui.js";
 import { densityColorHex, straightLineRing } from "../tram/analysis.js";
@@ -175,7 +175,7 @@ interface Props {
   comparisonId?: string;
   radius?: 250 | 500;
   activeEvents?: readonly DayEventEntry[];
-  focusPoint?: { longitude: number; latitude: number; key: number };
+  focusPoint?: MapFocus;
   selectSite: (id: string) => void;
   synthetic: boolean;
   readingKind?: "予測" | "実測" | "予測差";
@@ -283,6 +283,16 @@ function placeLabels(map: maplibre.Map, items: MarkerItem[], tramItems: MarkerIt
   });
 }
 
+function drawerShift(map: maplibre.Map) {
+  const container = map.getContainer();
+  const drawer = container.closest(".workspace")?.querySelector(".drawer");
+  if (!drawer) return 0;
+  const frame = container.getBoundingClientRect();
+  const overlap = frame.right - drawer.getBoundingClientRect().left;
+  // Comparison can sit beside the map. On narrow screens the drawer covers it until dismissed.
+  return overlap > 0 && overlap < frame.width - 48 ? overlap / 2 : 0;
+}
+
 export function PulseMap(props: Props) {
   const { sites, samples, mode, tilted, reduced, maxValue, basemap, setBasemap, primary,
     comparisonId, radius, activeEvents, focusPoint, selectSite, synthetic, readingKind, tram } = props;
@@ -314,10 +324,11 @@ export function PulseMap(props: Props) {
   useEffect(() => {
     if (!host.current) return;
     registerPmtiles();
+    const initial = areaCamera(sites, "1") ?? areaCamera(sites, sites[0].areaId);
     let instance: maplibre.Map;
     try {
       instance = new maplibre.Map({
-        container: host.current, center: camera.center, zoom: 14.5, pitch: 0, maxPitch: 62,
+        container: host.current, ...initial, pitch: 0, maxPitch: 62,
         attributionControl: false, fadeDuration: 0, renderWorldCopies: false,
         canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true, failIfMajorPerformanceCaveat: false },
       });
@@ -325,7 +336,6 @@ export function PulseMap(props: Props) {
       setMapError("地図の WebGL 描画を開始できませんでした。");
       return;
     }
-    fit(instance);
     const observer = new ResizeObserver(() => instance.resize());
     observer.observe(host.current);
     instance.on("error", (event) => {
@@ -425,7 +435,9 @@ export function PulseMap(props: Props) {
   useEffect(() => {
     if (!map || !focusPoint) return;
     setSelectedStop(undefined);
-    map.easeTo({ center: [focusPoint.longitude, focusPoint.latitude], zoom: Math.max(map.getZoom(), 15.2), duration: reduced ? 0 : 450 });
+    const shift = focusPoint.drawer ? drawerShift(map) : 0;
+    map.easeTo({ center: focusPoint.center, zoom: focusPoint.zoom ?? Math.max(map.getZoom(), 15.2),
+      offset: [-shift, 0], duration: reduced ? 0 : 450 });
   }, [map, focusPoint, reduced]);
 
   useEffect(() => {
@@ -691,7 +703,7 @@ export function PulseMap(props: Props) {
       zoomToCrowd={() => {
         if (!primary) return;
         // Centre the camera in the map area left visible by the details drawer.
-        const shift = Math.min(240, map.getContainer().clientWidth * .28);
+        const shift = drawerShift(map);
         map.easeTo({ center: position(primary), zoom: 17.5, offset: [-shift, 0], duration: reduced ? 0 : 450 });
       }}
       hour={tram.hour} show={tram.show} feed={tram.feed} difference={mode === "difference"} samples={samples} />}
