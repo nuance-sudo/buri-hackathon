@@ -30,6 +30,26 @@ python -m tools.forecast.event_adjust walkthrough/calendar.json walkthrough/rows
 - 既定の `strict` は公表と取得の両方が締切以前の版だけを使う。`published` は公表日時のみによる過去再現で、本文の事後更新を排除できない。`exploratory` はさらに公表日不明で内容に相違のない単一予定を補う。取得時刻はこのモードでも必須。
 - 人流 CSV は `date,location_id,hour,actual,combined`。日付は YYYY-MM-DD、地点は文字列、時は 0〜23。欠測は空欄とし、実測のゼロを残す。入力は地点・日・時ごとに 1 行とする。`combined` は各発行時点までの情報で別途算出した基準予測。欠測なら出力しない。入力予測の作成時刻や実測の品質は上流で確認する。
 
+## 前日までに取得した予定を地点別に出す
+
+[#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) の結合前に、[地点別の出力](../tools/forecast/event_hours.py)で予定の重なりと空欄を確認する。上の合成例を calendar.json に保存した場合は次のように実行する。
+
+```sh
+python -m tools.forecast.event_hours calendar.json 2026-11-02 07 06
+```
+
+指定順に各地点の 0〜23 時台を出す。`as_of` は前日 21 時 JST で、選択は strict に固定する。例では 07 の 08〜09 時台が before、10〜13 時台が during、14〜15 時台が after。06 は全時間で `event_id` と `phase` が空欄になる。空欄は条件に合う予定がないことだけを示す。未収録や取得遅れも含むため、開催なしと断定しない。
+
+同時刻に複数の予定があれば ID 順に複数行を残す。人流を二重計上しないよう、結合前に `date,location_id,hour,as_of` ごとに予定をまとめる。地点 ID は先頭のゼロを保持する。複数日開催は日別の ID を使い、同じ開催回の各日に共通の `edition_id`、各年に共通の `series_id` を付ける。学習と評価は開催回単位で分ける。
+
+## 冬の予定の照合（2026 年 12 月 19 日 JST）
+
+12 月〜翌 1 月の候補を抽出した。全市の網羅調査や開催実績の確認はしていない。各サイトの予定表の再配布条件は未確認のため、事実の照合と手元での集計に限り、本文・画像・実データは収録しない。
+
+- [BOOK DAY とやま駅](https://bookdaytoyama.net/2026/03/11/2026nittei/)は[市の案内](https://www.city.toyama.lg.jp/bunka/b_event/bookdaytoyamaeki.html)とも一致し、[前年度](https://bookdaytoyama.net/2025/04/08/20250410_bookday/)と同じ通路・時間帯・無料入場。12 月分は後追い。[越中大手市場](https://www.ooteichiba.com/)は屋内外に分かれる特別回で、公表日時も不明。通常回から前年補正を流用しない。
+- [キッズサンタ](https://toyama-stationcity.jp/event/detail.php?id=39853)は初開催。取得は 19 日朝で 20 日分だけが締切内。11 は建物西側で、館内の効果は測れない。19 日を学習に使わず、20 日の開催中と 05〜23 時台を後日比較する。
+- [BuriKaigi 本会](https://burikaigi.dev/news/2026-11-25/)は[前年](https://burikaigi.dev/2026/)と同じ富山国際会議場。1 月 8・9 日を前年 1 月 9・10 日に順に対応付ける。既存の[年次行事の補正対象時間](../src/passages/annual-events.ts)を日の開閉時刻に代用せず、日別の時間確認まで本会の入力を保留した。[初開催の展示](https://burikaigi.dev/)は公表日不明で除外し、本会との併催も単独効果の評価には使わない。
+
 ## 同じ地点と時刻で比べる候補
 
 [補正スクリプト](../tools/forecast/event_adjust.py) の出力には、基準予測 `base`、対象の予定 ID 群 `events`、試合開始からの相対時刻 `offset`、学習例数 `samples` が含まれる。予定を見つけられなかった枠では全候補が基準予測と一致する。未収録の行事があるため開催の有無は断定できない。
