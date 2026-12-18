@@ -8,7 +8,7 @@
 
 ### 予測方式の判断（2026-12-17 JST）
 
-まず [#31](https://github.com/nuance-sudo/buri-hackathon/issues/31) のイベント部分を進める。**同会場・同形式で比較できる前年実績があれば、Chronos-3 Small の通常予測に[前年の時刻別差分の半分を加える](docs/forecast-daily.md#年次行事の翌日予測)。初開催や比較できる実績がない場合は、通常予測を残し、自然言語ステアリングを比較版で試す。** 会場・参加形式が変わった場合も前年加算を自動適用しない。初開催での改善は未検証。今回は本番予測・AWS・台帳を変更していない。
+まず [#31](https://github.com/nuance-sudo/buri-hackathon/issues/31) のイベント部分を進める。**同会場・同形式で比較できる前年実績があれば、Chronos-3 Small の通常予測に[前年の時刻別差分の半分を加える](docs/forecast-daily.md#年次行事の翌日予測)。初開催や比較できる実績がない場合は、通常予測を残し、自然言語ステアリングを比較版で試す。** 会場・参加形式が変わった場合も前年加算を自動適用しない。初開催候補10件の[回顧比較](docs/adr/0008-aws-hackathon.md#イベント予測の使い分け)はメインの `walkthrough/31-first-ten/` に保存。12月20日の地点11は `walkthrough/31-winter-events/comparison-20261220.json` に指示を事前記録した。[比較手順](docs/forecast-events.md#初開催の地点別予測を通常版と比べる)を参照。今回は本番予測・AWS・台帳を変更していない。
 
 ### イベント整備の手順
 

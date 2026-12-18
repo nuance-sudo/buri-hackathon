@@ -107,6 +107,8 @@ mkdir -p .artifacts/passages/day-ahead
 | [富山マラソン](https://www.toyamamarathon.com/about/) | `marathon` | 11 月の第 1 日曜 | 05〜23・全地点 |
 | [BuriKaigi 2027](https://burikaigi.dev/) | `burikaigi` | 2027 年 1 月 8・9 日 | 09〜19・市民プラザ前（14）と NPC 駐車場前（15） |
 
+年次台帳の各版に会場 `venue_id` と参加形式 `participation_id` を同じ基準で記録する。一方の年にしか値がない項目や不一致があれば前年加算を見送る。比較できないと判明した回は `comparable: false` を記録する。どちらかの回にこの指定があれば適用しない。両年とも省略した項目は、手動確認済みの旧台帳との互換性のため従来の判定を維持する。BuriKaigi の会場 ID は引き続き必須。初開催などは[地点別の比較版](forecast-events.md#初開催の地点別予測を通常版と比べる)で試す。
+
 花火の会場やマラソンのコースは登録時に前年と比較できるか確認する。マラソンは前年の第 1 日曜に合わせる。前日の受付は対象外。
 
 BuriKaigi は試験対象。日次の告知分類を停止し、台帳の開催予定と前年の実績で年次補正を判断する。[2024 年](https://toyama-eng.connpass.com/event/303732/)と[2025 年](https://toyama-eng.connpass.com/event/339471/)は射水市の富山県立大学で開催されたため、同じ富山国際会議場で開催された [2026 年](https://burikaigi.dev/2026/)の 1 月 9・10 日だけを参照する。金曜と土曜をそれぞれ対応させ、両年の記録に `"venue_id": "toyama-international-conference-center"` がある場合だけ補正する。対象の 2 地点 × 11 時間 × 2 日を通常版と比較する。過去の同会場での開催は 1 回分で、改善効果は未検証。

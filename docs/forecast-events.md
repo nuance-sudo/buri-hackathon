@@ -42,6 +42,48 @@ python -m tools.forecast.event_hours calendar.json 2026-11-02 07 06
 
 同時刻に複数の予定があれば ID 順に複数行を残す。人流を二重計上しないよう、結合前に `date,location_id,hour,as_of` ごとに予定をまとめる。地点 ID は先頭のゼロを保持する。複数日開催は日別の ID を使い、同じ開催回の各日に共通の `edition_id`、各年に共通の `series_id` を付ける。学習と評価は開催回単位で分ける。
 
+## 初開催の地点別予測を通常版と比べる
+
+日次発行は[年次行事の判定](forecast-daily.md#年次行事の翌日予測)を先に行う。比較可能な前年実績がなければ通常の予測を維持する。初開催や比較できない開催回で、地点ごとの影響を事前に想定できるときだけ、発行後に[比較版](../tools/forecast/event_comparison.py)を手動で作る。配信・日次台帳の予測は置き換えない。
+
+上の合成例に次の項目を追加する。指示には告知から分かる内容と、観測地点が会場の内外どちらにあり、どの程度の変化を見込むかを書く。変化を判断できない地点は省く。
+
+```json
+{
+  "steering_reason": "first",
+  "prepared_at": "2026-10-21T10:00:00+09:00",
+  "site_prompts": {
+    "07": "A market is held in the station passage. A small temporary upward level shift is expected."
+  }
+}
+```
+
+- 初開催は `first`、比較可能な実績がない回は `no_comparable_history`。指示の確定時刻 `prepared_at` はオフセット付きで記録する。指示を変更した場合も版を残し、時刻を遡らせない。公表・取得・指示確定の締切は前日21時と初回版の入力締切の早い方。
+- 同じ地点で前年補正済み、同日に複数の予定がある、終了時刻や指示が不明、開催中の通常予測が全枠欠測のいずれかなら比較を見送る。`skipped` に理由を記録する。予定自体が締切外の地点は出力しない。
+- [発行時の人流を復元](../src/passages/event-comparison.ts)し、初回版と入力の記録が異なれば停止する。元の受領履歴を含む台帳のコピーを使う。実行対象は固定版 Small の初回予測に限る。
+
+### ローカル実行
+
+リポジトリ直下で npm の依存関係を準備し、比較専用の Python 環境を作る。重みの取得にネットワークを使い、推論は CPU でオフライン実行する。パスは手元の台帳と予定表に合わせる。出力には新規ファイルを指定する。
+
+```sh
+npm run build
+uv venv --python 3.12 .artifacts/compare-env
+uv pip install --python .artifacts/compare-env/bin/python --index https://download.pytorch.org/whl/cpu \
+  'torch==2.12.0+cpu' chronos-forecasting==3.0.0 transformers==5.14.1 numpy==2.5.5 pandas==3.1.2
+mkdir -p .artifacts/small .artifacts/qwen
+for f in config.json model.safetensors; do
+  curl -fsSL "https://huggingface.co/amazon/chronos-3-small/resolve/807c03969daac1d7048aa2af2b7dadcee11d4747/$f" -o ".artifacts/small/$f"
+done
+for f in config.json model.safetensors tokenizer.json tokenizer_config.json; do
+  curl -fsSL "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B/resolve/97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3/$f" -o ".artifacts/qwen/$f"
+done
+CHRONOS_MODEL_DIR=.artifacts/small .artifacts/compare-env/bin/python -m tools.forecast.event_comparison \
+  .artifacts/ledger 2026-11-02 calendar.json .artifacts/comparison.json
+```
+
+結果の各地点には発行済みの `base`、指示なしの `control`、指示ありの `comparison` が各24枠入る。文章指定時は対称平均が無効になるため、文章の効果は同じ設定の control と comparison で比べる。通常版の欠測は両方で維持する。開催中（`hours`）と05〜23時台を別々に、共通の有効枠で集計する。[採用判断](adr/0008-aws-hackathon.md#イベント予測の使い分け)
+
 ## 冬の予定の照合（2026 年 12 月 19 日 JST）
 
 12 月〜翌 1 月の候補を抽出した。全市の網羅調査や開催実績の確認はしていない。各サイトの予定表の再配布条件は未確認のため、事実の照合と手元での集計に限り、本文・画像・実データは収録しない。
