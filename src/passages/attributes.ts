@@ -60,7 +60,7 @@ function summarizeDay(
   if (!supported) return { ...observed, status: "unsupported" };
   if (outage) return { ...observed, status: "outage" };
 
-  const byHour = rows.map(row => groupsByDimension[dimension].map(([key]) => row[key]));
+  const byHour = rows.map(row => groupsByDimension[dimension].map(group => row[group[0]]));
   if (!byHour.every((counts): counts is number[] => counts.every(count => count !== null))) {
     return { ...observed, status: "missing" };
   }
@@ -82,7 +82,7 @@ function supportsGroups(locationId: string, flag: boolean | null) {
 
 // Validate each hour independently, including duplicates, before projecting a map or chart.
 export function ageHours(rows: readonly PedestrianCount[], date: string,
-                         sites: readonly { locationId: string; supportsAttributes: boolean | null }[]) {
+                         sites: readonly { locationId: string; supportsAttributes: boolean | null }[], dimension: Dimension = "age") {
   const supported = new Map(sites.map(s => [s.locationId, supportsGroups(s.locationId, s.supportsAttributes)]));
   const groups = new Map<string, PedestrianCount[]>();
   for (const row of rows) {
@@ -93,7 +93,7 @@ export function ageHours(rows: readonly PedestrianCount[], date: string,
     else groups.set(key, [row]);
   }
   return new Map(Array.from(groups, ([key, group]) =>
-    [key, summarizeDay(date, group, 1, "age", supported.get(group[0].locationId)!)]));
+    [key, summarizeDay(date, group, 1, dimension, supported.get(group[0].locationId)!)]));
 }
 
 function metric(count: number | null, baseline: number[]): Metric {
