@@ -2,6 +2,26 @@
 
 2026-12-16（JST）に #96 の実 AWS 集計を追記。その他の AWS 運用状況は 12 月 15 日夜時点の確認。次の目標は 2027-01-09 のぶり会議で PULSE と TRAM を来場者が操作できる展示にすること。実装済みの範囲と開発計画は [README](README.md)、技術選定と予算は [ADR 0008](docs/adr/0008-aws-hackathon.md)、実行手順は [AGENTS.md](AGENTS.md) を参照する。
 
+## イベント予定の進捗（2026-12-19 JST）
+
+[冬の予定の照合](docs/forecast-events.md)を実施した。メインの `walkthrough/31-winter-events/` に calendar.json と 5 日分の地点別 CSV を保存した。次は 12 月 20 日の初開催候補（地点 11）の実測が揃ってから、発行時点の入力を固定して比較する。BuriKaigi 本会の日別時刻と変更・中止も再確認する。本番と台帳は変更していない。
+
+### 予測方式の判断（2026-12-17 JST）
+
+まず [#31](https://github.com/nuance-sudo/buri-hackathon/issues/31) のイベント部分を進める。**同会場・同形式で比較できる前年実績があれば、Chronos-3 Small の通常予測に[前年の時刻別差分の半分を加える](docs/forecast-daily.md#年次行事の翌日予測)。初開催や比較できる実績がない場合は、通常予測を残し、自然言語ステアリングを比較版で試す。** 会場・参加形式が変わった場合も前年加算を自動適用しない。初開催候補10件の[回顧比較](docs/adr/0008-aws-hackathon.md#イベント予測の使い分け)はメインの `walkthrough/31-first-ten/` に保存。12月20日の地点11は `walkthrough/31-winter-events/comparison-20261220.json` に指示を事前記録した。[比較手順](docs/forecast-events.md#初開催の地点別予測を通常版と比べる)を参照。今回は本番予測・AWS・台帳を変更していない。
+
+### イベント整備の手順
+
+1. [予定の版選択](docs/forecast-events.md)と既存の年次行事台帳を確認する。まず 2026 年 12 月〜2027 年 1 月の主催者・自治体の告知を照合し、同じ催しの開催回を対応付ける。BOOK DAY とやま駅、越中大手市場で形式を確認し、初開催の候補も別に探す。BuriKaigi 2027 は同会場の 2026 年実績が 1 回ある。
+2. 開催回 ID、行事系列、会場、日時、内容、参加形式、対象地点と根拠、出典 URL・利用条件、公表・取得時刻、変更・中止履歴を記録する。未収録と開催なしを区別する。前日 21 時 JST までに公表・取得済みの版だけを厳密評価に使い、後追い調査は分ける。
+3. 版切替・中止・欠測・未来情報の除外を合成テストで確認し、[#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) の地点・時刻別入力につなぐ。初開催は未使用の開催回で通常版と比較し、会場内・周辺別に開催時間帯と 05〜23 時台の MAE・WAPE を出す。GTFS の有効期間・特別ダイヤ、年末年始の休日も #31 の残件。
+
+### 判断材料と保存先
+
+- 年次 4 行事・16 日・8,189 枠の MAE は通常 130.49 人、前年補正 101.07 人、行事説明＋前年実績の文 118.60 人。[PR #105](https://github.com/nuance-sudo/buri-hackathon/pull/105)（記録時点で未マージ、`codex/31-steering`、`af5f37d`）に実験コードと再現手順がある。再開時にマージ状況を確認する。
+- 定期市 2 種・7 回の開催中 72 枠では WAPE が通常 29.13%、前年補正 17.73%、行事説明＋上昇指定 22.37%。古本市 3 回の自由通路（07）では上昇指定で 26.68% → 10.13%、駅構内南側（06）では 12.31% → 25.62%。一律の増加を仮定せず、地点別に確認する。
+- どちらも定型英文を使った回顧実験。告知原文の LLM 変換や当時の取得版は未検証。メイン作業ディレクトリの `walkthrough/31-steering-phase1/` に年次比較、`walkthrough/31-steering-local/` に定期市の README・再現用スクリプト・`report.txt` がある。定期市の追試は Git 管理外。各ディレクトリの入力文・予測 CSV と元の人流 `walkthrough/event-repeat/flow.npz` はローカルに保持する。
+
 ## 日次予測の運用状況
 
 東京の CPU Lambda で翌日・当日・午後の人流予測を Chronos-3 Small に統一した。12 月 17 日の変更で、降水版は複数地点をまとめて曜日・土日祝・降水予報を与え、午後版は屋根などの補正後の人数をそのまま使う。旧台帳の木モデルは実行しない。[比較と採用理由](docs/adr/0008-aws-hackathon.md#日次予測モデルの統一)を参照。12 月 14 日に GPU の定期実行と Strands Decider による告知分類を停止した。年次行事は開催予定と前年実績で判定し、OpenAI Decisions API による公開告知の分類は BuriKaigi の翌日追加版に限る。 [モデルの選択条件](docs/forecast-daily.md#翌日版の基準モデル) · [告知分類](docs/forecast-decider.md#日次運用の告知分類) · [PR #67](https://github.com/nuance-sudo/buri-hackathon/pull/67) · [PR #70](https://github.com/nuance-sudo/buri-hackathon/pull/70)
