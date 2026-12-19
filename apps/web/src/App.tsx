@@ -1,6 +1,6 @@
-import { Playback, usePlayback } from "./pulse/Playback.js";
+import { Playback, PlaybackControls, usePlayback } from "./pulse/Playback.js";
 import { cityWeather, usableReadings } from "./pulse/weather.js";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   AnalyticsResult, Event, Location, LocationContextResult, PedestrianCount,
   PedestrianProfile, TramNetwork, TransitHourResponse, WeatherHour,
@@ -27,15 +27,18 @@ import { Calendar } from "./pulse/Calendar.js";
 import type { DayEventEntry } from "./pulse/Calendar.js";
 import { areaCamera, type MapFocus } from "./pulse/geometry.js";
 import { PulseMap } from "./pulse/PulseMap.js";
-import type { Mode } from "./pulse/PulseMap.js";
+import { MapAssistant } from "./pulse/MapAssistant.js";
+import "./pulse/simple-map.css";
+import type { Mode, MapControls } from "./pulse/PulseMap.js";
 import { Timeline } from "./pulse/Timeline.js";
 import { Icon, Segment } from "./pulse/ui.js";
 import { summarizeTramFeed, tramReferenceDate } from "./tram/analysis.js";
 import { TramPanel } from "./tram/TramPanel.js";
 
 const params = new URLSearchParams(location.search);
+const mock = params.get("copilot") === "1";
 const teamPreview = import.meta.env.VITE_TEAM_PREVIEW === "true";
-const fixedDate = params.get("date");
+const fixedDate = params.get("date") ?? (mock && !teamPreview ? "2026-06-13" : null);
 const fixedHour = /^([0-9]|1[0-9]|2[0-3])$/.test(params.get("hour") ?? "") ? Number(params.get("hour")) : 12;
 const reducedMotion = params.get("motion") === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const emptySites: readonly Location[] = [];
@@ -53,7 +56,10 @@ export function App() {
   const locations = useApi<AnalyticsResult<Location>>("locations", { locationType: "camera" });
   const sites = locations?.result?.items ?? emptySites;
   const [mapChoice, setMapChoice] = useState<Basemap>();
-  const [primaryId, setPrimary] = useState("");
+  const [primaryId, setPrimary] = useState(mock ? "17" : "");
+  const [simple, setSimple] = useState(mock);
+  const [asking, setAsking] = useState(false);
+  const controls = useRef<MapControls>(undefined);
   const [forecastArea, setForecastArea] = useState<string | null>("1");
   const [today] = useState(() => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date()));
   const { dates, cache, prefetch, reload } = usePedestrianCalendar();
@@ -72,7 +78,7 @@ export function App() {
   const [dayMode, setDayMode] = useState<DayMode>("date");
   const [first, setFirst] = useState<0 | 5>(0);
   const [baselineChoice, setBaselineChoice] = useState("");
-  const [otherId, setOther] = useState("");
+  const [otherId, setOther] = useState(mock ? "20" : "");
   const [drawer, setDrawer] = useState(false);
   const [tab, setTab] = useState<Tab>("context");
   const [radius, setRadius] = useState<250 | 500>(250);
@@ -85,7 +91,7 @@ export function App() {
   const eventList = eventsApi?.result?.items ?? [];
   const published = dayMode === "date" ? days.find(day => day.day === date) : undefined;
   const counts = useDayCounts(cache, date, dateReady && dayMode === "date");
-  const [observedOnly, setObservedOnly] = useState(false);
+  const [observedOnly, setObservedOnly] = useState(mock);
   const [selectedAge, setSelectedAge] = useState<number | null>(null);
   const age = dayMode === "date" ? selectedAge : null;
   const ageLabel = age === null ? undefined : ageLabels[age];
@@ -104,7 +110,8 @@ export function App() {
   };
   const chooseDate = (value: string) => {
     setDate(value);
-    setObservedOnly(false);
+    setAsking(false);
+    setObservedOnly(simple);
     if (forecastDates.includes(value)) setSelectedAge(null);
     setLayer("predicted");
     if (mode === "difference") setMode("pulse");
@@ -116,6 +123,7 @@ export function App() {
     [...dayList].reverse().find((entry) => entry.observedDateJst !== date && entry.validLocationCount)?.observedDateJst || date;
   const primary = sites.find((site) => site.locationId === primaryId) ?? sites.find((site) => site.locationId === (daily ? "07" : "09")) ?? sites[0];
   const other = sites.find((site) => site.locationId === otherId && site !== primary) ??
+    (mock ? sites.find(site => site !== primary && site.supportsAttributes !== false) : undefined) ??
     sites.find((site) => site.areaId !== primary?.areaId) ?? sites.find((site) => site !== primary);
 
   const areas = useMemo(() => daily ? forecastAreas(sites, daily.sites) : [], [daily, sites]);
@@ -128,7 +136,7 @@ export function App() {
   const needsBaseline = !daily && mode === "difference" && dayMode === "date" && baselineDate !== date;
   const baseline = useDayCounts(cache, baselineDate, needsBaseline && age === null);
   const ageRows = useApi<AnalyticsResult<PedestrianCount>>("pedestrian-counts", sameDay(date),
-    dateReady && age !== null, snapshot);
+    dateReady && (age !== null || asking), mock ? dates : snapshot);
   const ageBaseline = useApi<AnalyticsResult<PedestrianCount>>("pedestrian-counts", sameDay(baselineDate),
     dateReady && age !== null && needsBaseline, snapshot);
   const profiles = useApi<AnalyticsResult<PedestrianProfile>>("pedestrian-profiles", { coreHoursOnly: false }, dateReady && dayMode !== "date", snapshot);
@@ -253,6 +261,7 @@ export function App() {
     }
   };
   const openSite = (id: string) => {
+    setAsking(false);
     setPrimary(id);
     if (daily) setForecastArea(null);
     else { setShowRange(true); setDrawer(true); }
@@ -271,24 +280,50 @@ export function App() {
     if (hour < 5) setFirst(0);
   }, [hour]);
 
+  useEffect(() => {
+    if (playback.mode === "playing") setAsking(false);
+  }, [playback.mode]);
 
   useEffect(() => {
-    if (!drawer) return;
-    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setDrawer(false); };
+    if (!drawer && !asking) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { setDrawer(false); setAsking(false); }
+    };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
-  }, [drawer]);
+  }, [drawer, asking]);
+
+  const toggleLayout = () => {
+    setAsking(false);
+    setDrawer(false);
+    if (!simple) {
+      setDayMode("date");
+      setObservedOnly(true);
+      setMode("pulse");
+      setShowRange(false);
+      setFirst(0);
+    }
+    setSimple(!simple);
+  };
 
   return <Playback.Provider value={playback}>
-    <header className="topbar">
+    <header className={simple ? "topbar simple-top" : "topbar"}>
       <div className="brand-mark" aria-hidden="true"><i /><i /><i /></div>
       <div className="brand"><strong>TOYAMA PULSE</strong><span>富山駅 – 総曲輪・西町</span></div>
       <div className="header-actions">
-        <button type="button" className="detail-toggle" aria-expanded={drawer} disabled={!primary}
+        {simple && <>
+          <input type="date" aria-label="表示日" value={date} onChange={e => {
+            if (isIsoDate(e.target.value)) chooseDate(e.target.value);
+          }} />
+          <span className="simple-kind">{synthetic ? "合成" : "実測"} · {ageLabel ? "推定" + ageLabel : "全体"} · 件/時</span>
+        </>}
+        {mock && <button type="button" className="layout-toggle" onClick={toggleLayout}>
+          <Icon name="layers" /> {simple ? "表示設定" : "地図に戻る"}</button>}
+        {!simple && <button type="button" className="detail-toggle" aria-expanded={drawer} disabled={!primary}
           aria-label={drawer ? "詳細を閉じる" : "都市プロファイル／詳細を開く"}
           onClick={() => { if (!drawer) setTab("context"); setDrawer(!drawer); }}>
-          <Icon name="layers" />{drawer ? "詳細を閉じる" : <><span>都市プロファイル／</span>詳細を開く</>}</button>
-        {!!classNames.length && <span className="classification" aria-label="データ区分" title={String(classification)}>
+          <Icon name="layers" />{drawer ? "詳細を閉じる" : <><span>都市プロファイル／</span>詳細を開く</>}</button>}
+        {!simple && !!classNames.length && <span className="classification" aria-label="データ区分" title={String(classification)}>
           <i />{synthetic ? "合成データ" : daily?.recalculated ? "過去検証" : daily ? "人流予測" : classNames.join(" / ")}</span>}
         {logout && <button type="button" className="preview-logout" onClick={logout}>ログアウト</button>}
       </div>
@@ -297,8 +332,8 @@ export function App() {
       {errors.map(error => <p key={error} role="alert">{error}</p>)}
       {canReload && <button type="button" onClick={reload}>人流を再取得</button>}
     </div>}
-    <main className="workspace" data-forecast={Boolean(daily)} data-comparing={drawer && compareObserved}>
-      <aside className="sidebar" aria-label="地図の表示設定">
+    <main className={simple ? "workspace simple-map" : "workspace"} data-asking={asking} data-forecast={Boolean(daily)} data-comparing={drawer && compareObserved}>
+      {!simple && <aside className="sidebar" aria-label="地図の表示設定">
         <section className="day-settings">
           <div className="section-heading"><h1>人流と路面電車</h1><span>{hour} 時台</span></div>
           {dayMode === "date" && (!daily || selectedDay?.validLocationCount) ? <div className="age-filter">
@@ -394,7 +429,7 @@ export function App() {
             <Segment<250 | 500> label="リングの半径" value={radius} options={[[250, "250m"], [500, "500m"]]} choose={(value) => { setRadius(value); setShowRange(true); }} />
           </div>
         </section>
-      </aside>
+      </aside>}
       <div className={daily ? "forecast-map" : "observation-map"} data-layer={daily && layer}>
         {daily && model && target && <div>
           <ForecastPanel day={daily} days={days} sites={sites} areas={areas} selected={target}
@@ -403,15 +438,42 @@ export function App() {
           <ForecastMapTitle day={daily} hour={hour} model={model} layer={layer}
             available={samples.filter(s => (layer === "error" ? s.change.delta : s.value) !== null).length} total={sites.length} />
         </div>}
-        {locations?.result && sites.length ? <PulseMap weather={scene} sites={sites} samples={samples} crowd={crowd} mode={mapMode} readingKind={readingKind}
+        {locations?.result && sites.length ? <PulseMap controls={mock ? controls : undefined} weather={scene} sites={sites} samples={samples} crowd={crowd} mode={mapMode} readingKind={readingKind}
           reduced={reducedMotion} maxValue={maxValue} basemap={basemap} setBasemap={setMapChoice}
-          primary={(daily && !area) || drawer || showRange ? primary : undefined}
-          comparisonId={drawer && tab === "compare" ? other?.locationId : undefined} radius={showRange ? radius : undefined}
+          primary={(daily && !area) || drawer || showRange || asking ? primary : undefined}
+          comparisonId={asking || (drawer && tab === "compare") ? other?.locationId : undefined} radius={showRange ? radius : undefined}
           activeEvents={activeEvents} focusPoint={focusPoint} selectSite={openSite} synthetic={synthetic}
           tram={{ stops, network, feed: tramFeed, date: tramDate, hour }} /> :
           <section className="map-frame map-empty" aria-label="観測地点の地図">{locations?.result ? "観測地点はありません。" : "観測地点を取得中…"}</section>}
+        {simple && !asking && !drawer && <button type="button" className="launch-copilot" disabled={!primary || !other || !dates?.version}
+          onClick={() => { playback.setMode("paused"); setAsking(true); }}>
+          <Icon name="pulse" /> 地図に聞く</button>}
       </div>
-      {daily && target ? <ForecastTimeline name={target.name} coverage={target.coverage?.[hour]}
+      {asking && primary && other && <div className="assistant-slot">
+        {!ageRows || !counts ? <div role="status">分析データを読み込み中…
+          <button type="button" onClick={() => setAsking(false)}>閉じる</button></div> :
+          <MapAssistant key={[date, primary.locationId, other.locationId, dates?.version].join("/")}
+            date={date} hour={hour} age={age} pair={[primary, other]} totals={counts.result?.items}
+            details={ageRows.result} stops={stops} feed={tramFeed} snapshot={dates}
+            source={counts.result?.provenance.map(p => p.sourceName).join("・") || "人流データ"}
+            onClose={() => setAsking(false)} apply={(nextHour, group) => {
+              const restore = controls.current?.showPair([primary, other]);
+              playback.setMode("paused");
+              setSelectedAge(group);
+              seek(nextHour);
+              return () => { restore?.(); setSelectedAge(age); seek(hour); };
+            }} />}
+      </div>}
+      {simple ? <section className="simple-time" aria-label="地図の時間操作">
+        <PlaybackControls />
+        <input type="range" min={0} max={23} aria-label="地図の時刻" value={hour}
+          aria-valuetext={hour + "時台"} onChange={e => {
+            playback.setMode("paused"); setAsking(false); seek(Number(e.target.value));
+          }} />
+        <button type="button" disabled={!other} onClick={() => {
+          playback.setMode("paused"); setAsking(false); setDrawer(true); setTab("compare");
+        }}><Icon name="trend" /> 2地点を比較</button>
+      </section> : daily && target ? <ForecastTimeline name={target.name} coverage={target.coverage?.[hour]}
         predictions={target.predictions} observations={target.observations} hour={hour} onHour={seek} />
       : <Timeline ageLabel={ageLabel} sites={sites} slots={slots} weather={weather?.result?.items} hour={hour} first={first} setHour={seek}
         tram={{ feed: tramFeed, network, stops, reference: tramReference }}

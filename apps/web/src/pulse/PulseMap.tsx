@@ -2,7 +2,7 @@ import { noWeather, type CityWeather } from "./weather.js";
 import { weatherLighting, updateLighting } from "./lighting.js";
 import type { Crowd } from "./motion.js";
 import { CityMotion } from "./CityMotion.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import * as maplibre from "maplibre-gl";
 import type { ExpressionSpecification, GeoJSONSource, LayerSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -127,7 +127,12 @@ const CLICK_LAYERS = ["pulse-core", "pulse-ring", "diff-sites"];
 
 maplibre.setWorkerUrl(workerUrl);
 
+export type MapControls = {
+  showPair: (sites: [Location, Location]) => () => void;
+};
+
 interface Props {
+  controls?: React.Ref<MapControls | undefined>;
   crowd?: Crowd;
   weather: CityWeather;
   sites: readonly Location[];
@@ -272,6 +277,19 @@ export function PulseMap(props: Props) {
   const camera = useMemo(() => mapCamera(sites), [sites]);
   const status = useRef({ basemap, selectSite, setBasemap, primaryId: primary?.locationId, comparisonId });
   status.current = { basemap, selectSite, setBasemap, primaryId: primary?.locationId, comparisonId };
+
+  useImperativeHandle(props.controls, () => map && ({
+    showPair(pair) {
+      map.stop();
+      const previous = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing() };
+      const { bounds } = mapCamera(pair);
+      if (bounds) map.fitBounds(bounds, {
+        padding: Math.min(100, Math.floor(Math.min(map.getContainer().clientWidth, map.getContainer().clientHeight) * .25)),
+        maxZoom: 17, bearing: 0, duration: reduced ? 0 : 400,
+      });
+      return () => map.jumpTo(previous);
+    },
+  }), [map, reduced]);
 
   function fit(target: maplibre.Map) {
     if (!camera.bounds) return;
