@@ -8,7 +8,10 @@ type Request = {
   mode: "agent" | "component"; task: Plan; issue?: string; operation?: string;
   slots?: number[]; ratio?: number;
 };
-type Entry = { query: string; answer: { title?: string; body?: string } };
+type Entry = { query: string; manual?: boolean };
+type Auth = { token: string; onUnauthorized: () => void } | null;
+
+const teamOrigin = /^https:\/\/[a-z0-9]+\.execute-api\.ap-northeast-1\.amazonaws\.com$/;
 
 function project(plan: Plan) {
   const { view, places, date, hour, from, to, age, metric, area, all, zoom } = plan;
@@ -21,23 +24,36 @@ export function assertPlan(plan: Plan, sites: Location[]) {
   if (valid.view === "help" || plan.places.some(p => !sites.includes(p))) throw new Error("Invalid map selection");
 }
 
-export async function resolveTurn({ text, base, log, req, phase, signal }: {
+export async function resolveTurn({ text, base, log, req, phase, signal, auth }: {
   text: string; base: Plan; log: Entry[]; req: Request; phase: Turn["phase"]; signal: AbortSignal;
+  auth?: Auth;
 }) {
-  const previous = log.at(-1)?.answer;
+  const team = import.meta.env.VITE_TEAM_PREVIEW === "true";
+  let url = apiUrl("conversation");
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (team) {
+    const origin = import.meta.env.VITE_CONVERSATION_ORIGIN;
+    if (!auth?.token || !origin || !teamOrigin.test(origin)) throw new Error("Conversation unavailable");
+    url = apiUrl("conversation", {}, origin);
+    headers.authorization = `Bearer ${auth.token}`;
+  }
   const input = turn.parse({
     phase, text, base: project(base), candidate: project(req.task),
-    history: log.slice(-2).map(item => item.query.slice(0, 600)),
-    previous: [previous?.title, previous?.body].filter(Boolean).join(" ").slice(0, 240),
+    history: log.filter(item => !item.manual).slice(-2).map(item => item.query.slice(0, 600)),
     need: req.issue ? "clarify" : req.mode === "component" ? "direct" : req.operation ?? "explain",
     slots: req.slots, ratio: req.ratio,
   });
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(phase === "preview" ? 4500 : 16000)]);
-  const result = await fetch(apiUrl("conversation"), {
-    method: "POST", headers: { "content-type": "application/json" },
+  const result = await fetch(url, {
+    method: "POST", headers,
     body: JSON.stringify(input), signal: deadline, redirect: "error", credentials: "omit",
   });
-  if (!result.ok) throw new Error("Conversation unavailable");
+  if (!result.ok) {
+    if (team && result.status === 401) auth?.onUnauthorized();
+    const error = new Error("Conversation unavailable");
+    if (team && result.status === 410) error.name = "TrialEnded";
+    throw error;
+  }
   const { provider, choice, agent, tool, clarifyTime, metric } = response.parse(await result.json());
   deadline.throwIfAborted();
   const route = reconcile(input, choice);

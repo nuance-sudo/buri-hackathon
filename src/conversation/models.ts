@@ -17,10 +17,10 @@ const labels: Record<Decision, string> = {
 };
 
 export function decisionRequest(t: Turn) {
-  const { text, history, base, previous } = t;
+  const { text, history, base } = t;
   return {
     model: "gpt-6-luna",
-    input: JSON.stringify({ history, previous, base, text }),
+    input: JSON.stringify({ history, base, text }),
     questions: [{
       type: "choice", name: "view",
       instructions: "富山市の通行量地図。履歴と確定条件を踏まえ、最後の text に最適な表示を選ぶ。入力中は途中までの意図を使う。",
@@ -124,12 +124,19 @@ export async function liveModels(profile: string, arn: string, modelId: string):
   const config = { credentials: fromIni({ profile }), region, maxAttempts: 1, ignoreConfiguredEndpointUrls: true };
   const identity = await new STSClient(config).send(new GetCallerIdentityCommand({}));
   if (identity.Account !== account || account === "000000000000") throw new Error("Wrong account");
-  const secret = await new SecretsManagerClient(config).send(new GetSecretValueCommand({ SecretId: arn }));
+  return limitCalls(await createModels(config, arn, modelId));
+}
+
+export async function createModels(
+  config: { region: string; maxAttempts: number; ignoreConfiguredEndpointUrls: boolean; credentials?: ReturnType<typeof fromIni> },
+  arn: string, modelId: string, signal?: AbortSignal,
+): Promise<Models> {
+  const secret = await new SecretsManagerClient(config).send(new GetSecretValueCommand({ SecretId: arn }), { abortSignal: signal });
   const raw = secret.SecretString?.trim() ?? "";
   const key = raw.startsWith("{") ? JSON.parse(raw).OPENAI_API_KEY : raw;
   if (typeof key !== "string" || !/^[!-~]+$/.test(key)) throw new Error("Invalid key format");
   const runtime = new BedrockRuntimeClient(config);
-  return limitCalls({
+  return {
     async decide(t, signal) {
       const res = await fetch("https://api.openai.com/v1/decisions", {
         method: "POST", redirect: "error", signal,
@@ -142,5 +149,5 @@ export async function liveModels(profile: string, arn: string, modelId: string):
     async analyze(t, signal) {
       return parseAgent(await runtime.send(new ConverseCommand(agentRequest(t, modelId)), { abortSignal: signal }));
     },
-  });
+  };
 }

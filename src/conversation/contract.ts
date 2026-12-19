@@ -40,7 +40,6 @@ export const turn = z.strictObject({
   base: selection,
   candidate: selection,
   history: z.array(z.string().max(600)).max(2),
-  previous: z.string().max(240),
   need: z.enum(["direct", "clarify", "minimum", "rate", "share", "hours", "best", "explain"]),
   slots: z.tuple([hour, hour]).optional(),
   ratio: z.number().min(0).max(100).optional(),

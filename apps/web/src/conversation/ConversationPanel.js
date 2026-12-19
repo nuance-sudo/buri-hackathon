@@ -1,4 +1,5 @@
 import * as React from "react";
+import { usePreviewAuth } from "../api/client.js";
 import { dates, labels } from "./snapshot.js";
 import { createConversation } from "./conversation.js";
 import { assertPlan, resolveTurn } from "./decision.js";
@@ -17,7 +18,9 @@ export function ConversationPanel({
   bridge,
   camera,
   onClose,
+  onShowMap,
 }) {
+  const auth = usePreviewAuth();
   const h = React.createElement,
     { useRef, useState } = React;
   const { sites, session, event, venue, days } = data;
@@ -164,7 +167,9 @@ export function ConversationPanel({
     (a.area ?? null) === (b.area ?? null) &&
     a.places.length === b.places.length &&
     a.places.every((p, i) => p.locationId === b.places[i]?.locationId);
-  const formatError = (err) => err?.name === "TimeoutError"
+  const formatError = (err) => err?.name === "TrialEnded"
+    ? "AIの利用期間または回数の上限に達しました。「条件」から地図を操作できます。"
+    : err?.name === "TimeoutError"
     ? "応答に時間がかかっています。地図を保ったまま、もう一度お試しください。"
     : "回答を確認できませんでした。地図と会話はそのままです。";
   function abortPending() {
@@ -183,7 +188,7 @@ export function ConversationPanel({
     setBusy(phase);
     try {
       const req = route(text, committed);
-      const resolved = await resolveTurn({ text, base: committed, log, req, phase, signal: ctrl.signal });
+      const resolved = await resolveTurn({ auth, text, base: committed, log, req, phase, signal: ctrl.signal });
       if (ctrl.signal.aborted) return;
       if (!resolved.issue) assertPlan(resolved.task, sites);
       setProvider(resolved.provider);
@@ -205,7 +210,7 @@ export function ConversationPanel({
     setError(null);
     setRequest(null);
     if (!text.trim() || composing.current || isComposing) return;
-    debounceTimer.current = setTimeout(() => resolve(text, "preview"), PREVIEW_DEBOUNCE_MS);
+    debounceTimer.current = setTimeout(() => resolve(text, "preview"), auth ? 700 : PREVIEW_DEBOUNCE_MS);
   }
   function commit(text, req, manual = false) {
     if (!text.trim()) return;
@@ -296,7 +301,7 @@ export function ConversationPanel({
   function openPlan(text, pl) {
     abortPending();
     try {
-      commit(text, { task: prepare(pl), mode: "component", q: normalize(text) });
+      commit(text, { task: prepare(pl), mode: "component", q: normalize(text) }, true);
     } catch (err) {
       setError(formatError(err));
     }
@@ -1026,6 +1031,8 @@ export function ConversationPanel({
         if (!composing.current) submit();
       },
     },
+    auth && h("div", { className: "msg-notice" },
+      "入力中から質問・直近2問・地図の条件をOpenAIに、分析時はAmazon Bedrockにも送信します。個人情報や実測値は入力しないでください。"),
     h(
       "div",
       { className: "lp-input" },
@@ -1158,7 +1165,7 @@ export function ConversationPanel({
             },
             "msg-alert-btn",
           ),
-          h("a", { href: "./", className: "msg-alert-link" }, "通常のPULSE/TRAMへ戻る"),
+          onShowMap ? btn("通常地図に戻る", onShowMap, "msg-alert-btn") : h("a", { href: "./", className: "msg-alert-link" }, "通常のPULSE/TRAMへ戻る"),
         ),
       ),
     compose,

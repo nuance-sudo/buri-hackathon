@@ -11,7 +11,7 @@ const base = selection.parse({
 });
 const sample: Turn = {
   base, candidate: base, text: "富山駅と総曲輪の30代を12〜14時台の合計で比較",
-  phase: "submit", history: [], previous: "", need: "direct",
+  phase: "submit", history: [], need: "direct",
 };
 const signal = new AbortController().signal;
 const intent = { view: "compare", time: "range", aggregation: "sum" };
@@ -60,7 +60,7 @@ describe("map decisions", () => {
     const analyze = vi.fn(async () => ({ name: "timeSeries", operation: "best" }));
     const models = { decide, analyze };
     const best: Turn = { ...sample, need: "best", text: "1時間だけ出店するならどこで何時？",
-      history: [sample.text], previous: "合成地点の比較" };
+      history: [sample.text] };
     for (const t of [sample, best]) await routeTurn({ ...t, phase: "preview" }, signal, models);
     await routeTurn(sample, signal, models);
     expect(analyze).not.toHaveBeenCalled();
@@ -68,7 +68,11 @@ describe("map decisions", () => {
     await routeTurn(sample, signal, models);
     expect(analyze).toHaveBeenCalledExactlyOnceWith(best, signal);
     expect(decide).toHaveBeenCalledTimes(5);
-    expect(agentRequest(best, "mock").messages?.[0].content?.[0].text).toContain(best.previous);
+    const sent = JSON.stringify(agentRequest(best, "mock"));
+    expect(sent).toContain(sample.text);
+    expect(sent).not.toContain("previous");
+    expect(sent).not.toContain("合成地点の比較");
+    expect(turn.safeParse({ ...best, previous: "合成地点の比較" }).success).toBe(false);
   });
   it("accepts a completed range while preserving a previously requested mean", async () => {
     const t = { ...sample, text: "14時まで", history: ["富山駅と総曲輪を12時から平均で比較"],

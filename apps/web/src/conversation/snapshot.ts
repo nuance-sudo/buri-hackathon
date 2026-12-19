@@ -32,11 +32,15 @@ export function useDemoData() {
   const snapshot = cameras?.result ? cameras : undefined;
   const venues = useApi<AnalyticsResult<Location>>("locations", { locationType: "event_venue" }, !!snapshot, snapshot);
   const stops = useApi<AnalyticsResult<Location>>("locations", { locationType: "tram_stop" }, !!snapshot, snapshot);
+  // Spread the initial reads across a few warm API workers. Every batch still uses
+  // the snapshot version from the first response, including after a transient 503.
   const network = useApi<AnalyticsResult<TramNetwork>>("transit-network", undefined, !!snapshot, snapshot);
-  const access = useApi<AnalyticsResult<TramAccess>>("location-tram-access", undefined, !!snapshot, snapshot);
-  const events = useApi<AnalyticsResult<Event>>("events", undefined, !!snapshot, snapshot);
-  const previous = useDay(dates[0], snapshot);
-  const current = useDay(dates[1], snapshot);
+  const placesReady = !!(venues?.result && stops?.result && network?.result);
+  const access = useApi<AnalyticsResult<TramAccess>>("location-tram-access", undefined, placesReady, snapshot);
+  const events = useApi<AnalyticsResult<Event>>("events", undefined, placesReady, snapshot);
+  const previous = useDay(dates[0], events?.result && access?.result ? snapshot : undefined);
+  const previousReady = Object.values(previous).every(request => request?.result);
+  const current = useDay(dates[1], previousReady ? snapshot : undefined);
   const days = [previous, current];
   const requests = [cameras, venues, stops, network, access, events, ...days.flatMap((day) => Object.values(day))];
   const error = requests.find((request) => request?.error)?.error;
@@ -56,7 +60,7 @@ export function useDemoData() {
     !["09", "17", "20"].every((id) => ids.has(id)) ||
     days.some((day) => !day.counts!.result!.items.length)
   ) {
-    return { error: "6月6日・13日の富山の観測データと催事が必要です。npm run preview:toyama で起動してください。" };
+    return { error: "6月6日・13日の富山の観測データと催事が必要です。" };
   }
   return {
     data: {

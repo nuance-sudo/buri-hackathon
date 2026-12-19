@@ -4,17 +4,26 @@ import { initialBasemap } from "../pulse/basemaps.js";
 import { Playback, PlaybackControls, usePlayback } from "../pulse/Playback.js";
 import { cityWeather } from "../pulse/weather.js";
 import { difference } from "../pulse/analysis.js";
+import { usePreviewLogout } from "../api/client.js";
 import { ConversationPanel, type PanelActions } from "./ConversationPanel.js";
 import { dates, labels, reading, useDemoData, type Aggregate, type DemoData, type Selection } from "./snapshot.js";
-import "./conversation.css";
+import styles from "./conversation.css?inline";
 
-export function ConversationMap() {
+export function ConversationMap({ onShowMap }: { onShowMap?: () => void } = {}) {
+  const logout = usePreviewLogout();
   const { data, error } = useDemoData();
-  if (!data) return <main role="status">{error ?? "6月6日と13日のデータを読み込んでいます…"}</main>;
-  return <Demo data={data} />;
+  const controls = onShowMap && <div className="preview-actions">
+    <button type="button" className="layout-toggle preview-switch" onClick={onShowMap}>通常地図</button>
+    <button type="button" className="preview-logout" onClick={logout}>ログアウト</button>
+  </div>;
+  return <>
+    <style>{styles}</style>
+    {data ? <Demo data={data} actions={controls} onShowMap={onShowMap} /> :
+      <main role="status">{error ?? "6月6日と13日のデータを読み込んでいます…"}{controls}</main>}
+  </>;
 }
 
-function Demo({ data }: { data: DemoData }) {
+function Demo({ data, actions, onShowMap }: { data: DemoData; actions?: React.ReactNode; onShowMap?: () => void }) {
   const [open, setOpen] = useState(true);
   const controls = useRef<MapControls>(undefined);
   const bridge = useRef<PanelActions>(null);
@@ -82,9 +91,7 @@ function Demo({ data }: { data: DemoData }) {
             {ageLabel ? "推定" + ageLabel : "全体"} ·{" "}
             {aggregate ? aggregate.label + " (" + aggregate.unit + ")" : "件/時"}
           </span>
-          <a className="layout-toggle" href="?copilot=1">
-            定型質問版
-          </a>
+          {actions ?? <a className="layout-toggle" href="?copilot=1">定型質問版</a>}
         </div>
       </header>
       <main className="workspace simple-map conversation" data-asking={open}>
@@ -126,6 +133,7 @@ function Demo({ data }: { data: DemoData }) {
         </div>
         <div className="assistant-slot" hidden={!open}>
           <ConversationPanel
+            onShowMap={onShowMap}
             data={data}
             open={open}
             started={started}

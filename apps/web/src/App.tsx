@@ -51,7 +51,7 @@ const sameDay = (date: string) => ({ dateFrom: date, dateTo: date });
 
 const emptyHours = Array<number | null>(24).fill(null);
 
-export function App() {
+export function App({ onShowChat }: { onShowChat?: () => void } = {}) {
   const logout = usePreviewLogout();
   const locations = useApi<AnalyticsResult<Location>>("locations", { locationType: "camera" });
   const sites = locations?.result?.items ?? emptySites;
@@ -325,6 +325,7 @@ export function App() {
           <Icon name="layers" />{drawer ? "詳細を閉じる" : <><span>都市プロファイル／</span>詳細を開く</>}</button>}
         {!simple && !!classNames.length && <span className="classification" aria-label="データ区分" title={String(classification)}>
           <i />{synthetic ? "合成データ" : daily?.recalculated ? "過去検証" : daily ? "人流予測" : classNames.join(" / ")}</span>}
+        {onShowChat && <button type="button" className="preview-switch" onClick={onShowChat}>会話地図</button>}
         {logout && <button type="button" className="preview-logout" onClick={logout}>ログアウト</button>}
       </div>
     </header>

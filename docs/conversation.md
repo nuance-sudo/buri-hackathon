@@ -23,9 +23,9 @@
 
 ## 分析と表示
 
-入力が止まって220ミリ秒後に候補を取得する。入力中に分析は実行しない。送信時は再判定し、増減率、割合の試算、2時刻の差、1時間の出店候補、最少の地点など、カードだけで答えられない問いを分析に渡す。モデルの判断が定型表示でも、必須の比較軸を省略しない。
+入力が止まってからローカルは220ミリ秒後、チーム版は700ミリ秒後に候補を取得する。入力中に分析は実行しない。送信時は再判定し、増減率、割合の試算、2時刻の差、1時間の出店候補、最少の地点など、カードだけで答えられない問いを分析に渡す。モデルの判断が定型表示でも、必須の比較軸を省略しない。
 
-分析には質問、直近2件までの質問、直前の回答要約、確定条件、解釈した比較条件を渡す。Bedrock の [Converse](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html) で読み取り操作を1つ要求する。条件が決まった計算は [Nova の toolChoice](https://docs.aws.amazon.com/nova/latest/userguide/tool-choice.html) でツール名を指定し、必要な操作を引数の説明に書く。自由な解説では複数の候補から選ばせる。どちらも戻り値のツール名と操作が要求と一致するかを検証する。複数呼び出し、未知の操作、条件に合わない引数、モデルの自由文を結果として採用しない。
+分析には質問、直近2件までの質問、確定条件、解釈した比較条件を渡す。Bedrock の [Converse](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html) で読み取り操作を1つ要求する。条件が決まった計算は [Nova の toolChoice](https://docs.aws.amazon.com/nova/latest/userguide/tool-choice.html) でツール名を指定し、必要な操作を引数の説明に書く。自由な解説では複数の候補から選ばせる。どちらも戻り値のツール名と操作が要求と一致するかを検証する。複数呼び出し、未知の操作、条件に合わない引数、モデルの自由文を結果として採用しない。
 
 [共通ツール](../apps/web/src/conversation/read-tools.ts)は [#9 の API](api-contract.md) から同じ版で取得した地点・時別明細・電停への距離・発車予定を使う。地点比較、時系列、交通アクセスをブラウザで実行し、集計値から表と説明を組み立てる。通過数は来店人数を示さず、発車予定から乗降実績は分からない。任意の分析コードや一般的な調査依頼は実行しない。
 
@@ -64,9 +64,28 @@ node tools/loop/conversation-smoke.mjs
 
 [単体テスト](../tests/conversation.test.ts)で時刻の読み取り、応答、引数、呼び出し上限を、[ブラウザテスト](../tools/loop/tests/conversation.e2e.mjs)で経路、合成値、地図操作、古い応答の破棄と失敗時の復旧を確認する。画面記録は `.artifacts/conversation/fixed/` と `.artifacts/conversation/live/` に分ける。
 
-### 実接続
+### チーム限定プレビュー
 
-[実環境の手順](aws-preview.md#実環境での確認)に従い、対象アカウント、費用、送信内容、回数の承認を先に確認する。[専用スクリプト](../tools/loop/conversation-smoke.mjs)は固定した質問と[合成データ](../tools/loop/conversation-fixture.mjs)を使う。実測プレビュー、公開 API、日次ジョブには外部モデルを接続しない。
+ログイン後に「会話地図」を選ぶ。ルートの URL に `?copilot=chat` を付けて開くと、ログイン後に会話地図に戻る。「通常地図」で切り替えられる。会話を離れると履歴は消える。
+
+- 入力中から OpenAI Decisions に質問と直近2問、確定した地図条件を送る。分析が必要な送信時だけ、候補条件や計算の種類・指定割合も含めて Amazon Bedrock の `jp.amazon.nova-2-lite-v1:0` に渡す。推論先は東京・大阪。回答文と観測明細はリクエストの型から除外する。自由入力自体は送信されるため、個人情報や実測値は入力しない。
+- [会話 API](../infra/cdk/conversation.ts) はチームの Cognito アクセストークンとプレビューの Origin を要求する。質問、応答、トークンはログに記録しない。[Lambda](../src/conversation/lambda.ts) が各呼び出し前に DynamoDB のカウンターを条件付きで更新する。試験開始から最長24時間、全員で Decisions 100回、Bedrock 20回まで。中断や失敗も数え、期限切れや該当枠の消化後は HTTP 410 を返す。手動の「条件」は引き続き使える。
+- 追加費用は100円以内の見込み。入力を各回1万トークンと仮定し、[Decisions](https://developers.openai.com/api/docs/guides/decisions) の入力100万トークン、[Bedrock](https://aws.amazon.com/bedrock/pricing/) の入力20万・出力3,200トークンで約0.19米ドル。為替を1ドル165円とすると推論分は約32円。リクエスト、転送、ログなどは別途従量課金で、金額連動の自動停止は行わない。
+
+配備には東京の既存プレビューの出力から `WEB_ORIGIN`、`VITE_COGNITO_POOL_ID`、`VITE_COGNITO_CLIENT_ID` を設定する。承認済みの同一アカウントのシークレット ARN を `OPENAI_SECRET_ARN`、試験の終了時刻を Unix ミリ秒で `TRIAL_END_MS` に設定する。更新時も同じ期限を使う。再配備やテーブルの作り直しで試験を延長しない。
+
+```bash
+npm run conversation:lambda
+npm --prefix infra/cdk run build
+(cd infra/cdk && ./node_modules/.bin/cdk synth --app 'node dist/conversation.js' ToyamaPulseConversation)
+(cd infra/cdk && ./node_modules/.bin/cdk deploy --app 'node dist/conversation.js' ToyamaPulseConversation)
+```
+
+出力 `ConversationOrigin` を `VITE_CONVERSATION_ORIGIN` に設定し、[チーム用ビルドと配信](aws-preview.md#合成版の初回投入と共通の画面配備)を行う。緊急停止時は会話 Lambda の予約済み同時実行数を0にする。配信を戻す場合は保存した直前の Amplify 成果物を使う。
+
+### 合成質問での実接続
+
+[実環境の手順](aws-preview.md#実環境での確認)に従い、対象アカウント、費用、送信内容、回数の承認を先に確認する。[専用スクリプト](../tools/loop/conversation-smoke.mjs)は固定した質問と[合成データ](../tools/loop/conversation-fixture.mjs)を使う。このローカル試験とチーム版の利用枠は別に管理する。
 
 東京用の別プロファイル名を `CONVERSATION_PROFILE`、読み取りを承認された Secrets Manager の完全な ARN を `OPENAI_SECRET_ARN` に設定する。既定プロファイルは拒否する。アカウントとリージョンを照合し、サーバー側のメモリだけでキーを扱う。必要な権限は対象のシークレットの読み取りと対象モデルの呼び出し。既定モデルは `gpt-6-luna` と東京の `amazon.nova-lite-v1:0`。
 
@@ -84,7 +103,7 @@ node tools/loop/conversation-smoke.mjs --live
 | 収録版と固定応答 | 253件から298件 | 約17.8％増 | 15個 | 14時台 |
 | 合成データと実接続 | 定型で表示 | Bedrock が増減率を選び20％増 | 操作不一致で拒否。候補を試算に限定した再試行では HTTP 424 | 失敗を再現し、13時を維持。次の実判定で14時台に復帰 |
 
-初回の実接続で使ったのは入力中と送信時を合わせて Decisions 10回、Bedrock 3回。前週比較とグラフでは Bedrock を呼んでいない。試食の再試行と復帰試験では前の対話を再生した。実接続で4問連続の成功は未確認。
+初回の実接続で使ったのは入力中と送信時を合わせて Decisions 10回、Bedrock 3回。前週比較とグラフでは Bedrock を呼んでいない。試食の再試行と復帰試験では前の対話を再生した。この合成データの試験では、4問連続の実接続は確認していない。
 
 ### 試食数の再テスト
 
@@ -93,3 +112,16 @@ node tools/loop/conversation-smoke.mjs --live
 合成データで中央通りの13時を維持し、通過120件の5％で試食6個と表示した。追加分は失敗を含めて Decisions 4回、Bedrock 2回。4問をすべて実接続で通す試験と、変更後の他の分析操作の実接続は行っていない。
 
 ![合成データを使った実接続で、試食の目安6個と計算条件を表示](images/conversation-live-share.png)
+
+### チーム版での4問連続試験
+
+2026-12-20（日本時間）、一時利用者でログインし、収録版の中央通りを対象に以下を同じ会話で実行した。各問で入力中と送信時に Decisions を呼び、再生は使っていない。
+
+| 質問 | 画面の結果 | 送信操作から API 応答まで |
+| --- | --- | ---: |
+| 中央通りの13時を前週と比較 | 前週より45件多い | 0.53秒 |
+| 何％増えた？ | Nova 2 Lite が増減率を選び、約17.8％増 | 3.40秒 |
+| 試食を通過数の5％分用意するなら？ | Nova 2 Lite が試算を選び、15個 | 0.85秒 |
+| 14時のグラフを見せて | 14時台のグラフに復帰 | 0.47秒 |
+
+単発の実測で、描画時間は含めていない。試験中に分析 API の初期読込で HTTP 503 が発生したため、取得を最大3件ずつに分け、認証済みの読み取りに限って503時に1回再試行するよう変更した。更新後に通常地図との切り替え、モバイル幅の表示、ログアウトを確認し、一時利用者は削除した。事前試験を含めたカウンターは Decisions 10回、Bedrock 2回だった。

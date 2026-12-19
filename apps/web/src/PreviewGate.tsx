@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { App } from "./App.js";
 import { InMemoryWebStorage, UserManager, WebStorageStateStore } from "oidc-client-ts";
 import { PreviewAuthProvider } from "./api/client.js";
 import { PreviewLogin } from "./PreviewLogin.js";
@@ -33,7 +33,14 @@ const manager = configured ? new UserManager({
 const callback = new URLSearchParams(location.search);
 const returning = callback.has("code") || callback.has("error");
 
-export function PreviewGate({ children }: { children: ReactNode }) {
+const Chat = lazy(() => import("./conversation/ConversationMap.js").then(m => ({ default: m.ConversationMap })));
+
+export function PreviewGate() {
+  const [chat, setChat] = useState(!returning && callback.get("copilot") === "chat");
+  function showChat(enabled: boolean) {
+    history.replaceState(null, "", enabled ? "/?copilot=chat" : "/");
+    setChat(enabled);
+  }
   const ending = useRef(false);
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(returning && !!manager);
@@ -41,8 +48,14 @@ export function PreviewGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!manager) return;
+    let restoring = returning;
     const loaded = manager.events.addUserLoaded(user => {
       if (ending.current) return;
+      // Restore only this known view from the validated OIDC state, never a redirect URL.
+      if (restoring) {
+        restoring = false;
+        showChat(user.state === "chat");
+      }
       setToken(user.access_token);
       setBusy(false);
     });
@@ -70,7 +83,7 @@ export function PreviewGate({ children }: { children: ReactNode }) {
     setBusy(true);
     setError("");
     try {
-      await manager.signinRedirect({ nonce: crypto.randomUUID() });
+      await manager.signinRedirect({ nonce: crypto.randomUUID(), state: chat ? "chat" : "map" });
     } catch {
       setError("ログイン画面に接続できませんでした。");
       setBusy(false);
@@ -95,5 +108,11 @@ export function PreviewGate({ children }: { children: ReactNode }) {
 
   const auth = useMemo(() => ({ apiOrigin, token, onUnauthorized: endSession, logout }), [token]);
   if (!token) return <PreviewLogin busy={busy} error={error} onLogin={login} />;
-  return <PreviewAuthProvider value={auth}>{children}</PreviewAuthProvider>;
+  return <PreviewAuthProvider value={auth}>
+    {chat
+      ? <Suspense fallback={<main role="status">会話地図を開いています…</main>}>
+          <Chat onShowMap={() => showChat(false)} />
+        </Suspense>
+      : <App onShowChat={() => showChat(true)} />}
+  </PreviewAuthProvider>;
 }

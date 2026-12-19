@@ -18,6 +18,7 @@ export function ConversationPanel(
     pair: Location[];
     bridge: RefObject<PanelActions | null>;
     camera(): CameraView | undefined;
+    onShowMap?(): void;
     onClose(): void;
     move(plan: Selection, frame?: Location[], view?: CameraView, aggregate?: Aggregate | null): void;
   },

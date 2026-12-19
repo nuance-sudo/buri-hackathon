@@ -104,6 +104,8 @@ API Gateway の [JWT オーソライザー](https://docs.aws.amazon.com/apigatew
 
 ## 合成版の初回投入と共通の画面配備
 
+会話地図の試験を行う場合は、[会話スタックの配備](conversation.md#チーム限定プレビュー)を先に行い、ビルド時に `VITE_CONVERSATION_ORIGIN` を設定する。接続先の設定がないと AI による判定は使えない。
+
 CDK で作ったリソースに、合成データとビルド成果物を別々に投入する。CloudFormation の出力で対象を確認する。以下は初回用で、固定版の登録済みオブジェクトを上書きしない。
 
 ```bash

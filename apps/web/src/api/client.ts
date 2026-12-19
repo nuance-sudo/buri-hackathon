@@ -13,6 +13,10 @@ export interface PreviewAuthValue {
 const PreviewAuthContext = createContext<PreviewAuthValue | null>(null);
 export const PreviewAuthProvider = PreviewAuthContext.Provider;
 
+export function usePreviewAuth() {
+  return useContext(PreviewAuthContext);
+}
+
 export function usePreviewLogout() {
   return useContext(PreviewAuthContext)?.logout;
 }
@@ -31,7 +35,14 @@ export function useApiRequest() {
       init.redirect = "error";
       init.credentials = "omit";
     }
-    const response = await fetch(key, init);
+    let response = await fetch(key, init);
+    // Read-only team API. The paid conversation POST has its own request path.
+    if (auth && response.status === 503 && !signal.aborted) {
+      await response.body?.cancel();
+      await new Promise(resolve => setTimeout(resolve, 600));
+      signal.throwIfAborted();
+      response = await fetch(key, init);
+    }
     if (!signal.aborted && response.status === 401) auth?.onUnauthorized();
     const payload = await response.json().catch(() => undefined) as T | ErrorResponse | undefined;
     if (!response.ok) {
