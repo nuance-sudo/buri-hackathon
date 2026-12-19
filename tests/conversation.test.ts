@@ -84,11 +84,19 @@ describe("map decisions", () => {
     expect(await routeTurn({ ...sample, text: "12時と14時を比較" }, signal, models)).toHaveProperty("choice", "clarify");
     expect(models.analyze).not.toHaveBeenCalled();
   });
-  it("exposes a single calculation for a requested percentage of passages", () => {
-    const spec = agentRequest({ ...sample, need: "share", ratio: 5 }, "mock").toolConfig?.tools;
-    expect(spec).toHaveLength(1);
-    expect(spec?.[0].toolSpec).toMatchObject({ name: "comparePlaces",
-      inputSchema: { json: { properties: { operation: { enum: ["share"] } } } } });
+  it("names the trial sample tool, checks its operation, and keeps open questions flexible", async () => {
+    const share: Turn = { ...sample, need: "share", ratio: 5, text: "試食を通過数の5％分用意するなら？" };
+    const config = agentRequest(share, "mock").toolConfig;
+    expect(config?.toolChoice).toEqual({ tool: { name: "comparePlaces" } });
+    expect(config?.tools).toHaveLength(1);
+    expect(config?.tools?.[0].toolSpec).toMatchObject({ name: "comparePlaces",
+      inputSchema: { json: { properties: { operation: { description: expect.stringContaining('"share"') } } } } });
+    const models = { decide: async () => ({ view: "analysis", time: "inherit", aggregation: "unspecified" }),
+      analyze: async () => ({ name: "comparePlaces", operation: "compare" }) };
+    await expect(routeTurn(share, signal, models)).rejects.toThrow("Unexpected operation");
+    const open = agentRequest({ ...sample, need: "explain" }, "mock").toolConfig;
+    expect(open?.toolChoice).toEqual({ any: {} });
+    expect(open?.tools).toHaveLength(3);
   });
   it("rejects a second tool, invalid arguments and a tool that loses the requested comparison", async () => {
     const toolUse = { toolUseId: "test", name: "comparePlaces", input: { operation: "rate" } };

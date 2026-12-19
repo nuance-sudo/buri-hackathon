@@ -67,6 +67,10 @@ export function agentRequest(t: Turn, modelId: string): ConverseCommandInput {
   // For a fully specified calculation, expose only the compatible operation.
   // Keep the broader tool catalog for open-ended advice and interpretation.
   const required = ["rate", "share", "hours", "best", "minimum"].includes(t.need) ? expectedTool(t) : undefined;
+  function operationSchema(ops: readonly string[]): Record<string, string | string[]> {
+    if (required) return { type: "string", description: 'Use the exact operation "' + required.operation + '".' };
+    return { type: "string", enum: [...ops] };
+  }
   const allowed = required ? [[required.name, [required.operation]] as const] : Object.entries(operations);
   return {
     modelId,
@@ -74,12 +78,12 @@ export function agentRequest(t: Turn, modelId: string): ConverseCommandInput {
     messages: [{ role: "user", content: [{ text: JSON.stringify(t) }] }],
     inferenceConfig: { maxTokens: 160, temperature: 0 },
     toolConfig: {
-      toolChoice: { any: {} },
+      toolChoice: required ? { tool: { name: required.name } } : { any: {} },
       tools: allowed.map(([name, ops]) => ({ toolSpec: {
         name, description: required ? "条件を変えずに " + required.operation + " を実行する。operation は " + required.operation + " のみ。"
           : descriptions[name as keyof typeof descriptions],
         inputSchema: { json: { type: "object", required: ["operation"], additionalProperties: false,
-          properties: { operation: { type: "string", enum: [...ops] } } } },
+          properties: { operation: operationSchema(ops) } } },
       } })),
     },
   };
