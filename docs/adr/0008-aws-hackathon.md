@@ -1,6 +1,6 @@
 # ADR 0008 ぶり会議に向けた AWS 分析基盤と展示の範囲
 
-2026-12-11 採用、2026-12-16 更新。東京での統合検証は [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で完了した。展示端末での確認は [#15](https://github.com/nuance-sudo/buri-hackathon/issues/15) で扱う。[引き継ぎ](../../HANDOFF.md)
+2026-12-11 採用、2026-12-19 更新。東京での統合検証は [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で完了した。展示端末での確認は [#15](https://github.com/nuance-sudo/buri-hackathon/issues/15) で扱う。[引き継ぎ](../../HANDOFF.md)
 
 ## 判断の背景
 
@@ -67,7 +67,7 @@
 - 12 月 14 日の定刻実行では東京の 2 ゾーンで GPU の容量不足が続き、実行環境の準備が完了する前に Lambda の有効化が失敗した。Small は Base との MAE 差が 0.65 人で、既存の CPU Lambda（3,008 MB・600 秒）で翌日分の非保存試験に成功した。GPU の確保に依存せず発行できるため、翌日・当日・午後版に Small を採用する。[翌日版](../forecast-daily.md#翌日版の基準モデル)は Chronos-3 Small を必須とし、保存済み Base への切替を廃止する。[GPU の定期実行](../forecast-flow.md)と同居の Strands Decider を停止し、行事補正には予定表と前年実績を使う。発行済みの記録は保持する。地図と精度表示には各日の前日発行版（Small または Mini）を使い、午後版は別に評価する。
 - [#31](https://github.com/nuance-sudo/buri-hackathon/issues/31) の [イベント告知分類](../forecast-decider.md#日次運用の告知分類) は、GPU の確保を不要にし、従来の選択式の設問を使える OpenAI Decisions API に移す。外部送信は主催者の公開告知の抜粋と設問に限る。結果の利用は BuriKaigi の翌日追加版に限定し、失敗しても既存の予定と前年実績による予測を続ける。シークレットはスタック外に置き、CPU Lambda に必要な 1 件の読み取りだけを許可する。
 - [#49](https://github.com/nuance-sudo/buri-hackathon/issues/49) の S3 Tables 比較は見送った。分析用 Parquet と配信用 ZIP は通常の S3 を継続する。
-- [#12](https://github.com/nuance-sudo/buri-hackathon/issues/12) は読み取り専用ツールと固定応答から始め、Strands TypeScript と Bedrock を候補にする。[#50](https://github.com/nuance-sudo/buri-hackathon/issues/50) の AWS Context は、東京での提供とオントロジーの状態を再確認し、別リージョンで試す場合も合成データだけで用語定義の有無を比較する。実データは移さない。
+- [#12](https://github.com/nuance-sudo/buri-hackathon/issues/12) の[会話地図](#会話地図の判定と分析)は条件の読み取りと計算を分ける。[#50](https://github.com/nuance-sudo/buri-hackathon/issues/50) の AWS Context は、東京での提供とオントロジーの状態を再確認し、別リージョンで試す場合も合成データだけで用語定義の有無を比較する。実データは移さない。
 - 常時稼働の推論エンドポイント、Aurora / DSQL、分散 Spark は今回の初期構成から外す。任意機能の障害時も PULSE・TRAM を利用できるようにする。
 
 ## 日次予測モデルの統一
@@ -87,6 +87,14 @@
 [午後版](../forecast-flow.md#当日午後版)も同じ予測モデルに統一し、地点・気象・屋根の補正を続ける。2 地点間の再配分は廃止する。履歴の再現と既存の研究に限り LightGBM を残す。
 
 [旧方式の研究](../route-share.md) の 8 月 1 日〜12 月 12 日の過去予測に、運用中の屋根等のグループ係数を適用した。2 地点の予測合計をそろえ、旧方式の割合で再配分した場合と各地点の補正値をそのまま使った場合を比較した。地下道側の割合の MAE は全 1,408 時台で 5.19 → 5.81 ポイント、降水予報 0.5 mm 以上の 236 時台で 11.23 → 12.66 ポイントに悪化した。全体の人数の MAE も地下道南口で 36.00 → 36.30 人、マリエ富山西側で 135.46 → 142.82 人となった。これは過去の入力による再配分の影響の試算であり、Small の発行後の成績は別に追跡する。
+
+## 会話地図の判定と分析
+
+2026-12-19、[#12](https://github.com/nuance-sudo/buri-hackathon/issues/12) の候補選択は [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions) に一本化し、Jev を今回の対象から外した。既存の告知分類でも選択肢の検証を実施しており、表示の種類、時刻の関係、集計の3問を1回で判定できる。地点 ID と時刻は入力と収録範囲に照らし、開始・終了、2時刻の差、1時間だけの出店を区別する。地図は検査済みの操作だけを受け取る。[会話例と条件の優先順位](../conversation.md)
+
+分析では1つの読み取り操作を Amazon Bedrock Converse で選ぶ。ブラウザで #9 と同じ版の明細を計算し、説明文と表に差し込む。数値の再生成や追加のモデル往復は不要で、予算と応答の検証が単純になる。この範囲では Strands の反復処理や AgentCore の常駐環境を追加しない。複数ツールの連鎖や会話の永続化が必要になれば再検討する。AWS Context の比較は #50 に分ける。
+
+通常のローカル起動と CI は固定応答を使う。実接続は合成データを使う専用試験だけで有効にする。現在の試験の承認は、実測値や任意の会話を外部に送る許可を含まない。既存のチーム配信と日次処理に変更はない。
 
 ## コスト管理と受入
 

@@ -1,76 +1,36 @@
+import { loadConversation } from "../conversation-fixture.mjs";
 import { expect, test } from "@playwright/test";
 
 const origin = process.env.LOOP_ANALYTICS_URL;
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin ?? "")) throw new Error("Use make verify");
-const current = "2026-06-13",
-  previous = "2026-06-06";
-
 test.use({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
 
-test.beforeEach(async ({ page }) => {
-  // Synthetic coordinates, totals and classifications. No live data or external tiles.
-  const sites = Array.from({ length: 27 }, (_, i) => ({
-    locationId: String(i + 1).padStart(2, "0"),
-    displayName: "Synthetic " + (i + 1),
-    latitude: 36.69 + i * 0.0004,
-    longitude: 137.21 + (i % 4) * 0.001,
-    areaId: i < 13 ? "1" : "2",
-    supportsAttributes: true,
-  }));
-  const venue = { ...sites[16], locationId: "event", displayName: "Synthetic venue" };
-  const events = [
-    {
-      eventId: "demo",
-      eventName: "合成スゴ技",
-      venueLocationId: "event",
-      sessions: [{ dateJst: current, startTimeJst: "10:30:00", endTimeJst: "16:00:00" }],
-    },
-  ];
-  await page.route("**/*", async (route) => {
-    const { origin: host, pathname, searchParams } = new URL(route.request().url());
-    if (host !== origin) return route.abort();
-    if (pathname === "/" || pathname.startsWith("/assets/")) return route.continue();
-    const date = searchParams.get("dateFrom");
-    const reads = sites.flatMap((site) =>
-      [11, 12, 13, 14].map((hour) => {
-        const age = site.locationId === "09" ? [3, 5, 12, 8][hour - 11] : 6;
-        return {
-          observedDateJst: date,
-          hourJst: hour,
-          locationId: site.locationId,
-          qualityFlag: "ok",
-          passingCount: date === previous ? 100 : 120,
-          age30Count: age,
-          age0Count: 0,
-          age10Count: 0,
-          age20Count: 0,
-          age40Count: 0,
-          age50Count: 0,
-          age60Count: 0,
-          age70PlusCount: 0,
-          maleCount: 10,
-          femaleCount: 5,
-        };
-      }),
-    );
-    const items =
-      {
-        "/events": events,
-        "/locations": { camera: sites, event_venue: [venue], tram_stop: [] }[searchParams.get("locationType")],
-        "/pedestrian-counts": reads,
-      }[pathname] ?? [];
-    return route.fulfill({
-      json: { items, dataClassification: "synthetic_fixture" },
-      headers: { "x-snapshot-version": "test" },
-    });
-  });
-  await page.goto(origin + "/?copilot=chat&basemap=offline-grid&motion=reduce");
-});
+test.beforeEach(async ({ page }) => loadConversation(page, origin));
 
-async function send(page, text) {
+function conversationResponse(page, phase, text) {
+  return page.waitForResponse((response) => {
+    const request = response.request();
+    if (request.method() !== "POST" || response.url() !== origin + "/conversation") return false;
+    const input = request.postDataJSON();
+    return input.phase === phase && input.text === text;
+  });
+}
+
+async function expectRoute(pending, tool) {
+  const response = await pending;
+  expect(response.ok()).toBeTruthy();
+  const result = await response.json();
+  expect(result.provider).toBe("fixed");
+  expect(result.agent).toBe(tool ? "fixed" : undefined);
+  expect(result.tool).toEqual(tool);
+}
+
+async function send(page, text, tool) {
   const field = page.getByRole("textbox", { name: "メッセージ" });
+  const pending = conversationResponse(page, "submit", text);
   await field.fill(text);
   await field.press("Enter");
+  await expectRoute(pending, tool);
   const response = page.locator(".msg-turn").last();
   await expect(response.locator(".msg-user")).toHaveText(text);
   return response.locator(".msg-answer");
@@ -79,16 +39,32 @@ async function send(page, text) {
 test("a draft leaves the map fixed, then time comparison and analysis use the same observations", async ({ page }) => {
   const field = page.getByRole("textbox", { name: "メッセージ" });
   const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
-  await field.fill("富山駅と総曲輪の30代を12時から14時台までの合計で比較");
+  const text = "富山駅と総曲輪の30代を12時から14時台までの合計で比較";
+  const preview = conversationResponse(page, "preview", text);
+  await field.fill(text);
+  await expectRoute(preview);
   await expect(page.locator(".msg-preview")).toContainText("25 件");
   await expect(clock).toHaveValue("11");
+  const submit = conversationResponse(page, "submit", text);
   await field.press("Enter");
+  await expectRoute(submit);
   await expect(clock).toHaveValue("12");
   await expect(page.locator('[data-location="09"]')).toHaveAccessibleName(/30代 25$/);
-  await expect(await send(page, "1時間だけ出店するならどこで何時？")).toContainText("13時台が最多の12件");
-  const table = await send(page, "12時と13時を比較して");
+  const evidence = page.locator(".msg-turn").last().locator("details");
+  await evidence.getByText("根拠と集計条件").click();
+  await expect(evidence).toContainText("延べ通過数");
+  await expect(evidence).toContainText("12〜14時台");
+  const best = "1時間だけ出店するならどこで何時？";
+  const bestPreview = conversationResponse(page, "preview", best);
+  await field.fill(best);
+  await expectRoute(bestPreview);
+  await expect(clock).toHaveValue("12");
+  await expect(await send(page, best, { name: "timeSeries", operation: "best" })).toContainText("13時台が最多の12件");
+  const table = await send(page, "12時と13時を比較して", { name: "timeSeries", operation: "hours" });
   await expect(table).toContainText("+7件");
-  await table.getByRole("button", { name: "12時台を地図に表示" }).click();
+  const rate = await send(page, "何％増えた？", { name: "timeSeries", operation: "hours" });
+  await expect(rate).toContainText("140％増");
+  await rate.getByRole("button", { name: "12時台を地図に表示" }).click();
   await expect(clock).toHaveValue("12");
   await expect(page.locator('[data-location="09"]')).toHaveAccessibleName(/30代 5$/);
   await expect(await send(page, "女性だけ")).toContainText("5 件");
@@ -97,11 +73,126 @@ test("a draft leaves the map fixed, then time comparison and analysis use the sa
 test("clarifications preserve the last committed time and the next turn can finish the task", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(await send(page, "中央通りの13時を前週と比較")).toContainText("20件多かった");
-  await expect(await send(page, "何％増えた？")).toContainText("20％増");
-  await expect(await send(page, "試食を5%分用意")).toContainText("目安は6個");
+  await expect(await send(page, "何％増えた？", { name: "comparePlaces", operation: "rate" })).toContainText("20％増");
+  await expect(await send(page, "試食を5%分用意", { name: "comparePlaces", operation: "share" })).toContainText("目安は6個");
+  const chart = await send(page, "14時のグラフを見せて");
+  await expect(chart.locator('.msg-widget[data-kind="chart"]')).toBeVisible();
+  await expect(page.locator(".simple-time input")).toHaveValue("14");
   await send(page, "富山駅周辺の13時のランキング");
   await expect(await send(page, "その中で一番少ないところは？")).toContainText("上位5地点と");
   await expect(page.locator(".simple-time input")).toHaveValue("13");
-  await expect(await send(page, "上位5地点")).toContainText("最少の120件");
+  await expect(await send(page, "上位5地点", { name: "comparePlaces", operation: "minimum" })).toContainText("最少の120件");
   await expect(await send(page, "実際の乗降人数は？")).toContainText("分かりません");
+});
+
+test("ordinal references use the previous ranking and undo restores the prior selection", async ({ page }) => {
+  const rank = await send(page, "富山駅周辺の13時のランキング");
+  await expect(rank).toContainText("親水広場が150件で最多");
+  await expect(await send(page, "2位を見せて")).toContainText("アーバンプレイスの延べ通過数は130件");
+  await expect(await send(page, "1位に戻って")).toContainText("親水広場の延べ通過数は150件");
+  await page.getByRole("button", { name: "元に戻す", exact: true }).click();
+  await expect(page.locator(".msg-turn").last()).toContainText("アーバンプレイスの延べ通過数は130件");
+  await expect(page.locator('[data-location="02"]')).toHaveAttribute("data-lp", "A");
+  await expect(page.locator(".simple-time input")).toHaveValue("13");
+});
+
+test("a newer submitted question supersedes a delayed answer", async ({ page }) => {
+  const field = page.getByRole("textbox", { name: "メッセージ" });
+  const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
+  let release, started, finished;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const waiting = new Promise((resolve) => { started = resolve; });
+  const completed = new Promise((resolve) => { finished = resolve; });
+  await page.route(origin + "/conversation", async (route) => {
+    const input = route.request().postDataJSON();
+    if (input.phase !== "submit" || input.text !== "12時のグラフを見せて") return route.fallback();
+    started();
+    await gate;
+    try {
+      await route.fulfill({ json: { provider: "fixed", choice: "chart" } });
+    } catch (error) {
+      // Chromium can cancel the intercepted request when the next input aborts fetch.
+      if (!(error instanceof Error) || !/aborted|canceled|cancelled|Invalid InterceptionId/i.test(error.message)) throw error;
+    } finally {
+      finished();
+    }
+  });
+  try {
+    await field.fill("12時のグラフを見せて");
+    await field.press("Enter");
+    await waiting;
+    await expect(clock).toHaveValue("11");
+    await expect(await send(page, "14時のグラフを見せて")).toContainText("14時台");
+    await expect(clock).toHaveValue("14");
+  } finally {
+    release();
+  }
+  await completed;
+  await expect(page.locator(".msg-user")).toHaveCount(1);
+  await expect(page.locator(".msg-user").last()).toHaveText("14時のグラフを見せて");
+  await expect(clock).toHaveValue("14");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("conversation service failures preserve committed conditions and manual controls work", async ({ page }) => {
+  await send(page, "13時のグラフを見せて");
+  const field = page.getByRole("textbox", { name: "メッセージ" });
+  const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
+  const failures = [
+    { json: { provider: "fixed", choice: "unregistered" } },
+    { json: { provider: "fixed", choice: "chart", agent: "fixed",
+      tool: { name: "comparePlaces", operation: "rate" } } },
+    { status: 503, json: { error: "unavailable" } },
+  ];
+  for (const failure of failures) {
+    await page.route(origin + "/conversation", async (route) => {
+      if (route.request().postDataJSON().phase !== "submit") return route.fallback();
+      await route.fulfill(failure);
+    });
+    const pending = conversationResponse(page, "submit", "14時のグラフを見せて");
+    await field.fill("14時のグラフを見せて");
+    await field.press("Enter");
+    await pending;
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(clock).toHaveValue("13");
+    await expect(field).toHaveValue("14時のグラフを見せて");
+    await expect(page.locator(".msg-turn")).toHaveCount(1);
+    await expect(page.getByRole("link", { name: "通常のPULSE/TRAMへ戻る" })).toHaveAttribute("href", "./");
+    await page.unroute(origin + "/conversation");
+  }
+  await page.getByRole("button", { name: "条件", exact: true }).click();
+  await page.getByRole("combobox", { name: "観測地点A" }).selectOption("02");
+  await expect(page.locator('[data-location="02"]')).toHaveAttribute("data-lp", "A");
+  await expect(clock).toHaveValue("13");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a single end time completes a pending interval without changing the places or attribute", async ({ page }) => {
+  const clock = page.locator(".simple-time input");
+  await expect(await send(page, "富山駅と総曲輪の30代を12時から合計で比較")).toContainText("何時台まで");
+  await expect(clock).toHaveValue("11");
+  const answer = await send(page, "14時まで");
+  await expect(answer).toContainText("12〜14時台");
+  await expect(page.locator('[data-location="09"]')).toHaveAccessibleName(/30代 25$/);
+  await expect(clock).toHaveValue("12");
+});
+
+test("a vague time or ambiguous referent asks only for the missing condition", async ({ page }) => {
+  const clock = page.locator(".simple-time input");
+  await expect(await send(page, "中央通りの30代を昼過ぎに")).toContainText("何時台");
+  await expect(clock).toHaveValue("11");
+  await expect(await send(page, "午後一時")).toContainText("中央通りの延べ通過数は6件");
+  await expect(clock).toHaveValue("13");
+  await expect(await send(page, "富山駅と総曲輪の30代と50代を14時で比較")).toContainText("どの年代");
+  await expect(clock).toHaveValue("13");
+  await send(page, "富山駅と総曲輪の30代を12〜14時台の合計で比較");
+  await expect(await send(page, "そっち")).toContainText("どちらを見ますか");
+  await expect(clock).toHaveValue("12");
+  await send(page, "1時間だけ出店するならどこで何時？", { name: "timeSeries", operation: "best" });
+  await expect(await send(page, "そっち")).toContainText("マルート前の延べ通過数は12件");
+});
+
+test("observed zeros count, while a missing hour invalidates the whole interval", async ({ page }) => {
+  await expect(await send(page, "中央通りの40代を12〜14時台の合計で")).toContainText("延べ通過数は0件");
+  await expect(await send(page, "12〜15時台の合計で")).toContainText("未計測の値はゼロに含めていません");
 });

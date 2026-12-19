@@ -14,8 +14,8 @@ import { measuredSlots, slotAt } from "../pulse/analysis.js";
 import { ageSlots } from "../pulse/attributes.js";
 import { summarizeTramFeed } from "../tram/analysis.js";
 
-// This local demo compares the same two Saturdays as the offline mock.
-export const dates = ["2026-06-06", "2026-06-13"];
+import { dates as recordedDates } from "../../../../src/conversation/contract.js";
+export const dates = [...recordedDates] as string[];
 export const labels = [...ageLabels, "男性", "女性"];
 
 function useDay(date: string, snapshot?: { version?: string }) {
@@ -61,6 +61,7 @@ export function useDemoData() {
   return {
     data: {
       sites,
+      synthetic: cameras!.result!.dataClassification === "synthetic_fixture",
       venue,
       event,
       session: { ...session, baselineDateJst: dates[0], comparisonCameraId: "17" },

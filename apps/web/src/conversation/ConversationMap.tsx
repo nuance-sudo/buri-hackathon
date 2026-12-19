@@ -115,7 +115,7 @@ function Demo({ data }: { data: DemoData }) {
               showPanel();
               bridge.current?.pick(id);
             }}
-            synthetic={false}
+            synthetic={data.synthetic}
             tram={{ stops: data.stops, network: data.network, feed: day.feed, date, hour }}
           />
           {!open && (

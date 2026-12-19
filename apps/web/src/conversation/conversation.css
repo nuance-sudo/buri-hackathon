@@ -238,3 +238,9 @@ button.calendar-date[aria-pressed=true] .day-total{color:white}
   .simple-top .simple-kind {white-space:normal}
   .topbar.simple-top {grid-template-columns:minmax(125px,1fr) minmax(105px,auto)}
 }
+
+.messages .msg-caption,.msg-alert-actions{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.messages .msg-alert{padding:10px 14px;background:#fff6e7;color:#71441d;font-size:13px}
+.msg-alert p{margin:0 0 6px}
+.msg-alert-actions{justify-content:flex-start}
+.messages .msg-alert-btn,.messages .msg-alert-link,.messages .msg-cancel{color:#1454bc;font-size:12px;text-decoration:underline;background:none;border:none;padding:3px}

@@ -1,0 +1,144 @@
+import { describe, expect, it, vi } from "vitest";
+import { selection, turn, response, type Turn } from "../src/conversation/contract.js";
+import { readTime } from "../src/conversation/time.js";
+import { decisionRequest, parseDecision, parseAgent, agentRequest, limitCalls } from "../src/conversation/models.js";
+import { createServer } from "node:http";
+import { conversationRequest, routeTurn } from "../src/conversation/router.js";
+
+const base = selection.parse({
+  date: "2026-06-13", places: ["09", "17"], hour: 12, from: 12, to: 14, metric: "sum",
+  age: 3, view: "compare", area: null, all: false, zoom: 0,
+});
+const sample: Turn = {
+  base, candidate: base, text: "富山駅と総曲輪の30代を12〜14時台の合計で比較",
+  phase: "submit", history: [], previous: "", need: "direct",
+};
+const signal = new AbortController().signal;
+const intent = { view: "compare", time: "range", aggregation: "sum" };
+
+describe("time evidence", () => {
+  it.each(["１２時から１４時台", "12〜14時台", "正午から午後二時まで", "12:00〜14:00", "午後1時から2時台"])("%s is inclusive", text => {
+    expect(readTime(text, 11)).toEqual({ kind: "range", from: text.startsWith("午後1") ? 13 : 12, to: 14 });
+  });
+  it.each(["昼過ぎ", "0時から", "13時半", "15時〜12時", "25時", "14時と15時と16時", "2時間前"])("%s needs clarification", text => {
+    expect(readTime(text, 1).kind).toBe("ask");
+  });
+  it("fills just the missing boundary and leaves new questions independent", () => {
+    expect(readTime("午後二時まで", 11, "12時から")).toEqual({ kind: "range", from: 12, to: 14 });
+    expect(readTime("0時", 11, "14時まで")).toEqual({ kind: "range", from: 0, to: 14 });
+    expect(readTime("9時まで", 11, "12時から").kind).toBe("ask");
+    expect(readTime("14時のグラフ", 11, "12時から")).toEqual({ kind: "hour", hour: 14 });
+  });
+  it("separates a duration from dates, percentages, ranks, hours and relative shifts", () => {
+    expect(readTime("6月13日に30代の1位の5％、1時間だけ", 12)).toEqual({ kind: "inherit" });
+    expect(readTime("午後一時と14時の差", 11)).toEqual({ kind: "pair", slots: [13, 14] });
+    expect(readTime("2時間後", 11)).toEqual({ kind: "hour", hour: 13 });
+  });
+});
+
+describe("map decisions", () => {
+  it("binds choices by name, not order, and rejects refusals, duplicates and invented components", () => {
+    const questions = decisionRequest(sample).questions;
+    const answers = questions.map(({ name }) => ({ type: "choice", name, choice: intent[name as keyof typeof intent] }));
+    expect(parseDecision({ answers: [...answers].reverse() })).toEqual(intent);
+    for (const extra of [{ type: "refusal" }, answers[2], { ...answers[0], choice: "unknown" }]) {
+      expect(() => parseDecision({ answers: [extra, ...answers.slice(1)] })).toThrow();
+    }
+    expect(() => parseDecision({ answers: answers.slice(1) })).toThrow();
+  });
+  it("does not accept injected commands, unmatched dates, invalid intervals or arbitrary arguments", () => {
+    for (const invalid of [{ hour: 26 }, { places: ["09", "09"] }, { from: 18 }, { age: 10 }, { date: "2027-01-01" },
+      { zoom: 9 }, { places: ["31"] }, { view: "other" }, { url: "example" }]) {
+      expect(selection.safeParse({ ...base, ...invalid }).success).toBe(false);
+    }
+    expect(response.safeParse({ provider: "fixed", choice: "chart", camera: {} }).success).toBe(false);
+    expect(turn.safeParse({ ...sample, need: "share", ratio: 101 }).success).toBe(false);
+    expect(turn.safeParse({ ...sample, need: "hours", slots: [12, 25] }).success).toBe(false);
+  });
+  it("calls the decision service on every turn and the agent only on submitted analysis", async () => {
+    const decide = vi.fn(async () => intent);
+    const analyze = vi.fn(async () => ({ name: "timeSeries", operation: "best" }));
+    const models = { decide, analyze };
+    const best: Turn = { ...sample, need: "best", text: "1時間だけ出店するならどこで何時？",
+      history: [sample.text], previous: "合成地点の比較" };
+    for (const t of [sample, best]) await routeTurn({ ...t, phase: "preview" }, signal, models);
+    await routeTurn(sample, signal, models);
+    expect(analyze).not.toHaveBeenCalled();
+    expect(await routeTurn(best, signal, models)).toMatchObject({ tool: { operation: "best" } });
+    await routeTurn(sample, signal, models);
+    expect(analyze).toHaveBeenCalledExactlyOnceWith(best, signal);
+    expect(decide).toHaveBeenCalledTimes(5);
+    expect(agentRequest(best, "mock").messages?.[0].content?.[0].text).toContain(best.previous);
+  });
+  it("accepts a completed range while preserving a previously requested mean", async () => {
+    const t = { ...sample, text: "14時まで", history: ["富山駅と総曲輪を12時から平均で比較"],
+      candidate: { ...sample.candidate, metric: "mean" as const } };
+    const models = { decide: async () => ({ ...intent, time: "hour" }), analyze: vi.fn() };
+    expect(await routeTurn(t, signal, models)).toEqual({ provider: "decisions", choice: "compare" });
+    expect(await routeTurn({ ...t, history: [] }, signal, models)).toHaveProperty("choice", "clarify");
+  });
+  it("uses a model aggregate only when the interval is explicit and no aggregate is specified", async () => {
+    const models = { decide: async () => ({ ...intent, aggregation: "mean" }), analyze: vi.fn() };
+    expect(await routeTurn(sample, signal, models)).not.toHaveProperty("metric");
+    expect(await routeTurn({ ...sample, text: "12〜14時台、1時間あたりは？" }, signal, models)).toHaveProperty("metric", "mean");
+    expect(await routeTurn({ ...sample, text: "12時と14時を比較" }, signal, models)).toHaveProperty("choice", "clarify");
+    expect(models.analyze).not.toHaveBeenCalled();
+  });
+  it("exposes a single calculation for a requested percentage of passages", () => {
+    const spec = agentRequest({ ...sample, need: "share", ratio: 5 }, "mock").toolConfig?.tools;
+    expect(spec).toHaveLength(1);
+    expect(spec?.[0].toolSpec).toMatchObject({ name: "comparePlaces",
+      inputSchema: { json: { properties: { operation: { enum: ["share"] } } } } });
+  });
+  it("rejects a second tool, invalid arguments and a tool that loses the requested comparison", async () => {
+    const toolUse = { toolUseId: "test", name: "comparePlaces", input: { operation: "rate" } };
+    const output = (calls: typeof toolUse[]) => parseAgent({ stopReason: "tool_use",
+      output: { message: { role: "assistant", content: calls.map(toolUse => ({ toolUse })) } } });
+    expect(output([toolUse])).toEqual({ name: "comparePlaces", operation: "rate" });
+    expect(() => output([toolUse, toolUse])).toThrow();
+    expect(() => output([{ ...toolUse, input: { operation: "write" } }])).toThrow();
+    await expect(routeTurn({ ...sample, need: "best" }, signal, {
+      decide: async () => intent, analyze: async () => output([toolUse]),
+    })).rejects.toThrow("Unexpected operation");
+  });
+  it("reserves failed calls, respects cancellation and does not retry", async () => {
+    const decide = vi.fn(async () => { throw new Error("offline"); });
+    const analyze = vi.fn(async () => { throw new Error("timeout"); });
+    const models = limitCalls({ decide, analyze }, 1, 1);
+    await expect(models.decide(sample, AbortSignal.abort())).rejects.toThrow();
+    await expect(models.decide(sample, signal)).rejects.toThrow("offline");
+    await expect(models.decide(sample, signal)).rejects.toThrow("limit");
+    await expect(models.analyze(sample, signal)).rejects.toThrow("timeout");
+    await expect(models.analyze(sample, signal)).rejects.toThrow("limit");
+    expect(decide).toHaveBeenCalledTimes(1);
+    expect(analyze).toHaveBeenCalledTimes(1);
+  });
+});
+
+it("only accepts same-origin local JSON and hides provider errors", async () => {
+  const decide = vi.fn(async () => { throw new Error("private diagnostic"); });
+  const server = createServer((req, res) => {
+    void conversationRequest(req, res, { decide, analyze: vi.fn() });
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Missing loopback port");
+    const origin = "http://127.0.0.1:" + address.port;
+    const send = (body: string, source = origin, type = "application/json") => fetch(origin + "/conversation", {
+      method: "POST", headers: { origin: source, "content-type": type }, body,
+    });
+    const body = JSON.stringify(sample);
+    expect((await send(body, "https://example.org")).status).toBe(403);
+    expect((await send(body, origin, "text/plain")).status).toBe(403);
+    expect((await send("x".repeat(16385))).status).toBe(413);
+    expect((await send("{}")).status).toBe(400);
+    expect(decide).not.toHaveBeenCalled();
+    const rejected = await send(body);
+    expect(rejected.status).toBe(503);
+    expect(await rejected.json()).toEqual({});
+    expect(decide).toHaveBeenCalledOnce();
+  } finally {
+    server.close();
+  }
+});

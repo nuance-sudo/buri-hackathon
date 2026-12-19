@@ -1,6 +1,9 @@
 import * as React from "react";
 import { dates, labels } from "./snapshot.js";
 import { createConversation } from "./conversation.js";
+import { assertPlan, resolveTurn } from "./decision.js";
+
+const PREVIEW_DEBOUNCE_MS = 220;
 
 export function ConversationPanel({
   data,
@@ -33,12 +36,18 @@ export function ConversationPanel({
     [log, logSet] = useState([]),
     [history, showHistory] = useState(false);
   const [request, setRequest] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const [provider, setProvider] = useState("");
+  const [error, setError] = useState(null);
   const pending = !!request;
   // A draft drives only the panel. Markers, camera and playback follow committed state.
   const state = request && !request.issue ? request.task : committed;
   const field = useRef(null),
     body = useRef(null),
-    composing = useRef(false);
+    composing = useRef(false),
+    debounceTimer = useRef(null),
+    activeCtrl = useRef(null),
+    initTimer = useRef(null);
   const tabs = {
     find: "地点",
     compare: "比較",
@@ -121,7 +130,11 @@ export function ConversationPanel({
         hint(span(state) + "の有効な時間から" + (places.length > 1 ? "2地点合計" : "通過数") + "が最大の時刻を表示。"),
     );
   }
-  const move = (pl, frame, cam) => dispatch(pl, frame, cam, planMap(pl));
+  const move = (pl, frame, cam) => {
+    assertPlan(pl, sites);
+    clearTimeout(initTimer.current);
+    dispatch(pl, frame, cam, planMap(pl));
+  };
   const view = state.view,
     places = state.places,
     ranked = order(state);
@@ -139,16 +152,65 @@ export function ConversationPanel({
       .join(",") +
     "#" +
     (pl.zoom || 0);
+  const samePlan = (a, b) =>
+    a.date === b.date &&
+    a.hour === b.hour &&
+    a.age === b.age &&
+    a.view === b.view &&
+    a.all === b.all &&
+    a.from === b.from &&
+    a.to === b.to &&
+    a.metric === b.metric &&
+    (a.area ?? null) === (b.area ?? null) &&
+    a.places.length === b.places.length &&
+    a.places.every((p, i) => p.locationId === b.places[i]?.locationId);
+  const formatError = (err) => err?.name === "TimeoutError"
+    ? "応答に時間がかかっています。地図を保ったまま、もう一度お試しください。"
+    : "回答を確認できませんでした。地図と会話はそのままです。";
+  function abortPending() {
+    clearTimeout(debounceTimer.current);
+    debounceTimer.current = null;
+    activeCtrl.current?.abort();
+    activeCtrl.current = null;
+    setBusy(null);
+  }
   const last = log.at(-1);
-  function viaText(text) {
+  const undoIndex = log.findLastIndex((item) => item.mapOp);
+  async function resolve(text, phase) {
+    abortPending();
+    const ctrl = new AbortController();
+    activeCtrl.current = ctrl;
+    setBusy(phase);
+    try {
+      const req = route(text, committed);
+      const resolved = await resolveTurn({ text, base: committed, log, req, phase, signal: ctrl.signal });
+      if (ctrl.signal.aborted) return;
+      if (!resolved.issue) assertPlan(resolved.task, sites);
+      setProvider(resolved.provider);
+      if (phase === "preview") setRequest(resolved);
+      else commit(text, resolved);
+    } catch (err) {
+      if (!ctrl.signal.aborted) setError(formatError(err));
+    } finally {
+      if (activeCtrl.current === ctrl) {
+        activeCtrl.current = null;
+        setBusy(null);
+      }
+    }
+  }
+  function viaText(text, isComposing = false) {
+    abortPending();
     write(text);
     showHistory(false);
-    setRequest(text.trim() ? route(text, committed) : null);
+    setError(null);
+    setRequest(null);
+    if (!text.trim() || composing.current || isComposing) return;
+    debounceTimer.current = setTimeout(() => resolve(text, "preview"), PREVIEW_DEBOUNCE_MS);
   }
   function commit(text, req, manual = false) {
     if (!text.trim()) return;
     if (/^(元に戻|取り消|ひとつ戻)/.test(normalize(text))) {
-      log.length ? undo() : cancel();
+      undoIndex >= 0 ? undo() : cancel();
       return;
     }
     const origin = { state: committed, cam: camera() },
@@ -156,12 +218,17 @@ export function ConversationPanel({
     // Only call the local analysis adapter on a submitted fallback, never on a keystroke.
     const answer = req.mode === "agent" ? fallback(req, origin.state) : { body: concise(pl) };
     const issue = req.issue || answer.issue;
-    const result = issue ? committed : { ...(answer.mapState || pl), zoom: 0 };
+    const dest = answer.mapState || pl;
+    const result = issue ? committed : { ...dest, zoom: 0 };
     if (!issue) {
-      const dest = answer.mapState || pl;
       if (!dest.zoom && frameKey(dest) === frameKey(committed) && dest.view !== "map") move(dest);
       else mapTo(dest, origin.cam);
     }
+    const mapOp =
+      !issue &&
+      !req.clarify &&
+      result.view !== "help" &&
+      (Boolean(dest.zoom) || dest.view === "map" || !samePlan(result, origin.state));
     const resume =
       req.issue === "notice" || (req.issue === "limit" && ["path", "future"].includes(pl.blocked))
         ? { ...pl, blocked: null }
@@ -174,12 +241,21 @@ export function ConversationPanel({
       mode: req.mode,
       issue,
       manual,
+      mapOp,
       resume,
       clarify: req.clarify,
     };
     logSet((old) =>
       manual && old.at(-1)?.manual
-        ? [...old.slice(0, -1), { ...item, state: old.at(-1).state, cam: old.at(-1).cam }]
+        ? [
+            ...old.slice(0, -1),
+            {
+              ...item,
+              state: old.at(-1).state,
+              cam: old.at(-1).cam,
+              mapOp: old.at(-1).mapOp || item.mapOp,
+            },
+          ]
         : [...old, item],
     );
     set(result);
@@ -187,25 +263,43 @@ export function ConversationPanel({
   }
   function submit(text = draft) {
     if (!text.trim()) return;
-    const req = route(text, committed);
-    commit(text, req);
+    abortPending();
+    showHistory(false);
+    setError(null);
+    setRequest(null);
+    if (text !== draft) write(text);
+    if (/^(元に戻|取り消|ひとつ戻)/.test(normalize(text))) {
+      undoIndex >= 0 ? undo() : cancel();
+      return;
+    }
+    void resolve(text, "submit");
     if (window.matchMedia("(max-width:790px)").matches) field.current?.blur();
     else field.current?.focus({ preventScroll: true });
   }
   function update(pl, notice = "") {
+    abortPending();
     const task = prepare({ ...pl, blocked: null });
     const query = pending && draft ? draft : titles[task.view] + "　" + condition(task);
-    commit(
-      query,
-      { task, issue: notice ? "notice" : null, notice, mode: notice ? "agent" : "component", q: normalize(query) },
-      !pending,
-    );
+    try {
+      commit(
+        query,
+        { task, issue: notice ? "notice" : null, notice, mode: notice ? "agent" : "component", q: normalize(query) },
+        !pending,
+      );
+    } catch (err) {
+      setError(formatError(err));
+    }
   }
   function change(patch) {
     update({ ...state, ...patch, view: patch.view ?? (state.view === "home" ? "chart" : state.view) });
   }
   function openPlan(text, pl) {
-    commit(text, { task: prepare(pl), mode: "component", q: normalize(text) });
+    abortPending();
+    try {
+      commit(text, { task: prepare(pl), mode: "component", q: normalize(text) });
+    } catch (err) {
+      setError(formatError(err));
+    }
   }
   function mapTo(pl, cam) {
     const zoom = pl.zoom && cam ? { center: cam.center, zoom: cam.zoom + pl.zoom } : null;
@@ -237,13 +331,20 @@ export function ConversationPanel({
   React.useEffect(() => {
     if (!open || started.current) return;
     started.current = true;
-    const timer = setTimeout(() => {
-      if (!field.current?.value && committed.view === "home") move(committed, committed.places);
+    initTimer.current = setTimeout(() => {
+      if (!field.current?.value && !activeCtrl.current) move(committed, committed.places);
     }, 160);
-    return () => clearTimeout(timer);
+    return () => clearTimeout(initTimer.current);
   }, [open]);
+  React.useEffect(() => () => {
+    clearTimeout(debounceTimer.current);
+    activeCtrl.current?.abort();
+  }, []);
   React.useEffect(() => {
-    if (!open && pending) finish();
+    if (!open) {
+      abortPending();
+      if (pending || error) finish();
+    }
     if (!open && (hour !== committed.hour || date !== committed.date || age !== committed.age)) {
       set({
         places: pair,
@@ -261,19 +362,32 @@ export function ConversationPanel({
   }, [open, hour, date, age]);
   function finish() {
     setRequest(null);
+    setError(null);
     write("");
     showHistory(false);
     body.current?.scrollTo(0, 0);
   }
   function cancel() {
+    abortPending();
     finish();
   }
+  function cancelPending() {
+    abortPending();
+    setRequest(null);
+    setError(null);
+  }
   function undo() {
-    const last = log.at(-1);
-    if (!last) return;
-    set(last.state);
-    move(last.state, null, last.cam);
-    logSet(log.slice(0, -1));
+    abortPending();
+    if (undoIndex < 0) return;
+    const target = log[undoIndex];
+    try {
+      move(target.state, null, target.cam);
+    } catch (err) {
+      setError(formatError(err));
+      return;
+    }
+    set(target.state);
+    logSet(log.slice(0, undoIndex));
     finish();
   }
   function escape() {
@@ -281,7 +395,7 @@ export function ConversationPanel({
       showHistory(false);
       return true;
     }
-    if (pending) {
+    if (pending || activeCtrl.current || debounceTimer.current) {
       cancel();
       return true;
     }
@@ -699,17 +813,41 @@ export function ConversationPanel({
     f.style.height = Math.min(92, Math.max(34, f.scrollHeight)) + "px";
   }, [draft]);
   function setMapHour(item, hour) {
+    abortPending();
     const result = { ...item.result, hour };
-    move(result);
+    try {
+      move(result);
+    } catch (err) {
+      setError(formatError(err));
+      return;
+    }
     set(result);
-    logSet((old) => [...old.slice(0, -1), { ...item, result }]);
+    setError(null);
+    logSet((old) => [...old.slice(0, -1), { ...item, result, mapOp: true }]);
+  }
+  function componentEvidence(pl) {
+    const target = pl.view === "rank" ? order(pl).slice(0, 5) : pl.places;
+    const refs = [pl.date + " ・ " + timeLabel(pl) + "（" + units(pl) + "）"];
+    if (pl.view === "tram") {
+      refs.push("富山地方鉄道 市内電車 GTFS。直線距離（m）と発車予定（本）を表示し、乗降実績は含みません。");
+    } else {
+      refs.push("富山市 AI カメラの延べ通過数です。同じ人の往復も数えるため、来店人数は分かりません。");
+      if (rangeMode(pl)) refs.push("終了時台を含み、欠測のある地点は集計から除きます。");
+      if (pl.view === "weather") refs.push("気象庁 富山地方気象台の時別観測値");
+      if (pl.view === "event") refs.push(event.eventName + " ・ 6/13 と前週 6/6 の同じ時間を比較。");
+    }
+    return { locations: target.map((p) => p.displayName), refs };
   }
   function bubble(item, index) {
     const pl = item.result,
       current = lastActive && index === log.length - 1;
     const answer = item.answer,
       agent = item.mode === "agent";
-    const source = answer.refs?.length > 0;
+    const fallbackEvidence =
+      !agent && !item.issue && pl.view !== "map" && pl.view !== "help" ? componentEvidence(pl) : null;
+    const refs = answer.refs?.length > 0 ? answer.refs : fallbackEvidence?.refs || [];
+    const locations = answer.locations?.length > 0 ? answer.locations : fallbackEvidence?.locations || [];
+    const source = refs.length > 0;
     return h(
       "article",
       {
@@ -789,8 +927,9 @@ export function ConversationPanel({
             "details",
             null,
             h("summary", null, "根拠と集計条件"),
-            h("p", null, answer.locations?.join(" / ")),
-            answer.refs.map((r, i) => h("p", { key: i }, r)),
+            data.synthetic && h("p", null, "検証用の合成データを表示しています。"),
+            locations.length > 0 && h("p", null, locations.join(" / ")),
+            refs.map((r, i) => h("p", { key: i }, r)),
           ),
         current && !agent && component(false),
       ),
@@ -900,13 +1039,22 @@ export function ConversationPanel({
         enterKeyHint: "send",
         onCompositionStart: () => {
           composing.current = true;
+          abortPending();
+          setRequest(null);
         },
-        onCompositionEnd: () => {
+        onCompositionEnd: (e) => {
           composing.current = false;
+          const text = e.currentTarget.value;
+          viaText(text);
         },
         onKeyDown: (e) => {
           if (e.nativeEvent.isComposing || composing.current || e.keyCode === 229) {
             if (e.key === "Escape") e.stopPropagation();
+            return;
+          }
+          if (e.key === "Escape" && escape()) {
+            e.preventDefault();
+            e.stopPropagation();
             return;
           }
           if (e.key === "Enter" && !e.shiftKey) {
@@ -914,7 +1062,7 @@ export function ConversationPanel({
             submit();
           }
         },
-        onChange: (e) => viaText(e.target.value),
+        onChange: (e) => viaText(e.target.value, e.nativeEvent?.isComposing),
       }),
       h(
         "button",
@@ -934,7 +1082,21 @@ export function ConversationPanel({
         ),
       ),
     ),
-    h("div", { className: "msg-caption" }, "デモ版　Jev・エージェントの応答はシミュレーションです"),
+    h(
+      "div",
+      { className: "msg-caption" },
+      h("span", { className: "msg-provider" }, provider || "入力中に表示候補を選びます"),
+      busy
+        ? h(
+            React.Fragment,
+            null,
+            h("span", { className: "msg-status", "aria-live": "polite" }, busy === "submit" ? "応答を取得中…" : "候補を確認中…"),
+            btn("取り消し", cancelPending, "msg-cancel"),
+          )
+        : pending
+          ? btn("取り消し", cancel, "msg-cancel")
+          : null,
+    ),
   );
   return h(
     "section",
@@ -943,17 +1105,27 @@ export function ConversationPanel({
       "header",
       null,
       h("h2", null, "まちの動き"),
-      log.length > 0 && btn("元に戻す", undo, "msg-undo"),
+      undoIndex >= 0 && btn("元に戻す", undo, "msg-undo"),
       btn(
         history ? "会話に戻る" : "条件",
         () => {
           if (pending) cancel();
+          else abortPending();
           showHistory(!history);
         },
         "msg-tool",
         history,
       ),
-      btn("×", onClose, "lp-close", undefined, { "aria-label": "閉じる" }),
+      btn(
+        "×",
+        () => {
+          abortPending();
+          onClose?.();
+        },
+        "lp-close",
+        undefined,
+        { "aria-label": "閉じる" },
+      ),
     ),
     h(
       "div",
@@ -968,6 +1140,27 @@ export function ConversationPanel({
             preview && previewCard(preview),
           ),
     ),
+    error &&
+      h(
+        "div",
+        { className: "msg-alert", role: "alert" },
+        h("p", null, error),
+        h(
+          "div",
+          { className: "msg-alert-actions" },
+          btn(
+            "条件を開く",
+            () => {
+              abortPending();
+              setRequest(null);
+              setError(null);
+              showHistory(true);
+            },
+            "msg-alert-btn",
+          ),
+          h("a", { href: "./", className: "msg-alert-link" }, "通常のPULSE/TRAMへ戻る"),
+        ),
+      ),
     compose,
   );
 }
