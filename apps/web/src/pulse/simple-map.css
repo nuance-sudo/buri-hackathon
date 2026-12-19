@@ -1,0 +1,54 @@
+.workspace.simple-map {
+  grid-template: minmax(320px, 1fr) auto / minmax(0, 1fr);
+  height: calc(100dvh - 68px);
+  padding: 10px; gap: 8px;
+}
+.simple-map[data-asking=true] { grid-template-columns: minmax(0, 1fr) 350px; }
+.simple-map .observation-map { position: relative; grid-area: 1 / 1; }
+.simple-map .map-frame { min-height: 0; }
+.simple-top input, .layout-toggle {
+  background: var(--card); color: inherit; padding: 7px 9px; border: 1px solid var(--border);
+  border-radius: 8px; font: inherit; font-size: .8rem;
+}
+.simple-kind { color: var(--mint); font-size: .8rem; }
+.simple-time {
+  display: flex; align-items: center; gap: 16px; padding: 9px; background: var(--panel);
+  border-radius: 10px; border: 1px solid var(--border);
+}
+.simple-time > button { font-size: .8rem; }
+.simple-time input { accent-color: var(--mint); flex: 1; min-width: 0; }
+.assistant-slot { grid-area: 1 / 2 / 3 / 3; min-height: 0; }
+.launch-copilot {
+  position: absolute; z-index: 6; right: 14px; bottom: 14px; display: flex; align-items: center; gap: 6px;
+  padding: 12px 18px; border: none; border-radius: 28px; color: #092c2b; background: var(--mint);
+  font-size: .95rem; font-weight: 700; box-shadow: 0 3px 18px #06151d99;
+}
+.launch-copilot:hover { background: #afffee; color: #10262c; }
+.simple-map:not([data-asking=true]) .map-attribution { max-width: calc(100% - 176px); }
+@media (min-width:1600px) {
+  .workspace.simple-map { height: calc(100dvh - 93px); }
+}
+@media (max-width:790px) {
+  .workspace.simple-map { padding: 6px; gap: 6px; }
+  .workspace.simple-map[data-asking=true] {
+    grid-template: minmax(280px, 1fr) auto minmax(300px, 43dvh) / minmax(0, 1fr);
+  }
+  .assistant-slot { grid-area: 3 / 1; }
+  .simple-map .map-attribution { font-size: .59rem; }
+  .simple-time { gap: 5px; flex-wrap: wrap; padding: 6px; }
+  .simple-time input { order: 3; flex-basis: 100%; }
+  .simple-time > button { margin-left: auto; padding-inline: 6px; font-size: .74rem; }
+  .simple-top .brand span, .simple-top .brand-mark { display: none; }
+}
+@media (max-width:640px) {
+  .topbar.simple-top { display: grid; grid-template-columns: 1fr auto; gap: 4px; padding: 6px 10px; height: auto; }
+  .simple-top .header-actions { display: contents; }
+  .simple-top .simple-kind { grid-area: 1 / 2; text-align: right; font-size: .7rem; }
+  .simple-top input { max-width: 146px; }
+  .simple-top .layout-toggle { justify-self: end; }
+  .workspace.simple-map { height: calc(100dvh - 80px); min-height: 0; }
+  .simple-map .launch-copilot { padding: 11px 14px; right: 8px; bottom: 8px; font-size: .82rem; }
+  .simple-map:not([data-asking=true]) .map-attribution { max-width: calc(100% - 140px); }
+  .topbar:has(.layout-toggle) { height: auto; flex-wrap: wrap; padding-block: 6px; }
+  .topbar:has(.layout-toggle) .header-actions { flex-wrap: wrap; }
+}
