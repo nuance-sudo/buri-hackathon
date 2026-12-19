@@ -127,11 +127,15 @@ const CLICK_LAYERS = ["pulse-core", "pulse-ring", "diff-sites"];
 
 maplibre.setWorkerUrl(workerUrl);
 
+export type CameraView = { center: maplibre.LngLat; zoom: number; bearing?: number };
 export type MapControls = {
-  showPair: (sites: [Location, Location]) => () => void;
+  capture(): CameraView;
+  jump(view: CameraView): void;
+  showPair: (sites: readonly Location[]) => () => void;
 };
 
 interface Props {
+  lightTheme?: boolean;
   controls?: React.Ref<MapControls | undefined>;
   crowd?: Crowd;
   weather: CityWeather;
@@ -193,6 +197,11 @@ function placeLabels(map: maplibre.Map, items: MarkerItem[], tramItems: MarkerIt
     { x: clientWidth - 55, y: 0, w: 55, h: 106 },
     { x: 0, y: clientHeight - 25, w: clientWidth, h: 25 },
   ];
+  const panel = conversationPanel(container);
+  if (panel) {
+    const rect = container.getBoundingClientRect();
+    reserved.push({ x: panel.left - rect.left, y: panel.top - rect.top, w: panel.width, h: panel.height });
+  }
   const attribution = container.parentElement?.querySelector(".map-attribution");
   if (attribution) {
     const mapRect = container.getBoundingClientRect();
@@ -259,11 +268,42 @@ function drawerShift(map: maplibre.Map) {
   return overlap > 0 && overlap < frame.width - 48 ? overlap / 2 : 0;
 }
 
+function conversationPanel(container: HTMLElement) {
+  return container.closest(".conversation")?.querySelector(".assistant-slot:not([hidden])")?.getBoundingClientRect();
+}
+
+// Keep the canvas size and camera fixed when toggling the sheet. Only explicit focus actions use padding.
+function focusConversation(map: maplibre.Map, bounds: [Position, Position], maxZoom: number) {
+  const container = map.getContainer();
+  const panel = conversationPanel(container);
+  if (!panel) return false;
+  const box = container.getBoundingClientRect();
+  const mobile = matchMedia("(max-width:790px)").matches;
+  const right = mobile ? 0 : Math.ceil(box.right - panel.left);
+  const bottom = mobile ? Math.ceil(box.bottom - panel.top) : 0;
+  const inset = Math.max(0, Math.floor(Math.min(100, (box.width - right) * .23, (box.height - bottom) * .25)));
+  map.fitBounds(bounds, { padding: { left: inset, top: inset, right: right + inset, bottom: bottom + inset },
+    maxZoom, bearing: 0, duration: 0 });
+  if (mobile) {
+    const edge = container.parentElement?.querySelector(".map-attribution")?.getBoundingClientRect().top ?? panel.top;
+    map.easeTo({ center: [(bounds[0][0] + bounds[1][0]) / 2, (bounds[0][1] + bounds[1][1]) / 2],
+      offset: [0, (edge - box.top + 40 - box.height) / 2], duration: 0 });
+  }
+  return true;
+}
+
 export function PulseMap(props: Props) {
   const { sites, samples, mode, reduced, maxValue, basemap, setBasemap, primary,
     comparisonId, radius, activeEvents, focusPoint, selectSite, synthetic, readingKind, tram } = props;
   const effect = synthetic ? noWeather : props.weather;
-  const lighting = useMemo(() => weatherLighting(tram.hour, effect), [tram.hour, effect]);
+  const lighting = useMemo(() => {
+    const base = weatherLighting(tram.hour, effect);
+    if (!props.lightTheme || base.label === "夜") return base;
+    const evening = base.label === "夕方";
+    return { ...base, sky: evening ? "#ebddea" : "#e0e8f3", park: "#b0dfca", water: "#86bcf1", bank: "#70afea",
+      street: "#fafcff", avenue: "#ffffff", low: evening ? "#f2eeed" : "#edf3fb",
+      high: evening ? "#ffefe0" : "#ffffff", strength: .24 };
+  }, [tram.hour, effect, props.lightTheme]);
   const styleHour = useRef(tram.hour);
   styleHour.current = tram.hour;
   const host = useRef<HTMLDivElement>(null);
@@ -279,11 +319,13 @@ export function PulseMap(props: Props) {
   status.current = { basemap, selectSite, setBasemap, primaryId: primary?.locationId, comparisonId };
 
   useImperativeHandle(props.controls, () => map && ({
+    capture: () => ({ center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing() }),
+    jump: (view: CameraView) => { map.stop(); map.jumpTo(view); },
     showPair(pair) {
       map.stop();
       const previous = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing() };
       const { bounds } = mapCamera(pair);
-      if (bounds) map.fitBounds(bounds, {
+      if (bounds && !focusConversation(map, bounds, 17)) map.fitBounds(bounds, {
         padding: Math.min(100, Math.floor(Math.min(map.getContainer().clientWidth, map.getContainer().clientHeight) * .25)),
         maxZoom: 17, bearing: 0, duration: reduced ? 0 : 400,
       });
@@ -292,7 +334,7 @@ export function PulseMap(props: Props) {
   }), [map, reduced]);
 
   function fit(target: maplibre.Map) {
-    if (!camera.bounds) return;
+    if (!camera.bounds || focusConversation(target, camera.bounds, 16)) return;
     target.fitBounds(camera.bounds, {
       padding: Math.min(92, Math.floor(target.getContainer().clientHeight * 0.21)),
       bearing: 0, maxZoom: synthetic ? 16.2 : 16, duration: 0,
