@@ -1,38 +1,14 @@
-# 集計の切り戻しと通信断時の展示
+# 集計の切り戻しと展示の準備
 
 [実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) の 2026-12-15 の記録。東京の一時環境では合成入力だけを使った。既存の[チーム限定プレビュー](aws-preview.md)と日次予測には書き込んでいない。
 
 ## 展示担当への引き継ぎ
 
-[展示 #15](https://github.com/nuance-sudo/buri-hackathon/issues/15) では、展示端末と同じ端末でローカルサーバーを起動する。Studio やクラウドのポート転送は会場の回線断で使えなくなる。再演に必要なファイルを事前に置き、ネットワークがあるうちに一度起動する。
-
-1. チーム内で利用を許可した現行と旧版の `preview.zip` を別々に保管する。各版の配備記録から SHA-256 全 64 桁を別に控える。現行は対象スタックの `ApiFunctionName` に対応する Lambda の `TOYAMA_SHA256` と照合する。S3 のキーは `snapshots/toyama-<先頭16桁>/preview.zip`。ダウンロードしたファイルから求めた値だけで信頼を判断しない。ZIP、鍵、画面の証跡は Git に入れない。
-2. 端末に Node.js と依存関係を用意し、ルートで次を実行する。クラウド用のログイン設定や API の接続先をビルドに含めない。ローカル版は認証がないため、端末内のループバックだけで使い、トンネルで公開しない。
-
-```bash
-npm ci
-npm --prefix apps/web ci
-npm run build
-VITE_TEAM_PREVIEW=false VITE_API_ORIGIN='' npm --prefix apps/web run build
-```
-
-3. `ZIP` に選んだ版のファイルパス、`SHA256` に控えたハッシュを設定する。以下は通信断後にも実行できる。起動時に ZIP と使用する Parquet 部品のハッシュ、時刻帯・座標系・スキーマ版を検査する。別の予測、拡張、版名の指定は拒否する。
-
-```bash
-node dist/api/local-server.js --format archive --source "$ZIP" --sha256 "$SHA256" \
-  --web apps/web/dist --port 4174
-```
-
-4. 別のターミナルで `curl -fsS -D - http://127.0.0.1:4174/health` を実行する。`x-snapshot-version` が `toyama-` と SHA-256 の先頭 16 桁に一致することを確認する。次の URL をブックマークする。
-
-```text
-http://127.0.0.1:4174/?basemap=offline-grid&date=2026-12-13&hour=8&motion=reduce
-```
-
-5. 会場では Wi-Fi・有線・テザリングを切り、ブラウザの新しいウィンドウで開く。2026-12-13 の固定版を使っていることを伝える。背景はグリッドのままにし、「今日」や外部地図には切り替えない。日次の更新、追加の実測取得、AI 呼び出しは不要。
-6. 起動に失敗したらハッシュの検査を省略せず、旧版の ZIP とハッシュを対で選び直す。動作中なら Ctrl+C で止め、同じポートで起動して版を確認し、ページを再読み込みする。復帰時も同じ手順で現行に戻す。クラウド側には切り替え操作をしない。
+[展示 #15](https://github.com/nuance-sudo/buri-hackathon/issues/15) では、会場端末で[チーム限定プレビュー](aws-preview.md)にログインし、表示するデータの版と公開範囲を確認する。
 
 ### 1 分の操作例
+
+カレンダーで 2026-12-13 を選び、時刻を 8 時台に合わせる。表の値は検証した版の例。展示前に配信中の版で数値と出典を照合する。
 
 | 目安 | 操作と確認 |
 | --- | --- |
@@ -43,9 +19,35 @@ http://127.0.0.1:4174/?basemap=offline-grid&date=2026-12-13&hour=8&motion=reduce
 
 この日の表示は 27 地点中 26 地点で実測あり。欠測をゼロとして扱わない。画面下の予測は過去検証用の再計算値。出典は富山市 AI カメラ人流データと路面電車 GTFS。外部配布・展示の前に[利用条件](aws-preview.md#実測版への切り替え)を確認する。
 
+## 現行・旧版の ZIP 検証と切り戻し
+
+配信データの版をローカルで検証する手順。ローカル版は認証がないため、端末内のループバックだけで使い、トンネルで公開しない。
+
+1. チーム内で利用を許可した現行と旧版の `preview.zip` を別々に保管する。各版の配備記録から SHA-256 全 64 桁を別に控える。現行は対象スタックの `ApiFunctionName` に対応する Lambda の `TOYAMA_SHA256` と照合する。S3 のキーは `snapshots/toyama-<先頭16桁>/preview.zip`。ダウンロードしたファイルから求めた値だけで信頼を判断しない。ZIP、鍵、画面の証跡は Git に入れない。
+2. 端末に Node.js と依存関係を用意し、ルートで次を実行する。クラウド用のログイン設定や API の接続先をビルドに含めない。
+
+```bash
+npm ci
+npm --prefix apps/web ci
+npm run build
+VITE_TEAM_PREVIEW=false VITE_API_ORIGIN='' npm --prefix apps/web run build
+```
+
+3. `ZIP` に選んだ版のファイルパス、`SHA256` に控えたハッシュを設定する。起動時に ZIP と使用する Parquet 部品のハッシュ、時刻帯・座標系・スキーマ版を検査する。別の予測、拡張、版名の指定は拒否する。
+
+```bash
+node dist/api/local-server.js --format archive --source "$ZIP" --sha256 "$SHA256" \
+  --web apps/web/dist --port 4174
+```
+
+4. 別のターミナルで `curl -fsS -D - http://127.0.0.1:4174/health` を実行する。`x-snapshot-version` が `toyama-` と SHA-256 の先頭 16 桁に一致することを確認する。
+5. 起動に失敗したらハッシュの検査を省略せず、旧版の ZIP とハッシュを対で選び直す。動作中なら Ctrl+C で止め、同じポートで起動して版を確認し、ページを再読み込みする。現行へ戻すときも同じ手順を使う。クラウド側には切り替え操作をしない。
+
+### 過去の検証記録
+
 Studio 上の Chromium（1440×900、JST）で Service Worker を無効にし、最初の読み込みから同一ループバック Origin 以外の通信を遮断した。外部リクエストの試行、HTTP エラー、ページ例外は 0 件。地点 API に電停 39 件、地図には 27 地点と主要電停 4 件のラベル要素がある。縮尺や重なりで一部のラベルは隠れる。画面 4 枚をメイン作業ディレクトリ内の `walkthrough/issue-14-rehearsal/` に保管した。
 
-不一致の SHA-256 を拒否し、ローカルで現行 → 旧版 → 現行の順に起動。毎回 `/health`、`/locations`、`/transit-network`、`/forecast` が 200 で同じ版を返した。会場端末での物理的な全回線切断と復帰、AI の障害注入は未実施。会場で同じ操作を繰り返してから展示に使う。
+不一致の SHA-256 を拒否し、ローカルで現行 → 旧版 → 現行の順に起動。毎回 `/health`、`/locations`、`/transit-network`、`/forecast` が 200 で同じ版を返した。AI の障害注入は未実施。
 
 ## 東京での合成データ試験
 

@@ -215,7 +215,7 @@ footer .wrap,footer nav{flex-wrap:wrap;gap:14px}
 <div class="milestones">
 <article class="card"><time datetime="2026-12-15">12 / 15　東京の地図を更新</time><h3>前日発行の予測と実測を照合</h3><p>14 日分は Mini、15 日分からは Small で発行。過年度を含む 1,389 日分の人流を確認し、毎朝 8:40 の更新を設定しました。</p></article>
 <article class="card"><time datetime="2026-12-27">12 / 27　中間報告</time><h3>予測と実測を地図で比較</h3><p>前日発行分で照合できた地点と日数を示します。12 月 6〜13 日の過去検証は別に紹介し、チームと参加登録も確認します。</p></article>
-<article class="card"><time datetime="2027-01-09">01 / 09　ぶり会議</time><h3>来場者が時間を動かす</h3><p>富山駅と総曲輪を選び、通行量と電車の予定本数を見比べる 1 分デモ。通信が切れても、固定版の地図で続けます。</p></article>
+<article class="card"><time datetime="2027-01-09">01 / 09　ぶり会議</time><h3>来場者が時間を動かす</h3><p>富山駅と総曲輪を選び、通行量と電車の予定本数を見比べる 1 分デモ。</p></article>
 </div>
 </section>
 <div class="print"></div>
@@ -235,7 +235,7 @@ footer .wrap,footer nav{flex-wrap:wrap;gap:14px}
 </div>
 <div class="rail" style="--color:var(--blue);--tint:#e9f0ff">
 <h3>AWS での展示</h3><div class="stops" data-route="45+48+46,14,15"></div>
-<p><a href="aws-preview.md">東京の固定プレビュー</a>で認証と地図を確認し、合成データで再集計と切り戻しを検証しました。次は会場端末で通信を切って再演します。</p>
+<p><a href="aws-preview.md">東京の固定プレビュー</a>で認証と地図を確認し、合成データで再集計と切り戻しを検証しました。次は会場端末で地図を開き、来場者が地点と時刻を変えられるか確認します。</p>
 </div>
 <div class="rail" style="--color:var(--purple);--tint:#f2ebf9">
 <h3>余力で拡張</h3><div class="stops" data-route="12+34+50"></div>
@@ -249,7 +249,7 @@ footer .wrap,footer nav{flex-wrap:wrap;gap:14px}
 <article><h3>01　目的と設計を確認</h3><p>Issue の依存関係と受入条件を読み、検証方法を決めます。複雑な変更は HTML で設計を共有し、設計判断を ADR に残します。</p></article>
 <article><h3>02　ブランチで実装</h3><p>合成データを使って実装し、<code>make verify</code> でテストと画面を確認します。AWS 連携を変えたら <code>make verify-emulator</code> も実行します。</p></article>
 <article><h3>03　PR でレビュー</h3><p>コミットして PR を開き、ログと画面の証跡を添えます。合成データで CI を確認します。画面を更新するときは、マージ後に Amplify へ手動配備します。</p></article>
-<article><h3>04　展示に向けて統合</h3><p>実 AWS では権限と費用を確認。追加料金は月 1,000 円を目標に、新規有料リソースは事前承認後に作成します。最後に会場端末で通信断を試します。</p></article>
+<article><h3>04　展示に向けて統合</h3><p>実 AWS では権限と費用を確認。追加料金は月 1,000 円を目標に、新規有料リソースは事前承認後に作成します。会場端末では 1 分デモの流れを確認します。</p></article>
 </div>
 </section>
 </main>
@@ -288,9 +288,9 @@ const phases = [
   },
   {
     name:'統合・展示準備', short:'リハーサル', start:24, end:28, color:'amber', tint:'#fff0e1',
-    goal:'チーム限定プレビューの確認結果を引き継ぎ、PULSE と TRAM を軸に通信断でも使える展示を仕上げます。',
-    issues:[[14,'実環境統合（完了）'],[15,'1 分デモとオフライン展示']],
-    done:'会場端末で固定版に戻して実演できます。1 月 9 日は照合済みの実績だけを示し、未着分は 1 月 10 日以降に集計します。'
+    goal:'PULSE と TRAM で、人流と電車の予定本数を来場者が見比べられる展示を仕上げます。',
+    issues:[[14,'実環境統合（完了）'],[15,'1 分デモと出典の確認']],
+    done:'会場端末で富山駅と総曲輪を選び、時刻を変えて比較できます。1 月 9 日は照合済みの実績だけを示し、未着分は 1 月 10 日以降に集計します。'
   }
 ];
 const $=q=>document.querySelector(q);

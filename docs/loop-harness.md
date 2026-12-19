@@ -5,7 +5,7 @@
 | Stage 1 | 合成 fixture と検証画面の高速ループ。セットアップ後は外部通信・クラウド認証なしで実行できる | `make verify`、`make verify-check-failure`。CI でも実行する |
 | Stage 2 | AWS Emulator 上で分析 API と S3・Glue・Athena の集計結果を検証する | Linux で Emulator 本体と `make setup-emulator` を準備し、`make verify-emulator` を実行する |
 | Stage 3 | 実 AWS の限定環境で合成版の集計・切り戻しと固定プレビューの認証・配信を確認する | #14 で接続先と認証を明示的に切り替える |
-| Stage 4 | 会場端末で本番相当の展示とオフライン復旧を試す | #14・#15 で画面と手順を記録する |
+| Stage 4 | 会場端末で PULSE・TRAM の 1 分デモを試す | #15 で画面と手順を記録する |
 
 AWS 連携の変更は Stage 1、Stage 2 の順に確認し、実環境で確かめる項目は Stage 3 で扱います。 [ハーネス #3](https://github.com/nuance-sudo/buri-hackathon/issues/3) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
 
@@ -16,7 +16,7 @@ AWS 連携の変更は Stage 1、Stage 2 の順に確認し、実環境で確か
 1. **Stage 1** では同じ合成入力を 2 回処理し、欠測、計測ゼロ、JST 日付境界、主キー重複、出典と版を照合します。予測は未来の情報を混ぜないこと、再実行で発行済みの行を変えないことを確認します。
 2. **Stage 2** では Glue 外部表、Athena 集計、Web Functions のエンドポイントを操作ごとに検証します。[#48 の実測と代替試験](aws-emulator-spike.md#合成データによる追加検証) を参照してください。
 3. **Stage 3** では承認範囲、予算、対象アカウントとリージョンを確認し、実 Athena と DuckDB の結果を照合します。PR 用の合成版と展示版の分離、認証・CORS、応答時間、メモリ、ログ、旧版への切戻しを確認し、一時環境を撤収します。
-4. **Stage 4** では固定版とローカル地図を準備し、通信を切って PULSE・TRAM を操作します。予測の未着、AI や外部タイルの停止時の表示と復旧を確認し、[展示 #15](https://github.com/nuance-sudo/buri-hackathon/issues/15) に証跡を残します。
+4. **Stage 4** では会場端末から展示用の地図を開き、[1 分の操作例](aws-rehearsal.md#1-分の操作例)に沿って人流と電車の予定本数を見比べます。予測の未着、AI や外部タイルのエラー時の表示を確認し、[展示 #15](https://github.com/nuance-sudo/buri-hackathon/issues/15) に証跡を残します。
 
 ## Stage 1 を手元で再現する
 
