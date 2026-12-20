@@ -1,0 +1,4 @@
+interface:
+  display_name: "勘ぶり。 Decisions テスト"
+  short_description: "会話の判定、モデル呼び出し回数、比較条件と回答の数値をブラウザで検証する"
+  default_prompt: "$toyama-decision-test で会話の回帰テストを実行し、失敗した質問と判定経路を報告してください。"
