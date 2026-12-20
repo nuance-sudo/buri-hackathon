@@ -16,6 +16,7 @@ const authority = `https://cognito-idp.ap-northeast-1.amazonaws.com/${pool}`;
 const manager = configured ? new UserManager({
   authority, client_id: clientId, redirect_uri: redirect,
   response_type: "code", scope: "openid toyama-preview/read",
+  extraQueryParams: publicSite ? { lang: "ja" } : {},
   metadata: {
     issuer: authority,
     authorization_endpoint: `${domain}/oauth2/authorize`,
