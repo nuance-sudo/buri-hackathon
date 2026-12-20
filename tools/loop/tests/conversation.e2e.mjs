@@ -580,3 +580,51 @@ test("area comparison totals camera passages and keeps the scope for follow-ups"
   const point = await send(page, "富山駅と総曲輪の13時を比較");
   await expect(point.locator(".msg-widget")).toBeVisible();
 });
+
+async function sendComparison(page, text) {
+  const field = page.getByRole("textbox", { name: "メッセージ" });
+  await field.fill(text);
+  await field.press("Enter");
+  const turn = page.locator(".msg-turn").last();
+  await expect(turn.locator(".msg-user")).toHaveText(text);
+  return turn.locator(".msg-answer");
+}
+
+test("compare two Saturdays at the station without introducing another location", { tag: "@fullDay" }, async ({ page }, info) => {
+  await openChat(page);
+  await send(page, "中央通りの30代");
+  const first = await sendComparison(page, "土曜日の富山駅の17時の人通り");
+  await expect(first).toContainText("17時台 ・ 全年代");
+  await expect(first.locator("tbody")).toHaveText("富山駅周辺131,560件");
+  await expect((await sendComparison(page, "先週の土曜日は？")).locator("tbody")).toHaveText("富山駅周辺131,300件");
+  const comparison = await sendComparison(page, "比較");
+  await expect(comparison).toContainText("2026-06-06・2026-06-13 ・ 17時台");
+  await expect(comparison.locator("tbody")).toHaveText("富山駅周辺1,300件1,560件+260件");
+  await page.screenshot({ path: info.outputPath("station-dates.png") });
+});
+
+test("date-only traffic uses the observation window across weeks and forecast sources", { tag: "@fullDay" }, async ({ page }, info) => {
+  await openChat(page);
+  const answer = await sendComparison(page, "2026/6/6の富山駅の人通り");
+  await expect(answer).toContainText("5〜23時台 合計");
+  await expect(answer.locator("tbody")).toHaveText("富山駅周辺1324,700件");
+  const next = await sendComparison(page, "翌週と比較");
+  await expect(next.locator("tbody")).toHaveText("富山駅周辺24,700件29,680件+4,980件");
+  const paired = await sendComparison(page, "6/13の駅前の予測と実測の比較");
+  await expect(paired.locator("tbody")).toHaveText("富山駅周辺57,798件29,680件-28,118件");
+  await expect(paired.locator("details")).toContainText("Synthetic forecast");
+  await page.screenshot({ path: info.outputPath("station-forecast.png") });
+  await expect(await sendComparison(page, "6/6の駅前の予測と実測の比較")).toContainText("予測が未発行");
+  await expect(await sendComparison(page, "6/14の駅前の予測と実測の比較")).toContainText("実測が未到着");
+});
+
+test("station south weekday averages skip the Saturday on the map", { tag: "@fullDay" }, async ({ page }, info) => {
+  await openChat(page);
+  for (const text of ["富山駅南側の平日の平均", "平日平均"]) {
+    const answer = await sendComparison(page, text);
+    await expect(answer.locator("tbody")).toHaveText("駅構内・南2,280件5/5日");
+    await expect(answer).toContainText("2026-06-08");
+    await expect(page.getByLabel("表示日", { exact: true })).toHaveValue("2026-06-12");
+  }
+  await page.screenshot({ path: info.outputPath("station-weekdays.png") });
+});

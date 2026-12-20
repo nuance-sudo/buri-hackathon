@@ -20,6 +20,7 @@ export async function loadConversation(page, origin, { usual = false, fullDay = 
     [previous]: [14, 14, 14, 14, 15],
     [current]: [16, 16, 16, 16, 16],
   };
+  const available = fullDay ? [...observed, "2026-06-08", "2026-06-09", "2026-06-10", "2026-06-11", "2026-06-12"] : observed;
   const hours = fullDay ? Array.from({ length: 19 }, (_, i) => i + 5) : [11, 12, 13, 14];
   const venue = { ...sites[16], locationId: "event", displayName: "Synthetic venue" };
   const events = [
@@ -49,7 +50,7 @@ export async function loadConversation(page, origin, { usual = false, fullDay = 
     if (pathname === "/" || pathname.startsWith("/assets/") ||
         (pathname === "/conversation" && route.request().method() === "POST")) return route.continue();
     const from = searchParams.get("dateFrom"), to = searchParams.get("dateTo") ?? from;
-    const dates = observed.filter((day) => day >= from && day <= to);
+    const dates = available.filter((day) => day >= from && day <= to);
     const place = searchParams.get("locationId");
     const reads = dates.flatMap((date) => sites.filter((site) => !place || site.locationId === place).flatMap((site) =>
       hours.map((hour) => {
@@ -85,7 +86,7 @@ export async function loadConversation(page, origin, { usual = false, fullDay = 
     }
     const items =
       {
-        "/pedestrian-dates": observed.map(observedDateJst => ({ observedDateJst, validLocationCount: 27 })),
+        "/pedestrian-dates": available.map(observedDateJst => ({ observedDateJst, validLocationCount: 27 })),
         "/events": events,
         "/location-context": sites.map(({ locationId }) => ({
           locationId, radiusM: Number(searchParams.get("radiusM")), populationSeries: [], mesh: null,
