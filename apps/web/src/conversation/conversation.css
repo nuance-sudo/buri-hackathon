@@ -151,6 +151,7 @@ button.calendar-date[aria-pressed=true] .day-total{color:white}
 .simple-map[data-asking=true] .lp-marker{left:calc((100% - var(--sheet-width) - 14px) / 2);right:auto;transform:translateX(-50%)}
 @media(max-width:790px){
   .workspace.simple-map{--inset:8px;--sheet-height:clamp(320px,50dvh,500px)}
+  .workspace.simple-map[data-panel=attributes]{--sheet-height:clamp(320px,72dvh,660px)}
   .simple-map .assistant-slot{
     grid-area:1 / 1 / 3 / 2;
     align-self:end;
@@ -260,17 +261,48 @@ button.calendar-date[aria-pressed=true] .day-total{color:white}
 .conversation-actions, .profile-toggle, .profile-controls { display:flex; align-items:center; gap:8px }
 .profile-toggle[aria-expanded=true] { color:var(--mint); background:#eaf1ff; border-color:#abcbff }
 .profile-toggle span:last-child { display:none }
-.city-profile > header { justify-content:space-between }
-.city-profile .profile-controls { padding:0 12px 12px; border-bottom:1px solid var(--border) }
-.city-profile select { flex:1; color:#163357; background:white; width:0 }
-.city-profile .drawer-body { flex:1; overflow:auto }
-.city-profile .context-card header { padding:0 }
+.city-profile > header { justify-content:space-between; border-bottom:1px solid #e5ebf3; padding:12px 14px 10px }
+.city-profile .profile-tabs { padding:8px 12px; border-bottom:1px solid var(--border); background:#fff }
+.city-profile .profile-tabs > * { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:4px; width:100% }
+.city-profile .profile-tabs button { padding:6px 4px; font-size:12px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.city-profile .drawer-body { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; padding:12px 14px 16px; display:flex; flex-direction:column; gap:10px }
+.city-profile .profile-controls { display:flex; align-items:flex-end; flex-wrap:wrap; gap:8px; padding:0; border:0 }
+.city-profile .profile-controls > .site-picker { flex:1 1 160px }
+.city-profile .profile-controls > [role=group], .city-profile .context-card header > [role=group] { flex:none; display:inline-flex; gap:4px }
+.city-profile .site-picker { display:grid; gap:4px; font-size:11.5px; color:#405676; min-width:0 }
+.city-profile select { width:100%; min-width:0; max-width:100%; color:#163357; background:#fff; border:1px solid var(--border); border-radius:8px; padding:6px 8px; font-size:13px }
+.city-profile .attr-pickers select { font-size:12.5px; padding:5px 4px }
+.city-profile .context-card { padding:12px; border:1px solid #d5dfed; border-radius:12px; background:#f7f9fd }
+.city-profile .context-card header { padding:0; margin-bottom:8px; justify-content:space-between; flex-wrap:wrap; gap:6px }
+.city-profile .context-card h3 { font-size:14px; font-weight:700; color:#10284a; margin:0 }
+.city-profile .context-card header [role=group] button { padding:4px 10px; font-size:12px; background:#fff; border:1px solid var(--line); color:#304360 }
+.city-profile .context-card header [role=group] button[aria-pressed=true] { background:#eaf2ff; border-color:#aecbff; color:var(--ac) }
+.city-profile .subnote { font-size:11.5px; line-height:1.55; color:#4c607d; margin:8px 0 0 }
+.city-profile .profile-scope-note { margin:0; padding:7px 10px; background:#eef4ff; color:#23498c; border-radius:8px }
+.city-profile .context-empty { font-size:13px; color:#4c607d; margin:4px 0 }
+.city-profile .forecast-reading { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin:10px 0 6px; padding:8px 10px; background:#fff; border:1px solid #dce3ed; border-radius:9px }
+.city-profile .forecast-reading strong { font-size:18px; color:var(--mint) }
+.city-profile .attr-controls > button { background:#fff; color:#164ebb; border-color:#c8dafe; white-space:normal }
+.city-profile .attr-totals strong { color:var(--mint) }
+.city-profile .attr-totals b { color:#10284a }
+.city-profile .attr-report details { color:#4c607d }
+.city-profile .attr-report summary { color:#1558e6; font-weight:600 }
+.city-profile .attr-report textarea { background:#fff; color:#16253d; border:1px solid var(--border); border-radius:8px; padding:8px; margin-top:6px }
+.city-profile .attr-chart thead th { background:#eaf0f9; color:#405676 }
+.city-profile .attr-chart th:nth-child(3) { width:29%; text-wrap:balance }
+.city-profile .attr-bar { background:#dce6f3 }
 @media(max-width:790px) {
   .profile-toggle span:first-of-type { display:none }
   .profile-toggle span:last-child { display:inline }
   .profile-toggle, .conversation-actions { gap:4px; font-size:12px }
   .profile-toggle { padding:5px 7px }
   .conversation-actions { justify-self:end }
+  .city-profile > header { padding:6px 10px }
+  .city-profile .profile-tabs { padding:6px 8px }
+  .city-profile .profile-tabs button { padding:5px 2px; font-size:11.5px }
+  .city-profile .drawer-body { padding:8px 10px 14px; gap:8px }
+  .city-profile select { font-size:16px; min-height:36px; padding:5px 6px }
+  .city-profile .attr-pickers select { font-size:14px; min-height:34px }
 }
 @media(max-width:480px) {
   .simple-top:has(.conversation-actions) { grid-template-columns:minmax(0,1fr) auto }
