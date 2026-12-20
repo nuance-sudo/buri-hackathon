@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { EVENT_START_MS, EVENT_END_MS } from "../src/api/event-access.js";
 import { handler, reserve } from "../src/conversation/lambda.js";
 import { createModels } from "../src/conversation/models.js";
 
@@ -72,4 +73,79 @@ it("logs only the provider and count when a busy minute reaches the threshold", 
       ExpressionAttributeNames: { "#minute": minute }, ReturnValues: "UPDATED_NEW",
     }) }), expect.anything());
   }
+});
+
+const guest = { ...event, routeKey: "POST /event/conversation", requestContext: {} };
+const member = { ...event, requestContext: { authorizer: { jwt: {
+  claims: { ...event.requestContext.authorizer.jwt.claims, sub: "registered-user" },
+  scopes: event.requestContext.authorizer.jwt.scopes,
+} } } };
+function enablePublic() {
+  vi.stubEnv("PUBLIC_EVENT", "burikaigi2027")
+    .stubEnv("TRIAL_TABLE", "daily-table").stubEnv("EVENT_TRIAL_TABLE", "event-table")
+    .stubEnv("TRIAL_END_MS", "");
+}
+it("uses the event budget only during the approved JST day, including authenticated requests", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(EVENT_START_MS);
+  expect((await handler(guest)).statusCode).toBe(410);
+  enablePublic();
+  clock.mockReturnValue(EVENT_START_MS - 1);
+  expect((await handler(guest)).statusCode).toBe(410);
+  clock.mockReturnValue(EVENT_START_MS);
+  expect((await handler({ ...guest, headers: { ...guest.headers, origin: "https://evil.example" } })).statusCode).toBe(403);
+  expect((await handler({ ...guest, body: "bad" })).statusCode).toBe(400);
+  expect((await handler({ ...event, requestContext: {} })).statusCode).toBe(401);
+  expect(DynamoDBClient.prototype.send).not.toHaveBeenCalled();
+  expect((await handler(guest)).statusCode).toBe(200);
+  expect((await handler(member)).statusCode).toBe(200);
+  const calls = vi.mocked(DynamoDBClient.prototype.send).mock.calls;
+  expect(calls).toHaveLength(4);
+  expect(calls.every(([command]) => (command as { input: { TableName: string } }).input.TableName === "event-table")).toBe(true);
+  expect(calls[0][0]).toMatchObject({ input: { ExpressionAttributeValues: {
+    ":end": { N: String(EVENT_END_MS) }, ":limit": { N: "1000" },
+  } } });
+  clock.mockReturnValue(EVENT_END_MS);
+  expect((await handler(guest)).statusCode).toBe(410);
+  expect(DynamoDBClient.prototype.send).toHaveBeenCalledTimes(4);
+});
+it("meters authenticated submissions by user and global budget, resetting keys at midnight JST", async () => {
+  enablePublic();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(EVENT_START_MS - 1);
+  expect((await handler({ ...event, requestContext: {} })).statusCode).toBe(401);
+  expect((await handler(event)).statusCode).toBe(401);
+  expect((await handler({ ...member, body: JSON.stringify({ ...input, phase: "preview" }) })).statusCode).toBe(403);
+  expect(DynamoDBClient.prototype.send).not.toHaveBeenCalled();
+  expect((await handler(member)).statusCode).toBe(200);
+  clock.mockReturnValue(EVENT_END_MS);
+  expect((await handler(member)).statusCode).toBe(200);
+  const calls = vi.mocked(DynamoDBClient.prototype.send).mock.calls;
+  expect(calls).toHaveLength(4);
+  for (const [i, day] of [[0, "2027-01-08"], [2, "2027-01-10"]] as const) {
+    expect(calls[i][0]).toMatchObject({ input: { TransactItems: [
+      { Update: { TableName: "daily-table", Key: { provider: { S: day + "#decisions" } },
+        ConditionExpression: "attribute_not_exists(provider) OR attempts < :limit",
+        ExpressionAttributeValues: { ":limit": { N: "1000" }, ":expiry": { N: expect.stringMatching(/^\d+$/) } } } },
+      { Update: { TableName: "daily-table", Key: { provider: { S: expect.stringMatching(new RegExp("^" + day + "#user#[a-f0-9]{64}$")) } },
+        ConditionExpression: "attribute_not_exists(provider) OR attempts < :limit",
+        ExpressionAttributeValues: { ":limit": { N: "30" }, ":expiry": { N: expect.stringMatching(/^\d+$/) } } } },
+    ] } });
+    expect(calls[i + 1][0]).toMatchObject({ input: {
+      TableName: "daily-table", Key: { provider: { S: day + "#bedrock" } },
+      ExpressionAttributeValues: { ":limit": { N: "200" } },
+    } });
+  }
+});
+it("distinguishes user and global quota exhaustion before any model call", async () => {
+  enablePublic();
+  vi.spyOn(Date, "now").mockReturnValue(EVENT_START_MS - 1);
+  const exhausted = (global: string, user: string) => Object.assign(new Error(), {
+    name: "TransactionCanceledException", CancellationReasons: [{ Code: global }, { Code: user }],
+  });
+  const send = vi.mocked(DynamoDBClient.prototype.send);
+  send.mockRejectedValueOnce(exhausted("None", "ConditionalCheckFailed"));
+  expect(await handler(member)).toMatchObject({ statusCode: 429, body: JSON.stringify({ code: "DAILY_USER_LIMIT" }) });
+  expect(createModels).not.toHaveBeenCalled();
+  send.mockRejectedValueOnce(exhausted("ConditionalCheckFailed", "None"));
+  expect((await handler(member)).statusCode).toBe(410);
+  expect(createModels).not.toHaveBeenCalled();
 });

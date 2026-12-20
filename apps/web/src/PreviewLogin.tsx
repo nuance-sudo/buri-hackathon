@@ -1,49 +1,131 @@
 import "./preview.css";
 
+function PinIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        d="M12 2.25c-4.14 0-7.5 3.24-7.5 7.25 0 5.13 6.32 11.24 7.05 11.92a.68.68 0 0 0 .9 0c.73-.68 7.05-6.79 7.05-11.92 0-4.01-3.36-7.25-7.5-7.25Z"
+        fill="#e03a3e"
+      />
+      <circle cx="12" cy="9.5" r="2.8" fill="#ffffff" />
+    </svg>
+  );
+}
+
+function ArrowIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false">
+      <path
+        d="M4.5 10h10.5m0 0-4-4m4 4-4 4"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function PreviewLogin({
+  mode,
   busy,
+  disabled,
   error,
   onLogin,
 }: {
+  mode: "team" | "public" | "event";
   busy: boolean;
+  disabled: boolean;
   error: string;
   onLogin: () => void;
 }) {
   return (
     <main className="preview-gate">
-      <svg className="preview-map" viewBox="0 0 1200 760" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M-40 540 H200 L360 380 H840 L1010 210 H1240" stroke="#69def0" strokeOpacity=".24" strokeWidth="2.5" />
-          <path d="M200 -20 V220 L360 380 M200 540 V780" stroke="#80e6cc" strokeOpacity=".22" strokeWidth="2" />
-          <path d="M360 380 L470 270 H730 L840 380 L730 490 H470 Z" stroke="#80e6cc" strokeOpacity=".34" strokeWidth="2.5" />
-          <path d="M730 270 L890 110 V-20 M730 490 L890 650 H1240" stroke="#88aaf9" strokeOpacity=".22" strokeWidth="2" strokeDasharray="6 7" />
-        </g>
-        <g fill="#0b171d" stroke="#80e6cc" strokeOpacity=".5" strokeWidth="2">
-          <circle cx="200" cy="220" r="4.5" /><circle cx="200" cy="540" r="4.5" />
-          <circle cx="360" cy="380" r="6" /><circle cx="470" cy="270" r="4.5" />
-          <circle cx="730" cy="270" r="5" /><circle cx="840" cy="380" r="6" />
-          <circle cx="730" cy="490" r="5" /><circle cx="470" cy="490" r="4.5" />
-          <circle cx="890" cy="110" r="4.5" /><circle cx="1010" cy="210" r="4.5" />
-          <circle cx="890" cy="650" r="4.5" />
-        </g>
-      </svg>
-      <section className="preview-card" aria-labelledby="preview-title">
-        <div className="preview-badges">
-          <span className="preview-pill preview-pill-team"><i aria-hidden="true" />チーム限定プレビュー</span>
+      <header className="preview-header">
+        <div className="preview-header-inner">
+          <div className="preview-header-brand">
+            <img
+              className="preview-header-logo"
+              src="./assets/kanburi-header.png"
+              alt="勘ぶり。"
+              width={200}
+              height={40}
+            />
+          </div>
+          <div className="preview-badges">
+            <span className="preview-pill preview-pill-team">
+              <i aria-hidden="true" />
+              {mode === "team" ? "チーム限定プレビュー" : mode === "event" ? "本日ログイン不要" : "富山の人流マップ"}
+            </span>
+          </div>
         </div>
-        <div className="preview-brand">
-          <h1 id="preview-title">
-            <img className="preview-logo" src="./assets/kanburi-main.png" alt="勘ぶり。" width={110} height={110} />
-          </h1>
-          <p className="preview-sub">富山駅 – 総曲輪・西町</p>
+      </header>
+
+      <section className="preview-hero" aria-labelledby="preview-title">
+        <div className="preview-hero-inner">
+          <div className="preview-hero-copy">
+            <p className="preview-area-tag">
+              <PinIcon className="preview-pin-icon" />
+              <span>富山駅 〜 総曲輪・西町</span>
+            </p>
+
+            <h1 id="preview-title" className="preview-headline">
+              <span className="preview-headline-lead">その勘、</span>
+              <span className="preview-headline-main">
+                <span className="preview-phrase">データで</span>
+                <span className="preview-phrase">確かめて</span>
+                <span className="preview-phrase">みんまい？</span>
+              </span>
+            </h1>
+
+            <p className="preview-desc">
+              お昼に出店するなら、駅前と総曲輪のどっち？<br />地図で時間を変えて、人通りと市電の発車予定を見比べられます。
+            </p>
+
+            {error ? (
+              <p className="preview-error" role="alert">
+                {error}
+              </p>
+            ) : null}
+
+            <div className="preview-actions">
+              <button
+                type="button"
+                className="preview-btn"
+                onClick={onLogin}
+                disabled={disabled || busy}
+                aria-busy={busy || undefined}
+              >
+                <span>{busy ? "確認中…" : mode === "event" ? "地図を開く" : "ログインして地図を開く"}</span>
+                {!busy ? <ArrowIcon className="preview-btn-icon" /> : null}
+              </button>
+              <p className="preview-cognito-note">
+                {mode === "event" ? "ぶり会議当日は、地図もAIへの質問もログイン不要です。"
+                  : mode === "public" ? "初めての方はメールアドレスで登録できます。AIへの質問は1日30回まで。"
+                  : "次の画面でチーム用アカウントを入力してください。"}
+              </p>
+            </div>
+          </div>
+
+          <div className="preview-hero-emblem">
+            <div className="preview-logo-stage">
+              <span className="preview-emblem-accent" aria-hidden="true">
+                <PinIcon className="preview-emblem-pin" />
+              </span>
+              <div className="preview-logo-circle">
+                <img
+                  className="preview-logo"
+                  src="./assets/kanburi-main.png"
+                  alt=""
+                  width={240}
+                  height={240}
+                />
+              </div>
+            </div>
+          </div>
         </div>
-        <p className="preview-desc">
-          地図で時間帯を選んで、人の通行量と路面電車の予定本数を見比べられます。
-        </p>
-        {error ? <p className="preview-error" role="alert">{error}</p> : null}
-        <button type="button" className="preview-btn" onClick={onLogin} disabled={busy} aria-busy={busy || undefined}>
-          {busy ? "確認中…" : "Cognito でログイン"}
-        </button>
+
+        <img className="preview-skyline" src="./assets/toyama-skyline.svg" alt="" />
       </section>
     </main>
   );

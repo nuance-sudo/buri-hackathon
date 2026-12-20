@@ -5,7 +5,7 @@ import "./styles.css";
 const query = new URLSearchParams(location.search);
 const root = createRoot(document.getElementById("root")!);
 
-if (import.meta.env.VITE_TEAM_PREVIEW === "true") {
+if (import.meta.env.VITE_TEAM_PREVIEW === "true" || import.meta.env.VITE_PUBLIC_SITE === "true") {
   void import("./PreviewGate").then(({ PreviewGate }) => {
     root.render(<PreviewGate />);
   });

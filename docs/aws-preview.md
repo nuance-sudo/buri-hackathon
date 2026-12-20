@@ -1,5 +1,7 @@
 # 勘ぶり。 チーム限定プレビュー
 
+一般公開版は[別のスタック](#一般公開版の準備)を使う。以下のチーム限定環境とはアカウントとデータを分ける。
+
 ログイン後は[会話地図](conversation.md#地図から始める)を使う。地図右下の「まちの動き」から質問でき、上部の「都市プロファイル」から観測地点の詳細を開ける。ローカル版の通常地図や定型質問のモックへの切り替えはない。
 
 [実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で配備した東京の独立した `ToyamaPulsePreview` は、[ローカルの富山 27 地点](loop-harness.md#富山-27-地点をローカルで確認する) と同じ集計結果をチーム向けに配信する。画面は Amplify に手動配備し、API Gateway HTTP API が Cognito の JWT と読み取りスコープを検証する。通常の Lambda が既存の TypeScript ルーターを使い、非公開 S3 の配信用 ZIP 内の Parquet を DuckDB で読む。
@@ -96,7 +98,7 @@ aws sts get-caller-identity --region ap-northeast-1
 [CDK](../infra/cdk/preview.ts) が Amplify の手動配備用ブランチと、このプレビュー専用の Cognito ユーザープールを作る。静的な HTML・JavaScript・CSS は公開される。分析用 JSON は含めず、ログイン後に API から取得する。Amplify の Basic 認証と共有コードは廃止した。
 
 1. 管理者はスタック出力 `UserPoolId` のプールにチームのメンバーを 1 人ずつ作成する。ユーザー名と一時パスワードを設定する。自己登録は無効。招待メールを送らない場合、初回パスワードは本人だけが受け取れる手段で渡す。暗号化パラメータで渡した場合はログイン後に初回用パラメータを削除する。
-2. `WebOrigin` で「Cognito でログイン」を選ぶ。初回パスワードは 7 日間有効。初回サインイン時に本人が 12 文字以上の新しいパスワードに変更する。期限切れや紛失時は管理者が一時パスワードを再発行する。
+2. `WebOrigin` で「ログインして地図を開く」を選び、Cognito でログインする。初回パスワードは 7 日間有効。初回サインイン時に本人が 12 文字以上の新しいパスワードに変更する。期限切れや紛失時は管理者が一時パスワードを再発行する。
 3. 終了時は右上の「ログアウト」を選ぶ。画面は更新トークンの失効を要求し、メモリから認証情報を消して Cognito のセッションを終了する。単に再読み込みした場合は再度ログインボタンを押す。Cognito のセッションが残っていれば再入力は不要。
 4. 利用を終えたメンバーはユーザープールで無効化する。署名検証だけでは発行済みのアクセストークンの失効は即時反映されず、有効期限まで最長 10 分は API を利用できる。緊急停止は末尾の手順を使う。
 
@@ -147,6 +149,21 @@ VITE_TEAM_PREVIEW=true VITE_API_ORIGIN="$api" \
 ```
 
 Amplify コンソールで出力 `WebAppId` のアプリを選び、全 API 経路に JWT 認証があることを確認した上で `preview` に `web.zip` を[手動配備](https://docs.aws.amazon.com/amplify/hosting/userguide/manual-deploys.html)する。更新時は画面のビルドと ZIP 配備だけを繰り返せる。切り戻しは同じ Cognito 設定の検証済み ZIP を同じブランチに再配備する。旧共有コード版は現在の API に接続できない。今回の配備では同じ手動配備 API を SDK から使用した。API の版は固定しており `current.json` を投入しない。
+
+### Cognito のログイン画面にロゴと配色を適用する
+
+トップページは Amplify の ZIP、パスワード入力画面は [Cognito のホストされた UI（クラシック）](https://docs.aws.amazon.com/ja_jp/cognito/latest/developerguide/hosted-ui-classic-branding.html) で更新する。初回とデザイン変更時に、上の `preview_output` を使って東京のチーム版クライアントを確認し、リポジトリのルートから[横長ロゴ](../apps/web/public/assets/kanburi-header.png)と[専用 CSS](../infra/cognito-login.css) を一緒に設定する。既存の独自設定がある場合は、切り戻し用に元の画像と CSS を保存しておく。
+
+```bash
+pool_id=$(preview_output UserPoolId)
+client_id=$(preview_output ClientId)
+aws cognito-idp get-ui-customization --user-pool-id "$pool_id" --client-id "$client_id"
+aws cognito-idp set-ui-customization --user-pool-id "$pool_id" --client-id "$client_id" \
+  --image-file fileb://apps/web/public/assets/kanburi-header.png \
+  --css file://infra/cognito-login.css
+```
+
+新しいプライベートウィンドウでトップからログインに進み、横長ロゴ、青いボタン、認証後の会話地図を確認する。前のデザインに戻すときは、元の画像と CSS を同じクライアントに再設定する。Amplify の ZIP だけを戻しても Cognito の表示は変わらない。
 
 ## 実測版への切り替え
 
@@ -236,3 +253,13 @@ node dist/api/replay-weather.js --base "$BASE" --inputs "$INPUTS" \
 ## 停止・撤収
 
 緊急時は対象スタックの `ApiFunctionName` の予約済み同時実行数を 0 にし、Amplify の preview ブランチを停止・削除する。通常の撤収では先に `SnapshotBucketName` を控え、対象を再確認して CDK の `destroy -c deployMode=preview ToyamaPulsePreview` を行う。専用ユーザープールの全ユーザーとログも削除される。スタック外で初回用パラメータを作成した場合は別途削除する。保持された専用 S3 バケットは対象の合成版と実測版を確認後、旧版と削除マーカーを含めて空にし、削除する。URL と API の停止を確認する。共有の CDKToolkit、日次予測用スタック・台帳は撤収対象に含めない。合成データでの動作確認には[ローカルの検証手順](loop-harness.md)を利用する。
+
+## 一般公開版の準備
+
+[公開期間と利用上限](adr/0009-public-access.md)に従う。以下は独立した公開版用。新規リソースと継続費用の承認、実測データの加工・公開条件と掲載範囲の確認を済ませてから配備する。チーム版 URL は引き続き招待制。
+
+1. 公開可能な固定 ZIP を[実測版の手順](#実測版への切り替え)でローカルに作成する。東京で `npm run build:lambda -- --toyama` と `npm --prefix infra/cdk run build` を済ませ、`npm --prefix infra/cdk run synth -- -c deployMode=public -c toyamaSha256="$sha"` を実行する。`KanburiPublic` を配備し、このスタックの `SnapshotBucketName` のみに固定 ZIP を同じキーで登録・照合する。`dailyBucket` は指定できない。通常経路の JWT と当日専用 GET の一覧を確認する。
+2. `KanburiPublic` の出力 `WebOrigin`、`UserPoolId`、`ClientId` を順に `WEB_ORIGIN`、`VITE_COGNITO_POOL_ID`、`VITE_COGNITO_CLIENT_ID` に設定する。上記の [Cognito のロゴ設定](#cognito-のログイン画面にロゴと配色を適用する)はこのプールとクライアントに適用する。チーム版の `preview_output` の値を流用しない。
+3. [会話 API](conversation.md#会話-api-の配備と切り戻し)の承認済み `OPENAI_SECRET_ARN` を使う。`TRIAL_TABLE` と `TRIAL_END_MS` を解除し、`PUBLIC_EVENT=burikaigi2027` を設定して `npm run conversation:web` と `(cd infra/cdk && ./node_modules/.bin/cdk synth --app 'node dist/conversation-web.js' ToyamaPulseEventConversationWeb)` を実行する。このスタックを配備し、`ConversationOrigin` を `VITE_CONVERSATION_ORIGIN` に設定する。日次用と当日用のカウンターを新設する。緊急停止時はこの Web Function のリクエスト上限を 0 にする。
+4. `KanburiPublic` の `ApiEndpoint` と `LoginOrigin` を `VITE_API_ORIGIN` と `VITE_LOGIN_ORIGIN` に設定し、上の `VITE_*` をエクスポートしたシェルで `VITE_PUBLIC_SITE=true npm --prefix apps/web run build` を実行する。`apps/web/dist` の `index.html` と `assets/` を ZIP にし、同スタックの `WebAppId` の `preview` ブランチに手動配備する。
+5. [通常日の入口](images/kanburi-entry-1280.png)からメール登録・確認・ログイン・再ログイン・ログアウトを試し、未認証で地図と AI を利用できないことを確認する。[当日の入口](images/kanburi-entry-390.png)は新しいブラウザーで「地図を開く」から質問まで確認する。公開停止時は画面だけでなく公開 API も止める。公開用ユーザープールはスタック削除後も保持する設定のため、利用者データの管理を継続する。

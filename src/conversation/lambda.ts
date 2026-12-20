@@ -1,5 +1,7 @@
-import { DynamoDBClient, UpdateItemCommand } from "@aws-sdk/client-dynamodb";
+import { createHash } from "node:crypto";
+import { DynamoDBClient, TransactWriteItemsCommand, UpdateItemCommand, type Update } from "@aws-sdk/client-dynamodb";
 import { checkPreviewAccess, type PreviewJwt } from "../api/preview-auth.js";
+import { EVENT_END_MS, isEventOpen } from "../api/event-access.js";
 import { turn } from "./contract.js";
 import { createModels } from "./models.js";
 import { routeTurn, type Models } from "./router.js";
@@ -18,17 +20,80 @@ const limits = { decisions: 1000, bedrock: 200 } as const;
 type Provider = keyof typeof limits;
 
 class TrialEnded extends Error {}
+class DailyLimit extends Error {}
+
+const dayMs = 86_400_000;
+const jstOffset = 9 * 60 * 60 * 1000;
+
+function dailyWindow(now: number) {
+  const nextMidnightJst = (Math.floor((now + jstOffset) / dayMs) + 1) * dayMs;
+  return {
+    day: new Date(nextMidnightJst - 1).toISOString().slice(0, 10),
+    end: nextMidnightJst - jstOffset,
+  };
+}
+
+function dailyUpdate(table: string, key: string, limit: number, end: number): Update {
+  return {
+    TableName: table,
+    Key: { provider: { S: key } },
+    ConditionExpression: "attribute_not_exists(provider) OR attempts < :limit",
+    UpdateExpression: "SET expiresAt = :expiry ADD attempts :one",
+    ExpressionAttributeValues: {
+      ":expiry": { N: String(Math.floor(end / 1000) + 2 * 86400) },
+      ":limit": { N: String(limit) },
+      ":one": { N: "1" },
+    },
+  };
+}
+
+function checkDeadline(end: number, signal: AbortSignal) {
+  signal.throwIfAborted();
+  if (Date.now() >= end) throw new TrialEnded();
+}
+
+async function reserveDailySubmit(table: string, day: string, subject: string, end: number, signal: AbortSignal) {
+  const userKey = createHash("sha256").update(subject).digest("hex");
+  checkDeadline(end, signal);
+  try {
+    // The user and global decision counters advance together.
+    await store.send(new TransactWriteItemsCommand({ TransactItems: [
+      { Update: dailyUpdate(table, day + "#decisions", limits.decisions, end) },
+      { Update: dailyUpdate(table, day + "#user#" + userKey, 30, end) },
+    ] }), { abortSignal: signal });
+  } catch (error) {
+    if (error instanceof Error && error.name === "TransactionCanceledException") {
+      const reasons = (error as Error & { CancellationReasons?: { Code?: string }[] }).CancellationReasons;
+      if (reasons?.[0]?.Code === "ConditionalCheckFailed") throw new TrialEnded();
+      if (reasons?.[1]?.Code === "ConditionalCheckFailed") throw new DailyLimit();
+    }
+    throw error;
+  }
+  checkDeadline(end, signal);
+}
+
+async function reserveDailyAnalysis(table: string, day: string, end: number, signal: AbortSignal) {
+  checkDeadline(end, signal);
+  try {
+    await store.send(new UpdateItemCommand(dailyUpdate(table, day + "#bedrock", limits.bedrock, end)),
+      { abortSignal: signal });
+  } catch (error) {
+    if (error instanceof Error && error.name === "ConditionalCheckFailedException") throw new TrialEnded();
+    throw error;
+  }
+  checkDeadline(end, signal);
+}
 
 // One counter per provider for the entire team, including failures and cancelled drafts.
 // A deployment cannot extend an already started trial by changing its deadline.
-export async function reserve(provider: Provider, end: number, signal: AbortSignal) {
+export async function reserve(provider: Provider, end: number, signal: AbortSignal, table = process.env.TRIAL_TABLE) {
   signal.throwIfAborted();
   if (!(Date.now() < end)) throw new TrialEnded();
   try {
     // One numeric field per active UTC minute, bounded by the 24-hour trial.
     const minute = "m" + Math.floor(Date.now() / 60000);
     const { Attributes } = await store.send(new UpdateItemCommand({
-      TableName: process.env.TRIAL_TABLE,
+      TableName: table,
       Key: { provider: { S: provider } },
       ConditionExpression: "attribute_not_exists(provider) OR (deadline = :end AND attempts < :limit)",
       UpdateExpression: "SET deadline = :end ADD attempts :one, #minute :one",
@@ -55,20 +120,42 @@ export async function handler(event: Event) {
     statusCode, headers: { "content-type": "application/json", "cache-control": "no-store" },
     body: JSON.stringify(result),
   });
-  const denied = checkPreviewAccess(event.headers.origin, event.requestContext.authorizer?.jwt,
-    process.env.WEB_ORIGIN, process.env.CLIENT_ID);
-  if (denied) return reply(denied);
-  if (event.routeKey !== "POST /conversation" || event.headers["content-type"] !== "application/json" ||
+  const now = Date.now();
+  const eventBudget = isEventOpen(now);
+  const eventRoute = event.routeKey === "POST /event/conversation";
+  if (eventRoute) {
+    if (!process.env.WEB_ORIGIN || event.headers.origin !== process.env.WEB_ORIGIN) return reply(403);
+    if (!eventBudget || !process.env.EVENT_TRIAL_TABLE) return reply(410);
+  } else {
+    const denied = checkPreviewAccess(event.headers.origin, event.requestContext.authorizer?.jwt,
+      process.env.WEB_ORIGIN, process.env.CLIENT_ID);
+    if (denied) return reply(denied);
+  }
+  if ((!eventRoute && event.routeKey !== "POST /conversation") || event.headers["content-type"] !== "application/json" ||
       event.isBase64Encoded || !event.body || Buffer.byteLength(event.body) > 16384) return reply(400);
-  const end = Number(process.env.TRIAL_END_MS);
-  if (!Number.isSafeInteger(end) || end <= Date.now() || end > Date.now() + 86_400_000) return reply(410);
+  // On the event day, authenticated requests share the same budget as guest requests.
+  const publicDaily = process.env.PUBLIC_EVENT === "burikaigi2027" && !eventBudget;
+  const window = dailyWindow(now);
+  const end = eventBudget ? EVENT_END_MS : publicDaily ? window.end : Number(process.env.TRIAL_END_MS);
+  const table = eventBudget ? process.env.EVENT_TRIAL_TABLE : process.env.TRIAL_TABLE;
+  if (!Number.isSafeInteger(end) || end <= Date.now() || end > Date.now() + dayMs) return reply(410);
+  if ((eventBudget || publicDaily) && !table) return reply(503);
   let body: unknown;
   try { body = JSON.parse(event.body); } catch { return reply(400); }
   const parsed = turn.safeParse(body);
   if (!parsed.success) return reply(400);
+  const subject = event.requestContext.authorizer?.jwt?.claims?.sub;
+  if (publicDaily) {
+    if (typeof subject !== "string" || !subject || subject.length > 128) return reply(401);
+    if (parsed.data.phase !== "submit") return reply(403);
+  }
   const signal = AbortSignal.timeout(parsed.data.phase === "preview" ? 4000 : 15000);
   try {
-    await reserve("decisions", end, signal);
+    if (publicDaily && typeof subject === "string") {
+      await reserveDailySubmit(table!, window.day, subject, end, signal);
+    } else {
+      await reserve("decisions", end, signal, table);
+    }
     const models = await createModels(config, process.env.SECRET_ARN!, process.env.MODEL_ID!, signal);
     const metered: Models = {
       async decide(t, signal) {
@@ -77,12 +164,14 @@ export async function handler(event: Event) {
         return models.decide(t, signal);
       },
       async analyze(t, signal) {
-        await reserve("bedrock", end, signal);
+        if (publicDaily) await reserveDailyAnalysis(table!, window.day, end, signal);
+        else await reserve("bedrock", end, signal, table);
         return models.analyze(t, signal);
       },
     };
     return reply(200, await routeTurn(parsed.data, signal, metered));
   } catch (error) {
+    if (error instanceof DailyLimit) return reply(429, { code: "DAILY_USER_LIMIT" });
     if (error instanceof TrialEnded) return reply(410);
     // Never log the event, model output or provider error message.
     const code = error instanceof Error ? error.name : "";

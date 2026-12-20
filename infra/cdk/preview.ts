@@ -8,9 +8,9 @@ import { HttpUserPoolAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers
 
 export const previewVersion = "synthetic-v1";
 
-export function createPreview(stack: Stack, snapshotVersion: string) {
+export function createPreview(stack: Stack, snapshotVersion: string, publicSite = false) {
   const app = new CfnApp(stack, "PreviewWeb", {
-    name: "toyama-pulse-preview",
+    name: publicSite ? "kanburi" : "toyama-pulse-preview",
     platform: "WEB",
     enableBranchAutoDeletion: false,
     basicAuthConfig: { enableBasicAuth: false },
@@ -25,11 +25,13 @@ export function createPreview(stack: Stack, snapshotVersion: string) {
   const origin = `https://${branch.branchName}.${app.attrDefaultDomain}`;
   const pool = new UserPool(stack, "PreviewUsers", {
     featurePlan: FeaturePlan.LITE,
-    selfSignUpEnabled: false,
-    signInAliases: { username: true },
-    accountRecovery: AccountRecovery.NONE,
+    selfSignUpEnabled: publicSite,
+    signInAliases: publicSite ? { email: true } : { username: true },
+    ...(publicSite ? { autoVerify: { email: true }, signInCaseSensitive: false,
+      standardAttributes: { email: { required: true, mutable: true } } } : {}),
+    accountRecovery: publicSite ? AccountRecovery.EMAIL_ONLY : AccountRecovery.NONE,
     passwordPolicy: { minLength: 12, tempPasswordValidity: Duration.days(7) },
-    removalPolicy: RemovalPolicy.DESTROY,
+    removalPolicy: publicSite ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
   });
   const domain = pool.addDomain("Login", {
     cognitoDomain: { domainPrefix: `toyama-preview-${app.attrAppId}` },

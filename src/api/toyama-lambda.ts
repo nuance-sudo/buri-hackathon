@@ -2,6 +2,7 @@ import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { gzipSync } from "node:zlib";
 import { SdkS3ObjectStore } from "../adapters/s3-snapshot.js";
 import { SnapshotIntegrityError } from "../adapters/snapshot-errors.js";
+import { EVENT_END_MS, EVENT_START_MS, isEventOpen } from "./event-access.js";
 import { ApiError } from "./errors.js";
 import type { HttpApiEvent } from "./lambda.js";
 import { createLambdaHandler, previewDenied } from "./lambda.js";
@@ -78,8 +79,26 @@ const analytics = createLambdaHandler({
 });
 
 export async function handler(event: HttpApiEvent) {
-  const denied = previewDenied(event);
-  if (denied) return denied;
+  const path = event.rawPath ?? event.requestContext.http.path;
+  if (path.startsWith("/event/")) {
+    const now = Date.now();
+    const headers = { "cache-control": "no-store", "content-type": "application/json" };
+    if (process.env.PUBLIC_EVENT !== "burikaigi2027" || event.requestContext.http.method !== "GET" ||
+        !process.env.ALLOWED_ORIGIN || event.headers?.origin !== process.env.ALLOWED_ORIGIN) {
+      return { statusCode: 403, headers, body: "{}" };
+    }
+    if (path === "/event/status") {
+      return { statusCode: 200, headers, body: JSON.stringify({
+        open: isEventOpen(now), nextChangeMs: Math.max(0, (now < EVENT_START_MS ? EVENT_START_MS : EVENT_END_MS) - now),
+      }) };
+    }
+    if (!isEventOpen(now)) return { statusCode: 401, headers, body: "{}" };
+    // API Gateway exposes only the explicit map routes under this prefix.
+    event = { ...event, rawPath: path.slice("/event".length) };
+  } else {
+    const denied = previewDenied(event);
+    if (denied) return denied;
+  }
   const result = await analytics(event);
   const encodings = event.headers?.["accept-encoding"]?.split(",").map(value => value.trim());
   if (result.body.length > 1024 && encodings?.includes("gzip")) {

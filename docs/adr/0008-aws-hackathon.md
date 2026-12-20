@@ -1,5 +1,7 @@
 # ADR 0008 ぶり会議に向けた AWS 分析基盤と展示の範囲
 
+一般公開版のメール登録、イベント当日のゲスト利用、AI の日次上限は [ADR 0009](0009-public-access.md) に記録した。
+
 2026-12-11 採用、2026-12-19 更新。東京での統合検証は [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で完了した。展示端末での確認は [#15](https://github.com/nuance-sudo/buri-hackathon/issues/15) で扱う。[引き継ぎ](../../HANDOFF.md)
 
 ## 判断の背景

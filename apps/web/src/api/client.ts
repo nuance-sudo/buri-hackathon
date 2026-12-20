@@ -7,7 +7,9 @@ export interface PreviewAuthValue {
   readonly apiOrigin: string;
   readonly token: string;
   readonly onUnauthorized: () => void;
-  readonly logout: () => void;
+  readonly eventOpen?: boolean;
+  readonly guest?: boolean;
+  readonly logout?: () => void;
 }
 
 const PreviewAuthContext = createContext<PreviewAuthValue | null>(null);
@@ -27,11 +29,11 @@ interface Snapshot { readonly version?: string }
 export function useApiRequest() {
   const auth = useContext(PreviewAuthContext);
   return useCallback(async <T>(path: string, query: ApiQuery | undefined, signal: AbortSignal) => {
-    const key = apiUrl(path, query, auth?.apiOrigin ?? import.meta.env.VITE_API_ORIGIN);
+    const key = apiUrl(auth?.guest ? "event/" + path : path, query, auth?.apiOrigin ?? import.meta.env.VITE_API_ORIGIN);
     const init: RequestInit = { signal };
     if (auth) {
       if (new URL(key).origin !== auth.apiOrigin) throw new Error("接続先を確認してください。");
-      init.headers = { Authorization: `Bearer ${auth.token}` };
+      if (!auth.guest) init.headers = { Authorization: `Bearer ${auth.token}` };
       init.redirect = "error";
       init.credentials = "omit";
     }

@@ -38,7 +38,7 @@ import { TramPanel } from "./tram/TramPanel.js";
 
 const params = new URLSearchParams(location.search);
 const mock = params.get("copilot") === "1";
-const teamPreview = import.meta.env.VITE_TEAM_PREVIEW === "true";
+const teamPreview = import.meta.env.VITE_TEAM_PREVIEW === "true" || import.meta.env.VITE_PUBLIC_SITE === "true";
 const fixedDate = params.get("date") ?? (mock && !teamPreview ? "2026-06-13" : null);
 const fixedHour = /^([0-9]|1[0-9]|2[0-3])$/.test(params.get("hour") ?? "") ? Number(params.get("hour")) : 12;
 const reducedMotion = params.get("motion") === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches;
