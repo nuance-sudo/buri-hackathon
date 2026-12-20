@@ -9,7 +9,7 @@ import type { Decision, Turn } from "./contract.js";
 import type { Models } from "./router.js";
 
 const labels: Record<Decision, string> = {
-  find: "観測地点を探す", compare: "同じ時間帯の2地点の件数・合計・平均",
+  find: "観測地点を探す", compare: "同じ時間帯の地点比較、またはareaIdsで指定されたエリアごとの通過数合計",
   when: "日付や時刻の選択", filter: "年代または性別の絞り込み", chart: "時系列のグラフ・ピーク",
   rank: "地点の多い順", weather: "気象", event: "催事または前週との件数差",
   tram: "最寄りの電停・発車予定", map: "地図の拡大縮小",

@@ -24,6 +24,18 @@ export function readTools(data: DemoData) {
   }
 
   const pool = (pl: Plan) => data.sites.filter(p => !pl.area || p.areaId === pl.area);
+  function areaTotal(pl: Plan, areaId: string) {
+    // Use complete site intervals, and round only once after combining sites.
+    const sumPlan = pl.metric === "mean" ? { ...pl, metric: "sum" as const } : pl;
+    const rows = pool({ ...pl, area: areaId }).flatMap(site => {
+      const value = read(sumPlan, site);
+      return value == null ? [] : [{ site, value }];
+    });
+    const total = rows.reduce((acc, row) => acc + row.value, 0);
+    const value = !rows.length ? null : pl.metric === "mean"
+      ? Math.round(total * 10 / (pl.to - pl.from + 1)) / 10 : total;
+    return { value, sites: rows.map(row => row.site) };
+  }
   const comparePlaces = (pl: Plan) => pool(pl)
     .flatMap(site => {
       const value = read(pl, site);
@@ -51,5 +63,5 @@ export function readTools(data: DemoData) {
 
   const transitAccess = (pl: Plan) =>
     compareStops(pl.places, data.access, data.stops, data.days.get(pl.date)!.feed, pl.hour, "富山地方鉄道 市内電車 GTFS");
-  return { read, pool, comparePlaces, compareDays, peak, timeSeries, transitAccess };
+  return { read, areaTotal, pool, comparePlaces, compareDays, peak, timeSeries, transitAccess };
 }

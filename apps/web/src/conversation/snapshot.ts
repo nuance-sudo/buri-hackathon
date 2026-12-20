@@ -112,6 +112,7 @@ export function useDemoData() {
 }
 
 export interface Selection {
+  areaIds?: ("1" | "2")[];
   date: string;
   forecast?: boolean;
   hour: number;

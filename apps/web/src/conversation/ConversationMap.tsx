@@ -126,9 +126,9 @@ function Demo({ data, actions }: { data: DemoData; actions?: React.ReactNode }) 
             maxValue={Math.max(1, ...samples.map((row) => row.value ?? 0))}
             basemap={basemap}
             setBasemap={setBasemap}
-            primary={places[0]}
+            primary={plan.areaIds && !profile ? undefined : places[0]}
             radius={panel === "context" ? radius : undefined}
-            comparisonId={places[1]?.locationId}
+            comparisonId={plan.areaIds && !profile ? undefined : places[1]?.locationId}
             activeEvents={activeEvents}
             selectSite={(id) => {
               if (!profile) showPanel("chat");

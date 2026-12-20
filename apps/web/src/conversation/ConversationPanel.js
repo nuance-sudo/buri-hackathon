@@ -106,6 +106,7 @@ export function ConversationPanel({
     route,
     fallback,
     concise,
+    areaAnswer,
     tramData,
   } = createConversation(data, pair, log);
   function metricPicker() {
@@ -113,7 +114,7 @@ export function ConversationPanel({
       "div",
       { className: "calc-picker" },
       pills(
-        Object.entries(metricName),
+        Object.entries(metricName).filter(([key]) => !hasAreas(state) || key !== "peak"),
         (metric) => {
           const patch = { metric };
           if (metric === "peak") patch.hour = peak(state) ?? state.hour;
@@ -129,7 +130,7 @@ export function ConversationPanel({
             (state.to - state.from + 1) +
             "時間" +
             (state.metric === "sum" ? "合計" : "平均") +
-            " ・ グラフを押すと時刻別に戻ります。",
+            (hasAreas(state) ? "" : " ・ グラフを押すと時刻別に戻ります。"),
         ),
       state.metric === "peak" &&
         hint(span(state) + "の有効な時間から" + (places.length > 1 ? "2地点合計" : "通過数") + "が最大の時刻を表示。"),
@@ -143,7 +144,7 @@ export function ConversationPanel({
     places = state.places,
     ranked = order(state);
   const previewFrame = (pl) =>
-    pl.all
+    pl.areaIds ? sites.filter(p => pl.areaIds.includes(p.areaId)) : pl.all
       ? sites
       : pl.view === "rank"
         ? order(pl).slice(0, 5)
@@ -156,6 +157,7 @@ export function ConversationPanel({
       .join(",") +
     "#" +
     (pl.zoom || 0);
+  const hasAreas = (pl) => Boolean(pl?.areaIds?.length);
   const formatError = (err) => err?.message === VERSION_CHANGED ? VERSION_CHANGED : err?.name === "TrialEnded"
     ? "AIの利用期間または回数の上限に達しました。「条件」から地図を操作できます。"
     : err?.name === "TimeoutError"
@@ -205,7 +207,12 @@ export function ConversationPanel({
     if (!text.trim()) return;
     const pl = req.task;
     // Only call the local analysis adapter on a submitted fallback, never on a keystroke.
-    const answer = req.mode === "agent" ? fallback(req, committed) : { body: concise(pl) };
+    const answer =
+      req.mode === "agent"
+        ? fallback(req, committed)
+        : !req.issue && hasAreas(pl)
+          ? areaAnswer(pl)
+          : { body: concise(pl) };
     if (pl.forecast && !req.issue) {
       const model = data.predictions.get(pl.date)?.models[0];
       answer.refs = [pl.date + " の人流予測（実測ではありません）" +
@@ -250,7 +257,8 @@ export function ConversationPanel({
   function update(pl, notice = "") {
     abortPending();
     const task = prepare({ ...pl, blocked: null });
-    const query = pending && draft ? draft : titles[task.view] + "　" + condition(task);
+    const title = hasAreas(task) ? "エリア合計" : titles[task.view];
+    const query = pending && draft ? draft : title + "　" + condition(task);
     try {
       commit(
         query,
@@ -364,7 +372,7 @@ export function ConversationPanel({
     });
   }
   function pick(p) {
-    if (p) change({ places: [p], view: "chart", all: false, zoom: 0 });
+    if (p) change({ places: [p], view: "chart", all: false, areaIds: undefined, zoom: 0 });
   }
   async function chooseDay(date, forecast = !index.observed.has(date)) {
     abortPending();
@@ -382,7 +390,7 @@ export function ConversationPanel({
       await data.ensure(date, ctrl.signal);
       if (ctrl.signal.aborted) return;
       const age = forecast || !days.get(date).hasAttributes ? null : committed.age;
-      update({ ...committed, date, forecast, age, view: "when" });
+      update({ ...committed, date, forecast, age, view: hasAreas(committed) ? "compare" : "when" });
     } catch (err) {
       if (!ctrl.signal.aborted) {
         if (!open) onOpen();
@@ -399,7 +407,7 @@ export function ConversationPanel({
     escape,
   };
   function tab(v) {
-    const next = { ...state, view: v, zoom: 0, all: false, blocked: null };
+    const next = { ...state, view: v, zoom: 0, all: false, areaIds: undefined, blocked: null };
     if (v === "compare") next.places = pairFor(places);
     if (v === "tram") next.metric = "hour";
     update(next);
@@ -441,7 +449,7 @@ export function ConversationPanel({
           onChange: (/** @type {React.ChangeEvent<HTMLSelectElement>} */ e) => {
             const next = places.slice();
             next[i] = byId(e.target.value);
-            change({ places: next });
+            change({ places: next, all: false, areaIds: undefined });
           },
         },
         sites.map((s) =>
@@ -748,7 +756,7 @@ export function ConversationPanel({
     );
   }
   function pickVenue() {
-    openPlan("会場最寄りを前週と比較", { ...state, view: "event", places: [byId("17")] });
+    openPlan("会場最寄りを前週と比較", { ...state, view: "event", places: [byId("17")], all: false, areaIds: undefined });
   }
   function train() {
     const info = tramData(state);
@@ -820,13 +828,44 @@ export function ConversationPanel({
     }
     return { locations: target.map((p) => p.displayName), refs };
   }
+  function tableView(table, slot) {
+    return h(
+      "div",
+      { className: "reply-grid" },
+      h(
+        "table",
+        null,
+        h(
+          "thead",
+          null,
+          h(
+            "tr",
+            null,
+            table.head.map((x, i) => h("th", { key: i }, slot?.(x, i) ?? x)),
+          ),
+        ),
+        h(
+          "tbody",
+          null,
+          table.rows.map((r, i) =>
+            h(
+              "tr",
+              { key: i },
+              r.map((x, j) => h("td", { key: j }, x)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
   function bubble(item, index) {
     const pl = item.result,
       current = lastActive && index === log.length - 1;
     const answer = item.answer,
-      agent = item.mode === "agent";
+      agent = item.mode === "agent",
+      area = hasAreas(pl);
     const fallbackEvidence =
-      !agent && !item.issue && pl.view !== "map" && pl.view !== "help" ? componentEvidence(pl) : null;
+      !agent && !item.issue && !area && pl.view !== "map" && pl.view !== "help" ? componentEvidence(pl) : null;
     const refs = answer.refs?.length > 0 ? answer.refs : fallbackEvidence?.refs || [];
     const locations = answer.locations?.length > 0 ? answer.locations : fallbackEvidence?.locations || [];
     const source = refs.length > 0;
@@ -852,47 +891,20 @@ export function ConversationPanel({
         answer.title && h("h3", null, answer.title),
         h("p", null, answer.body),
         answer.table &&
-          h(
-            "div",
-            { className: "reply-grid" },
-            h(
-              "table",
-              null,
-              h(
-                "thead",
-                null,
-                h(
-                  "tr",
-                  null,
-                  answer.table.head.map((x, i) =>
-                    h(
-                      "th",
-                      { key: i },
-                      current && answer.slots && i > 0 && i < 3
-                        ? btn(
-                            x,
-                            () => setMapHour(item, answer.slots[i - 1]),
-                            "map-hour",
-                            pl.hour === answer.slots[i - 1],
-                            { "aria-label": x + "を地図に表示" },
-                          )
-                        : x,
-                    ),
-                  ),
-                ),
-              ),
-              h(
-                "tbody",
-                null,
-                answer.table.rows.map((r, i) =>
-                  h(
-                    "tr",
-                    { key: i },
-                    r.map((x, j) => h("td", { key: j }, x)),
-                  ),
-                ),
-              ),
-            ),
+          tableView(
+            answer.table,
+            current && answer.slots
+              ? (x, i) =>
+                  i > 0 && i < 3
+                    ? btn(
+                        x,
+                        () => setMapHour(item, answer.slots[i - 1]),
+                        "map-hour",
+                        pl.hour === answer.slots[i - 1],
+                        { "aria-label": x + "を地図に表示" },
+                      )
+                    : x
+              : null,
           ),
         current &&
           answer.slots &&
@@ -901,6 +913,7 @@ export function ConversationPanel({
         answer.advice && h("p", { className: "msg-advice" }, answer.advice),
         !current &&
           !agent &&
+          !area &&
           pl.places.length > 1 &&
           ["chart", "compare", "when", "filter"].includes(pl.view) &&
           h("small", null, pl.places.map((p) => name(p) + " " + fmt(read(pl, p)) + units(pl)).join(" / ")),
@@ -913,12 +926,12 @@ export function ConversationPanel({
             locations.length > 0 && h("p", null, locations.join(" / ")),
             refs.map((r, i) => h("p", { key: i }, r)),
           ),
-        current && !agent && component(false),
+        current && !agent && !area && component(false),
       ),
     );
   }
   function component(live) {
-    if (view === "home" || view === "map" || view === "help") return null;
+    if (view === "home" || view === "map" || view === "help" || hasAreas(state)) return null;
     let card;
     if (view === "rank") card = ranking();
     else if (view === "tram") card = train();
@@ -932,6 +945,7 @@ export function ConversationPanel({
     return h("div", { className: "msg-widget lp-card", "data-kind": view }, card);
   }
   function previewCard(req) {
+    const area = !req.issue && req.mode === "component" && hasAreas(state) ? areaAnswer(state) : null;
     return h(
       "div",
       { className: "msg-preview", ref: endRef },
@@ -939,11 +953,16 @@ export function ConversationPanel({
         "div",
         { className: "msg-meta" },
         h("i", null),
-        req.preview || (req.issue ? "条件を確認" : req.mode === "agent" ? "データをもとに回答" : panelTitle(state)),
+        req.preview || (req.issue ? "条件を確認" : area?.label || (req.mode === "agent" ? "データをもとに回答" : panelTitle(state))),
         h("small", null, "入力中"),
       ),
-      !req.issue && h("div", { className: "msg-condition" }, req.context || condition(state) + "　" + siteNames(state)),
-      req.mode === "component" && component(true),
+      !req.issue &&
+        h(
+          "div",
+          { className: "msg-condition" },
+          req.context || (hasAreas(state) ? condition(state) : condition(state) + "　" + siteNames(state)),
+        ),
+      req.mode === "component" && (area ? area.table && tableView(area.table) : component(true)),
     );
   }
   function options() {
@@ -956,8 +975,8 @@ export function ConversationPanel({
         { className: "lp-prompts" },
         Object.entries(tabs).map(([v, n]) => btn(n, () => tab(v), "", view === v, { key: v })),
       ),
-      label("観測地点"),
-      places.map(selector),
+      !hasAreas(state) && label("観測地点"),
+      !hasAreas(state) && places.map(selector),
       label("年代・性別"),
       attrs(),
       calendar(),
@@ -993,6 +1012,7 @@ export function ConversationPanel({
         h("small", null, "こんなふうに始められます"),
         [
           days.get(date).hasAttributes ? "富山駅と総曲輪の30代を12〜14時台で比較" : "富山駅と総曲輪を12〜14時台で比較",
+          "駅前エリアと総曲輪エリアの13時を比較",
           "中央通りの13時は前週から何％増えた？",
           ...(index.predicted.has(index.today) ? ["今日の富山駅の予測をグラフで"] : []),
         ].map((q) => btn(q, () => submit(q), "", undefined, { key: q })),
