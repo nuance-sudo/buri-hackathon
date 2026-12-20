@@ -174,6 +174,14 @@ aws lambda-web update-web-function-endpoint --region ap-northeast-1 \
   --throttle-config rateLimit=0
 ```
 
+### Decisions と分析の回帰テスト
+
+[会話テスト一覧](conversation-test-cases.md) に、質問順、回答の期待値、モデルの呼び出し条件、チーム配信版との違いをまとめた。
+
+Codex で [`$toyama-decision-test`](../.agents/skills/toyama-decision-test/SKILL.md) を呼ぶと、既定では合成データ・固定応答で5ケース14問を実行する。`$toyama-decision-test model だけ` で前週比、増減率、試食数、グラフの4問に絞れる。対象を指定して「実モデルと合成データ」または「チーム配信版の実データ」での試験も選べる。
+
+モデルのケースは入力中と送信時の両方で候補、履歴、API が返した選択、アプリが採用した処理を確認する。分析は増減率と試食数の送信時だけ。残り4ケースでは比較の回答と会話 API 呼び出しゼロを確認する。結果は `.artifacts/conversation/decision/` 以下に実行ごとに保存する。
+
 ### 合成質問での実接続
 
 [実環境の手順](aws-preview.md#実環境での確認)に従い、対象アカウント、費用、送信内容、回数の承認を先に確認する。[専用スクリプト](../tools/loop/conversation-smoke.mjs)は固定した質問と[合成データ](../tools/loop/conversation-fixture.mjs)を使う。このローカル試験とチーム版の利用枠は別に管理する。
