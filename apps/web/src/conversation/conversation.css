@@ -49,9 +49,6 @@
 
 :root{color-scheme:light;--panel:#fff;--card:#f6f8fc;--border:#dce3ed;--muted:#566883;--mint:#165ce8;--cyan:#087fa8;--coral:#c45010;--blue:#2453c1;--amber:#ac520e;--shadow:0 2px 5px #16376c08,0 6px 20px #193f7206;color:#16253d;background:#f3f6fa;accent-color:var(--mint)}
 .topbar{background:white;border-color:#e0e7f2}
-.brand-mark{border:0;background:#155df9;box-shadow:0 3px 10px #285ce330}
-.brand-mark i{background:white}
-.brand strong{letter-spacing:.095em;color:#102648}
 .simple-top input,.layout-toggle,.simple-time>button,.time-controls button,.loop-speed,select{background:#fff;color:#253956;border-color:var(--border)}
 button{color:#304360}button:hover,summary:hover,.map-attribution a:hover{color:#164ebb;border-color:#b7cef7}
 button[aria-pressed=true]{background:#eaf1ff;color:#124fcd;border-color:#abcbff;box-shadow:none}

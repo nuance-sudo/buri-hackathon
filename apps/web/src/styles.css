@@ -39,12 +39,11 @@ select { min-width: 0; max-width: 100%; width: 100%; padding: 6px; border: 1px s
   display: flex; align-items: center; height: 68px; gap: 13px; padding: 0 clamp(16px, 1.6vw, 32px);
   background: #111f25; border-bottom: 1px solid var(--border);
 }
-.brand-mark { display: flex; align-items: flex-end; justify-content: center; gap: 4px; padding: 10px; width: 39px; height: 39px; border: 1px solid #3d6e68; border-radius: 11px; background: #163232; }
-.brand-mark i { width: 4px; height: 46%; border-radius: 4px; background: #7de0ce; }
-.brand-mark i:nth-child(2) { height: 100%; }
-.brand-mark i:nth-child(3) { height: 67%; }
-.brand { display: grid; gap: 2px; white-space: nowrap; }
-.brand strong { font-size: 1.15rem; letter-spacing: .105em; }
+.brand { display: grid; gap: 3px; justify-items: start; min-width: 0; white-space: nowrap; }
+.brand-logo {
+  display: block; width: 140px; max-width: 100%; height: auto; aspect-ratio: 5 / 1;
+  object-fit: contain; background: #fff; border-radius: 6px;
+}
 .brand span { font-size: .73rem; color: var(--muted); }
 .section-name { padding: 7px 0 7px 19px; margin-left: 10px; border-left: 1px solid var(--border); font-weight: 700; white-space: nowrap; }
 .section-name b { color: var(--mint); letter-spacing: .08em; margin-right: .3em; }
@@ -336,7 +335,6 @@ td small { display: block; }
   .workspace { min-height: calc(100dvh - 93px); gap: 20px; padding: 20px 23px 23px; }
   .sidebar section { padding: 19px 23px; }
   .timeline { padding: 13px 16px; }
-  .brand-mark { width: 54px; height: 54px; padding: 14px; }
 }
 @media (max-width: 790px) {
   .workspace { grid-template-columns: minmax(0, 1fr); }
@@ -346,7 +344,7 @@ td small { display: block; }
 }
 @media (max-width: 470px) {
   .topbar { gap: 6px; padding-inline: 8px; }
-  .brand strong { font-size: .89rem; }
+  .brand-logo { width: 112px; border-radius: 5px; }
   .brand span, .detail-toggle, .classification { font-size: .66rem; }
   .detail-toggle { padding-inline: 4px; }
   .header-actions { gap: 3px; }
@@ -412,7 +410,8 @@ td small { display: block; }
   .workspace .sidebar > .forecast-note { order: 1; }
 }
 @media (max-width: 420px) {
-  .topbar .brand-mark, .topbar .classification { display: none; }
+  .brand-logo { width: 96px; }
+  .topbar .classification { display: none; }
   .detail-toggle { font-size: .68rem; }
   .detail-toggle > span { display: none; }
   .time-controls .segment button { padding-inline: 3px; }

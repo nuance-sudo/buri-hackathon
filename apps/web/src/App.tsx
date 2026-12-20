@@ -314,8 +314,10 @@ export function App() {
 
   return <Playback.Provider value={playback}>
     <header className={simple ? "topbar simple-top" : "topbar"}>
-      <div className="brand-mark" aria-hidden="true"><i /><i /><i /></div>
-      <div className="brand"><strong>TOYAMA PULSE</strong><span>富山駅 – 総曲輪・西町</span></div>
+      <div className="brand">
+        <img className="brand-logo" src="./assets/kanburi-header.png" alt="勘ぶり。" width={140} height={28} />
+        <span>富山駅 – 総曲輪・西町</span>
+      </div>
       <div className="header-actions">
         {simple && <>
           <input type="date" aria-label="表示日" value={date} onChange={e => {

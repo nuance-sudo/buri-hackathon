@@ -77,13 +77,8 @@ function Demo({ data, actions }: { data: DemoData; actions?: React.ReactNode }) 
   return (
     <Playback.Provider value={playback}>
       <header className="topbar simple-top">
-        <div className="brand-mark" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </div>
         <div className="brand">
-          <strong>TOYAMA PULSE</strong>
+          <img className="brand-logo" src="./assets/kanburi-header.png" alt="勘ぶり。" width={140} height={28} />
           <span>富山駅 – 総曲輪・西町</span>
         </div>
         <div className="header-actions">

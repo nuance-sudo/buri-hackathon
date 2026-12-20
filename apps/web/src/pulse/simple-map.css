@@ -38,10 +38,12 @@
   .simple-time { gap: 5px; flex-wrap: wrap; padding: 6px; }
   .simple-time input { order: 3; flex-basis: 100%; }
   .simple-time > button { margin-left: auto; padding-inline: 6px; font-size: .74rem; }
-  .simple-top .brand span, .simple-top .brand-mark { display: none; }
+  .simple-top .brand span { display: none; }
+  .simple-top .brand-logo { width: 112px; }
 }
 @media (max-width:640px) {
   .topbar.simple-top { display: grid; grid-template-columns: 1fr auto; gap: 4px; padding: 6px 10px; height: auto; }
+  .simple-top .brand-logo { width: 100px; }
   .simple-top .header-actions { display: contents; }
   .simple-top .simple-kind { grid-area: 1 / 2; text-align: right; font-size: .7rem; }
   .simple-top input { max-width: 146px; }
