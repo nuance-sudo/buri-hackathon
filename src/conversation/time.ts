@@ -14,7 +14,9 @@ function japaneseHour(s: string) {
 }
 
 export function readTime(text: string, current: number, pending?: string): Time {
-  const q = text.normalize("NFKC").replace(/\s/g, "")
+  const q = text.normalize("NFKC")
+    .replace(/(?:\d{4}[-/])?\d{1,2}\/\d{1,2}|\d{4}-\d{1,2}-\d{1,2}/g, "日")
+    .replace(/\s/g, "")
     .replace(/[〇一二三四五六七八九十]+(?=時(?!間))/g, n => String(japaneseHour(n)))
     .replaceAll("正午", "12時").replace(/(\d+):00(?!\d)/g, "$1時")
     .replace(/(\d+)(?=[~〜−-]\d+時)/g, "$1時");

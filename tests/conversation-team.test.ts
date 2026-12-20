@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { handler } from "../src/conversation/lambda.js";
+import { handler, reserve } from "../src/conversation/lambda.js";
 import { createModels } from "../src/conversation/models.js";
 
 vi.mock("../src/conversation/models.js", () => ({ createModels: vi.fn() }));
@@ -19,7 +19,7 @@ const event = {
 beforeEach(() => {
   vi.stubEnv("CLIENT_ID", "client").stubEnv("WEB_ORIGIN", origin).stubEnv("TRIAL_END_MS", String(Date.now() + 60000));
   vi.mocked(createModels).mockResolvedValue({ decide, analyze });
-  vi.spyOn(DynamoDBClient.prototype, "send").mockResolvedValue(undefined);
+  vi.spyOn(DynamoDBClient.prototype, "send").mockImplementation(async () => ({}));
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.clearAllMocks(); });
 
@@ -43,7 +43,7 @@ it("reserves each paid call once and keeps analysis out of drafts", async () => 
   expect(analyze).toHaveBeenCalledTimes(1);
   const reserve = vi.mocked(DynamoDBClient.prototype.send);
   expect(reserve).toHaveBeenCalledTimes(3);
-  for (const [index, provider, limit] of [[1, "decisions", "100"], [2, "decisions", "100"], [3, "bedrock", "20"]] as const) {
+  for (const [index, provider, limit] of [[1, "decisions", "1000"], [2, "decisions", "1000"], [3, "bedrock", "200"]] as const) {
     expect(reserve).toHaveBeenNthCalledWith(index, expect.objectContaining({ input: expect.objectContaining({
       Key: { provider: { S: provider } }, ExpressionAttributeValues: expect.objectContaining({ ":limit": { N: limit } }),
     }) }), expect.anything());
@@ -53,4 +53,23 @@ it("fails closed when a shared counter is exhausted", async () => {
   vi.mocked(DynamoDBClient.prototype.send).mockRejectedValueOnce(Object.assign(new Error(), { name: "ConditionalCheckFailedException" }));
   expect((await handler(event)).statusCode).toBe(410);
   expect(createModels).not.toHaveBeenCalled();
+});
+it("logs only the provider and count when a busy minute reaches the threshold", async () => {
+  const now = Date.now();
+  vi.spyOn(Date, "now").mockReturnValue(now);
+  const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const minute = "m" + Math.floor(now / 60000);
+  for (const [provider, threshold] of [["decisions", 60], ["bedrock", 15]] as const) {
+    warning.mockClear();
+    for (const count of [threshold - 1, threshold, threshold + 1]) {
+      vi.mocked(DynamoDBClient.prototype.send).mockImplementationOnce(async () => ({
+        Attributes: { [minute]: { N: String(count) } },
+      }));
+      await reserve(provider, now + 60000, new AbortController().signal);
+    }
+    expect(warning.mock.calls).toEqual([["High conversation traffic", { provider, count: threshold }]]);
+    expect(DynamoDBClient.prototype.send).toHaveBeenLastCalledWith(expect.objectContaining({ input: expect.objectContaining({
+      ExpressionAttributeNames: { "#minute": minute }, ReturnValues: "UPDATED_NEW",
+    }) }), expect.anything());
+  }
 });

@@ -14,7 +14,7 @@ interface Event {
 
 const config = { region: "ap-northeast-1", maxAttempts: 1, ignoreConfiguredEndpointUrls: true };
 const store = new DynamoDBClient(config);
-const limits = { decisions: 100, bedrock: 20 } as const;
+const limits = { decisions: 1000, bedrock: 200 } as const;
 type Provider = keyof typeof limits;
 
 class TrialEnded extends Error {}
@@ -25,15 +25,23 @@ export async function reserve(provider: Provider, end: number, signal: AbortSign
   signal.throwIfAborted();
   if (!(Date.now() < end)) throw new TrialEnded();
   try {
-    await store.send(new UpdateItemCommand({
+    // One numeric field per active UTC minute, bounded by the 24-hour trial.
+    const minute = "m" + Math.floor(Date.now() / 60000);
+    const { Attributes } = await store.send(new UpdateItemCommand({
       TableName: process.env.TRIAL_TABLE,
       Key: { provider: { S: provider } },
       ConditionExpression: "attribute_not_exists(provider) OR (deadline = :end AND attempts < :limit)",
-      UpdateExpression: "SET deadline = :end ADD attempts :one",
+      UpdateExpression: "SET deadline = :end ADD attempts :one, #minute :one",
+      ExpressionAttributeNames: { "#minute": minute },
+      ReturnValues: "UPDATED_NEW",
       ExpressionAttributeValues: {
         ":end": { N: String(end) }, ":one": { N: "1" }, ":limit": { N: String(limits[provider]) },
       },
     }), { abortSignal: signal });
+    const count = Number(Attributes?.[minute]?.N);
+    if (count === (provider === "decisions" ? 60 : 15)) {
+      console.warn("High conversation traffic", { provider, count });
+    }
   } catch (error) {
     if (error instanceof Error && error.name === "ConditionalCheckFailedException") throw new TrialEnded();
     throw error;

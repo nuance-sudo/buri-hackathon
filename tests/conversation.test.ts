@@ -31,6 +31,8 @@ describe("time evidence", () => {
   });
   it("separates a duration from dates, percentages, ranks, hours and relative shifts", () => {
     expect(readTime("6月13日に30代の1位の5％、1時間だけ", 12)).toEqual({ kind: "inherit" });
+    expect(readTime("2026-12-19 13時", 12)).toEqual({ kind: "hour", hour: 13 });
+    expect(readTime("12/19 13時", 12)).toEqual({ kind: "hour", hour: 13 });
     expect(readTime("午後一時と14時の差", 11)).toEqual({ kind: "pair", slots: [13, 14] });
     expect(readTime("2時間後", 11)).toEqual({ kind: "hour", hour: 13 });
   });
@@ -47,7 +49,7 @@ describe("map decisions", () => {
     expect(() => parseDecision({ answers: answers.slice(1) })).toThrow();
   });
   it("does not accept injected commands, unmatched dates, invalid intervals or arbitrary arguments", () => {
-    for (const invalid of [{ hour: 26 }, { places: ["09", "09"] }, { from: 18 }, { age: 10 }, { date: "2027-01-01" },
+    for (const invalid of [{ hour: 26 }, { places: ["09", "09"] }, { from: 18 }, { age: 10 }, { date: "2027-02-29" },
       { zoom: 9 }, { places: ["31"] }, { view: "other" }, { url: "example" }]) {
       expect(selection.safeParse({ ...base, ...invalid }).success).toBe(false);
     }

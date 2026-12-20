@@ -34,7 +34,7 @@ export async function loadConversation(page, origin) {
           hourJst: hour,
           locationId: site.locationId,
           qualityFlag: "ok",
-          passingCount: date === previous ? 100 : hour === 13
+          passingCount: date === "2025-04-01" ? 77 : date === previous ? 100 : hour === 13
             ? { "01": 150, "02": 130 }[site.locationId] ?? 120
             : 120,
           age30Count: age,
@@ -50,8 +50,17 @@ export async function loadConversation(page, origin) {
         };
       }),
     );
+    if (pathname === "/forecast") {
+      const days = [current, "2026-06-14"].map(day => ({
+        day, primary: "chronos_small", publishedAs: "chronos_small",
+        models: [{ id: "latest", label: "Synthetic forecast", issuedAt: "2026-06-12T17:00:00+09:00" }],
+        sites: sites.map(({ locationId }) => ({ locationId, predictions: { latest: Array(24).fill(233.86) } })),
+      }));
+      return route.fulfill({ json: { days } });
+    }
     const items =
       {
+        "/pedestrian-dates": ["2025-04-01", previous, current].map(observedDateJst => ({ observedDateJst, validLocationCount: 27 })),
         "/events": events,
         "/locations": { camera: sites, event_venue: [venue], tram_stop: [] }[searchParams.get("locationType")],
         "/pedestrian-counts": reads,

@@ -6,7 +6,7 @@ import { cityWeather } from "../pulse/weather.js";
 import { difference } from "../pulse/analysis.js";
 import { usePreviewLogout } from "../api/client.js";
 import { ConversationPanel, type PanelActions } from "./ConversationPanel.js";
-import { dates, labels, reading, useDemoData, type Aggregate, type DemoData, type Selection } from "./snapshot.js";
+import { labels, reading, useDemoData, type Aggregate, type DemoData, type Selection } from "./snapshot.js";
 import styles from "./conversation.css?inline";
 
 export function ConversationMap({ onShowMap }: { onShowMap?: () => void } = {}) {
@@ -19,7 +19,7 @@ export function ConversationMap({ onShowMap }: { onShowMap?: () => void } = {}) 
   return <>
     <style>{styles}</style>
     {data ? <Demo data={data} actions={controls} onShowMap={onShowMap} /> :
-      <main role="status">{error ?? "6月6日と13日のデータを読み込んでいます…"}{controls}</main>}
+      <main role="status">{error ?? "実測と予測のデータを読み込んでいます…"}{controls}</main>}
   </>;
 }
 
@@ -34,7 +34,8 @@ function Demo({ data, actions, onShowMap }: { data: DemoData; actions?: React.Re
   const playback = usePlayback(11, 0, true);
   const { hour, seek, mode, setMode } = playback;
   const [plan, setPlan] = useState<Selection>(() => ({
-    date: dates[1],
+    date: data.calendar.latest,
+    forecast: false,
     age: null,
     hour,
     places: ["17", "20"].map((id) => data.sites.find((site) => site.locationId === id)!),
@@ -82,16 +83,20 @@ function Demo({ data, actions, onShowMap }: { data: DemoData; actions?: React.Re
           <span>富山駅 – 総曲輪・西町</span>
         </div>
         <div className="header-actions">
-          <select aria-label="表示日" value={date} onChange={(e) => bridge.current?.day(e.target.value)}>
-            {dates.map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </select>
+          <div className="conversation-date">
+            <input type="date" aria-label="表示日" value={date} min={data.available[0]}
+              max={[data.calendar.latest, ...data.calendar.predicted].sort().at(-1)}
+              onChange={e => e.target.value && bridge.current?.day(e.target.value)} />
+            <select aria-label="データの種類" value={plan.forecast ? "forecast" : "observed"}
+              onChange={e => bridge.current?.day(date, e.target.value === "forecast")}>
+              <option value="observed" disabled={!data.calendar.observed.has(date)}>実測</option>
+              <option value="forecast" disabled={!data.calendar.predicted.has(date)}>予測</option>
+            </select>
+          </div>
           <span className="simple-kind">
-            {ageLabel ? "推定" + ageLabel : "全体"} ·{" "}
-            {aggregate ? aggregate.label + " (" + aggregate.unit + ")" : "件/時"}
+            {ageLabel ? "推定" + ageLabel : "全体"} · {aggregate ? aggregate.label + " (" + aggregate.unit + ")" : "件/時"}
           </span>
-          {actions ?? <a className="layout-toggle" href="?copilot=1">定型質問版</a>}
+          {actions ?? <a className="layout-toggle" href="?copilot=map">通常地図</a>}
         </div>
       </header>
       <main className="workspace simple-map conversation" data-asking={open}>
@@ -116,12 +121,13 @@ function Demo({ data, actions, onShowMap }: { data: DemoData; actions?: React.Re
             primary={places[0]}
             comparisonId={places[1]?.locationId}
             activeEvents={
-              date === data.session.dateJst ? [{ event: data.event, session: data.session, venue: data.venue }] : []
+              data.festival && date === data.festival.session.dateJst ? [data.festival] : []
             }
             selectSite={(id) => {
               showPanel();
               bridge.current?.pick(id);
             }}
+            readingKind={plan.forecast && !aggregate ? "予測" : undefined}
             synthetic={data.synthetic}
             tram={{ stops: data.stops, network: data.network, feed: day.feed, date, hour }}
           />
@@ -139,6 +145,7 @@ function Demo({ data, actions, onShowMap }: { data: DemoData; actions?: React.Re
             started={started}
             pair={places}
             date={date}
+            forecast={plan.forecast}
             hour={hour}
             age={age}
             bridge={bridge}

@@ -1,5 +1,6 @@
 import type { Location } from "../../../../src/contracts/models.js";
 import type { Selection as Conditions } from "../../../../src/conversation/contract.js";
+import { shiftDate } from "../../../../src/conversation/calendar.js";
 import { compareStops } from "../pulse/copilot-analysis.js";
 import { reading, type DemoData, type Selection } from "./snapshot.js";
 
@@ -31,8 +32,8 @@ export function readTools(data: DemoData) {
     .sort((a, b) => b.value - a.value).map(row => row.site);
 
   function compareDays(pl: Plan, site: Location) {
-    const now = read({ ...pl, date: data.session.dateJst }, site);
-    const before = read({ ...pl, date: data.session.baselineDateJst }, site);
+    const now = read(pl, site);
+    const before = read({ ...pl, date: shiftDate(pl.date, -7), forecast: false }, site);
     return { now, before, diff: now == null || before == null ? null : Math.round((now - before) * 10) / 10 };
   }
 

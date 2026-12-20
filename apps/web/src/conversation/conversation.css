@@ -244,3 +244,11 @@ button.calendar-date[aria-pressed=true] .day-total{color:white}
 .msg-alert p{margin:0 0 6px}
 .msg-alert-actions{justify-content:flex-start}
 .messages .msg-alert-btn,.messages .msg-alert-link,.messages .msg-cancel{color:#1454bc;font-size:12px;text-decoration:underline;background:none;border:none;padding:3px}
+
+.conversation-date { display: flex; align-items: center; gap: 5px; }
+.conversation-date select { padding: 6px; border: 1px solid var(--border); border-radius: 8px; }
+@media(max-width:640px) {
+  .conversation-date { gap: 3px; }
+  .simple-top .conversation-date input { min-width: 0; width: 122px; font-size: 12px; padding: 5px 2px; }
+  .simple-top .conversation-date select { flex: none; padding: 4px 1px; font-size: 12px; }
+}

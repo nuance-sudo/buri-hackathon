@@ -1,11 +1,14 @@
 // Local, read-only interpretation of a message. Previewing a route never commits map state.
 import { readTime } from "../../../../src/conversation/time.js";
 import { readTools, rangeMode, hours } from "./read-tools.js";
-import { dates, labels } from "./snapshot.js";
+import { resolveDate, shiftDate } from "../../../../src/conversation/calendar.js";
+import { labels } from "./snapshot.js";
 
 export function createConversation(data, pair, log) {
   const last = log.at(-1);
-  const { sites, session, event, venue, days } = data;
+  const { sites, festival, days, calendar } = data;
+  const priorDate = (pl) => shiftDate(pl.date, -7);
+  const hasFestival = (pl) => festival?.session.dateJst === pl.date;
   const attr = (a) => (a === null ? "全体" : labels[a]);
   const short = [
     "親水広場",
@@ -53,7 +56,7 @@ export function createConversation(data, pair, log) {
     return { label: timeLabel(pl), unit: units(pl), values: new Map(sites.map((p) => [p.locationId, read(pl, p)])) };
   }
   function currentWeather(pl) {
-    const rows = days.get(pl.date).weather.filter((x) => x.hourJst === pl.hour);
+    const rows = (days.get(pl.date)?.weather ?? []).filter((x) => x.hourJst === pl.hour);
     return {
       temp: rows.find((x) => x.metricKey === "air_temperature_c")?.value ?? "—",
       rain: rows.find((x) => x.metricKey === "precipitation_mm")?.value ?? "—",
@@ -67,7 +70,7 @@ export function createConversation(data, pair, log) {
     )
       return "path";
     if (/乗車人数|降車人数|実際に乗|乗った人|乗客|乗降|乗車数|乗ったの|乗った人数/.test(q)) return "riders";
-    if (/明日|あした|来週|予報|予測|今日|昨日|リアルタイム|今の混雑|明後日|あすの/.test(q)) return "future";
+    if (/リアルタイム|今の混雑/.test(q)) return "future";
     if (/売上予想|何個売|何食売|購買人数|来店人数|来店客数|売れる数|売上高|参加者数/.test(q)) return "sales";
     return null;
   }
@@ -81,15 +84,16 @@ export function createConversation(data, pair, log) {
       "電停までの直線距離とダイヤ上の発車予定を調べられます。乗降実績は含まれていません。",
     ],
     future: [
-      "この日付の予測はできません",
-      "この画面で確認できるのは2026年6月6日・13日の実績です。年代別の将来予測も含まれていません。",
+      "リアルタイムの観測値はありません",
+      "最新の実測日と発行済みの人流予測を確認できます。",
     ],
     sales: [
       "通過数から売上や来店人数は求められません",
       "来店や購入、参加の実績は収録されていません。周辺の人通りを調べて、お店の記録と照らし合わせてください。",
     ],
   };
-  const normalize = (s) => s.normalize("NFKC").toLowerCase().replace(/\s/g, "");
+  const normalize = (s) => s.normalize("NFKC").toLowerCase()
+    .replace(/(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2})\s+(?=\d)/g, "$1の").replace(/\s/g, "");
   const aliases = [
     "親水",
     "アーバン",
@@ -166,7 +170,7 @@ export function createConversation(data, pair, log) {
   function pairFor(pl, other = pair) {
     return pl.length === 2 ? pl : [pl[0], [...other, ...pair, ...sites].find((p) => p !== pl[0])];
   }
-  function decide(text, base, pending) {
+  function decide(text, base, pending, period) {
     const q = normalize(text)
         .replaceAll("とやまえき", "富山駅")
         .replaceAll("とやま", "富山")
@@ -185,12 +189,10 @@ export function createConversation(data, pair, log) {
     const survey = /調査|調べる場所|視察|聞き取り/.test(q);
     if (shop || selling || survey) state.goal = shop ? "shop" : selling ? "sales" : "city";
     else if (found.length && found.some((p) => !base.places.includes(p))) state.goal = null;
-    const dateMentions = [...q.matchAll(/(?:(\d+)月)?(\d+)日(?!中|前|後)|(\d+)\/(\d+)/g)]
-      .map(m => Number(m[1] || m[3] || 6) + "/" + Number(m[2] || m[4]));
-    const bothDates = dateMentions.length === 2 && dates.every(d => dateMentions.includes(day(d)));
-    if ((dateMentions.length > 1 && !bothDates) || /(?:^|\D)(?!2026)\d{4}年/.test(q))
-      note.push("収録日は2026年6月6日と13日です。どの日を見ますか？");
-    const weekCompare = bothDates || /先週|前週|前の週|開催日/.test(q) && /比べ|比較|差|増え|減っ|違|変化/.test(q);
+    const weekCompare = period.week;
+    state.date = period.date;
+    state.forecast = period.forecast;
+    if (period.issue) note.push(period.issue);
     const rank = q.match(/([1-9])(?:番目|位)/);
     if (rank && base.view === "rank") {
       const chosen = order(base)[+rank[1] - 1];
@@ -205,16 +207,7 @@ export function createConversation(data, pair, log) {
       sex = /女性|女子/.test(q) ? 9 : /男性|男子/.test(q) ? 8 : null;
     const a = band ? +band[1] / 10 : /70歳以上/.test(q) ? 7 : /0~9歳|子供|子ども/.test(q) ? 0 : null;
     const group = /全体|全年代|全属性|解除|年齢を問わず/.test(q) && !q.includes("地図全体");
-    const dm = q.match(/(?:(\d+)月)?(\d+)日(?!中|前|後)/) || q.match(/(\d+)\/(\d+)/);
-    const changeDate = dm || /先週|前週|翌週|次の週|今週|土曜|昨日|今日|明日|日付|カレンダー/.test(q);
-    if (bothDates) state.date = dates[1];
-    else if (dm) {
-      const d = dates.find((d) => day(d) === +(dm[1] || 6) + "/" + +dm[2]);
-      if (d) state.date = d;
-      else note.push("収録日は6/6と6/13です。日付を選んでください。");
-    } else if (/先週|前週/.test(q)) state.date = dates[0];
-    else if (/翌週|次の週|今週/.test(q)) state.date = dates[1];
-    else if (/昨日|今日|明日/.test(q)) note.push("収録日から選んでください。");
+    const changeDate = period.explicit || /日付|カレンダー/.test(q);
     if (found.length > 2) note.push("比較は2地点までです。");
     if (found.length) state.places = found.slice(0, 2);
     else if (options.length) state.places = [options[0]];
@@ -257,9 +250,9 @@ export function createConversation(data, pair, log) {
     if (eventQuery || weekCompare) {
       state.view = "event";
       const explicit = found.length || /同じ場所|この場所|選択中|この地点|その場所/.test(q);
-      if (eventQuery && !explicit && (base.view === "home" || /会場の近く|会場最寄り|グランドプラザ/.test(q)))
-        state.places = [byId(session.comparisonCameraId)];
-      if (!dm) state.date = weekCompare || (eventQuery && /当日|開催日/.test(q)) ? session.dateJst : base.date;
+      if (eventQuery && !hasFestival(state)) note.push("この日の催事情報はありません。収録例は2026年6月13日です。");
+      if (eventQuery && hasFestival(state) && !explicit && (base.view === "home" || /会場の近く|会場最寄り|グランドプラザ/.test(q)))
+        state.places = [byId("17")];
     } else if (weather) state.view = "weather";
     else if (transit) Object.assign(state, { view: "tram", metric: "hour" });
     else if (all || zoom) Object.assign(state, { view: "map", all, zoom });
@@ -302,7 +295,7 @@ export function createConversation(data, pair, log) {
   const external =
     /店舗の営業時間|営業時間|駐車料金|家賃|賃料|出店料|空き店舗|空き物件|飲食店を|店名|口コミ|予約|ホテル|観光スポット|おすすめの店|おすすめのカフェ|ランチ|レストラン|運賃|乗り換え|乗換|バス停|ルート案内|道順|何分で|トイレ|駐車場の空き|リアルタイムの運行|予算|地価|競合店|人口|通行人の住所|経路案内|最短経路|徒歩何分|混雑の理由を断定/;
   const reason = /なぜ|なんで|何故|原因|理由|要因|背景|どうして|影響|相関|根拠/;
-  const condition = (pl) => day(pl.date) + " ・ " + timeLabel(pl) + " ・ " + ageName(pl);
+  const condition = (pl) => pl.date + (pl.forecast ? " 予測" : " 実測") + " ・ " + timeLabel(pl) + " ・ " + ageName(pl);
   const siteNames = (pl) => pl.places.map(name).join("、");
   function prepare(pl) {
     const next = { ...pl, answer: null };
@@ -315,7 +308,7 @@ export function createConversation(data, pair, log) {
   }
   // The standard comparison card has a single time axis and ranks descending.
   // Check the requested dimensions before accepting that card as a complete answer.
-  function resolveRequest(q, base, plan) {
+  function resolveRequest(q, base, plan, period) {
     const answer = (task, operation, preview, extra = {}) => ({ task, operation, q, mode: "agent", preview, ...extra });
     const show = (task) => ({ task: prepare(task), mode: "component", q });
     const ask = (question, clarify) => answer(base, "clarify", "条件を確認", { issue: "clarify", question, clarify });
@@ -331,6 +324,7 @@ export function createConversation(data, pair, log) {
         : prevRank;
       return show({
         ...context,
+        ...(period.explicit ? { date: plan.date, forecast: plan.forecast, age: plan.age } : {}),
         places: [place],
         view: /電停|トラム/.test(q) ? "tram" : "chart",
         metric: /電停|トラム/.test(q) ? "hour" : context.metric,
@@ -342,7 +336,7 @@ export function createConversation(data, pair, log) {
     if ((least || follow) && !/何時|いつ|時間帯/.test(q)) {
       const top = q.match(/(?:上位|トップ)(\d+)?|表示中|画面/);
       const all = /全体|全部|全域|全地点|駅周辺|全て|すべて|エリア|全\d+地点/.test(q);
-      const ctx = { ...base, view: "rank", area: /富山駅/.test(q) ? "1" : /総曲輪|西町/.test(q) ? "2" : base.area };
+      const ctx = { ...base, date: plan.date, forecast: plan.forecast, view: "rank", area: /富山駅/.test(q) ? "1" : /総曲輪|西町/.test(q) ? "2" : base.area };
       if (/\d+時/.test(q)) Object.assign(ctx, { hour: plan.hour, metric: "hour" });
       if (/代|女性|男性/.test(q)) ctx.age = plan.age;
       if (!top && !all && base.view === "rank" && /その中|この中|それら|ここで/.test(q) && order(ctx).length > 5)
@@ -393,7 +387,7 @@ export function createConversation(data, pair, log) {
         { ...source, metric: "hour", hour: slots.includes(base.hour) ? base.hour : slots[0] },
         "hours",
         "時刻を比較",
-        { slots, rate, context: day(source.date) + " ・ " + slots.join("時台と") + "時台 ・ " + ageName(source) },
+        { slots, rate, context: source.date + (source.forecast ? " 予測" : " 実測") + " ・ " + slots.join("時台と") + "時台 ・ " + ageName(source) },
       );
     }
     if (share && !rate) {
@@ -404,17 +398,17 @@ export function createConversation(data, pair, log) {
       return answer({ ...source, goal: "sales" }, "share", "指定の割合で試算", { ratio });
     }
     if (rate) {
-      if (base.view !== "event" && !/先週|前週|6\/6|6月6日/.test(q))
+      if (base.view !== "event" && !/先週|前週/.test(q) && plan.view !== "event")
         return ask("前週の同じ時刻と比べますか？ それとも2つの時刻を比べますか？", "rate");
-      return answer({ ...source, date: session.dateJst, view: "event" }, "rate", "前週からの増減率");
+      return answer({ ...source, view: "event" }, "rate", "前週からの増減率");
     }
     if (best) {
-      const windowed = hasPeriod ? plan : base;
+      const windowed = hasPeriod ? plan : { ...base, date: plan.date, forecast: plan.forecast };
       return answer(
         { ...source, from: windowed.from, to: windowed.to, metric: "hour" },
         "best",
         "地点と時間をまとめて比較",
-        { context: day(source.date) + " ・ " + span(windowed) + "から1時間 ・ " + ageName(source) },
+        { context: source.date + (source.forecast ? " 予測" : " 実測") + " ・ " + span(windowed) + "から1時間 ・ " + ageName(source) },
       );
     }
     if (!located && /そっち|そちら|多い方|少ない方/.test(q) && !consult.test(q)) return show(plan);
@@ -422,7 +416,7 @@ export function createConversation(data, pair, log) {
   function computeReply(req) {
     const { task: pl, operation: op } = req;
     if (op === "clarify") return { title: req.question, body: "地図はそのままにしています。" };
-    const refs = ["富山市 AIカメラ人流データ ・ " + ageName(pl) + "の延べ通過数"];
+    const refs = [pl.forecast ? "発行済みの人流予測" : "富山市 AIカメラ人流データ ・ " + ageName(pl) + "の延べ通過数"];
     const meta = { refs, locations: pl.places.map((p) => p.displayName) };
     const fail = (body) => ({ issue: "missing", title: "この条件では計算できません", body });
     const num = (n) => fmt(n) + units(pl);
@@ -491,7 +485,7 @@ export function createConversation(data, pair, log) {
     if (op === "hours" || op === "rate") {
       const week = op === "rate",
         [t, u] = req.slots || [];
-      const headings = week ? ["6/6", "6/13"] : [t + "時台", u + "時台"];
+      const headings = week ? [day(priorDate(pl)), day(pl.date)] : [t + "時台", u + "時台"];
       const rows = pl.places.map((p) => {
         const { before: a, now: b } = week ? compareDays(pl, p) : { before: read(pl, p, t), now: read(pl, p, u) };
         const valid = a != null && b != null;
@@ -517,7 +511,7 @@ export function createConversation(data, pair, log) {
         title: headings.join(" → ") + " の" + (change ? "増減率" : "通過数の差"),
         body: rows.map((r) => r[0] + "は" + r[3]).join("、") + "。",
         table: { head: ["地点", ...headings, change ? "増減率" : "差"], rows },
-        advice: week ? "同じ時間帯の土曜日を比較しています。" : "",
+        advice: week ? "前週の同じ曜日・時間帯の実測と比較しています。" : "",
       };
     }
     if (op === "share") {
@@ -544,7 +538,7 @@ export function createConversation(data, pair, log) {
     }
   }
 
-  function route(text, base) {
+  async function route(text, base, signal) {
     let q = normalize(text);
     if (last?.clarify === "rate" && /前週|先週|時/.test(q)) {
       text += "の増減率";
@@ -559,7 +553,10 @@ export function createConversation(data, pair, log) {
     )
       base = last.resume;
     const pending = base === last?.resume ? last.query : undefined;
-    const [plan, notice] = decide(text, base, pending);
+    const period = resolveDate(text, { date: base.date, forecast: !!base.forecast }, calendar);
+    await data.ensure(period.date, signal);
+    signal.throwIfAborted();
+    const [plan, notice] = decide(text, base, pending, period);
     if (pending && readTime(q, base.hour, pending).kind === "range" && readTime(q, base.hour).kind !== "range") {
       if (base.metric === "mean") plan.metric = "mean";
       if (["compare", "chart", "rank", "event"].includes(base.view)) plan.view = base.view;
@@ -598,17 +595,17 @@ export function createConversation(data, pair, log) {
     if (plan.view === "help" && explain && base.view !== "home") plan.view = base.view;
     if (plan.view === "help" && /どっち|どちら/.test(q)) plan.view = base.places.length === 2 ? "compare" : "chart";
     if (multi && /イベント|催し/.test(q)) plan.view = "event";
-    if (!plan.blocked && !notice && plan.age != null && !days.get(plan.date).hasAttributes) {
+    if (!plan.blocked && !notice && plan.age != null && (plan.forecast || !days.get(plan.date).hasAttributes)) {
       return {
         task: plan,
         mode: "agent",
         issue: "notice",
-        notice: "この収録版には年代・性別がありません。「全体で」と続けると同じ地点・時間帯で集計します。",
+        notice: "この日付・種別では年代・性別がありません。「全体で」と続けると同じ地点・時間帯で集計します。",
         q,
       };
     }
     if (!plan.blocked && !notice && !noSource) {
-      const decision = resolveRequest(q, base, plan);
+      const decision = resolveRequest(q, base, plan, period);
       if (decision) return decision;
     }
     const task = prepare(plan);
@@ -637,7 +634,7 @@ export function createConversation(data, pair, log) {
         body,
         advice:
           pl.blocked === "future"
-            ? "「6月13日の同じ時間は？」と続けると過去の実績を表示できます。"
+            ? "「最新の実測を見せて」と入力してください。"
             : pl.blocked === "path"
               ? "「2地点の通過数を比較」と入力すると、それぞれの人通りを確認できます。"
               : "",
@@ -670,7 +667,7 @@ export function createConversation(data, pair, log) {
     if (!reply) return { title: "地図の範囲を変更しました", body: "" };
     if (reason.test(q) && pl.view !== "tram" && pl.view !== "rank" && pl.places.every((p) => read(pl, p) != null)) {
       const dayGap = pl.places.map((p) => compareDays(pl, p));
-      const during =
+      const during = hasFestival(pl) &&
         (rangeMode(pl) ? pl.from <= 15 && pl.to >= 10 : pl.hour >= 10 && pl.hour <= 15) &&
         pl.places.some((p) => p.locationId === "17");
       if (
@@ -691,10 +688,10 @@ export function createConversation(data, pair, log) {
             .map(
               (p, i) =>
                 name(p) +
-                "は6/6の" +
+                "は" + day(priorDate(pl)) + "の" +
                 fmt(dayGap[i].before) +
                 units(pl) +
-                "から6/13の" +
+                "から" + day(pl.date) + "の" +
                 fmt(dayGap[i].now) +
                 units(pl) +
                 "に変わりました。",
@@ -704,8 +701,8 @@ export function createConversation(data, pair, log) {
         }
         reply.advice = during
           ? "6/13は近くのグランドプラザで催しがあり、影響した可能性があります。催しのない別の土曜とも比べると、普段の傾向を確かめられます。"
-          : "観測したのは土曜の2日間です。曜日をそろえた別の日のデータや、周辺施設・電停の利用状況も必要です。";
-        if (during) reply.refs = [...new Set([...(reply.refs || []), event.eventName + " ・ 6/13 10:30〜16:00"])];
+          : "通過数だけでは原因は分かりません。曜日をそろえた別の日のデータや、周辺施設・電停の利用状況も必要です。";
+        if (during) reply.refs = [...new Set([...(reply.refs || []), festival.event.eventName + " ・ 6/13 10:30〜16:00"])];
       }
     }
     if (/まとめ|要約|一言で/.test(q)) return { ...reply, facts: [], advice: "" };
@@ -729,7 +726,7 @@ export function createConversation(data, pair, log) {
             name(p) +
             (diff === null
               ? "は前週との比較に必要な値がそろいません。"
-              : "は6/6に比べて6/13が" +
+              : "は" + day(priorDate(pl)) + "に比べて" + day(pl.date) + "が" +
                 (diff === 0 ? "同数" : fmt(Math.abs(diff)) + units(pl) + (diff > 0 ? "多かった" : "少なかった")) +
                 "です。")
           );
@@ -772,7 +769,7 @@ export function createConversation(data, pair, log) {
     const week = pl.places.map((p) => compareDays(pl, p)),
       both = week.every((x) => x.diff != null);
     const w = currentWeather(pl),
-      other = currentWeather({ ...pl, date: pl.date === dates[0] ? dates[1] : dates[0] });
+      other = currentWeather({ ...pl, date: priorDate(pl) });
     const facts = [],
       refs = [];
     let title = "",
@@ -803,7 +800,7 @@ export function createConversation(data, pair, log) {
       advice = "上位の地点で歩道の幅や人の滞留を確認すると、現地調査の候補を絞れます。";
     } else if (pl.view === "event") {
       title =
-        both && pl.places.length === 1 ? name(a) + "は前週比 " + signed(week[0].diff) + unit : "6/6 と 6/13 の比較";
+        both && pl.places.length === 1 ? name(a) + "は前週比 " + signed(week[0].diff) + unit : day(priorDate(pl)) + " と " + day(pl.date) + " の比較";
       body = week
         .map(
           (x, i) =>
@@ -811,29 +808,30 @@ export function createConversation(data, pair, log) {
             "は" +
             (x.diff == null
               ? "一部の値がなく比較できません。"
-              : "6/6に" +
+              : day(priorDate(pl)) + "に" +
                 num(x.before) +
-                "、6/13に" +
+                "、" + day(pl.date) + "に" +
                 num(x.now) +
                 (x.diff === 0 ? "で同数" : b ? "（" + signed(x.diff) + unit + "）" : "") +
                 "でした。"),
         )
         .join("");
-      if (!totalMode)
+      if (!totalMode && other.temp !== "—" && w.temp !== "—")
         body +=
           "" +
           pl.hour +
           "時の気温は前週" +
-          currentWeather({ ...pl, date: dates[0] }).temp +
+          other.temp +
           "℃、当日" +
-          currentWeather({ ...pl, date: dates[1] }).temp +
+          w.temp +
           "℃でした。";
-      advice = "6/13はグランドプラザで催しがありました。差のすべてを催しの影響とは判断できません。";
-      if (!pl.places.some((p) => p.locationId === session.comparisonCameraId))
-        advice = "選択地点は会場最寄りではありません。" + advice;
+      if (hasFestival(pl)) {
+        advice = "6/13はグランドプラザで催しがありました。差のすべてを催しの影響とは判断できません。";
+        refs.push(festival.event.eventName + "（6/13 10:30〜16:00）");
+      }
       if (pl.goal === "sales") advice += "試食の反応は、同じ時間帯の配布数と購入数を記録して比べましょう。";
-      refs.push(event.eventName + "（6/13 10:30〜16:00）と前週土曜日の同条件を照合");
-      if (!totalMode) refs.push("気象庁 富山地方気象台");
+      refs.push("前週 " + priorDate(pl) + " の同じ時間帯の実測と比較");
+      if (!totalMode && other.temp !== "—" && w.temp !== "—") refs.push("気象庁 富山地方気象台");
     } else if (current.includes(null)) {
       const unavailable = pl.places.filter((p, i) => current[i] == null);
       title = "有効な値がそろいません";
@@ -867,7 +865,7 @@ export function createConversation(data, pair, log) {
         "でした。";
       if (pl.view === "weather") {
         body +=
-          pl.hour + "時の気温は" + w.temp + "℃、降水量は" + w.rain + "mm。もう一方の土曜は" + other.temp + "℃でした。";
+          pl.hour + "時の気温は" + w.temp + "℃、降水量は" + w.rain + "mm。前週の同じ時刻は" + other.temp + "℃でした。";
         refs.push("気象庁 富山地方気象台（選択中の時刻）");
       } else if (pl.metric === "peak" && topHour != null) {
         title = span(pl) + "の" + (b ? "2地点合計" : "通過数") + "ピークは" + topHour + "時台";
@@ -884,21 +882,21 @@ export function createConversation(data, pair, log) {
           body +=
             name(a) + "が上回ったのは" + wins[0].length + "時間、" + name(b) + "は" + wins[1].length + "時間です。";
       }
-      if (both && pl.date === dates[1]) {
+      if (both) {
         facts.push("前週比　" + week.map((x, i) => name(pl.places[i]) + " " + signed(x.diff) + " " + unit).join(" / "));
       }
       if (
-        pl.date === session.dateJst &&
+        hasFestival(pl) &&
         pl.places.some((p) => p.locationId === "17") &&
         (totalMode ? pl.from <= 15 && pl.to >= 10 : pl.hour >= 10 && pl.hour <= 15)
       ) {
         advice = "この時間帯には総曲輪の近くで催しがありました。前週とも比べてみましょう。";
-        refs.push(event.eventName + "（グランドプラザ）");
-      } else advice = "観測地点を通った延べ件数です。来店人数や売上は分かりません。";
+        refs.push(festival.event.eventName + "（グランドプラザ）");
+      } else advice = pl.forecast ? "観測地点での延べ通過数の予測です。" : "観測地点を通った延べ件数です。来店人数や売上は分かりません。";
       if (pl.goal === "shop" && b && diff) {
         title = "下見するなら、まず" + name(winner) + "へ";
         const prior = week[0].before - week[1].before;
-        const stable = both && pl.date === dates[1] && Math.sign(diff) === Math.sign(prior);
+        const stable = both && Math.sign(diff) === Math.sign(prior);
         advice =
           (stable
             ? "前週も" +
@@ -907,7 +905,7 @@ export function createConversation(data, pair, log) {
               num(Math.abs(delta(week[0].before, week[1].before))) +
               "多く、両日とも同じ地点が上回っています。"
             : "人通りを重視した場合の候補です。") +
-          (pl.date === dates[1] && pl.places.some((p) => p.locationId === "17")
+          (hasFestival(pl) && pl.places.some((p) => p.locationId === "17")
             ? "6/13は総曲輪で催しもあったため、"
             : "") +
           "現地で店の見え方と立ち止まりやすさを確認しましょう。";
@@ -918,7 +916,7 @@ export function createConversation(data, pair, log) {
       if (pl.goal === "city") advice = "歩行者の流れと滞留状況を現地で確認し、予定ダイヤと照らし合わせましょう。";
     }
     if (pl.view !== "tram") {
-      refs.unshift("富山市 AI カメラ人流データ ・ " + age + "の延べ通過数");
+      refs.unshift(pl.forecast ? "発行済みの人流予測" : "富山市 AI カメラ人流データ ・ " + age + "の延べ通過数");
       if (totalMode)
         refs.push(
           span(pl) +
@@ -929,7 +927,7 @@ export function createConversation(data, pair, log) {
             "。1時間でも値が欠けると集計対象外。",
         );
       if (pl.metric === "peak") refs.push("全地点の値がそろった時刻を比較。同数の場合は最初の時刻。");
-      if (facts.length) refs.push("前週比は6/13から6/6の同じ条件の値を引いた差");
+      if (facts.length) refs.push("前週比は" + pl.date + "から" + priorDate(pl) + "の同じ条件の実測を引いた差");
     }
     return { title, body, advice, refs, facts, locations: pl.places.map(detail) };
   }

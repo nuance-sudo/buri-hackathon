@@ -1,6 +1,7 @@
 import * as React from "react";
-import { usePreviewAuth } from "../api/client.js";
-import { dates, labels } from "./snapshot.js";
+import { usePreviewAuth, VERSION_CHANGED } from "../api/client.js";
+import { shiftDate } from "../../../../src/conversation/calendar.js";
+import { labels } from "./snapshot.js";
 import { createConversation } from "./conversation.js";
 import { assertPlan, resolveTurn } from "./decision.js";
 
@@ -12,6 +13,7 @@ export function ConversationPanel({
   started,
   pair,
   date,
+  forecast = false,
   hour,
   age,
   move: dispatch,
@@ -23,10 +25,10 @@ export function ConversationPanel({
   const auth = usePreviewAuth();
   const h = React.createElement,
     { useRef, useState } = React;
-  const { sites, session, event, venue, days } = data;
+  const { sites, festival: demoEvent, calendar: index, days } = data;
   const [committed, set] = useState(() => ({
     places: pair,
-    date: dates.includes(date) ? date : dates[1],
+    date, forecast,
     hour,
     age,
     view: "home",
@@ -59,7 +61,7 @@ export function ConversationPanel({
     chart: "推移",
     rank: "順位",
     weather: "天気",
-    event: "催し",
+    event: "前週比",
     tram: "電停",
   };
   const titles = {
@@ -71,7 +73,7 @@ export function ConversationPanel({
     chart: "時間別の通過数",
     rank: "通過数ランキング",
     weather: "天気と通過数",
-    event: "イベントと通過数",
+    event: "前週との比較",
     tram: "最寄りの電停",
     map: "地図の表示範囲",
     help: "どれを調べますか？",
@@ -146,8 +148,8 @@ export function ConversationPanel({
       ? sites
       : pl.view === "rank"
         ? order(pl).slice(0, 5)
-        : pl.view === "event" && pl.places.some((p) => p.locationId === session.comparisonCameraId)
-          ? [...pl.places, venue]
+        : pl.view === "event" && pl.date === demoEvent?.session.dateJst && pl.places.some((p) => p.locationId === "17")
+          ? [...pl.places, demoEvent.venue]
           : pl.places;
   const frameKey = (pl) =>
     previewFrame(pl)
@@ -157,6 +159,7 @@ export function ConversationPanel({
     (pl.zoom || 0);
   const samePlan = (a, b) =>
     a.date === b.date &&
+    !!a.forecast === !!b.forecast &&
     a.hour === b.hour &&
     a.age === b.age &&
     a.view === b.view &&
@@ -167,7 +170,7 @@ export function ConversationPanel({
     (a.area ?? null) === (b.area ?? null) &&
     a.places.length === b.places.length &&
     a.places.every((p, i) => p.locationId === b.places[i]?.locationId);
-  const formatError = (err) => err?.name === "TrialEnded"
+  const formatError = (err) => err?.message === VERSION_CHANGED ? VERSION_CHANGED : err?.name === "TrialEnded"
     ? "AIの利用期間または回数の上限に達しました。「条件」から地図を操作できます。"
     : err?.name === "TimeoutError"
     ? "応答に時間がかかっています。地図を保ったまま、もう一度お試しください。"
@@ -187,7 +190,8 @@ export function ConversationPanel({
     activeCtrl.current = ctrl;
     setBusy(phase);
     try {
-      const req = route(text, committed);
+      const req = await route(text, committed, ctrl.signal);
+      ctrl.signal.throwIfAborted();
       const resolved = await resolveTurn({ auth, text, base: committed, log, req, phase, signal: ctrl.signal });
       if (ctrl.signal.aborted) return;
       if (!resolved.issue) assertPlan(resolved.task, sites);
@@ -222,6 +226,11 @@ export function ConversationPanel({
       pl = req.task;
     // Only call the local analysis adapter on a submitted fallback, never on a keystroke.
     const answer = req.mode === "agent" ? fallback(req, origin.state) : { body: concise(pl) };
+    if (pl.forecast && !req.issue) {
+      const model = data.predictions.get(pl.date)?.models[0];
+      answer.refs = [pl.date + " の人流予測（実測ではありません）" +
+        (model ? " ・ " + model.label + " ・ 発行 " + model.issuedAt : ""), ...(answer.refs ?? [])];
+    }
     const issue = req.issue || answer.issue;
     const dest = answer.mapState || pl;
     const result = issue ? committed : { ...dest, zoom: 0 };
@@ -350,10 +359,10 @@ export function ConversationPanel({
       abortPending();
       if (pending || error) finish();
     }
-    if (!open && (hour !== committed.hour || date !== committed.date || age !== committed.age)) {
+    if (!open && (hour !== committed.hour || date !== committed.date || forecast !== committed.forecast || age !== committed.age)) {
       set({
         places: pair,
-        date: dates.includes(date) ? date : dates[1],
+        date, forecast,
         hour,
         age,
         view: "home",
@@ -364,7 +373,7 @@ export function ConversationPanel({
       });
       finish();
     }
-  }, [open, hour, date, age]);
+  }, [open, hour, date, forecast, age]);
   function finish() {
     setRequest(null);
     setError(null);
@@ -417,13 +426,32 @@ export function ConversationPanel({
   function pick(p) {
     if (p) change({ places: [p], view: "chart", all: false, zoom: 0 });
   }
+  async function chooseDay(date, forecast = !index.observed.has(date)) {
+    abortPending();
+    setError(null);
+    setRequest(null);
+    if (!(forecast ? index.predicted : index.observed).has(date)) {
+      setError("この日のデータはありません。別の日を選んでください。");
+      return;
+    }
+    const ctrl = new AbortController();
+    activeCtrl.current = ctrl;
+    setBusy("submit");
+    try {
+      await data.ensure(date, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      const age = forecast || !days.get(date).hasAttributes ? null : committed.age;
+      update({ ...committed, date, forecast, age, view: "when" });
+    } catch (err) {
+      if (!ctrl.signal.aborted) setError(formatError(err));
+    } finally {
+      if (activeCtrl.current === ctrl) abortPending();
+    }
+  }
   bridge.current = {
     pick: (id) => pick(byId(id)),
     seek,
-    day: (d) =>
-      dates.includes(d)
-        ? change({ date: d, view: "when" })
-        : update({ ...state, view: "when" }, "収録日を選んでください。"),
+    day: chooseDay,
     escape,
   };
   function tab(v) {
@@ -444,13 +472,16 @@ export function ConversationPanel({
       { className: "lp-options" },
       items.map(([v, title]) => btn(title, () => fn(v), "", selected === v, { key: String(v) })),
     );
-  const dateButtons = () =>
-    pills(
-      dates.map((d) => [d, day(d) + "（土）"]),
-      (d) => change({ date: d }),
-      state.date,
-    );
-  const attrs = () => days.get(state.date).hasAttributes
+  const dateButtons = () => h("div", { className: "lp-options" },
+    btn("最新の実測", () => chooseDay(index.latest, false), "", !state.forecast && state.date === index.latest),
+    index.observed.has(shiftDate(state.date, -7)) &&
+      btn("前週 " + day(shiftDate(state.date, -7)), () => chooseDay(shiftDate(state.date, -7), false)),
+    index.observed.has("2026-06-13") && btn("6/13の収録例", () => chooseDay("2026-06-13", false)),
+    index.predicted.size > 0 && h("select", { "aria-label": "発行済みの予測", value: state.forecast ? state.date : "",
+      onChange: e => e.target.value && chooseDay(e.target.value, true) },
+      h("option", { value: "", disabled: true }, "予測日を選ぶ"),
+      [...index.predicted].map(d => h("option", { key: d, value: d }, d + " 予測"))));
+  const attrs = () => !state.forecast && days.get(state.date).hasAttributes
     ? pills([[null, "全体"], ...labels.map((v, i) => [i, v])], (age) => change({ age }), state.age)
     : hint("この収録版では全体の通過数を確認できます。");
   const selector = (p, i) =>
@@ -655,7 +686,7 @@ export function ConversationPanel({
     return h(
       "div",
       null,
-      label("2026年6月 ・ 収録日"),
+      label("実測と予測 ・ 画面上部の日付でも選べます"),
       dateButtons(),
       label("集計する時間帯（終了時台を含む）"),
       pills(
@@ -741,12 +772,14 @@ export function ConversationPanel({
     );
   }
   function festival() {
-    const nearby = places.some((p) => p.locationId === session.comparisonCameraId);
+    const nearby = places.some((p) => p.locationId === "17");
+    const showFestival = demoEvent?.session.dateJst === state.date;
+    const prior = shiftDate(state.date, -7);
     return h(
       "div",
       { className: "lp-fest" },
-      h("strong", null, event.eventName),
-      hint(venue.displayName + " ・ 6/13 10:30–16:00"),
+      h("strong", null, showFestival ? demoEvent.event.eventName : state.date + " と前週の実測"),
+      showFestival && hint(demoEvent.venue.displayName + " ・ 6/13 10:30–16:00"),
       hint("選択地点の前週比較 ・ " + timeLabel(state)),
       places.map((p) => {
         const { before, now, diff } = compareDays(state, p);
@@ -756,22 +789,22 @@ export function ConversationPanel({
           label(name(p) + (diff == null ? "　比較不可" : "　当日 − 前週　" + signed(diff) + " " + units(state))),
           pills(
             [
-              [session.baselineDateJst, "6/6　" + fmt(before)],
-              [session.dateJst, "6/13　" + fmt(now)],
+              [prior, day(prior) + " 実測　" + fmt(before)],
+              [state.date, day(state.date) + (state.forecast ? " 予測　" : " 実測　") + fmt(now)],
             ],
-            (date) => change({ date }),
+            (date) => chooseDay(date, date === state.date && state.forecast),
             state.date,
           ),
         );
       }),
-      hint("催し以外の影響も含みます。"),
-      !nearby && btn("会場最寄りの総曲輪フェリオへ", () => pickVenue()),
-      (rangeMode(state) ? state.from < 11 || state.to > 15 : t < 11 || t > 15) &&
+      showFestival && hint("催し以外の影響も含みます。"),
+      showFestival && !nearby && btn("会場最寄りの総曲輪フェリオへ", () => pickVenue()),
+      showFestival && (rangeMode(state) ? state.from < 11 || state.to > 15 : t < 11 || t > 15) &&
         btn("開催中の11〜15時台を集計", () => change({ hour: 11, from: 11, to: 15, metric: "sum" })),
     );
   }
   function pickVenue() {
-    openPlan("会場最寄りを前週と比較", { ...state, view: "event", places: [byId(session.comparisonCameraId)] });
+    openPlan("会場最寄りを前週と比較", { ...state, view: "event", places: [byId("17")] });
   }
   function train() {
     const info = tramData(state);
@@ -839,7 +872,7 @@ export function ConversationPanel({
       refs.push("富山市 AI カメラの延べ通過数です。同じ人の往復も数えるため、来店人数は分かりません。");
       if (rangeMode(pl)) refs.push("終了時台を含み、欠測のある地点は集計から除きます。");
       if (pl.view === "weather") refs.push("気象庁 富山地方気象台の時別観測値");
-      if (pl.view === "event") refs.push(event.eventName + " ・ 6/13 と前週 6/6 の同じ時間を比較。");
+      if (pl.view === "event") refs.push(pl.date + " と前週 " + shiftDate(pl.date, -7) + " の実測を比較。");
     }
     return { locations: target.map((p) => p.displayName), refs };
   }
@@ -871,7 +904,7 @@ export function ConversationPanel({
           h("i", { "aria-hidden": "true" }),
           item.issue ? "確認" : answer.label || (agent ? "分析・提案" : panelTitle(pl)),
         ),
-        !item.issue && pl.view !== "map" && h("div", { className: "msg-condition" }, answer.condition || condition(pl)),
+        !item.issue && pl.view !== "map" && h("div", { className: "msg-condition" }, (answer.condition || condition(pl))),
         answer.title && h("h3", null, answer.title),
         h("p", null, answer.body),
         answer.table &&
@@ -1017,9 +1050,10 @@ export function ConversationPanel({
         [
           days.get(date).hasAttributes ? "富山駅と総曲輪の30代を12〜14時台で比較" : "富山駅と総曲輪を12〜14時台で比較",
           "中央通りの13時は前週から何％増えた？",
+          ...(index.predicted.has(index.today) ? ["今日の富山駅の予測をグラフで"] : []),
         ].map((q) => btn(q, () => submit(q), "", undefined, { key: q })),
       ),
-      h("small", null, "収録日　2026年6月6日・13日（土）"),
+      h("small", null, "実測 " + data.available[0] + " 〜 " + index.latest + "（欠測日あり）"),
     );
   }
   const compose = h(
@@ -1165,7 +1199,7 @@ export function ConversationPanel({
             },
             "msg-alert-btn",
           ),
-          onShowMap ? btn("通常地図に戻る", onShowMap, "msg-alert-btn") : h("a", { href: "./", className: "msg-alert-link" }, "通常のPULSE/TRAMへ戻る"),
+          onShowMap ? btn("通常地図に戻る", onShowMap, "msg-alert-btn") : h("a", { href: "?copilot=map", className: "msg-alert-link" }, "通常のPULSE/TRAMへ戻る"),
         ),
       ),
     compose,

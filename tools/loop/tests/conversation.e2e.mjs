@@ -157,7 +157,7 @@ test("conversation service failures preserve committed conditions and manual con
     await expect(clock).toHaveValue("13");
     await expect(field).toHaveValue("14時のグラフを見せて");
     await expect(page.locator(".msg-turn")).toHaveCount(1);
-    await expect(page.getByRole("link", { name: "通常のPULSE/TRAMへ戻る" })).toHaveAttribute("href", "./");
+    await expect(page.getByRole("link", { name: "通常のPULSE/TRAMへ戻る" })).toHaveAttribute("href", "?copilot=map");
     await page.unroute(origin + "/conversation");
   }
   await page.getByRole("button", { name: "条件", exact: true }).click();
@@ -195,4 +195,42 @@ test("a vague time or ambiguous referent asks only for the missing condition", a
 test("observed zeros count, while a missing hour invalidates the whole interval", async ({ page }) => {
   await expect(await send(page, "中央通りの40代を12〜14時台の合計で")).toContainText("延べ通過数は0件");
   await expect(await send(page, "12〜15時台の合計で")).toContainText("未計測の値はゼロに含めていません");
+});
+
+test("an older observation and an issued forecast stay distinct on the map and in follow-ups", async ({ page }) => {
+  const date = page.getByLabel("表示日", { exact: true });
+  async function selectDate(text) {
+    const field = page.getByRole("textbox", { name: "メッセージ" });
+    await field.fill(text);
+    await field.press("Enter");
+    await expect(page.locator(".msg-user").last()).toHaveText(text);
+    await expect(page.locator(".msg-provider")).toHaveText("日付指定");
+    return page.locator(".msg-answer").last();
+  }
+  const source = page.getByLabel("データの種類");
+  await expect(date).toHaveValue("2026-06-13");
+  await expect(await send(page, "中央通り 2025-04-01 13時")).toContainText("77件");
+  await expect(date).toHaveValue("2025-04-01");
+  await expect(await selectDate("最新の実測に戻って")).toContainText("120件");
+  await expect(await selectDate("6月13日の予測")).toContainText("234件");
+  await expect(source).toHaveValue("forecast");
+  await expect(page.locator('[data-location="20"]')).toHaveAccessibleName(/予測 234$/);
+  await expect(await send(page, "14時も見せて")).toContainText("予測");
+  await expect(await send(page, "6月14日の実測")).toContainText("実測データがありません");
+  await expect(date).toHaveValue("2026-06-13");
+  await expect(source).toHaveValue("forecast");
+  const requests = [];
+  page.on("request", req => requests.push(new URL(req.url())));
+  await expect(await selectDate("6月14日の予測")).toContainText("234件");
+  await expect(date).toHaveValue("2026-06-14");
+  expect(requests.some(url => url.pathname === "/transit-stop-hourly" && url.searchParams.get("date") === "2026-06-14")).toBe(false);
+  expect(requests.some(url => url.pathname === "/conversation")).toBe(false);
+  await expect(await selectDate("最新の実測を見せて")).toContainText("120件");
+  await expect(date).toHaveValue("2026-06-13");
+  await source.selectOption("forecast");
+  await expect(source).toHaveValue("forecast");
+  await source.selectOption("observed");
+  await expect(source).toHaveValue("observed");
+  await date.fill("2025-04-01");
+  await expect(page.locator('[data-location="20"]')).toHaveAccessibleName(/77$/);
 });

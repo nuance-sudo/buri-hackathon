@@ -33,12 +33,25 @@ const manager = configured ? new UserManager({
 const callback = new URLSearchParams(location.search);
 const returning = callback.has("code") || callback.has("error");
 
+type PreviewView = "chat" | "map";
+
+function previewViewFromSearch(search: URLSearchParams): PreviewView {
+  const copilot = search.get("copilot");
+  if (copilot === "chat") return "chat";
+  if (copilot === "map" || copilot === "1" || search.has("date")) return "map";
+  return "chat";
+}
+
+function previewViewFromState(state: unknown): PreviewView | undefined {
+  return state === "chat" || state === "map" ? state : undefined;
+}
+
 const Chat = lazy(() => import("./conversation/ConversationMap.js").then(m => ({ default: m.ConversationMap })));
 
 export function PreviewGate() {
-  const [chat, setChat] = useState(!returning && callback.get("copilot") === "chat");
+  const [chat, setChat] = useState(returning || previewViewFromSearch(callback) === "chat");
   function showChat(enabled: boolean) {
-    history.replaceState(null, "", enabled ? "/?copilot=chat" : "/");
+    history.replaceState(null, "", enabled ? "/" : "/?copilot=map");
     setChat(enabled);
   }
   const ending = useRef(false);
@@ -54,7 +67,8 @@ export function PreviewGate() {
       // Restore only this known view from the validated OIDC state, never a redirect URL.
       if (restoring) {
         restoring = false;
-        showChat(user.state === "chat");
+        const restored = previewViewFromState(user.state);
+        if (restored) showChat(restored === "chat");
       }
       setToken(user.access_token);
       setBusy(false);

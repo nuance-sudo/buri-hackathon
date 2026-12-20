@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-export const dates = ["2026-06-06", "2026-06-13"] as const;
 const hour = z.int().min(0).max(23);
 const place = z.string().regex(/^(0[1-9]|1[0-9]|2[0-7])$/);
 const cards = ["find", "compare", "when", "filter", "chart", "rank", "weather", "event", "tram", "map"] as const;
@@ -12,7 +11,8 @@ export type Decision = z.infer<typeof decision>;
 export const selection = z.strictObject({
   view: z.enum([...cards, "home", "help"]),
   places: z.array(place).min(1).max(2).refine(ids => new Set(ids).size === ids.length),
-  date: z.enum(dates),
+  date: z.iso.date(),
+  forecast: z.boolean().optional(),
   hour, from: hour, to: hour,
   age: z.int().min(0).max(9).nullable(),
   metric: z.enum(["hour", "sum", "mean", "peak"]),

@@ -1,100 +1,119 @@
-import type {
-  AnalyticsResult,
-  Event,
-  Location,
-  PedestrianCount,
-  TramAccess,
-  TramNetwork,
-  TransitHourResponse,
-  WeatherHour,
-} from "../../../../src/contracts/models.js";
+import { useEffect, useRef, useState } from "react";
+import type { AnalyticsResult, Event, Location, PedestrianCount, PedestrianDateSummary,
+  TramAccess, TramNetwork, TransitHourResponse, WeatherHour } from "../../../../src/contracts/models.js";
+import type { ForecastResponse } from "../../../../src/contracts/forecast.js";
 import { ageLabels } from "../../../../src/passages/attributes.js";
-import { useApi } from "../api/client.js";
+import { shiftDate, type Calendar } from "../../../../src/conversation/calendar.js";
+import { useApiRequest, VERSION_CHANGED } from "../api/client.js";
+import { publishedCpuDays } from "../forecast/analysis.js";
 import { measuredSlots, slotAt } from "../pulse/analysis.js";
 import { ageSlots } from "../pulse/attributes.js";
 import { summarizeTramFeed } from "../tram/analysis.js";
 
-import { dates as recordedDates } from "../../../../src/conversation/contract.js";
-export const dates = [...recordedDates] as string[];
 export const labels = [...ageLabels, "男性", "女性"];
+const team = import.meta.env.VITE_TEAM_PREVIEW === "true";
 
-function useDay(date: string, snapshot?: { version?: string }) {
-  const period = { dateFrom: date, dateTo: date };
-  const enabled = Boolean(snapshot);
-  const counts = useApi<AnalyticsResult<PedestrianCount>>("pedestrian-counts", period, enabled, snapshot);
-  const weather = useApi<AnalyticsResult<WeatherHour>>("weather-hourly", period, enabled, snapshot);
-  const departures = useApi<AnalyticsResult<TransitHourResponse>>("transit-stop-hourly", { date }, enabled, snapshot);
-  return { counts, weather, departures };
+async function openSnapshot(request: ReturnType<typeof useApiRequest>, signal: AbortSignal) {
+  const cameras = await request<AnalyticsResult<Location>>("locations", { locationType: "camera" }, signal);
+  const sites = cameras.result.items;
+  if (!["09", "17", "20"].every(id => sites.some(site => site.locationId === id))) {
+    throw new Error("富山の観測地点が必要です。");
+  }
+  async function fetchVersion<T>(path: string, query?: Record<string, string>, abort = signal) {
+    const { result, version } = await request<T>(path, query, abort);
+    // Local CLI forecasts can come from an independent directory without a version.
+    if (!team && path === "forecast" && !version) return result;
+    if (version !== cameras.version || (team && !version)) throw new Error(VERSION_CHANGED);
+    return result;
+  }
+  const rows = async <T,>(path: string, query?: Record<string, string>, abort = signal) =>
+    (await fetchVersion<AnalyticsResult<T>>(path, query, abort)).items;
+  const [index, stops, network] = await Promise.all([
+    rows<PedestrianDateSummary>("pedestrian-dates"),
+    rows<Location>("locations", { locationType: "tram_stop" }),
+    rows<TramNetwork>("transit-network"),
+  ]);
+  const [venues, events, access] = await Promise.all([
+    rows<Location>("locations", { locationType: "event_venue" }),
+    rows<Event>("events"),
+    rows<TramAccess>("location-tram-access"),
+  ]);
+  const available = index.filter(row => row.validLocationCount > 0).map(row => row.observedDateJst).sort();
+  const latest = available.at(-1);
+  if (!latest) throw new Error("有効な実測日がありません。");
+  const forecast = await fetchVersion<ForecastResponse>("forecast").catch(error => {
+    if (!team && /^HTTP 404|^NOT_FOUND/.test(error.message)) return { days: [] };
+    throw error;
+  });
+  // Only published predictions. Historical re-runs must not appear as issued forecasts.
+  const predictions = new Map(publishedCpuDays(forecast.days ?? []).map(day => [day.day, day]));
+  const calendar: Calendar = {
+    today: new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date()),
+    latest, observed: new Set(available), predicted: new Set(predictions.keys()),
+  };
+  const event = events.find(e => e.eventName.includes("スゴ技") && e.sessions.some(s => s.dateJst === "2026-06-13"));
+  const session = event?.sessions.find(s => s.dateJst === "2026-06-13");
+  const venue = venues.find(v => v.locationId === event?.venueLocationId);
+  const festival = event && session && venue ? { event, session, venue } : undefined;
+
+  async function loadDay(date: string, abort: AbortSignal) {
+    const period = { dateFrom: date, dateTo: date };
+    const [counts, weather, departures] = await Promise.all([
+      calendar.observed.has(date) ? rows<PedestrianCount>("pedestrian-counts", period, abort) : [],
+      rows<WeatherHour>("weather-hourly", period, abort),
+      // The analytics snapshot materializes tram schedules only for observation dates.
+      calendar.observed.has(date) ? rows<TransitHourResponse>("transit-stop-hourly", { date }, abort) : [],
+    ]);
+    const slots = measuredSlots(counts);
+    const attributes = new Map<number, ReturnType<typeof ageSlots>>();
+    return {
+      weather, feed: summarizeTramFeed(departures),
+      hasAttributes: counts.some(row => row.age30Count != null),
+      observe(site: Location, hour: number, age: number | null) {
+        if (age !== null && !attributes.has(age)) attributes.set(age, ageSlots(counts, date, sites, age));
+        const row = slotAt(age === null ? slots : attributes.get(age)!, site, hour);
+        if (row.quality === "all_zero_unannotated" || row.quality === "device_outage_notice") return null;
+        return row.value;
+      },
+    };
+  }
+  // Keep previously visited days for follow-up questions, ranked results and undo.
+  const days = new Map<string, Awaited<ReturnType<typeof loadDay>>>();
+  async function ensure(date: string, abort: AbortSignal) {
+    for (const key of [date, shiftDate(date, -7)]) {
+      if (days.has(key) || !(calendar.observed.has(key) || predictions.has(key))) continue;
+      const day = await loadDay(key, abort);
+      abort.throwIfAborted();
+      days.set(key, day);
+    }
+  }
+  await ensure(latest, signal);
+  return { calendar, available, predictions, days, ensure, festival, sites, stops, network: network[0], access,
+    synthetic: cameras.result.dataClassification === "synthetic_fixture" };
 }
+
+export type DemoData = Awaited<ReturnType<typeof openSnapshot>>;
 
 export function useDemoData() {
-  const cameras = useApi<AnalyticsResult<Location>>("locations", { locationType: "camera" });
-  const snapshot = cameras?.result ? cameras : undefined;
-  const venues = useApi<AnalyticsResult<Location>>("locations", { locationType: "event_venue" }, !!snapshot, snapshot);
-  const stops = useApi<AnalyticsResult<Location>>("locations", { locationType: "tram_stop" }, !!snapshot, snapshot);
-  // Spread the initial reads across a few warm API workers. Every batch still uses
-  // the snapshot version from the first response, including after a transient 503.
-  const network = useApi<AnalyticsResult<TramNetwork>>("transit-network", undefined, !!snapshot, snapshot);
-  const placesReady = !!(venues?.result && stops?.result && network?.result);
-  const access = useApi<AnalyticsResult<TramAccess>>("location-tram-access", undefined, placesReady, snapshot);
-  const events = useApi<AnalyticsResult<Event>>("events", undefined, placesReady, snapshot);
-  const previous = useDay(dates[0], events?.result && access?.result ? snapshot : undefined);
-  const previousReady = Object.values(previous).every(request => request?.result);
-  const current = useDay(dates[1], previousReady ? snapshot : undefined);
-  const days = [previous, current];
-  const requests = [cameras, venues, stops, network, access, events, ...days.flatMap((day) => Object.values(day))];
-  const error = requests.find((request) => request?.error)?.error;
-  if (error) return { error };
-  if (requests.some((request) => !request?.result)) return {};
-  const sites = cameras!.result!.items;
-  const event = events!.result!.items.find(
-    (e) => e.eventName.includes("スゴ技") && e.sessions.some((s) => s.dateJst === dates[1]),
-  );
-  const session = event?.sessions.find((s) => s.dateJst === dates[1]);
-  const venue = venues!.result!.items.find((v) => v.locationId === event?.venueLocationId);
-  const ids = new Set(sites.map((site) => site.locationId));
-  if (
-    !event ||
-    !session ||
-    !venue ||
-    !["09", "17", "20"].every((id) => ids.has(id)) ||
-    days.some((day) => !day.counts!.result!.items.length)
-  ) {
-    return { error: "6月6日・13日の富山の観測データと催事が必要です。" };
-  }
-  return {
-    data: {
-      sites,
-      synthetic: cameras!.result!.dataClassification === "synthetic_fixture",
-      venue,
-      event,
-      session: { ...session, baselineDateJst: dates[0], comparisonCameraId: "17" },
-      stops: stops!.result!.items,
-      network: network!.result!.items[0],
-      access: access!.result!.items,
-      days: new Map(
-        days.map((day, index) => {
-          const date = dates[index];
-          const rows = day.counts!.result!.items;
-          const slots = [measuredSlots(rows), ...labels.map((_, group) => ageSlots(rows, date, sites, group))];
-          return [
-            date,
-            {
-              slots,
-              weather: day.weather!.result!.items,
-              feed: summarizeTramFeed(day.departures!.result!.items),
-              hasAttributes: rows.some((row) => row.age30Count != null),
-            },
-          ];
-        }),
-      ),
-    },
-  };
+  const request = useApiRequest();
+  // Renew the bearer token without replacing the data and undo history of an open chat.
+  const current = useRef(request);
+  useEffect(() => { current.current = request; }, [request]);
+  const [state, set] = useState<{ data?: DemoData; error?: string }>({});
+  useEffect(() => {
+    const ctrl = new AbortController();
+    openSnapshot((...args) => current.current(...args), ctrl.signal).then(
+      data => { if (!ctrl.signal.aborted) set({ data }); },
+      error => { if (!ctrl.signal.aborted) set({ error: error.message }); },
+    );
+    return () => ctrl.abort();
+  }, []);
+  return state;
 }
 
-export type DemoData = NonNullable<ReturnType<typeof useDemoData>["data"]>;
 export interface Selection {
   date: string;
+  forecast?: boolean;
   hour: number;
   age: number | null;
   places: Location[];
@@ -105,10 +124,12 @@ export interface Aggregate {
   unit: string;
 }
 
-// Panel, tool results and map pins must agree on missing readings and genuine zeros.
 export function reading(data: DemoData, plan: Selection, site: Location, hour: number) {
-  const slots = data.days.get(plan.date)!.slots[plan.age === null ? 0 : plan.age + 1];
-  const row = slotAt(slots, site, hour);
-  if (row.quality === "all_zero_unannotated" || row.quality === "device_outage_notice") return null;
-  return row.value;
+  if (plan.forecast) {
+    if (plan.age !== null) return null;
+    const value = data.predictions.get(plan.date)?.sites.find(s => s.locationId === site.locationId)?.predictions.latest[hour];
+    // Match the hourly counts on the forecast map, including in follow-up calculations.
+    return value == null ? null : Math.round(value);
+  }
+  return data.days.get(plan.date)?.observe(site, hour, plan.age) ?? null;
 }

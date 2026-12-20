@@ -15,7 +15,7 @@ const teamOrigin = /^https:\/\/[a-z0-9]+\.execute-api\.ap-northeast-1\.amazonaws
 
 function project(plan: Plan) {
   const { view, places, date, hour, from, to, age, metric, area, all, zoom } = plan;
-  return selection.parse({ view, places: places.map(p => p.locationId), date, hour, from, to,
+  return selection.parse({ view, forecast: plan.forecast, places: places.map(p => p.locationId), date, hour, from, to,
     age, metric, area: area ?? null, all, zoom: zoom ?? 0 });
 }
 
@@ -43,6 +43,13 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth }:
     need: req.issue ? "clarify" : req.mode === "component" ? "direct" : req.operation ?? "explain",
     slots: req.slots, ratio: req.ratio,
   });
+  // A date-only command is equivalent to the calendar control. The app has already
+  // checked availability, attributes and the projected map state at this point.
+  const dateOnly = /^(?:最新|直近|一昨日|昨日|今日|本日|明日|明後日|(?:\d{4}年)?\d{1,2}月\d{1,2}日|\d{4}-\d{1,2}-\d{1,2}|(?:\d{4}\/)?\d{1,2}\/\d{1,2})(?:の?(?:実測|実績|予測))?(?:に戻って|にして|を見せて|を表示して|を表示|は)?[?。]?$/;
+  if (input.need === "direct" && input.candidate.view === "when" &&
+      dateOnly.test(input.text.normalize("NFKC").replace(/\s/g, ""))) {
+    return { ...req, provider: "日付指定" };
+  }
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(phase === "preview" ? 4500 : 16000)]);
   const result = await fetch(url, {
     method: "POST", headers,

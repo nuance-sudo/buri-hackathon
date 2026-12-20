@@ -6,7 +6,7 @@ import type { Aggregate, DemoData, Selection } from "./snapshot.js";
 export interface PanelActions {
   pick(id: string): void;
   seek(hour: number): void;
-  day(date: string): void;
+  day(date: string, forecast?: boolean): void;
   escape(): boolean;
 }
 
