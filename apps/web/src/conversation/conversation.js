@@ -181,7 +181,6 @@ export function createConversation(data, pair, log) {
         .replaceAll("いべんと", "イベント"),
       found = findPlaces(q),
       options = candidates(q);
-    if (/^(元に戻|取り消|ひとつ戻)/.test(q)) return [{ ...base, view: "map" }, ""];
     const state = { ...base, zoom: 0, all: false, blocked: null, answer: null },
       note = [];
     const shop = /出店|ポップアップ|カフェ/.test(q);

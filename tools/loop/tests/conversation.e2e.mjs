@@ -93,15 +93,16 @@ test("clarifications preserve the last committed time and the next turn can fini
   await expect(await send(page, "実際の乗降人数は？")).toContainText("分かりません");
 });
 
-test("ordinal references use the previous ranking and undo restores the prior selection", async ({ page }) => {
+test("ordinal references use the previous ranking without an undo button", async ({ page }) => {
   await openChat(page);
   const rank = await send(page, "富山駅周辺の13時のランキング");
   await expect(rank).toContainText("親水広場が150件で最多");
+  await expect(page.getByRole("button", { name: "元に戻す", exact: true })).toHaveCount(0);
   await expect(await send(page, "2位を見せて")).toContainText("アーバンプレイスの延べ通過数は130件");
-  await expect(await send(page, "1位に戻って")).toContainText("親水広場の延べ通過数は150件");
-  await page.getByRole("button", { name: "元に戻す", exact: true }).click();
-  await expect(page.locator(".msg-turn").last()).toContainText("アーバンプレイスの延べ通過数は130件");
   await expect(page.locator('[data-location="02"]')).toHaveAttribute("data-lp", "A");
+  await expect(await send(page, "1位に戻って")).toContainText("親水広場の延べ通過数は150件");
+  await expect(page.locator('[data-location="01"]')).toHaveAttribute("data-lp", "A");
+  await expect(page.getByRole("button", { name: "元に戻す", exact: true })).toHaveCount(0);
   await expect(page.locator(".simple-time input")).toHaveValue("13");
 });
 
@@ -162,14 +163,17 @@ test("initially the map is wide and the input and normal-map controls are absent
   await expect(date).toHaveValue("2026-06-13");
 });
 
-test("clearing a conversation keeps the panel open and the committed time, and the next history is empty", async ({ page }) => {
+test("clearing a conversation keeps the panel open and restores the initial map and next request", async ({ page }, testInfo) => {
   await openChat(page);
   const field = page.getByRole("textbox", { name: "メッセージ" });
   const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
-  await send(page, "13時のグラフを見せて");
-  await expect(clock).toHaveValue("13");
+  const marker = page.locator('[data-location="09"]');
+  await send(page, "富山駅と総曲輪の30代を12時から14時台までの合計で比較");
+  await expect(clock).toHaveValue("12");
+  await expect(marker).toHaveAccessibleName(/30代 25$/);
   await field.fill("富山駅周辺のランキング");
   await expect(page.locator(".msg-preview")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("conversation-before-clear.png") });
   await page.getByRole("button", { name: /クリア/ }).click();
   await expect(field).toBeVisible();
   await expect(field).toHaveValue("");
@@ -177,10 +181,40 @@ test("clearing a conversation keeps the panel open and the committed time, and t
   await expect(page.locator(".msg-preview")).toHaveCount(0);
   await expect(page.locator(".msg-turn")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "元に戻す", exact: true })).toHaveCount(0);
-  await expect(clock).toHaveValue("13");
+  await expect(clock).toHaveValue("11");
+  await expect(page.locator(".simple-kind")).toHaveText("全体 · 件/時");
+  await expect(marker).toHaveAccessibleName(/120$/);
+  await expect(page.locator('[data-location="17"]')).toHaveAttribute("data-lp", "A");
+  await expect(page.locator('[data-location="20"]')).toHaveAttribute("data-lp", "B");
+  await page.screenshot({ path: testInfo.outputPath("conversation-after-clear.png") });
   const request = page.waitForRequest((req) => req.method() === "POST" && req.url() === origin + "/conversation" && req.postDataJSON().phase === "submit");
   await send(page, "14時のグラフを見せて");
-  expect((await request).postDataJSON().history).toEqual([]);
+  const input = (await request).postDataJSON();
+  expect(input.history).toEqual([]);
+  expect(input.base).toEqual({
+    view: "home", places: ["17", "20"], date: "2026-06-13", forecast: false, hour: 11,
+    age: null, from: 0, to: 23, metric: "hour", area: null, all: false, zoom: 0,
+  });
+});
+
+test("clearing on a phone restores the latest observation from a forecast", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openChat(page);
+  const field = page.getByRole("textbox", { name: "メッセージ" });
+  const date = page.getByLabel("表示日", { exact: true });
+  const source = page.getByLabel("データの種類");
+  const marker = page.locator('[data-location="20"]');
+  await field.fill("6月14日の予測");
+  await field.press("Enter");
+  await expect(date).toHaveValue("2026-06-14");
+  await expect(source).toHaveValue("forecast");
+  await expect(marker).toHaveAccessibleName(/予測 234$/);
+  await page.getByRole("button", { name: /クリア/ }).click();
+  await expect(field).toBeVisible();
+  await expect(page.locator(".msg-turn")).toHaveCount(0);
+  await expect(date).toHaveValue("2026-06-13");
+  await expect(source).toHaveValue("observed");
+  await expect(marker).toHaveAccessibleName(/120$/);
 });
 
 test("clearing during a delayed answer ignores the stale response", async ({ page }) => {
