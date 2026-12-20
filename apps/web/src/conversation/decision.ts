@@ -17,7 +17,7 @@ const teamOrigin = /^https:\/\/(?:[a-z0-9]+\.execute-api\.ap-northeast-1\.amazon
 function project(plan: Plan) {
   const { view, places, date, hour, from, to, age, metric, area, all, zoom } = plan;
   return selection.parse({ view, forecast: plan.forecast, places: places.map(p => p.locationId), date, hour, from, to,
-    age, metric, area: area ?? null, all, zoom: zoom ?? 0 });
+    age, metric, areaIds: plan.areaIds, area: area ?? null, all, zoom: zoom ?? 0 });
 }
 
 export function assertPlan(plan: Plan, sites: Location[]) {

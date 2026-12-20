@@ -44,7 +44,7 @@ export function createConversation(data, pair, log) {
   const fmt = (n) => (n == null ? "—" : n.toLocaleString("ja-JP"));
   const day = (d) => d.slice(5).split("-").map(Number).join("/");
   const byId = (id) => sites.find((p) => p.locationId === id);
-  const { read, pool, comparePlaces: order, compareDays, peak, transitAccess: tramData } = readTools(data);
+  const { read, areaTotal, pool, comparePlaces: order, compareDays, peak, transitAccess: tramData } = readTools(data);
   const metricName = { hour: "時刻別", sum: "合計", mean: "平均", peak: "ピーク" };
   const span = (pl) => pl.from + "〜" + pl.to + "時台";
   const timeLabel = (pl) => (rangeMode(pl) ? span(pl) + " " + metricName[pl.metric] : pl.hour + "時台");
@@ -182,7 +182,7 @@ export function createConversation(data, pair, log) {
         .replaceAll("いべんと", "イベント"),
       found = findPlaces(q),
       options = candidates(q);
-    const state = { ...base, zoom: 0, all: false, blocked: null, answer: null },
+    const state = { ...base, areaIds: undefined, zoom: 0, all: false, blocked: null, answer: null },
       note = [];
     const shop = /出店|ポップアップ|カフェ/.test(q);
     const selling = /試食|品ぞろえ|品揃え|仕込み|販売|売上|販促|試す商品/.test(q);
@@ -282,7 +282,7 @@ export function createConversation(data, pair, log) {
     else if (a !== null && sex !== null) state.view = "filter";
     else if ((ranking || (survey && !found.length)) && !rank && !compare) {
       state.view = "rank";
-      state.area = /富山駅|駅周辺|駅エリア/.test(q)
+      state.area = /富山駅|駅前|駅周辺|駅エリア/.test(q)
         ? "1"
         : /総曲輪|西町/.test(q)
           ? "2"
@@ -307,6 +307,22 @@ export function createConversation(data, pair, log) {
     else if (/通過|人数|人流|人通り|何人|試食|品ぞろえ|品揃え|仕込み|販売|売上|販促/.test(q)) state.view = "chart";
     else state.view = "help";
     if (high && state.view === "chart" && !aggregate) state.metric = "peak";
+    const areaQuery = /エリア|地域別|地区別/.test(q);
+    const ids = areaQuery
+      ? [...new Set([...q.matchAll(/富山駅|駅前|駅周辺|駅エリア|総曲輪|西町/g)].map(([word]) => word.includes("駅") ? "1" : "2"))]
+      : [];
+    if (ids.length === 1 && compare && base.areaIds?.length === 1 && ids[0] !== base.areaIds[0])
+      ids.unshift(base.areaIds[0]);
+    const follow = !found.length && base.areaIds && (time || filter || aggregate || compare || /どちら/.test(q));
+    if (!usual && (ids.length || follow) && !/ランキング|上位|順位|地点別|多い順|トップ/.test(q) &&
+        !["event", "weather", "tram", "map"].includes(state.view)) {
+      const areaIds = ids.length ? ids : base.areaIds;
+      Object.assign(state, { areaIds, area: null, view: "compare", all: true, places: base.places });
+      // 合計 alone refers to adding sites at the selected time, not all 24 hours.
+      if (!range && !clock && !/平均/.test(q)) state.metric = base.metric === "peak" ? "hour" : base.metric;
+      if (timeInput.kind === "pair" || /ピーク|何時|推移|グラフ|時間別|前週|先週|試食|%/.test(q))
+        note.push("エリア合計は時刻を1つ、または連続する時間帯で指定してください。");
+    }
     if (state.metric === "peak") state.hour = peak(state) ?? state.hour;
     state.blocked = limitations(q);
     if (state.blocked) return [state, ""];
@@ -654,7 +670,7 @@ export function createConversation(data, pair, log) {
       };
     }
     if (!plan.blocked && !notice && !noSource) {
-      if (plan.view === "usual") return { task: plan, mode: "component", q };
+      if (plan.areaIds || plan.view === "usual") return { task: plan, mode: "component", q };
       const decision = resolveRequest(q, base, plan, period);
       if (decision) return decision;
     }
@@ -982,7 +998,36 @@ export function createConversation(data, pair, log) {
     return { title, body, advice, refs, facts, locations: pl.places.map(detail) };
   }
 
+  function areaAnswer(pl) {
+    const groups = pl.areaIds.map(id => ({
+      label: id === "1" ? "富山駅周辺" : "総曲輪・西町",
+      ...areaTotal(pl, id),
+    }));
+    const [a, b] = groups;
+    let body = "各地点の延べ通過数を合計しました。";
+    if (a.value != null && b?.value != null) {
+      const diff = delta(a.value, b.value);
+      body = diff === 0 ? "両エリアの通過数は同じです。" :
+        (diff > 0 ? a : b).label + "の方が" + fmt(Math.abs(diff)) + units(pl) + "多いです。";
+    }
+    return {
+      label: "エリア合計",
+      body,
+      table: {
+        head: ["エリア", "地点数", "延べ通過数"],
+        rows: groups.map(g => [g.label, g.sites.length, g.value == null ? "—" : fmt(g.value) + units(pl)]),
+      },
+      refs: [
+        "富山市 AI カメラの通過数です。同じ人が複数の地点を通ると、その都度数えます。",
+        "指定した時間帯の値がすべてそろう地点を集計しています。" +
+          (pl.metric === "mean" ? "全地点の合計を時間数で割った平均です。" : ""),
+        ...groups.map(g => g.label + "（" + g.sites.length + "地点） " + g.sites.map(p => p.displayName).join(" / ")),
+      ],
+    };
+  }
+
   return {
+    areaAnswer,
     delta,
     signed,
     name,

@@ -16,6 +16,7 @@ export const selection = z.strictObject({
   hour, from: hour, to: hour,
   age: z.int().min(0).max(9).nullable(),
   metric: z.enum(["hour", "sum", "mean", "peak"]),
+  areaIds: z.array(z.enum(["1", "2"])).min(1).max(2).refine(ids => new Set(ids).size === ids.length).optional(),
   area: z.enum(["1", "2"]).nullable(),
   all: z.boolean(),
   zoom: z.int().min(-1).max(1),
@@ -72,6 +73,7 @@ export function reconcile(t: Turn, choice: Decision): Decision {
   if (t.need !== "direct") return "analysis";
   const view = t.candidate.view;
   if (view === "home" || view === "help") return "clarify";
+  if (view === "compare" && t.candidate.areaIds) return view;
   // A usual-day comparison already has a complete, deterministic read operation.
   if (view === "usual" || choice === view) return view;
   if (choice === "analysis" && !["map", "find"].includes(view)) return "analysis";

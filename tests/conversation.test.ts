@@ -48,6 +48,17 @@ describe("time evidence", () => {
 });
 
 describe("map decisions", () => {
+  it("keeps area totals on the comparison card without calling a point analysis tool", async () => {
+    const candidate = selection.parse({ ...base, areaIds: ["1", "2"], all: true });
+    const analyze = vi.fn();
+    await routeTurn({ ...sample, candidate, text: "駅前エリアと総曲輪エリアの12〜14時を比較" }, signal, {
+      decide: async () => ({ ...intent, view: "analysis" }), analyze,
+    });
+    expect(analyze).not.toHaveBeenCalled();
+    expect(selection.safeParse({ ...candidate, areaIds: ["1", "1"] }).success).toBe(false);
+    expect(selection.safeParse({ ...candidate, areaIds: ["3"] }).success).toBe(false);
+  });
+
   it("binds choices by name, not order, and rejects refusals, duplicates and invented components", () => {
     const questions = decisionRequest(sample).questions;
     const answers = questions.map(({ name }) => ({ type: "choice", name, choice: intent[name as keyof typeof intent] }));

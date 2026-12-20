@@ -515,3 +515,26 @@ test("phone profile distinguishes unsupported attributes from missing counts", a
   await expect(profile).toContainText("欠測");
   await expect(profile.getByRole("table")).toHaveCount(0);
 });
+
+test("area comparison totals camera passages and keeps the scope for follow-ups", async ({ page }, info) => {
+  await openChat(page);
+  const text = "駅前エリアと総曲輪エリアの13時の合計を比較";
+  const field = page.getByRole("textbox", { name: "メッセージ" });
+  await field.fill(text);
+  await expect(page.locator(".msg-preview")).toContainText("1,600件");
+  await expect(page.getByRole("slider", { name: "地図の時刻", exact: true })).toHaveValue("11");
+  const answer = await send(page, text);
+  await expect(answer.locator("tbody tr")).toHaveText(["富山駅周辺131,600件", "総曲輪・西町141,680件"]);
+  await expect(answer).toContainText("80件多い");
+  await expect(page.locator('[data-location][data-focus="primary"], [data-location][data-focus="comparison"]')).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("conversation-areas.png") });
+  const range = await send(page, "12〜14時の30代は？");
+  await expect(range.locator("tbody tr")).toHaveText(["富山駅周辺11205件", "総曲輪・西町14252件"]);
+  const zero = await send(page, "20代は？");
+  await expect(zero.locator("tbody tr")).toHaveText(["富山駅周辺110件", "総曲輪・西町140件"]);
+  const empty = await send(page, "9時は？");
+  await expect(empty).not.toContainText("欠測");
+  await expect(empty.locator("tbody tr")).toHaveText(["富山駅周辺0—", "総曲輪・西町0—"]);
+  const point = await send(page, "富山駅と総曲輪の13時を比較");
+  await expect(point.locator(".msg-widget")).toBeVisible();
+});
