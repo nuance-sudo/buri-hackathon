@@ -88,7 +88,7 @@ async function openSnapshot(request: ReturnType<typeof useApiRequest>, signal: A
     }
   }
   await ensure(latest, signal);
-  return { calendar, available, predictions, days, ensure, festival, sites, stops, network: network[0], access,
+  return { version: cameras.version, calendar, available, predictions, days, ensure, festival, sites, stops, network: network[0], access,
     synthetic: cameras.result.dataClassification === "synthetic_fixture" };
 }
 

@@ -10,7 +10,6 @@ const PREVIEW_DEBOUNCE_MS = 220;
 export function ConversationPanel({
   data,
   open,
-  started,
   pair,
   date,
   forecast = false,
@@ -19,8 +18,8 @@ export function ConversationPanel({
   move: dispatch,
   bridge,
   camera,
+  onOpen,
   onClose,
-  onShowMap,
 }) {
   const auth = usePreviewAuth();
   const h = React.createElement,
@@ -51,8 +50,7 @@ export function ConversationPanel({
     body = useRef(null),
     composing = useRef(false),
     debounceTimer = useRef(null),
-    activeCtrl = useRef(null),
-    initTimer = useRef(null);
+    activeCtrl = useRef(null);
   const tabs = {
     find: "地点",
     compare: "比較",
@@ -137,7 +135,6 @@ export function ConversationPanel({
   }
   const move = (pl, frame, cam) => {
     assertPlan(pl, sites);
-    clearTimeout(initTimer.current);
     dispatch(pl, frame, cam, planMap(pl));
   };
   const view = state.view,
@@ -342,14 +339,6 @@ export function ConversationPanel({
       nodes.forEach((pin) => delete pin.dataset.lp);
     };
   }, [open, committed]);
-  React.useEffect(() => {
-    if (!open || started.current) return;
-    started.current = true;
-    initTimer.current = setTimeout(() => {
-      if (!field.current?.value && !activeCtrl.current) move(committed, committed.places);
-    }, 160);
-    return () => clearTimeout(initTimer.current);
-  }, [open]);
   React.useEffect(() => () => {
     clearTimeout(debounceTimer.current);
     activeCtrl.current?.abort();
@@ -389,6 +378,13 @@ export function ConversationPanel({
     abortPending();
     setRequest(null);
     setError(null);
+  }
+  function clear() {
+    abortPending();
+    composing.current = false;
+    logSet([]);
+    setProvider("");
+    finish();
   }
   function undo() {
     abortPending();
@@ -431,6 +427,7 @@ export function ConversationPanel({
     setError(null);
     setRequest(null);
     if (!(forecast ? index.predicted : index.observed).has(date)) {
+      if (!open) onOpen();
       setError("この日のデータはありません。別の日を選んでください。");
       return;
     }
@@ -443,7 +440,10 @@ export function ConversationPanel({
       const age = forecast || !days.get(date).hasAttributes ? null : committed.age;
       update({ ...committed, date, forecast, age, view: "when" });
     } catch (err) {
-      if (!ctrl.signal.aborted) setError(formatError(err));
+      if (!ctrl.signal.aborted) {
+        if (!open) onOpen();
+        setError(formatError(err));
+      }
     } finally {
       if (activeCtrl.current === ctrl) abortPending();
     }
@@ -835,7 +835,7 @@ export function ConversationPanel({
   React.useLayoutEffect(() => {
     if (!open) return;
     const scroller = body.current;
-    if (history) {
+    if (history || initial) {
       scroller.scrollTop = 0;
       return;
     }
@@ -1065,8 +1065,6 @@ export function ConversationPanel({
         if (!composing.current) submit();
       },
     },
-    auth && h("div", { className: "msg-notice" },
-      "入力中から質問・直近2問・地図の条件をOpenAIに、分析時はAmazon Bedrockにも送信します。個人情報や実測値は入力しないでください。"),
     h(
       "div",
       { className: "lp-input" },
@@ -1146,26 +1144,31 @@ export function ConversationPanel({
       "header",
       null,
       h("h2", null, "まちの動き"),
-      undoIndex >= 0 && btn("元に戻す", undo, "msg-undo"),
-      btn(
-        history ? "会話に戻る" : "条件",
-        () => {
-          if (pending) cancel();
-          else abortPending();
-          showHistory(!history);
-        },
-        "msg-tool",
-        history,
-      ),
-      btn(
-        "×",
-        () => {
-          abortPending();
-          onClose?.();
-        },
-        "lp-close",
-        undefined,
-        { "aria-label": "閉じる" },
+      h(
+        "div",
+        { className: "msg-header-actions" },
+        undoIndex >= 0 && btn("元に戻す", undo, "msg-undo"),
+        btn("クリア", clear, "msg-clear"),
+        btn(
+          history ? "会話に戻る" : "条件",
+          () => {
+            if (pending) cancel();
+            else abortPending();
+            showHistory(!history);
+          },
+          "msg-tool",
+          history,
+        ),
+        btn(
+          "×",
+          () => {
+            abortPending();
+            onClose?.();
+          },
+          "lp-close",
+          undefined,
+          { "aria-label": "閉じる" },
+        ),
       ),
     ),
     h(
@@ -1199,7 +1202,6 @@ export function ConversationPanel({
             },
             "msg-alert-btn",
           ),
-          onShowMap ? btn("通常地図に戻る", onShowMap, "msg-alert-btn") : h("a", { href: "?copilot=map", className: "msg-alert-link" }, "通常のPULSE/TRAMへ戻る"),
         ),
       ),
     compose,

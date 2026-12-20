@@ -62,6 +62,11 @@ export async function loadConversation(page, origin) {
       {
         "/pedestrian-dates": ["2025-04-01", previous, current].map(observedDateJst => ({ observedDateJst, validLocationCount: 27 })),
         "/events": events,
+        "/location-context": sites.map(({ locationId }) => ({
+          locationId, radiusM: Number(searchParams.get("radiusM")), populationSeries: [], mesh: null,
+          urban: { poiTotalCount: Number(searchParams.get("radiusM")), poiFoodDrinkCount: 40, poiRetailCount: 60,
+            poiPublicCultureCount: 20, roadPedestrianRatio: 0.2, roadTotalLengthM: 1400, overtureRelease: "合成" },
+        })),
         "/locations": { camera: sites, event_venue: [venue], tram_stop: [] }[searchParams.get("locationType")],
         "/pedestrian-counts": reads,
       }[pathname] ?? [];

@@ -7,6 +7,11 @@ test.use({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
 
 test.beforeEach(async ({ page }) => loadConversation(page, origin));
 
+async function openChat(page) {
+  await page.getByRole("button", { name: "まちの動き" }).click();
+  await expect(page.getByRole("textbox", { name: "メッセージ" })).toBeVisible();
+}
+
 function conversationResponse(page, phase, text) {
   return page.waitForResponse((response) => {
     const request = response.request();
@@ -37,6 +42,7 @@ async function send(page, text, tool) {
 }
 
 test("a draft leaves the map fixed, then time comparison and analysis use the same observations", async ({ page }) => {
+  await openChat(page);
   const field = page.getByRole("textbox", { name: "メッセージ" });
   const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
   const text = "富山駅と総曲輪の30代を12時から14時台までの合計で比較";
@@ -70,9 +76,11 @@ test("a draft leaves the map fixed, then time comparison and analysis use the sa
   await expect(await send(page, "女性だけ")).toContainText("5 件");
 });
 
-test("clarifications preserve the last committed time and the next turn can finish the task", async ({ page }) => {
+test("clarifications preserve the last committed time and the next turn can finish the task", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await openChat(page);
   await expect(await send(page, "中央通りの13時を前週と比較")).toContainText("20件多かった");
+  await page.screenshot({ path: testInfo.outputPath("conversation-mobile.png") });
   await expect(await send(page, "何％増えた？", { name: "comparePlaces", operation: "rate" })).toContainText("20％増");
   await expect(await send(page, "試食を5%分用意", { name: "comparePlaces", operation: "share" })).toContainText("目安は6個");
   const chart = await send(page, "14時のグラフを見せて");
@@ -86,6 +94,7 @@ test("clarifications preserve the last committed time and the next turn can fini
 });
 
 test("ordinal references use the previous ranking and undo restores the prior selection", async ({ page }) => {
+  await openChat(page);
   const rank = await send(page, "富山駅周辺の13時のランキング");
   await expect(rank).toContainText("親水広場が150件で最多");
   await expect(await send(page, "2位を見せて")).toContainText("アーバンプレイスの延べ通過数は130件");
@@ -96,16 +105,14 @@ test("ordinal references use the previous ranking and undo restores the prior se
   await expect(page.locator(".simple-time input")).toHaveValue("13");
 });
 
-test("a newer submitted question supersedes a delayed answer", async ({ page }) => {
-  const field = page.getByRole("textbox", { name: "メッセージ" });
-  const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
+async function delayAnswer(page, text) {
   let release, started, finished;
   const gate = new Promise((resolve) => { release = resolve; });
   const waiting = new Promise((resolve) => { started = resolve; });
   const completed = new Promise((resolve) => { finished = resolve; });
   await page.route(origin + "/conversation", async (route) => {
     const input = route.request().postDataJSON();
-    if (input.phase !== "submit" || input.text !== "12時のグラフを見せて") return route.fallback();
+    if (input.phase !== "submit" || input.text !== text) return route.fallback();
     started();
     await gate;
     try {
@@ -117,6 +124,14 @@ test("a newer submitted question supersedes a delayed answer", async ({ page }) 
       finished();
     }
   });
+  return { release, waiting, completed };
+}
+
+test("a newer submitted question supersedes a delayed answer", async ({ page }) => {
+  await openChat(page);
+  const field = page.getByRole("textbox", { name: "メッセージ" });
+  const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
+  const { release, waiting, completed } = await delayAnswer(page, "12時のグラフを見せて");
   try {
     await field.fill("12時のグラフを見せて");
     await field.press("Enter");
@@ -134,7 +149,62 @@ test("a newer submitted question supersedes a delayed answer", async ({ page }) 
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+test("initially the map is wide and the input and normal-map controls are absent", async ({ page }, testInfo) => {
+  await expect(page.getByRole("textbox", { name: "メッセージ" })).toBeHidden();
+  await expect(page.getByRole("link", { name: /通常/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /通常/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "まちの動き" })).toBeVisible();
+  await expect(page.locator(".map-frame")).toHaveAttribute("data-map-ready", "true");
+  await page.screenshot({ path: testInfo.outputPath("minimized-desktop.png") });
+  const date = page.getByLabel("表示日", { exact: true });
+  await date.fill("2026-06-12");
+  await expect(page.getByRole("alert")).toContainText("この日のデータはありません");
+  await expect(date).toHaveValue("2026-06-13");
+});
+
+test("clearing a conversation keeps the panel open and the committed time, and the next history is empty", async ({ page }) => {
+  await openChat(page);
+  const field = page.getByRole("textbox", { name: "メッセージ" });
+  const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
+  await send(page, "13時のグラフを見せて");
+  await expect(clock).toHaveValue("13");
+  await field.fill("富山駅周辺のランキング");
+  await expect(page.locator(".msg-preview")).toBeVisible();
+  await page.getByRole("button", { name: /クリア/ }).click();
+  await expect(field).toBeVisible();
+  await expect(field).toHaveValue("");
+  await expect(page.locator(".msg-welcome")).toBeVisible();
+  await expect(page.locator(".msg-preview")).toHaveCount(0);
+  await expect(page.locator(".msg-turn")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "元に戻す", exact: true })).toHaveCount(0);
+  await expect(clock).toHaveValue("13");
+  const request = page.waitForRequest((req) => req.method() === "POST" && req.url() === origin + "/conversation" && req.postDataJSON().phase === "submit");
+  await send(page, "14時のグラフを見せて");
+  expect((await request).postDataJSON().history).toEqual([]);
+});
+
+test("clearing during a delayed answer ignores the stale response", async ({ page }) => {
+  await openChat(page);
+  const field = page.getByRole("textbox", { name: "メッセージ" });
+  const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
+  const { release, waiting, completed } = await delayAnswer(page, "12時のグラフを見せて");
+  try {
+    await field.fill("12時のグラフを見せて");
+    await field.press("Enter");
+    await waiting;
+    await page.getByRole("button", { name: /クリア/ }).click();
+  } finally {
+    release();
+  }
+  await completed;
+  await expect(page.locator(".msg-turn")).toHaveCount(0);
+  await expect(field).toHaveValue("");
+  await expect(clock).toHaveValue("11");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("conversation service failures preserve committed conditions and manual controls work", async ({ page }) => {
+  await openChat(page);
   await send(page, "13時のグラフを見せて");
   const field = page.getByRole("textbox", { name: "メッセージ" });
   const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
@@ -157,7 +227,9 @@ test("conversation service failures preserve committed conditions and manual con
     await expect(clock).toHaveValue("13");
     await expect(field).toHaveValue("14時のグラフを見せて");
     await expect(page.locator(".msg-turn")).toHaveCount(1);
-    await expect(page.getByRole("link", { name: "通常のPULSE/TRAMへ戻る" })).toHaveAttribute("href", "?copilot=map");
+    await expect(page.getByRole("button", { name: "条件を開く" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /通常/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /通常/ })).toHaveCount(0);
     await page.unroute(origin + "/conversation");
   }
   await page.getByRole("button", { name: "条件", exact: true }).click();
@@ -168,6 +240,7 @@ test("conversation service failures preserve committed conditions and manual con
 });
 
 test("a single end time completes a pending interval without changing the places or attribute", async ({ page }) => {
+  await openChat(page);
   const clock = page.locator(".simple-time input");
   await expect(await send(page, "富山駅と総曲輪の30代を12時から合計で比較")).toContainText("何時台まで");
   await expect(clock).toHaveValue("11");
@@ -178,6 +251,7 @@ test("a single end time completes a pending interval without changing the places
 });
 
 test("a vague time or ambiguous referent asks only for the missing condition", async ({ page }) => {
+  await openChat(page);
   const clock = page.locator(".simple-time input");
   await expect(await send(page, "中央通りの30代を昼過ぎに")).toContainText("何時台");
   await expect(clock).toHaveValue("11");
@@ -193,11 +267,13 @@ test("a vague time or ambiguous referent asks only for the missing condition", a
 });
 
 test("observed zeros count, while a missing hour invalidates the whole interval", async ({ page }) => {
+  await openChat(page);
   await expect(await send(page, "中央通りの40代を12〜14時台の合計で")).toContainText("延べ通過数は0件");
   await expect(await send(page, "12〜15時台の合計で")).toContainText("未計測の値はゼロに含めていません");
 });
 
 test("an older observation and an issued forecast stay distinct on the map and in follow-ups", async ({ page }) => {
+  await openChat(page);
   const date = page.getByLabel("表示日", { exact: true });
   async function selectDate(text) {
     const field = page.getByRole("textbox", { name: "メッセージ" });
@@ -233,4 +309,24 @@ test("an older observation and an issued forecast stay distinct on the map and i
   await expect(source).toHaveValue("observed");
   await date.fill("2025-04-01");
   await expect(page.locator('[data-location="20"]')).toHaveAccessibleName(/77$/);
+});
+
+test("the city profile follows the selected location and radius without losing the chat", async ({ page }, info) => {
+  await openChat(page);
+  await send(page, "中央通りの13時を前週と比較");
+  await page.getByRole("button", { name: "都市プロファイル" }).click();
+  await expect(page.getByRole("textbox", { name: "メッセージ" })).toBeHidden();
+  const profile = page.getByRole("complementary", { name: "都市プロファイル" });
+  await expect(profile.getByRole("combobox", { name: "観測地点" })).toHaveValue("20");
+  await expect(profile).toContainText("120 件");
+  await expect(profile).toContainText("250 件");
+  await profile.getByRole("button", { name: "500m" }).click();
+  await expect(profile).toContainText("500 件");
+  await expect(page.locator(".map-frame")).toHaveAttribute("data-ring", "on");
+  await page.screenshot({ path: info.outputPath("city-profile.png") });
+  await page.keyboard.press("Escape");
+  await expect(profile).toBeHidden();
+  await expect(page.locator(".map-frame")).toHaveAttribute("data-ring", "off");
+  await openChat(page);
+  await expect(page.locator(".msg-turn")).toContainText("20件多かった");
 });

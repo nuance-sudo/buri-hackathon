@@ -67,6 +67,7 @@ async function run() {
     const page = await browser.newPage({ viewport: { width: 1360, height: 850 }, serviceWorkers: "block", timezoneId: "Asia/Tokyo" });
     page.setDefaultTimeout(60000);
     await loadConversation(page, origin);
+    await page.getByRole("button", { name: "まちの動き" }).click();
     const field = page.getByRole("textbox", { name: "メッセージ" });
     await field.waitFor({ state: "visible", timeout: 60000 });
     const response = phase => page.waitForResponse(res => res.url() === origin + "/conversation" &&
