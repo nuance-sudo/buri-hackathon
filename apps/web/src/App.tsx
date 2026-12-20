@@ -7,6 +7,7 @@ import type {
 } from "../../../src/contracts/models.js";
 import type { ForecastResponse } from "../../../src/contracts/forecast.js";
 import { isIsoDate } from "../../../src/contracts/dates.js";
+import { firstObservationHour } from "../../../src/conversation/time.js";
 import { ForecastPanel, ForecastMapTitle } from "./forecast/ForecastView.js";
 import type { ForecastLayer } from "./forecast/ForecastView.js";
 import { forecastAreas } from "./forecast/areas.js";
@@ -100,8 +101,12 @@ export function App() {
     return counts?.result ? withCameraReadings(published, counts.result.items) : published;
   }, [published, sites, counts?.result]);
   const daily = observedOnly || age !== null ? undefined : forecastDay;
-  const playback = usePlayback(fixedHour, daily ? 0 : first, reducedMotion);
-  const { hour, seek } = playback;
+  const minHour = firstObservationHour(date);
+  const observationFirst = minHour || first;
+  const requiredFirst: 0 | 5 = daily ? 0 : minHour;
+  const playback = usePlayback(Math.max(requiredFirst, fixedHour), daily ? 0 : observationFirst, reducedMotion);
+  const { seek } = playback;
+  const hour = Math.max(requiredFirst, playback.hour);
   const model = daily?.models[0];
   const mapMode = daily && layer === "error" ? "difference" : daily && mode === "difference" ? "pulse" : mode;
   const chooseLayer = (value: ForecastLayer) => {
@@ -277,8 +282,9 @@ export function App() {
     if (site) setFocusPoint({ center: [site.longitude, site.latitude], zoom: 17.5, drawer });
   };
   useEffect(() => {
-    if (hour < 5) setFirst(0);
-  }, [hour]);
+    if (playback.hour < requiredFirst) seek(requiredFirst);
+    else if (playback.hour < 5 && minHour === 0) setFirst(0);
+  }, [playback.hour, requiredFirst, minHour]);
 
   useEffect(() => {
     if (playback.mode === "playing") setAsking(false);
@@ -460,13 +466,13 @@ export function App() {
               const restore = controls.current?.showPair([primary, other]);
               playback.setMode("paused");
               setSelectedAge(group);
-              seek(nextHour);
+              seek(Math.max(requiredFirst, nextHour));
               return () => { restore?.(); setSelectedAge(age); seek(hour); };
             }} />}
       </div>}
       {simple ? <section className="simple-time" aria-label="地図の時間操作">
         <PlaybackControls />
-        <input type="range" min={0} max={23} aria-label="地図の時刻" value={hour}
+        <input type="range" min={observationFirst} max={23} aria-label="地図の時刻" value={hour}
           aria-valuetext={hour + "時台"} onChange={e => {
             playback.setMode("paused"); setAsking(false); seek(Number(e.target.value));
           }} />
@@ -475,9 +481,9 @@ export function App() {
         }}><Icon name="trend" /> 2地点を比較</button>
       </section> : daily && target ? <ForecastTimeline name={target.name} coverage={target.coverage?.[hour]}
         predictions={target.predictions} observations={target.observations} hour={hour} onHour={seek} />
-      : <Timeline ageLabel={ageLabel} sites={sites} slots={slots} weather={weather?.result?.items} hour={hour} first={first} setHour={seek}
+      : <Timeline ageLabel={ageLabel} sites={sites} slots={slots} weather={weather?.result?.items} hour={hour} first={observationFirst} setHour={seek}
         tram={{ feed: tramFeed, network, stops, reference: tramReference }}
-        setFirst={(value) => { setFirst(value); if (hour < value) seek(value); }} />}
+        setFirst={minHour === 0 ? (value) => { setFirst(value); if (hour < value) seek(value); } : undefined} />}
       {drawer && primary && <Drawer tab={tab} chooseTab={setTab} close={() => setDrawer(false)} site={primary} other={other} sites={sites}
         attributes={dayMode === "date" && (tab !== "compare" || compareObserved) ? attributes : undefined} events={activeEvents} colored={!!crowd}
         chooseWindow={(start, end) => {

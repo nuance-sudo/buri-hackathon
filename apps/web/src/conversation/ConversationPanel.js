@@ -2,7 +2,8 @@ import * as React from "react";
 import { usePreviewAuth, VERSION_CHANGED } from "../api/client.js";
 import { shiftDate } from "../../../../src/conversation/calendar.js";
 import { labels } from "./snapshot.js";
-import { createConversation } from "./conversation.js";
+import { firstObservationHour } from "../../../../src/conversation/time.js";
+import { createConversation, observationWindow } from "./conversation.js";
 import { assertPlan, resolveTurn } from "./decision.js";
 
 const PREVIEW_DEBOUNCE_MS = 220;
@@ -33,7 +34,7 @@ export function ConversationPanel({
     age,
     view: "home",
     all: false,
-    from: 0,
+    from: firstObservationHour(date),
     to: 23,
     metric: "hour",
   }));
@@ -48,6 +49,8 @@ export function ConversationPanel({
   const pending = !!request;
   // A draft drives only the panel. Markers, camera and playback follow committed state.
   const state = request && !request.issue ? request.task : committed;
+  const first = firstObservationHour(state.date);
+  const hours = Array.from({ length: 24 - first }, (_, i) => first + i);
   const field = useRef(null),
     body = useRef(null),
     composing = useRef(false),
@@ -95,7 +98,6 @@ export function ConversationPanel({
     read,
     pool,
     order,
-    hours,
     planMap,
     compareDays,
     peak,
@@ -327,7 +329,7 @@ export function ConversationPanel({
       if (pending || error) finish();
     }
     if (!open && (hour !== committed.hour || date !== committed.date || forecast !== committed.forecast || age !== committed.age)) {
-      set({ ...initialCommitted, places: pair, date, forecast, hour, age });
+      set({ ...initialCommitted, places: pair, date, from: firstObservationHour(date), forecast, hour, age });
       finish();
     }
   }, [open, hour, date, forecast, age]);
@@ -376,7 +378,7 @@ export function ConversationPanel({
     change({
       hour: t,
       metric: "hour",
-      ...(t < state.from || t > state.to ? { from: 0, to: 23 } : {}),
+      ...(t < state.from || t > state.to ? { from: first, to: 23 } : {}),
       view: view === "help" ? "when" : view,
     });
   }
@@ -395,7 +397,7 @@ export function ConversationPanel({
     await loadForMap(async signal => {
       await data.ensure(date, signal);
       const age = forecast || !days.get(date).hasAttributes ? null : committed.age;
-      return { ...committed, date, forecast, age, view: hasAreas(committed) ? "compare" : "when" };
+      return { ...committed, ...observationWindow(committed, date), date, forecast, age, view: hasAreas(committed) ? "compare" : "when" };
     });
   }
   async function loadForMap(load) {
@@ -558,10 +560,10 @@ export function ConversationPanel({
     return h(
       "div",
       { className: "lp-time" },
-      btn("−", () => seek(t - 1), "", undefined, { disabled: !t, "aria-label": "1時間前" }),
+      btn("−", () => seek(t - 1), "", undefined, { disabled: t <= first, "aria-label": "1時間前" }),
       h("input", {
         type: "range",
-        min: 0,
+        min: first,
         max: 23,
         value: t,
         onChange: (e) => seek(+e.target.value),
@@ -574,7 +576,8 @@ export function ConversationPanel({
   function plot() {
     const series = places.map((p) => hours.map((i) => read(state, p, i)));
     const max = Math.max(1, ...series.flat().filter((v) => v != null));
-    const x = (i) => 8 + i * 14,
+    const step = 338 / hours.length;
+    const x = (i) => (i - first + 0.5) * step,
       y = (v) => 77 - (v * 65) / max;
     const options = hours.filter((i) => i >= state.from && i <= state.to);
     const maxTime = peak(state);
@@ -582,7 +585,7 @@ export function ConversationPanel({
       "div",
       { className: "lp-plot" },
       row(
-        h("b", null, state.from === 0 && state.to === 23 ? "時間別推移" : state.from + "〜" + state.to + "時台"),
+        h("b", null, state.from === first && state.to === 23 ? "時間別推移" : state.from + "〜" + state.to + "時台"),
         maxTime !== undefined &&
           btn((places.length === 2 ? "合計" : "") + "ピーク " + maxTime + "時 ↗", () => seek(maxTime), "lp-peaktime"),
       ),
@@ -595,9 +598,9 @@ export function ConversationPanel({
           [12, 44, 77].map((i) =>
             h("path", { d: "M0 " + i + "H338", stroke: "#dce3ef", strokeDasharray: "3 4", key: i }),
           ),
-          options.length < 24 &&
-            h("rect", { x: x(state.from) - 7, width: 14 * options.length, y: 4, height: 74, fill: "#155df908" }),
-          h("rect", { x: x(t) - 7, y: 3, width: 14, height: 76, rx: 4, fill: "#155df91d" }),
+          options.length < hours.length &&
+            h("rect", { x: x(state.from) - step / 2, width: step * options.length, y: 4, height: 74, fill: "#155df908" }),
+          h("rect", { x: x(t) - step / 2, y: 3, width: step, height: 76, rx: 4, fill: "#155df91d" }),
           series.map((values, i) =>
             h(
               "g",
@@ -608,14 +611,14 @@ export function ConversationPanel({
                 strokeWidth: 2,
                 strokeLinejoin: "round",
                 d: values
-                  .map((v, j) => (v === null ? "" : (values[j - 1] == null ? "M" : "L") + x(j) + " " + y(v)))
+                  .map((v, j) => (v === null ? "" : (values[j - 1] == null ? "M" : "L") + x(hours[j]) + " " + y(v)))
                   .join(" "),
               }),
-              values[t] != null &&
-                h("circle", { cx: x(t), cy: y(values[t]), r: 4, stroke: "#ffffff", strokeWidth: 1.5 }),
+              values[t - first] != null &&
+                h("circle", { cx: x(t), cy: y(values[t - first]), r: 4, stroke: "#ffffff", strokeWidth: 1.5 }),
             ),
           ),
-          [0, 6, 12, 18, 23].map((i) =>
+          (first ? [5, 9, 14, 19, 23] : [0, 6, 12, 18, 23]).map((i) =>
             h("text", { key: i, x: x(i), y: 94, fontSize: 10, textAnchor: "middle", fill: "#566582" }, i + "時"),
           ),
         ),
@@ -625,7 +628,7 @@ export function ConversationPanel({
           hours.map((i) =>
             btn("", () => seek(i), "", undefined, {
               key: i,
-              title: i + "時  " + series.map((a) => fmt(a[i])).join(" / ") + " 件",
+              title: i + "時  " + series.map((a) => fmt(a[i - first])).join(" / ") + " 件",
               "aria-label": i + "時台を表示",
             }),
           ),
@@ -636,7 +639,7 @@ export function ConversationPanel({
   }
   function calendar() {
     const ranges = [
-      [0, 23, "終日"],
+      [first, 23, "終日"],
       [6, 10, "朝"],
       [11, 15, "昼"],
       [16, 18, "夕方"],
@@ -665,7 +668,7 @@ export function ConversationPanel({
       null,
       label("実測と予測 ・ 画面上部の日付でも選べます"),
       dateButtons(),
-      label("集計する時間帯（終了時台を含む）"),
+      label(`観測時間 ${first}時〜24時（終了時台を含む）`),
       pills(
         ranges.map(([a, b, z], i) => [i, z]),
         (i) => {

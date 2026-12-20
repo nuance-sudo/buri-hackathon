@@ -5,7 +5,7 @@ const origin = process.env.LOOP_ANALYTICS_URL;
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin ?? "")) throw new Error("Use make verify");
 test.use({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
 
-test.beforeEach(async ({ page }, info) => loadConversation(page, origin, { usual: info.tags.includes("@usual") }));
+test.beforeEach(async ({ page }, info) => loadConversation(page, origin, { usual: info.tags.includes("@usual"), fullDay: info.tags.includes("@fullDay") }));
 
 async function openChat(page) {
   await page.getByRole("button", { name: "まちの動き" }).click();
@@ -40,6 +40,23 @@ async function send(page, text, tool) {
   await expect(response.locator(".msg-user")).toHaveText(text);
   return response.locator(".msg-answer");
 }
+
+test("camera hours run from 05:00 through the 23:00 slot", { tag: "@fullDay" }, async ({ page }, info) => {
+  const clock = page.locator(".simple-time input");
+  await expect(clock).toHaveAttribute("min", "5");
+  await expect(clock).toHaveAttribute("max", "23");
+  await clock.press("End");
+  await expect(clock).toHaveValue("23");
+  await openChat(page);
+  await expect(await send(page, "富山駅の4時台")).toContainText("5時〜24時");
+  await expect(clock).toHaveValue("23");
+  await expect(await send(page, "富山駅と総曲輪を5時から24時までの合計で比較")).toContainText("5〜23時台");
+  await expect(clock).toHaveValue("5");
+  await page.getByRole("button", { name: "条件", exact: true }).click();
+  await expect(page.getByLabel("開始時刻").locator("option")).toHaveCount(19);
+  await expect(page.getByLabel("終了時刻")).toHaveValue("23");
+  await page.screenshot({ path: info.outputPath("camera-hours.png") });
+});
 
 test("a draft leaves the map fixed, then time comparison and analysis use the same observations", async ({ page }) => {
   await openChat(page);
@@ -193,7 +210,7 @@ test("clearing a conversation keeps the panel open and restores the initial map 
   expect(input.history).toEqual([]);
   expect(input.base).toEqual({
     view: "home", places: ["17", "20"], date: "2026-06-13", forecast: false, hour: 11,
-    age: null, from: 0, to: 23, metric: "hour", area: null, all: false, zoom: 0,
+    age: null, from: 5, to: 23, metric: "hour", area: null, all: false, zoom: 0,
   });
 });
 

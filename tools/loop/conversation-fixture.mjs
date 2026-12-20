@@ -2,7 +2,7 @@ const current = "2026-06-13",
   previous = "2026-06-06";
 const observed = ["2025-04-01", previous, current];
 
-export async function loadConversation(page, origin, { usual = false } = {}) {
+export async function loadConversation(page, origin, { usual = false, fullDay = false } = {}) {
   // Synthetic coordinates, totals and classifications. No live data or external tiles.
   const sites = Array.from({ length: 27 }, (_, i) => ({
     locationId: String(i + 1).padStart(2, "0"),
@@ -20,6 +20,7 @@ export async function loadConversation(page, origin, { usual = false } = {}) {
     [previous]: [14, 14, 14, 14, 15],
     [current]: [16, 16, 16, 16, 16],
   };
+  const hours = fullDay ? Array.from({ length: 19 }, (_, i) => i + 5) : [11, 12, 13, 14];
   const venue = { ...sites[16], locationId: "event", displayName: "Synthetic venue" };
   const events = [
     {
@@ -51,8 +52,8 @@ export async function loadConversation(page, origin, { usual = false } = {}) {
     const dates = observed.filter((day) => day >= from && day <= to);
     const place = searchParams.get("locationId");
     const reads = dates.flatMap((date) => sites.filter((site) => !place || site.locationId === place).flatMap((site) =>
-      [11, 12, 13, 14].map((hour) => {
-        const age = site.locationId === "09" ? [3, 5, 12, 8][hour - 11] : 6;
+      hours.map((hour) => {
+        const age = site.locationId === "09" ? [3, 5, 12, 8][hour - 11] ?? 6 : 6;
         return {
           observedDateJst: date,
           hourJst: hour,

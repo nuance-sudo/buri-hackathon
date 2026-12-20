@@ -79,12 +79,12 @@ test("draws MapLibre offline and updates time, missing states, profiles and both
   await frame.locator(".basemap-menu summary").click();
   await expect(frame.locator(".basemap-options button")).toHaveText(["3D街並み", "航空写真"]);
   await frame.locator(".basemap-menu summary").click();
-  await page.getByRole("button", { name: "00–23時" }).click();
-  await expect(time).toHaveAttribute("min", "0");
+  await expect(page.getByRole("button", { name: "00–23時" })).toHaveCount(0);
+  await expect(time).toHaveAttribute("min", "5");
   const clock = page.locator(".playback-clock");
   const speed = page.getByLabel("再生速度（選択範囲の一周時間）");
   await expect(clock).toHaveText("11:00:00");
-  await expect(speed.locator("option:checked")).toHaveText("1周 120分");
+  await expect(speed.locator("option:checked")).toHaveText("1周 95分");
   await speed.selectOption("30");
   await page.getByRole("button", { name: "再生", exact: true }).click();
   await expect(clock).not.toHaveText("11:00:00");
