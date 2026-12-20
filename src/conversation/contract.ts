@@ -2,7 +2,7 @@ import { z } from "zod";
 
 const hour = z.int().min(0).max(23);
 const place = z.string().regex(/^(0[1-9]|1[0-9]|2[0-7])$/);
-const cards = ["find", "compare", "when", "filter", "chart", "rank", "weather", "event", "tram", "map"] as const;
+const cards = ["find", "compare", "when", "filter", "chart", "rank", "weather", "event", "usual", "tram", "map"] as const;
 export const decision = z.enum([...cards, "analysis", "clarify"]);
 export type Decision = z.infer<typeof decision>;
 
@@ -20,7 +20,8 @@ export const selection = z.strictObject({
   area: z.enum(["1", "2"]).nullable(),
   all: z.boolean(),
   zoom: z.int().min(-1).max(1),
-}).refine(p => p.from <= p.to && (p.metric === "hour" || (p.hour >= p.from && p.hour <= p.to)));
+}).refine(p => p.view !== "usual" || (!p.forecast && p.metric !== "peak"))
+  .refine(p => p.from <= p.to && (p.metric === "hour" || (p.hour >= p.from && p.hour <= p.to)));
 
 export type Selection = z.infer<typeof selection>;
 export const operations = {
@@ -73,7 +74,8 @@ export function reconcile(t: Turn, choice: Decision): Decision {
   const view = t.candidate.view;
   if (view === "home" || view === "help") return "clarify";
   if (view === "compare" && t.candidate.areaIds) return view;
-  if (choice === view) return choice;
+  // A usual-day comparison already has a complete, deterministic read operation.
+  if (view === "usual" || choice === view) return view;
   if (choice === "analysis" && !["map", "find"].includes(view)) return "analysis";
   // These cards share the same summary and time plot. Keep explicit axes (e.g. week vs week).
   if (["when", "filter", "compare"].includes(view) && choice === "chart") return choice;

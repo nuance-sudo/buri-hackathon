@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { selection, turn, response, type Turn } from "../src/conversation/contract.js";
+import { selection, turn, response, reconcile, type Turn } from "../src/conversation/contract.js";
 import { readTime } from "../src/conversation/time.js";
 import { decisionRequest, parseDecision, parseAgent, agentRequest, limitCalls } from "../src/conversation/models.js";
 import { createServer } from "node:http";
@@ -17,15 +17,24 @@ const signal = new AbortController().signal;
 const intent = { view: "compare", time: "range", aggregation: "sum" };
 
 describe("time evidence", () => {
-  it.each(["１２時から１４時台", "12〜14時台", "正午から午後二時まで", "12:00〜14:00", "午後1時から2時台"])("%s is inclusive", text => {
-    expect(readTime(text, 11)).toEqual({ kind: "range", from: text.startsWith("午後1") ? 13 : 12, to: 14 });
+  it.each([
+    ["１２時から１４時台", 12, 14], ["12〜14時台", 12, 14], ["午後1時から2時台", 13, 14],
+    ["11時から16時台まで", 11, 16], ["11時から16時まで", 11, 15],
+    ["正午から午後二時まで", 12, 13], ["12:00〜14:00", 12, 13],
+  ])("%s resolves to the inclusive observation slots", (text, from, to) => {
+    expect(readTime(text, 11)).toEqual({ kind: "range", from, to });
+  });
+  it.each(["12時から12時まで", "15時から12時まで", "12:00〜12:00"])("%s is empty or reversed", text => {
+    expect(readTime(text, 11).kind).toBe("ask");
   });
   it.each(["昼過ぎ", "0時から", "13時半", "15時〜12時", "25時", "14時と15時と16時", "2時間前"])("%s needs clarification", text => {
     expect(readTime(text, 1).kind).toBe("ask");
   });
   it("fills just the missing boundary and leaves new questions independent", () => {
-    expect(readTime("午後二時まで", 11, "12時から")).toEqual({ kind: "range", from: 12, to: 14 });
-    expect(readTime("0時", 11, "14時まで")).toEqual({ kind: "range", from: 0, to: 14 });
+    expect(readTime("午後二時台まで", 11, "12時から")).toEqual({ kind: "range", from: 12, to: 14 });
+    expect(readTime("午後二時まで", 11, "12時から")).toEqual({ kind: "range", from: 12, to: 13 });
+    expect(readTime("0時", 11, "14時台まで")).toEqual({ kind: "range", from: 0, to: 14 });
+    expect(readTime("0時", 11, "14時まで")).toEqual({ kind: "range", from: 0, to: 13 });
     expect(readTime("9時まで", 11, "12時から").kind).toBe("ask");
     expect(readTime("14時のグラフ", 11, "12時から")).toEqual({ kind: "hour", hour: 14 });
   });
@@ -88,7 +97,7 @@ describe("map decisions", () => {
     expect(turn.safeParse({ ...best, previous: "合成地点の比較" }).success).toBe(false);
   });
   it("accepts a completed range while preserving a previously requested mean", async () => {
-    const t = { ...sample, text: "14時まで", history: ["富山駅と総曲輪を12時から平均で比較"],
+    const t = { ...sample, text: "14時台まで", history: ["富山駅と総曲輪を12時から平均で比較"],
       candidate: { ...sample.candidate, metric: "mean" as const } };
     const models = { decide: async () => ({ ...intent, time: "hour" }), analyze: vi.fn() };
     expect(await routeTurn(t, signal, models)).toEqual({ provider: "decisions", choice: "compare" });
@@ -166,4 +175,22 @@ it("only accepts same-origin local JSON and hides provider errors", async () => 
   } finally {
     server.close();
   }
+});
+
+describe("usual weekdays", () => {
+  const candidate = selection.parse({ ...base, view: "usual", places: ["17"] });
+  const request = { ...sample, candidate, text: "普段の土曜日の平均" };
+  it.each(["compare", "event", "analysis", "usual"] as const)("preserves the comparison and sum for %s", async view => {
+    const models = { decide: async () => ({ view, time: "inherit", aggregation: "mean" }), analyze: vi.fn() };
+    const result = await routeTurn(request, signal, models);
+    expect(reconcile(request, result.choice)).toBe("usual");
+    expect(result).not.toHaveProperty("metric");
+    expect(models.analyze).not.toHaveBeenCalled();
+  });
+  it("rejects a forecast, a peak, or an unsolicited usual-day display", () => {
+    expect(selection.safeParse({ ...candidate, forecast: true }).success).toBe(false);
+    expect(selection.safeParse({ ...candidate, metric: "peak" }).success).toBe(false);
+    expect(reconcile(sample, "usual")).toBe("compare");
+    expect(reconcile(request, "clarify")).toBe("clarify");
+  });
 });

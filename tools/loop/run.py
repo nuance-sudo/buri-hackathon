@@ -92,8 +92,8 @@ def run_step(name, command, artifact, env, cwd=HERE):
     try:
         result = subprocess.run(
             command, cwd=cwd, env=env, stdout=subprocess.PIPE,
-            # Ten WebGL tests run serially on the CPU renderer. Keep the per-test limits.
-            stderr=subprocess.STDOUT, timeout=360 if name == "playwright" else 180, check=False,
+            # The map tests run serially on the CPU renderer. Keep the per-test limits.
+            stderr=subprocess.STDOUT, timeout=540 if name == "playwright" else 180, check=False,
         )
         code, output = result.returncode, result.stdout
     except subprocess.TimeoutExpired as exc:

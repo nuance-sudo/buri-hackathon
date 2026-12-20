@@ -62,6 +62,7 @@ export function ConversationPanel({
     rank: "順位",
     weather: "天気",
     event: "前週比",
+    usual: "普段と比較",
     tram: "電停",
   };
   const titles = {
@@ -74,6 +75,7 @@ export function ConversationPanel({
     rank: "通過数ランキング",
     weather: "天気と通過数",
     event: "前週との比較",
+    usual: "普段との比較",
     tram: "最寄りの電停",
     map: "地図の表示範囲",
     help: "どれを調べますか？",
@@ -107,6 +109,7 @@ export function ConversationPanel({
     fallback,
     concise,
     areaAnswer,
+    usualAnswer,
     tramData,
   } = createConversation(data, pair, log);
   function metricPicker() {
@@ -114,7 +117,7 @@ export function ConversationPanel({
       "div",
       { className: "calc-picker" },
       pills(
-        Object.entries(metricName).filter(([key]) => !hasAreas(state) || key !== "peak"),
+        Object.entries(metricName).filter(([key]) => (!hasAreas(state) && view !== "usual") || key !== "peak"),
         (metric) => {
           const patch = { metric };
           if (metric === "peak") patch.hour = peak(state) ?? state.hour;
@@ -130,7 +133,7 @@ export function ConversationPanel({
             (state.to - state.from + 1) +
             "時間" +
             (state.metric === "sum" ? "合計" : "平均") +
-            (hasAreas(state) ? "" : " ・ グラフを押すと時刻別に戻ります。"),
+            (hasAreas(state) || view === "usual" ? "" : " ・ グラフを押すと時刻別に戻ります。"),
         ),
       state.metric === "peak" &&
         hint(span(state) + "の有効な時間から" + (places.length > 1 ? "2地点合計" : "通過数") + "が最大の時刻を表示。"),
@@ -181,7 +184,13 @@ export function ConversationPanel({
       ctrl.signal.throwIfAborted();
       const resolved = await resolveTurn({ auth, text, base: committed, log, req, phase, signal: ctrl.signal });
       if (ctrl.signal.aborted) return;
-      if (!resolved.issue) assertPlan(resolved.task, sites);
+      if (!resolved.issue) {
+        assertPlan(resolved.task, sites);
+        if (phase === "submit" && resolved.task.view === "usual") {
+          await data.ensureUsual(resolved.task.date, ctrl.signal);
+          ctrl.signal.throwIfAborted();
+        }
+      }
       setProvider(resolved.provider);
       if (phase === "preview") setRequest(resolved);
       else commit(text, resolved);
@@ -208,10 +217,10 @@ export function ConversationPanel({
     const pl = req.task;
     // Only call the local analysis adapter on a submitted fallback, never on a keystroke.
     const answer =
-      req.mode === "agent"
-        ? fallback(req, committed)
-        : !req.issue && hasAreas(pl)
-          ? areaAnswer(pl)
+      !req.issue && (hasAreas(pl) || pl.view === "usual")
+        ? (hasAreas(pl) ? areaAnswer(pl) : usualAnswer(pl))
+        : req.mode === "agent"
+          ? fallback(req, committed)
           : { body: concise(pl) };
     if (pl.forecast && !req.issue) {
       const model = data.predictions.get(pl.date)?.models[0];
@@ -383,14 +392,19 @@ export function ConversationPanel({
       setError("この日のデータはありません。別の日を選んでください。");
       return;
     }
+    await loadForMap(async signal => {
+      await data.ensure(date, signal);
+      const age = forecast || !days.get(date).hasAttributes ? null : committed.age;
+      return { ...committed, date, forecast, age, view: hasAreas(committed) ? "compare" : "when" };
+    });
+  }
+  async function loadForMap(load) {
     const ctrl = new AbortController();
     activeCtrl.current = ctrl;
     setBusy("submit");
     try {
-      await data.ensure(date, ctrl.signal);
-      if (ctrl.signal.aborted) return;
-      const age = forecast || !days.get(date).hasAttributes ? null : committed.age;
-      update({ ...committed, date, forecast, age, view: hasAreas(committed) ? "compare" : "when" });
+      const next = await load(ctrl.signal);
+      if (!ctrl.signal.aborted) update(next);
     } catch (err) {
       if (!ctrl.signal.aborted) {
         if (!open) onOpen();
@@ -406,11 +420,22 @@ export function ConversationPanel({
     day: chooseDay,
     escape,
   };
-  function tab(v) {
+  async function tab(v) {
+    if (v === "usual" && state.forecast) return;
     const next = { ...state, view: v, zoom: 0, all: false, areaIds: undefined, blocked: null };
     if (v === "compare") next.places = pairFor(places);
-    if (v === "tram") next.metric = "hour";
-    update(next);
+    if (v === "tram" || (v === "usual" && next.metric === "peak")) next.metric = "hour";
+    if (v !== "usual") {
+      update(next);
+      return;
+    }
+    abortPending();
+    setError(null);
+    setRequest(null);
+    await loadForMap(async signal => {
+      await data.ensureUsual(state.date, signal);
+      return next;
+    });
   }
   const btn = (text, fn, cls = "", on, props = {}) =>
     h("button", { type: "button", className: cls, onClick: fn, "aria-pressed": on, ...props }, text);
@@ -758,6 +783,24 @@ export function ConversationPanel({
   function pickVenue() {
     openPlan("会場最寄りを前週と比較", { ...state, view: "event", places: [byId("17")], all: false, areaIds: undefined });
   }
+  function usualControls() {
+    return h(
+      "div",
+      { className: "calc-picker" },
+      label(span(state) + "の表示"),
+      pills(
+        [
+          ["sum", "合計"],
+          ["mean", "1時間あたり"],
+        ],
+        (metric) => {
+          if (metric === state.metric) return;
+          change({ metric, hour: Math.min(state.to, Math.max(state.from, t)) });
+        },
+        state.metric,
+      ),
+    );
+  }
   function train() {
     const info = tramData(state);
     return h(
@@ -932,10 +975,12 @@ export function ConversationPanel({
   }
   function component(live) {
     if (view === "home" || view === "map" || view === "help" || hasAreas(state)) return null;
+    if (view === "usual" && (live || !rangeMode(state))) return null;
     let card;
     if (view === "rank") card = ranking();
     else if (view === "tram") card = train();
     else if (view === "event") card = festival();
+    else if (view === "usual") card = usualControls();
     else if (view === "weather") card = h(React.Fragment, null, weather(), times());
     else if (view === "find") card = finder();
     else if (live && view === "filter") card = attrs();
@@ -973,7 +1018,9 @@ export function ConversationPanel({
       h(
         "div",
         { className: "lp-prompts" },
-        Object.entries(tabs).map(([v, n]) => btn(n, () => tab(v), "", view === v, { key: v })),
+        Object.entries(tabs).map(([v, n]) =>
+          btn(n, () => tab(v), "", view === v, { key: v, disabled: v === "usual" && state.forecast }),
+        ),
       ),
       !hasAreas(state) && label("観測地点"),
       !hasAreas(state) && places.map(selector),

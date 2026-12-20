@@ -129,3 +129,9 @@ it("never treats two forecasts as a comparison against an observed baseline", ()
   expect(r("6/10と6/17の予測の比較").issue).toBeTruthy();
   expect(r("6/14の実測").issue).toBeTruthy();
 });
+
+it("keeps the selected date for the last four occurrences", () => {
+  const older = { date: "2026-06-06", forecast: false };
+  expect(r("直近4回の土曜日の平均", older)).toMatchObject(older);
+  expect(r("直近の実測", older)).toMatchObject(base);
+});

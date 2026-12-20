@@ -18,13 +18,13 @@ export function readTime(text: string, current: number, pending?: string): Time 
     .replace(/(?:\d{4}[-/])?\d{1,2}\/\d{1,2}|\d{4}-\d{1,2}-\d{1,2}/g, "日")
     .replace(/\s/g, "")
     .replace(/[〇一二三四五六七八九十]+(?=時(?!間))/g, n => String(japaneseHour(n)))
-    .replaceAll("正午", "12時").replace(/(\d+):00(?!\d)/g, "$1時")
-    .replace(/(\d+)(?=[~〜−-]\d+時)/g, "$1時");
+    .replaceAll("正午", "12時")
+    .replace(/(?<![\d:])(\d+)(?=[~〜−-]\d+(?:時|:00))/g, "$1時");
   const ask = (question: string): Time => ({ kind: "ask", question });
-  if (/時半|時\d+分|\d+:\d+|時過ぎ|時前後|昼過ぎ|昼を.*過ぎ|昼すぎ|頃|ごろ|少し前|少し後/.test(q))
+  if (/時半|時\d+分|\d+:(?!00(?!\d))\d+|時過ぎ|時前後|昼過ぎ|昼を.*過ぎ|昼すぎ|頃|ごろ|少し前|少し後/.test(q))
     return ask("1時間単位で集計します。何時台を見ますか？");
   const shift = q.match(/(\d+)時間(後|前)/);
-  const matches = [...q.matchAll(/(午前|午後)?(\d+)時(?!間)(台)?/g)];
+  const matches = [...q.matchAll(/(午前|午後)?(\d+)(時(?!間)|:00)(台)?/g)];
   if (!matches.length) {
     if (shift || /次の時間|前の時間/.test(q)) {
       const hour = current + (shift ? Number(shift[1]) * (shift[2] === "後" ? 1 : -1) : q.includes("次") ? 1 : -1);
@@ -44,6 +44,10 @@ export function readTime(text: string, current: number, pending?: string): Time 
   if (!values.every(h => Number.isInteger(h) && h >= 0 && h <= 23)) return ask("時刻は0〜23時で指定してください。");
   const [from, to] = values;
   const after = q.slice(matches[0].index! + matches[0][0].length);
+  // An end written as "まで" (without 台) or as ":00" excludes that hour.
+  const exclusive = (i: number) => !matches[i][4] &&
+    (matches[i][3] === ":00" || q.slice(matches[i].index! + matches[i][0].length).startsWith("まで"));
+  const inclusiveEnd = (i: number) => values[i] - (exclusive(i) ? 1 : 0);
   if (values.length === 1) {
     // Only a bare reply can complete an outstanding boundary. A new request
     // such as "14時のグラフ" is independent of the unfinished interval.
@@ -51,7 +55,7 @@ export function readTime(text: string, current: number, pending?: string): Time 
       const prior = readTime(pending, current);
       if (prior.kind === "ask") {
         const start = prior.from ?? from;
-        const end = prior.to ?? from;
+        const end = prior.to ?? inclusiveEnd(0);
         if ((prior.from !== undefined && !after.startsWith("から")) ||
             (prior.to !== undefined && !after.startsWith("まで"))) {
           if (end < start) return ask("同じ日の範囲で、開始と終了を指定してください。");
@@ -60,15 +64,16 @@ export function readTime(text: string, current: number, pending?: string): Time 
       }
     }
     if (after.startsWith("まで"))
-      return { kind: "ask", question: "何時台から集計しますか？", to: from };
+      return { kind: "ask", question: "何時台から集計しますか？", to: inclusiveEnd(0) };
     if (/^(から|以降|〜|~)/.test(after))
       return { kind: "ask", question: "何時台まで集計しますか？", from };
     return { kind: "hour", hour: from };
   }
   if (values.length !== 2) return ask("比較する時刻を2つに絞ってください。");
   if (/^(?:~|〜|から|−|-)/.test(after)) {
-    if (to < from) return ask("同じ日の範囲で、開始と終了を指定してください。");
-    return { kind: "range", from, to };
+    const end = inclusiveEnd(1);
+    if (end < from) return ask("同じ日の範囲で、開始と終了を指定してください。");
+    return { kind: "range", from, to: end };
   }
   if (from !== to && /^(?:と|か|、|,|vs|・|より)/i.test(after) && !/合計|平均/.test(q))
     return { kind: "pair", slots: [from, to] };
