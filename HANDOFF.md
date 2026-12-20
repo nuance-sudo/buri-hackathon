@@ -22,7 +22,7 @@
 
 - **配信データ**　[#29](https://github.com/nuance-sudo/buri-hackathon/issues/29) の過年度分を含め、12 月 15 日の配備時点で 2023-02-25〜2026-12-14 の 1,389 日分を確認。12 月 6〜13 日の過去検証と、14 日の前日発行版（Mini）を区別する。台帳と固定版から専用 Lambda が[毎朝 08:40 に日次版を更新](docs/aws-preview.md#毎朝の人流更新)する。再配備で `dailyBucket` を省くと自動更新が解除される。
 - **配備済みの画面と API**　[PR 92](https://github.com/nuance-sudo/buri-hackathon/pull/92) の月別人流を 12 月 15 日に API → 画面の順に配備した。ログイン後に 11 月と 12 月の間で日付を 5 回表示し、地図の人流取得は 2 回だった。配信版の変更時は月別キャッシュを破棄する。切り戻しは画面が先。
-- **復旧確認**　[#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で東京の一時環境を使って合成入力を 2 回集計し、破損版の拒否と切り戻しを確認して撤収した。実測版はローカルで現行 → 旧版 → 現行を確認。稼働中の実測版の切り戻しと会場端末での全回線切断・復帰は未確認。
+- **復旧確認**　[#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で東京の一時環境を使って合成入力を 2 回集計し、破損版の拒否と切り戻しを確認して撤収した。実測版はローカルで現行 → 旧版 → 現行を確認。稼働中の実測版の切り戻しは未確認。
 
 ## 次に進める作業
 
@@ -31,9 +31,9 @@
 | 優先度 | Issue | 次の確認 |
 | --- | --- | --- |
 | P0 | [#75](https://github.com/nuance-sudo/buri-hackathon/issues/75) → [#76](https://github.com/nuance-sudo/buri-hackathon/issues/76) | 次の催事で案内係をどこに何時に置くか、商店街や主催者の判断基準を確認する。開催日と普段の通過数・属性別構成比を比較し、分類率と欠測を示す。 |
-| P1・日程あり | [#15](https://github.com/nuance-sudo/buri-hackathon/issues/15) | 12/27 の中間報告に向けて公開条件と照合済みの件数を確認。1/9 の展示は富山駅と総曲輪の人流と電車の予定本数を見比べる 1 分デモを軸に、[通信断の再演](docs/aws-rehearsal.md)を行う。 |
+| P1・日程あり | [#15](https://github.com/nuance-sudo/buri-hackathon/issues/15) | 12/27 の中間報告に向けて公開条件と照合済みの件数を確認。1/9 の展示に向けて、富山駅と総曲輪の人流と電車の予定本数を見比べる [1 分デモ](docs/aws-rehearsal.md#1-分の操作例)を会場端末で確認する。 |
 | P1 | [#30](https://github.com/nuance-sudo/buri-hackathon/issues/30)・[#31](https://github.com/nuance-sudo/buri-hackathon/issues/31) → [#26](https://github.com/nuance-sudo/buri-hackathon/issues/26) | 予報、ダイヤ、行事、休日の版を発行時点で結合し、将来の情報が混ざらないことを確認。[#77](https://github.com/nuance-sudo/buri-hackathon/issues/77) は [#76](https://github.com/nuance-sudo/buri-hackathon/issues/76) の品質判定を使う。 |
-| P1 | [#35](https://github.com/nuance-sudo/buri-hackathon/issues/35)・[#12](https://github.com/nuance-sudo/buri-hackathon/issues/12) | 前日発行版の精度推移を確認。読み取り専用 AI は固定応答で数値・出典と画面の一致を試す。 |
+| P1 | [#35](https://github.com/nuance-sudo/buri-hackathon/issues/35)・[#12](https://github.com/nuance-sudo/buri-hackathon/issues/12) | 前日発行版の精度推移を確認。[会話地図](docs/conversation.md#チーム版での4問連続試験)をチーム版の初期画面に変更し、最新・過去の実測と発行済みの予測に対応。試験枠は Decisions 1,000回、Nova 2 Lite 200回。前週比較・増減率・試食15個・グラフまで実接続で確認した。試験枠の期限は 2026-12-21 08:43（日本時間）。 |
 | P2 | [#96](https://github.com/nuance-sudo/buri-hackathon/issues/96) | [東京での実行記録](docs/aws-analytics-real-data.md#東京での実行記録)。[毎朝 09:10 の分析](docs/aws-analytics-real-data.md#日次分析の運用)は 27 地点の直近 11 日間を再集計する。観測日上限は 1/9、起動は 1/12 まで。気象の不足とイベントの収録範囲に注意。 |
 | P2・P3 | [#81](https://github.com/nuance-sudo/buri-hackathon/issues/81)・[#36](https://github.com/nuance-sudo/buri-hackathon/issues/36)・[#50](https://github.com/nuance-sudo/buri-hackathon/issues/50)・[#34](https://github.com/nuance-sudo/buri-hackathon/issues/34)・[#38](https://github.com/nuance-sudo/buri-hackathon/issues/38) | 建物の高さ確認、空間推計、用語定義の効果、悪天候時の人流、国道交通量は個別に管理。 |
 

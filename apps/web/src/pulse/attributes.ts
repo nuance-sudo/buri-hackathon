@@ -17,8 +17,8 @@ const pinLabels: Partial<Record<Day["status"], string>> = {
 };
 
 export function ageSlots(rows: readonly PedestrianCount[], date: string, sites: readonly Location[], age: number | null) {
-  return new Map(Array.from(ageHours(rows, date, sites), ([key, day]) => [key, {
-    value: age === null ? day.total : day.counts?.[age] ?? null, quality: pinLabels[day.status] ?? status(day),
+  return new Map(Array.from(ageHours(rows, date, sites, age !== null && age >= 8 ? "sex" : "age"), ([key, day]) => [key, {
+    value: age === null ? day.total : day.counts?.[age >= 8 ? age - 8 : age] ?? null, quality: pinLabels[day.status] ?? status(day),
   }]));
 }
 

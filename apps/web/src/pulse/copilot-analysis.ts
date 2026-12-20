@@ -35,7 +35,7 @@ export function comparePassages(pair: SitePair, slots: Slots, current: number, a
   } };
 }
 
-export function compareStops(pair: SitePair, access: readonly TramAccess[], stops: readonly Location[],
+export function compareStops(pair: readonly Location[], access: readonly TramAccess[], stops: readonly Location[],
   feed: TramFeed, hour: number, source: string): Answer | undefined {
   const rows: Answer["rows"] = [];
   for (const site of pair) {

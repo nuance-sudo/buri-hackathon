@@ -1,0 +1,1207 @@
+import * as React from "react";
+import { usePreviewAuth, VERSION_CHANGED } from "../api/client.js";
+import { shiftDate } from "../../../../src/conversation/calendar.js";
+import { labels } from "./snapshot.js";
+import { createConversation } from "./conversation.js";
+import { assertPlan, resolveTurn } from "./decision.js";
+
+const PREVIEW_DEBOUNCE_MS = 220;
+
+export function ConversationPanel({
+  data,
+  open,
+  started,
+  pair,
+  date,
+  forecast = false,
+  hour,
+  age,
+  move: dispatch,
+  bridge,
+  camera,
+  onClose,
+  onShowMap,
+}) {
+  const auth = usePreviewAuth();
+  const h = React.createElement,
+    { useRef, useState } = React;
+  const { sites, festival: demoEvent, calendar: index, days } = data;
+  const [committed, set] = useState(() => ({
+    places: pair,
+    date, forecast,
+    hour,
+    age,
+    view: "home",
+    all: false,
+    from: 0,
+    to: 23,
+    metric: "hour",
+  }));
+  const [draft, write] = useState(""),
+    [log, logSet] = useState([]),
+    [history, showHistory] = useState(false);
+  const [request, setRequest] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const [provider, setProvider] = useState("");
+  const [error, setError] = useState(null);
+  const pending = !!request;
+  // A draft drives only the panel. Markers, camera and playback follow committed state.
+  const state = request && !request.issue ? request.task : committed;
+  const field = useRef(null),
+    body = useRef(null),
+    composing = useRef(false),
+    debounceTimer = useRef(null),
+    activeCtrl = useRef(null),
+    initTimer = useRef(null);
+  const tabs = {
+    find: "地点",
+    compare: "比較",
+    when: "日時",
+    filter: "属性",
+    chart: "推移",
+    rank: "順位",
+    weather: "天気",
+    event: "前週比",
+    tram: "電停",
+  };
+  const titles = {
+    home: "2地点の通過数",
+    find: "地点を選択",
+    compare: "2地点を比較",
+    when: "日付と時間帯",
+    filter: "属性で絞り込み",
+    chart: "時間別の通過数",
+    rank: "通過数ランキング",
+    weather: "天気と通過数",
+    event: "前週との比較",
+    tram: "最寄りの電停",
+    map: "地図の表示範囲",
+    help: "どれを調べますか？",
+  };
+  const {
+    delta,
+    signed,
+    name,
+    fmt,
+    day,
+    byId,
+    rangeMode,
+    metricName,
+    span,
+    timeLabel,
+    units,
+    read,
+    pool,
+    order,
+    hours,
+    planMap,
+    compareDays,
+    peak,
+    normalize,
+    candidates,
+    pairFor,
+    condition,
+    siteNames,
+    prepare,
+    route,
+    fallback,
+    concise,
+    tramData,
+  } = createConversation(data, pair, log);
+  function metricPicker() {
+    return h(
+      "div",
+      { className: "calc-picker" },
+      pills(
+        Object.entries(metricName),
+        (metric) => {
+          const patch = { metric };
+          if (metric === "peak") patch.hour = peak(state) ?? state.hour;
+          if (metric === "sum" || metric === "mean") patch.hour = Math.min(state.to, Math.max(state.from, t));
+          change(patch);
+        },
+        state.metric,
+      ),
+      rangeMode(state) &&
+        hint(
+          span(state) +
+            "の" +
+            (state.to - state.from + 1) +
+            "時間" +
+            (state.metric === "sum" ? "合計" : "平均") +
+            " ・ グラフを押すと時刻別に戻ります。",
+        ),
+      state.metric === "peak" &&
+        hint(span(state) + "の有効な時間から" + (places.length > 1 ? "2地点合計" : "通過数") + "が最大の時刻を表示。"),
+    );
+  }
+  const move = (pl, frame, cam) => {
+    assertPlan(pl, sites);
+    clearTimeout(initTimer.current);
+    dispatch(pl, frame, cam, planMap(pl));
+  };
+  const view = state.view,
+    places = state.places,
+    ranked = order(state);
+  const previewFrame = (pl) =>
+    pl.all
+      ? sites
+      : pl.view === "rank"
+        ? order(pl).slice(0, 5)
+        : pl.view === "event" && pl.date === demoEvent?.session.dateJst && pl.places.some((p) => p.locationId === "17")
+          ? [...pl.places, demoEvent.venue]
+          : pl.places;
+  const frameKey = (pl) =>
+    previewFrame(pl)
+      .map((p) => p.locationId)
+      .join(",") +
+    "#" +
+    (pl.zoom || 0);
+  const samePlan = (a, b) =>
+    a.date === b.date &&
+    !!a.forecast === !!b.forecast &&
+    a.hour === b.hour &&
+    a.age === b.age &&
+    a.view === b.view &&
+    a.all === b.all &&
+    a.from === b.from &&
+    a.to === b.to &&
+    a.metric === b.metric &&
+    (a.area ?? null) === (b.area ?? null) &&
+    a.places.length === b.places.length &&
+    a.places.every((p, i) => p.locationId === b.places[i]?.locationId);
+  const formatError = (err) => err?.message === VERSION_CHANGED ? VERSION_CHANGED : err?.name === "TrialEnded"
+    ? "AIの利用期間または回数の上限に達しました。「条件」から地図を操作できます。"
+    : err?.name === "TimeoutError"
+    ? "応答に時間がかかっています。地図を保ったまま、もう一度お試しください。"
+    : "回答を確認できませんでした。地図と会話はそのままです。";
+  function abortPending() {
+    clearTimeout(debounceTimer.current);
+    debounceTimer.current = null;
+    activeCtrl.current?.abort();
+    activeCtrl.current = null;
+    setBusy(null);
+  }
+  const last = log.at(-1);
+  const undoIndex = log.findLastIndex((item) => item.mapOp);
+  async function resolve(text, phase) {
+    abortPending();
+    const ctrl = new AbortController();
+    activeCtrl.current = ctrl;
+    setBusy(phase);
+    try {
+      const req = await route(text, committed, ctrl.signal);
+      ctrl.signal.throwIfAborted();
+      const resolved = await resolveTurn({ auth, text, base: committed, log, req, phase, signal: ctrl.signal });
+      if (ctrl.signal.aborted) return;
+      if (!resolved.issue) assertPlan(resolved.task, sites);
+      setProvider(resolved.provider);
+      if (phase === "preview") setRequest(resolved);
+      else commit(text, resolved);
+    } catch (err) {
+      if (!ctrl.signal.aborted) setError(formatError(err));
+    } finally {
+      if (activeCtrl.current === ctrl) {
+        activeCtrl.current = null;
+        setBusy(null);
+      }
+    }
+  }
+  function viaText(text, isComposing = false) {
+    abortPending();
+    write(text);
+    showHistory(false);
+    setError(null);
+    setRequest(null);
+    if (!text.trim() || composing.current || isComposing) return;
+    debounceTimer.current = setTimeout(() => resolve(text, "preview"), auth ? 700 : PREVIEW_DEBOUNCE_MS);
+  }
+  function commit(text, req, manual = false) {
+    if (!text.trim()) return;
+    if (/^(元に戻|取り消|ひとつ戻)/.test(normalize(text))) {
+      undoIndex >= 0 ? undo() : cancel();
+      return;
+    }
+    const origin = { state: committed, cam: camera() },
+      pl = req.task;
+    // Only call the local analysis adapter on a submitted fallback, never on a keystroke.
+    const answer = req.mode === "agent" ? fallback(req, origin.state) : { body: concise(pl) };
+    if (pl.forecast && !req.issue) {
+      const model = data.predictions.get(pl.date)?.models[0];
+      answer.refs = [pl.date + " の人流予測（実測ではありません）" +
+        (model ? " ・ " + model.label + " ・ 発行 " + model.issuedAt : ""), ...(answer.refs ?? [])];
+    }
+    const issue = req.issue || answer.issue;
+    const dest = answer.mapState || pl;
+    const result = issue ? committed : { ...dest, zoom: 0 };
+    if (!issue) {
+      if (!dest.zoom && frameKey(dest) === frameKey(committed) && dest.view !== "map") move(dest);
+      else mapTo(dest, origin.cam);
+    }
+    const mapOp =
+      !issue &&
+      !req.clarify &&
+      result.view !== "help" &&
+      (Boolean(dest.zoom) || dest.view === "map" || !samePlan(result, origin.state));
+    const resume =
+      req.issue === "notice" || (req.issue === "limit" && ["path", "future"].includes(pl.blocked))
+        ? { ...pl, blocked: null }
+        : null;
+    const item = {
+      ...origin,
+      query: text.trim(),
+      result,
+      answer,
+      mode: req.mode,
+      issue,
+      manual,
+      mapOp,
+      resume,
+      clarify: req.clarify,
+    };
+    logSet((old) =>
+      manual && old.at(-1)?.manual
+        ? [
+            ...old.slice(0, -1),
+            {
+              ...item,
+              state: old.at(-1).state,
+              cam: old.at(-1).cam,
+              mapOp: old.at(-1).mapOp || item.mapOp,
+            },
+          ]
+        : [...old, item],
+    );
+    set(result);
+    finish();
+  }
+  function submit(text = draft) {
+    if (!text.trim()) return;
+    abortPending();
+    showHistory(false);
+    setError(null);
+    setRequest(null);
+    if (text !== draft) write(text);
+    if (/^(元に戻|取り消|ひとつ戻)/.test(normalize(text))) {
+      undoIndex >= 0 ? undo() : cancel();
+      return;
+    }
+    void resolve(text, "submit");
+    if (window.matchMedia("(max-width:790px)").matches) field.current?.blur();
+    else field.current?.focus({ preventScroll: true });
+  }
+  function update(pl, notice = "") {
+    abortPending();
+    const task = prepare({ ...pl, blocked: null });
+    const query = pending && draft ? draft : titles[task.view] + "　" + condition(task);
+    try {
+      commit(
+        query,
+        { task, issue: notice ? "notice" : null, notice, mode: notice ? "agent" : "component", q: normalize(query) },
+        !pending,
+      );
+    } catch (err) {
+      setError(formatError(err));
+    }
+  }
+  function change(patch) {
+    update({ ...state, ...patch, view: patch.view ?? (state.view === "home" ? "chart" : state.view) });
+  }
+  function openPlan(text, pl) {
+    abortPending();
+    try {
+      commit(text, { task: prepare(pl), mode: "component", q: normalize(text) }, true);
+    } catch (err) {
+      setError(formatError(err));
+    }
+  }
+  function mapTo(pl, cam) {
+    const zoom = pl.zoom && cam ? { center: cam.center, zoom: cam.zoom + pl.zoom } : null;
+    move(pl, previewFrame(pl), zoom);
+  }
+  React.useEffect(() => {
+    if (!open) return;
+    const map = document.querySelector(".observation-map");
+    const nodes = [],
+      view = committed.view;
+    const labelPlaces = view === "rank" ? order(committed).slice(0, 5) : committed.places;
+    const mark = () => {
+      if (!committed.all)
+        labelPlaces.forEach((p, i) => {
+          const pin = map?.querySelector('[data-location="' + p.locationId + '"]');
+          if (pin instanceof HTMLElement) {
+            pin.dataset.lp = view === "rank" ? String(i + 1) : i ? "B" : "A";
+            nodes.push(pin);
+          }
+        });
+    };
+    mark();
+    const retry = nodes.length === 0 ? setTimeout(mark, 350) : null;
+    return () => {
+      clearTimeout(retry);
+      nodes.forEach((pin) => delete pin.dataset.lp);
+    };
+  }, [open, committed]);
+  React.useEffect(() => {
+    if (!open || started.current) return;
+    started.current = true;
+    initTimer.current = setTimeout(() => {
+      if (!field.current?.value && !activeCtrl.current) move(committed, committed.places);
+    }, 160);
+    return () => clearTimeout(initTimer.current);
+  }, [open]);
+  React.useEffect(() => () => {
+    clearTimeout(debounceTimer.current);
+    activeCtrl.current?.abort();
+  }, []);
+  React.useEffect(() => {
+    if (!open) {
+      abortPending();
+      if (pending || error) finish();
+    }
+    if (!open && (hour !== committed.hour || date !== committed.date || forecast !== committed.forecast || age !== committed.age)) {
+      set({
+        places: pair,
+        date, forecast,
+        hour,
+        age,
+        view: "home",
+        all: false,
+        from: 0,
+        to: 23,
+        metric: "hour",
+      });
+      finish();
+    }
+  }, [open, hour, date, forecast, age]);
+  function finish() {
+    setRequest(null);
+    setError(null);
+    write("");
+    showHistory(false);
+    body.current?.scrollTo(0, 0);
+  }
+  function cancel() {
+    abortPending();
+    finish();
+  }
+  function cancelPending() {
+    abortPending();
+    setRequest(null);
+    setError(null);
+  }
+  function undo() {
+    abortPending();
+    if (undoIndex < 0) return;
+    const target = log[undoIndex];
+    try {
+      move(target.state, null, target.cam);
+    } catch (err) {
+      setError(formatError(err));
+      return;
+    }
+    set(target.state);
+    logSet(log.slice(0, undoIndex));
+    finish();
+  }
+  function escape() {
+    if (history) {
+      showHistory(false);
+      return true;
+    }
+    if (pending || activeCtrl.current || debounceTimer.current) {
+      cancel();
+      return true;
+    }
+    return false;
+  }
+  function seek(t) {
+    change({
+      hour: t,
+      metric: "hour",
+      ...(t < state.from || t > state.to ? { from: 0, to: 23 } : {}),
+      view: view === "help" ? "when" : view,
+    });
+  }
+  function pick(p) {
+    if (p) change({ places: [p], view: "chart", all: false, zoom: 0 });
+  }
+  async function chooseDay(date, forecast = !index.observed.has(date)) {
+    abortPending();
+    setError(null);
+    setRequest(null);
+    if (!(forecast ? index.predicted : index.observed).has(date)) {
+      setError("この日のデータはありません。別の日を選んでください。");
+      return;
+    }
+    const ctrl = new AbortController();
+    activeCtrl.current = ctrl;
+    setBusy("submit");
+    try {
+      await data.ensure(date, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      const age = forecast || !days.get(date).hasAttributes ? null : committed.age;
+      update({ ...committed, date, forecast, age, view: "when" });
+    } catch (err) {
+      if (!ctrl.signal.aborted) setError(formatError(err));
+    } finally {
+      if (activeCtrl.current === ctrl) abortPending();
+    }
+  }
+  bridge.current = {
+    pick: (id) => pick(byId(id)),
+    seek,
+    day: chooseDay,
+    escape,
+  };
+  function tab(v) {
+    const next = { ...state, view: v, zoom: 0, all: false, blocked: null };
+    if (v === "compare") next.places = pairFor(places);
+    if (v === "tram") next.metric = "hour";
+    update(next);
+  }
+  const btn = (text, fn, cls = "", on, props = {}) =>
+    h("button", { type: "button", className: cls, onClick: fn, "aria-pressed": on, ...props }, text);
+  const row = (...elements) => h("div", { className: "lp-row" }, ...elements);
+  const label = (text) => h("div", { className: "lp-label" }, text);
+  const hint = (text) => h("div", { className: "lp-hint" }, text);
+  const badge = (i) => h("i", { className: "lp-badge b" + i }, view === "rank" ? String(i + 1) : i ? "B" : "A");
+  const pills = (items, fn, selected) =>
+    h(
+      "div",
+      { className: "lp-options" },
+      items.map(([v, title]) => btn(title, () => fn(v), "", selected === v, { key: String(v) })),
+    );
+  const dateButtons = () => h("div", { className: "lp-options" },
+    btn("最新の実測", () => chooseDay(index.latest, false), "", !state.forecast && state.date === index.latest),
+    index.observed.has(shiftDate(state.date, -7)) &&
+      btn("前週 " + day(shiftDate(state.date, -7)), () => chooseDay(shiftDate(state.date, -7), false)),
+    index.observed.has("2026-06-13") && btn("6/13の収録例", () => chooseDay("2026-06-13", false)),
+    index.predicted.size > 0 && h("select", { "aria-label": "発行済みの予測", value: state.forecast ? state.date : "",
+      onChange: e => e.target.value && chooseDay(e.target.value, true) },
+      h("option", { value: "", disabled: true }, "予測日を選ぶ"),
+      [...index.predicted].map(d => h("option", { key: d, value: d }, d + " 予測"))));
+  const attrs = () => !state.forecast && days.get(state.date).hasAttributes
+    ? pills([[null, "全体"], ...labels.map((v, i) => [i, v])], (age) => change({ age }), state.age)
+    : hint("この収録版では全体の通過数を確認できます。");
+  const selector = (p, i) =>
+    h(
+      "div",
+      { className: "lp-select", key: i },
+      badge(i),
+      h(
+        "select",
+        {
+          "aria-label": i ? "比較地点B" : "観測地点A",
+          value: p.locationId,
+          onChange: (/** @type {React.ChangeEvent<HTMLSelectElement>} */ e) => {
+            const next = places.slice();
+            next[i] = byId(e.target.value);
+            change({ places: next });
+          },
+        },
+        sites.map((s) =>
+          h("option", { key: s.locationId, value: s.locationId, disabled: s === places[1 - i] }, s.displayName),
+        ),
+      ),
+      places.length === 2 &&
+        btn("×", () => pick(places[1 - i]), "lp-x", undefined, { "aria-label": name(p) + "を外す" }),
+    );
+  function finder() {
+    const options = candidates(draft || last?.query || "");
+    return h(
+      "div",
+      null,
+      label(options.length ? "候補を選んで地図を拡大" : "観測地点を選択"),
+      h(
+        "div",
+        { className: "lp-stack" },
+        (options.length ? options : sites)
+          .slice(0, pending ? 3 : 6)
+          .map((p) =>
+            btn(
+              h(
+                React.Fragment,
+                null,
+                h("span", null, p.displayName),
+                h("strong", null, fmt(read(state, p)) + " " + units(state)),
+              ),
+              () => pick(p),
+              "lp-place",
+              places.includes(p),
+              { key: p.locationId },
+            ),
+          ),
+      ),
+      label("すべての地点から選ぶ"),
+      selector(places[0], 0),
+    );
+  }
+  const t = state.hour,
+    values = places.map((p) => read(state, p)),
+    missing = values.includes(null);
+  function summary() {
+    const max = Math.max(1, ...values.filter((n) => n !== null));
+    return h(
+      "div",
+      { className: "lp-values" },
+      places.map((p, i) =>
+        h(
+          "div",
+          { className: "lp-value b" + i, key: p.locationId, title: p.displayName },
+          badge(i),
+          h("span", null, name(p)),
+          h("strong", null, fmt(values[i]), h("small", null, " " + units(state))),
+          h("div", { className: "lp-gauge" }, h("i", { style: { width: (100 * values[i]) / max + "%" } })),
+        ),
+      ),
+      missing
+        ? h(
+            "div",
+            { className: "lp-note" },
+            "この条件に有効な値がありません。",
+            btn("全体で見る", () => change({ age: null })),
+          )
+        : values.length === 2 &&
+            h(
+              "div",
+              { className: "lp-delta" },
+              values[0] === values[1]
+                ? "2地点は同数"
+                : name(places[+(values[1] > values[0])]) +
+                    "が " +
+                    fmt(Math.abs(delta(values[1], values[0]))) +
+                    " " +
+                    units(state) +
+                    "多い",
+            ),
+    );
+  }
+  function times() {
+    return h(
+      "div",
+      { className: "lp-time" },
+      btn("−", () => seek(t - 1), "", undefined, { disabled: !t, "aria-label": "1時間前" }),
+      h("input", {
+        type: "range",
+        min: 0,
+        max: 23,
+        value: t,
+        onChange: (e) => seek(+e.target.value),
+        "aria-label": "プレビューの時刻",
+      }),
+      h("b", null, t + "時台"),
+      btn("＋", () => seek(t + 1), "", undefined, { disabled: t === 23, "aria-label": "1時間後" }),
+    );
+  }
+  function plot() {
+    const series = places.map((p) => hours.map((i) => read(state, p, i)));
+    const max = Math.max(1, ...series.flat().filter((v) => v != null));
+    const x = (i) => 8 + i * 14,
+      y = (v) => 77 - (v * 65) / max;
+    const options = hours.filter((i) => i >= state.from && i <= state.to);
+    const maxTime = peak(state);
+    return h(
+      "div",
+      { className: "lp-plot" },
+      row(
+        h("b", null, state.from === 0 && state.to === 23 ? "時間別推移" : state.from + "〜" + state.to + "時台"),
+        maxTime !== undefined &&
+          btn((places.length === 2 ? "合計" : "") + "ピーク " + maxTime + "時 ↗", () => seek(maxTime), "lp-peaktime"),
+      ),
+      h(
+        "div",
+        { className: "lp-graph" },
+        h(
+          "svg",
+          { viewBox: "0 0 338 100", "aria-hidden": true },
+          [12, 44, 77].map((i) =>
+            h("path", { d: "M0 " + i + "H338", stroke: "#dce3ef", strokeDasharray: "3 4", key: i }),
+          ),
+          options.length < 24 &&
+            h("rect", { x: x(state.from) - 7, width: 14 * options.length, y: 4, height: 74, fill: "#155df908" }),
+          h("rect", { x: x(t) - 7, y: 3, width: 14, height: 76, rx: 4, fill: "#155df91d" }),
+          series.map((values, i) =>
+            h(
+              "g",
+              { key: i, fill: i ? "#e9701b" : "#175ef4" },
+              h("path", {
+                fill: "none",
+                stroke: i ? "#e9701b" : "#175ef4",
+                strokeWidth: 2,
+                strokeLinejoin: "round",
+                d: values
+                  .map((v, j) => (v === null ? "" : (values[j - 1] == null ? "M" : "L") + x(j) + " " + y(v)))
+                  .join(" "),
+              }),
+              values[t] != null &&
+                h("circle", { cx: x(t), cy: y(values[t]), r: 4, stroke: "#ffffff", strokeWidth: 1.5 }),
+            ),
+          ),
+          [0, 6, 12, 18, 23].map((i) =>
+            h("text", { key: i, x: x(i), y: 94, fontSize: 10, textAnchor: "middle", fill: "#566582" }, i + "時"),
+          ),
+        ),
+        h(
+          "div",
+          { className: "lp-hit" },
+          hours.map((i) =>
+            btn("", () => seek(i), "", undefined, {
+              key: i,
+              title: i + "時  " + series.map((a) => fmt(a[i])).join(" / ") + " 件",
+              "aria-label": i + "時台を表示",
+            }),
+          ),
+        ),
+      ),
+      times(),
+    );
+  }
+  function calendar() {
+    const ranges = [
+      [0, 23, "終日"],
+      [6, 10, "朝"],
+      [11, 15, "昼"],
+      [16, 18, "夕方"],
+      [19, 23, "夜"],
+    ];
+    const limit = (v, start) =>
+      h(
+        "select",
+        {
+          value: v,
+          "aria-label": start ? "開始時刻" : "終了時刻",
+          onChange: (/** @type {React.ChangeEvent<HTMLSelectElement>} */ e) => {
+            const n = +e.target.value;
+            change({
+              metric: rangeMode(state) ? state.metric : "sum",
+              ...(start
+                ? { from: n, to: Math.max(n, state.to), hour: n }
+                : { to: n, from: Math.min(n, state.from), hour: n }),
+            });
+          },
+        },
+        hours.map((i) => h("option", { value: i, key: i }, i + "時台")),
+      );
+    return h(
+      "div",
+      null,
+      label("実測と予測 ・ 画面上部の日付でも選べます"),
+      dateButtons(),
+      label("集計する時間帯（終了時台を含む）"),
+      pills(
+        ranges.map(([a, b, z], i) => [i, z]),
+        (i) => {
+          const [from, to] = ranges[i];
+          change({ from, to, hour: from, metric: "sum" });
+        },
+        ranges.findIndex(([a, b]) => a === state.from && b === state.to),
+      ),
+      row(
+        limit(state.from, true),
+        "〜",
+        limit(state.to, false),
+        btn("ピークへ", () => seek(peak(state)), "", undefined, { disabled: peak(state) == null }),
+      ),
+    );
+  }
+  function ranking() {
+    return h(
+      "div",
+      null,
+      pills(
+        [
+          [null, "全地点"],
+          ["1", "富山駅周辺"],
+          ["2", "総曲輪・西町"],
+        ],
+        (area) => change({ area }),
+        state.area ?? null,
+      ),
+      times(),
+      label(
+        "上位" +
+          Math.min(5, ranked.length) +
+          "地点を地図に表示 ・ 有効 " +
+          ranked.length +
+          " / " +
+          pool(state).length +
+          " 地点",
+      ),
+      ranked.slice(0, 5).map((p, i) =>
+        h(
+          "div",
+          { key: p.locationId, className: "lp-rank" },
+          btn(
+            h(
+              React.Fragment,
+              null,
+              h("b", null, i + 1),
+              h("span", { title: p.displayName }, name(p)),
+              h("strong", null, fmt(read(state, p)) + " " + units(state)),
+              h("i", { style: { width: (read(state, p) / Math.max(1, read(state, ranked[0]))) * 96 + "%" } }),
+            ),
+            () => pick(p),
+            "lp-rankbtn",
+          ),
+        ),
+      ),
+      hint("地点を押すと、その場所の時間別推移を表示します。"),
+    );
+  }
+  function weather() {
+    const cells = [
+      ["気温", "air_temperature_c", "℃"],
+      ["降水量", "precipitation_mm", "mm"],
+      ["日照時間", "sunshine_hours", "h"],
+    ];
+    return h(
+      "div",
+      null,
+      dateButtons(),
+      label(t + "時の気象"),
+      h(
+        "div",
+        { className: "lp-metrics" },
+        cells.map(([title, k, u]) => {
+          const v = days.get(state.date).weather.find((m) => m.hourJst === t && m.metricKey === k)?.value;
+          return h("div", { key: k }, title, h("b", null, v == null ? "—" : v + " " + u));
+        }),
+      ),
+      hint("富山地方気象台 ・ スライダーで観測時刻を切り替えられます。"),
+    );
+  }
+  function festival() {
+    const nearby = places.some((p) => p.locationId === "17");
+    const showFestival = demoEvent?.session.dateJst === state.date;
+    const prior = shiftDate(state.date, -7);
+    return h(
+      "div",
+      { className: "lp-fest" },
+      h("strong", null, showFestival ? demoEvent.event.eventName : state.date + " と前週の実測"),
+      showFestival && hint(demoEvent.venue.displayName + " ・ 6/13 10:30–16:00"),
+      hint("選択地点の前週比較 ・ " + timeLabel(state)),
+      places.map((p) => {
+        const { before, now, diff } = compareDays(state, p);
+        return h(
+          "div",
+          { key: p.locationId },
+          label(name(p) + (diff == null ? "　比較不可" : "　当日 − 前週　" + signed(diff) + " " + units(state))),
+          pills(
+            [
+              [prior, day(prior) + " 実測　" + fmt(before)],
+              [state.date, day(state.date) + (state.forecast ? " 予測　" : " 実測　") + fmt(now)],
+            ],
+            (date) => chooseDay(date, date === state.date && state.forecast),
+            state.date,
+          ),
+        );
+      }),
+      showFestival && hint("催し以外の影響も含みます。"),
+      showFestival && !nearby && btn("会場最寄りの総曲輪フェリオへ", () => pickVenue()),
+      showFestival && (rangeMode(state) ? state.from < 11 || state.to > 15 : t < 11 || t > 15) &&
+        btn("開催中の11〜15時台を集計", () => change({ hour: 11, from: 11, to: 15, metric: "sum" })),
+    );
+  }
+  function pickVenue() {
+    openPlan("会場最寄りを前週と比較", { ...state, view: "event", places: [byId("17")] });
+  }
+  function train() {
+    const info = tramData(state);
+    return h(
+      "div",
+      null,
+      info?.rows.map(([p, result]) => h("div", { className: "lp-station", key: p }, p, h("strong", null, result))),
+      hint(info?.note || "電停の情報はありません。"),
+      times(),
+    );
+  }
+  const endRef = useRef(null);
+  const initial = log.length === 0 && !pending;
+  const lastActive = last && !pending && !last.issue && last.result === state;
+  const preview = pending && request;
+  const panelTitle = (pl) =>
+    pl.view === "rank"
+      ? "通過数ランキング"
+      : pl.view === "map"
+        ? "地図操作"
+        : pl.view === "find"
+          ? "地点候補"
+          : pl.view === "filter"
+            ? "属性別の通過数"
+            : pl.view === "when"
+              ? "日時別の通過数"
+              : titles[pl.view];
+  React.useLayoutEffect(() => {
+    if (!open) return;
+    const scroller = body.current;
+    if (history) {
+      scroller.scrollTop = 0;
+      return;
+    }
+    const node = endRef.current;
+    if (node)
+      scroller.scrollTop = Math.min(scroller.scrollHeight - scroller.clientHeight, Math.max(0, node.offsetTop - 12));
+    else scroller.scrollTop = scroller.scrollHeight;
+  }, [open, log, !!pending, request?.mode, request?.issue, view, history]);
+  React.useLayoutEffect(() => {
+    if (!field.current) return;
+    const f = field.current;
+    f.style.height = "auto";
+    f.style.height = Math.min(92, Math.max(34, f.scrollHeight)) + "px";
+  }, [draft]);
+  function setMapHour(item, hour) {
+    abortPending();
+    const result = { ...item.result, hour };
+    try {
+      move(result);
+    } catch (err) {
+      setError(formatError(err));
+      return;
+    }
+    set(result);
+    setError(null);
+    logSet((old) => [...old.slice(0, -1), { ...item, result, mapOp: true }]);
+  }
+  function componentEvidence(pl) {
+    const target = pl.view === "rank" ? order(pl).slice(0, 5) : pl.places;
+    const refs = [pl.date + " ・ " + timeLabel(pl) + "（" + units(pl) + "）"];
+    if (pl.view === "tram") {
+      refs.push("富山地方鉄道 市内電車 GTFS。直線距離（m）と発車予定（本）を表示し、乗降実績は含みません。");
+    } else {
+      refs.push("富山市 AI カメラの延べ通過数です。同じ人の往復も数えるため、来店人数は分かりません。");
+      if (rangeMode(pl)) refs.push("終了時台を含み、欠測のある地点は集計から除きます。");
+      if (pl.view === "weather") refs.push("気象庁 富山地方気象台の時別観測値");
+      if (pl.view === "event") refs.push(pl.date + " と前週 " + shiftDate(pl.date, -7) + " の実測を比較。");
+    }
+    return { locations: target.map((p) => p.displayName), refs };
+  }
+  function bubble(item, index) {
+    const pl = item.result,
+      current = lastActive && index === log.length - 1;
+    const answer = item.answer,
+      agent = item.mode === "agent";
+    const fallbackEvidence =
+      !agent && !item.issue && pl.view !== "map" && pl.view !== "help" ? componentEvidence(pl) : null;
+    const refs = answer.refs?.length > 0 ? answer.refs : fallbackEvidence?.refs || [];
+    const locations = answer.locations?.length > 0 ? answer.locations : fallbackEvidence?.locations || [];
+    const source = refs.length > 0;
+    return h(
+      "article",
+      {
+        key: index,
+        ref: index === log.length - 1 && !pending ? endRef : null,
+        className: "msg-turn",
+        "data-route": item.mode,
+      },
+      h("div", { className: "msg-user" }, item.query),
+      h(
+        "div",
+        { className: "msg-answer" },
+        h(
+          "div",
+          { className: "msg-meta" },
+          h("i", { "aria-hidden": "true" }),
+          item.issue ? "確認" : answer.label || (agent ? "分析・提案" : panelTitle(pl)),
+        ),
+        !item.issue && pl.view !== "map" && h("div", { className: "msg-condition" }, (answer.condition || condition(pl))),
+        answer.title && h("h3", null, answer.title),
+        h("p", null, answer.body),
+        answer.table &&
+          h(
+            "div",
+            { className: "reply-grid" },
+            h(
+              "table",
+              null,
+              h(
+                "thead",
+                null,
+                h(
+                  "tr",
+                  null,
+                  answer.table.head.map((x, i) =>
+                    h(
+                      "th",
+                      { key: i },
+                      current && answer.slots && i > 0 && i < 3
+                        ? btn(
+                            x,
+                            () => setMapHour(item, answer.slots[i - 1]),
+                            "map-hour",
+                            pl.hour === answer.slots[i - 1],
+                            { "aria-label": x + "を地図に表示" },
+                          )
+                        : x,
+                    ),
+                  ),
+                ),
+              ),
+              h(
+                "tbody",
+                null,
+                answer.table.rows.map((r, i) =>
+                  h(
+                    "tr",
+                    { key: i },
+                    r.map((x, j) => h("td", { key: j }, x)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        current &&
+          answer.slots &&
+          h("small", null, "時刻を選ぶと地図が切り替わります。現在は" + pl.hour + "時台です。"),
+        answer.facts?.map((s, i) => h("p", { className: "msg-fact", key: i }, s)),
+        answer.advice && h("p", { className: "msg-advice" }, answer.advice),
+        !current &&
+          !agent &&
+          pl.places.length > 1 &&
+          ["chart", "compare", "when", "filter"].includes(pl.view) &&
+          h("small", null, pl.places.map((p) => name(p) + " " + fmt(read(pl, p)) + units(pl)).join(" / ")),
+        source &&
+          h(
+            "details",
+            null,
+            h("summary", null, "根拠と集計条件"),
+            data.synthetic && h("p", null, "検証用の合成データを表示しています。"),
+            locations.length > 0 && h("p", null, locations.join(" / ")),
+            refs.map((r, i) => h("p", { key: i }, r)),
+          ),
+        current && !agent && component(false),
+      ),
+    );
+  }
+  function component(live) {
+    if (view === "home" || view === "map" || view === "help") return null;
+    let card;
+    if (view === "rank") card = ranking();
+    else if (view === "tram") card = train();
+    else if (view === "event") card = festival();
+    else if (view === "weather") card = h(React.Fragment, null, weather(), times());
+    else if (view === "find") card = finder();
+    else if (live && view === "filter") card = attrs();
+    else if (live && view === "when") card = times();
+    else if (live && view === "compare") card = summary();
+    else card = h(React.Fragment, null, summary(), plot());
+    return h("div", { className: "msg-widget lp-card", "data-kind": view }, card);
+  }
+  function previewCard(req) {
+    return h(
+      "div",
+      { className: "msg-preview", ref: endRef },
+      h(
+        "div",
+        { className: "msg-meta" },
+        h("i", null),
+        req.preview || (req.issue ? "条件を確認" : req.mode === "agent" ? "データをもとに回答" : panelTitle(state)),
+        h("small", null, "入力中"),
+      ),
+      !req.issue && h("div", { className: "msg-condition" }, req.context || condition(state) + "　" + siteNames(state)),
+      req.mode === "component" && component(true),
+    );
+  }
+  function options() {
+    return h(
+      "div",
+      { className: "msg-options" },
+      label("地図の操作"),
+      h(
+        "div",
+        { className: "lp-prompts" },
+        Object.entries(tabs).map(([v, n]) => btn(n, () => tab(v), "", view === v, { key: v })),
+      ),
+      label("観測地点"),
+      places.map(selector),
+      label("年代・性別"),
+      attrs(),
+      calendar(),
+      metricPicker(),
+      h("p", null, "選んだ条件はすぐ地図に反映されます。"),
+    );
+  }
+  function welcome() {
+    return h(
+      "div",
+      { className: "msg-welcome" },
+      h(
+        "svg",
+        { viewBox: "0 0 42 42", fill: "none", "aria-hidden": true },
+        h("rect", { width: 42, height: 42, rx: 13, fill: "#e8f1ff" }),
+        h("path", {
+          d: "M8 22h7l4-11 5 20 4-12 2 3h4",
+          stroke: "#145ef1",
+          strokeWidth: 2.6,
+          strokeLinejoin: "round",
+          strokeLinecap: "round",
+        }),
+      ),
+      h("h3", null, "富山の街を、会話で探索。"),
+      h(
+        "p",
+        null,
+        "入力すると候補が表示されます。送信するか候補を選ぶと、地図に反映します。続けて「どちらがおすすめ？」とも聞けます。",
+      ),
+      h(
+        "div",
+        { className: "msg-examples" },
+        h("small", null, "こんなふうに始められます"),
+        [
+          days.get(date).hasAttributes ? "富山駅と総曲輪の30代を12〜14時台で比較" : "富山駅と総曲輪を12〜14時台で比較",
+          "中央通りの13時は前週から何％増えた？",
+          ...(index.predicted.has(index.today) ? ["今日の富山駅の予測をグラフで"] : []),
+        ].map((q) => btn(q, () => submit(q), "", undefined, { key: q })),
+      ),
+      h("small", null, "実測 " + data.available[0] + " 〜 " + index.latest + "（欠測日あり）"),
+    );
+  }
+  const compose = h(
+    "form",
+    {
+      className: "msg-compose",
+      onSubmit: (e) => {
+        e.preventDefault();
+        if (!composing.current) submit();
+      },
+    },
+    auth && h("div", { className: "msg-notice" },
+      "入力中から質問・直近2問・地図の条件をOpenAIに、分析時はAmazon Bedrockにも送信します。個人情報や実測値は入力しないでください。"),
+    h(
+      "div",
+      { className: "lp-input" },
+      h("textarea", {
+        ref: field,
+        value: draft,
+        rows: 1,
+        maxLength: 600,
+        placeholder: log.length ? "続けてメッセージを入力…" : "場所や調べたいことを入力…",
+        "aria-label": "メッセージ",
+        enterKeyHint: "send",
+        onCompositionStart: () => {
+          composing.current = true;
+          abortPending();
+          setRequest(null);
+        },
+        onCompositionEnd: (e) => {
+          composing.current = false;
+          const text = e.currentTarget.value;
+          viaText(text);
+        },
+        onKeyDown: (e) => {
+          if (e.nativeEvent.isComposing || composing.current || e.keyCode === 229) {
+            if (e.key === "Escape") e.stopPropagation();
+            return;
+          }
+          if (e.key === "Escape" && escape()) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            submit();
+          }
+        },
+        onChange: (e) => viaText(e.target.value, e.nativeEvent?.isComposing),
+      }),
+      h(
+        "button",
+        { type: "submit", "aria-label": "送信", disabled: !draft.trim(), title: "送信（Enter）" },
+        h(
+          "svg",
+          {
+            viewBox: "0 0 24 24",
+            fill: "none",
+            stroke: "currentColor",
+            strokeWidth: 2.2,
+            strokeLinecap: "round",
+            strokeLinejoin: "round",
+            "aria-hidden": true,
+          },
+          h("path", { d: "M12 20V4M5 11l7-7 7 7" }),
+        ),
+      ),
+    ),
+    h(
+      "div",
+      { className: "msg-caption" },
+      h("span", { className: "msg-provider" }, provider || "入力中に表示候補を選びます"),
+      busy
+        ? h(
+            React.Fragment,
+            null,
+            h("span", { className: "msg-status", "aria-live": "polite" }, busy === "submit" ? "応答を取得中…" : "候補を確認中…"),
+            btn("取り消し", cancelPending, "msg-cancel"),
+          )
+        : pending
+          ? btn("取り消し", cancel, "msg-cancel")
+          : null,
+    ),
+  );
+  return h(
+    "section",
+    { className: "live-panel messages", "aria-label": "まちの動き" },
+    h(
+      "header",
+      null,
+      h("h2", null, "まちの動き"),
+      undoIndex >= 0 && btn("元に戻す", undo, "msg-undo"),
+      btn(
+        history ? "会話に戻る" : "条件",
+        () => {
+          if (pending) cancel();
+          else abortPending();
+          showHistory(!history);
+        },
+        "msg-tool",
+        history,
+      ),
+      btn(
+        "×",
+        () => {
+          abortPending();
+          onClose?.();
+        },
+        "lp-close",
+        undefined,
+        { "aria-label": "閉じる" },
+      ),
+    ),
+    h(
+      "div",
+      { className: "lp-body", ref: body },
+      history
+        ? options()
+        : h(
+            React.Fragment,
+            null,
+            initial && welcome(),
+            h("div", { role: "log", "aria-label": "会話" }, log.map(bubble)),
+            preview && previewCard(preview),
+          ),
+    ),
+    error &&
+      h(
+        "div",
+        { className: "msg-alert", role: "alert" },
+        h("p", null, error),
+        h(
+          "div",
+          { className: "msg-alert-actions" },
+          btn(
+            "条件を開く",
+            () => {
+              abortPending();
+              setRequest(null);
+              setError(null);
+              showHistory(true);
+            },
+            "msg-alert-btn",
+          ),
+          onShowMap ? btn("通常地図に戻る", onShowMap, "msg-alert-btn") : h("a", { href: "?copilot=map", className: "msg-alert-link" }, "通常のPULSE/TRAMへ戻る"),
+        ),
+      ),
+    compose,
+  );
+}

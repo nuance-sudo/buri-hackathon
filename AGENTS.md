@@ -36,7 +36,7 @@ git diff --check origin/main...HEAD
 git diff --check HEAD
 ```
 
-検証は 4 段階で進める。Stage 1 は合成 fixture の高速ループで、CI でも実行する。AWS 連携の変更は Stage 2 の AWS Emulator で確認し、Stage 3 は #14 で実 AWS の接続先と認証を明示的に切り替え、Stage 4 は #14・#15 で通信断を含む展示を確認する。新規有料リソースは事前承認後に作成する。 [ハーネスの使い方](docs/loop-harness.md) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
+検証は 4 段階で進める。Stage 1 は合成 fixture の高速ループで、CI でも実行する。AWS 連携の変更は Stage 2 の AWS Emulator で確認し、Stage 3 は #14 で実 AWS の接続先と認証を明示的に切り替え、Stage 4 は #15 で会場端末を使って展示の操作と表示を確認する。新規有料リソースは事前承認後に作成する。 [ハーネスの使い方](docs/loop-harness.md) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
 
 | コマンド | 役割 |
 | --- | --- |

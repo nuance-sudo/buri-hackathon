@@ -1,0 +1,76 @@
+// Times are whole JST observation slots. Never use dates, durations, ranks or ages as clock values.
+export type Time =
+  | { kind: "inherit" }
+  | { kind: "hour"; hour: number }
+  | { kind: "range"; from: number; to: number }
+  | { kind: "pair"; slots: [number, number] }
+  | { kind: "ask"; question: string; from?: number; to?: number };
+
+function japaneseHour(s: string) {
+  const digits = "〇一二三四五六七八九";
+  const [tens, ones] = s.split("十");
+  if (ones === undefined) return digits.indexOf(tens);
+  return (tens ? digits.indexOf(tens) : 1) * 10 + (ones ? digits.indexOf(ones) : 0);
+}
+
+export function readTime(text: string, current: number, pending?: string): Time {
+  const q = text.normalize("NFKC")
+    .replace(/(?:\d{4}[-/])?\d{1,2}\/\d{1,2}|\d{4}-\d{1,2}-\d{1,2}/g, "日")
+    .replace(/\s/g, "")
+    .replace(/[〇一二三四五六七八九十]+(?=時(?!間))/g, n => String(japaneseHour(n)))
+    .replaceAll("正午", "12時").replace(/(\d+):00(?!\d)/g, "$1時")
+    .replace(/(\d+)(?=[~〜−-]\d+時)/g, "$1時");
+  const ask = (question: string): Time => ({ kind: "ask", question });
+  if (/時半|時\d+分|\d+:\d+|時過ぎ|時前後|昼過ぎ|昼を.*過ぎ|昼すぎ|頃|ごろ|少し前|少し後/.test(q))
+    return ask("1時間単位で集計します。何時台を見ますか？");
+  const shift = q.match(/(\d+)時間(後|前)/);
+  const matches = [...q.matchAll(/(午前|午後)?(\d+)時(?!間)(台)?/g)];
+  if (!matches.length) {
+    if (shift || /次の時間|前の時間/.test(q)) {
+      const hour = current + (shift ? Number(shift[1]) * (shift[2] === "後" ? 1 : -1) : q.includes("次") ? 1 : -1);
+      if (hour < 0 || hour > 23) return ask("日付をまたぐため、収録日と時刻を指定してください。");
+      return { kind: "hour", hour };
+    }
+    if (/終日|一日|1日中/.test(q)) return { kind: "range", from: 0, to: 23 };
+    if (/夕方|夜|午前|朝|昼|午後/.test(q)) return ask("何時台から何時台までを見ますか？");
+    return { kind: "inherit" };
+  }
+  const values = matches.map((m, index) => {
+    const n = Number(m[2]);
+    const prefix = m[1] || (index && n < 12 && matches[0][1]);
+    if (!prefix) return n;
+    return n > 12 ? NaN : n % 12 + (prefix === "午後" ? 12 : 0);
+  });
+  if (!values.every(h => Number.isInteger(h) && h >= 0 && h <= 23)) return ask("時刻は0〜23時で指定してください。");
+  const [from, to] = values;
+  const after = q.slice(matches[0].index! + matches[0][0].length);
+  if (values.length === 1) {
+    // Only a bare reply can complete an outstanding boundary. A new request
+    // such as "14時のグラフ" is independent of the unfinished interval.
+    if (pending && matches[0].index === 0 && /^(?:まで|から)?(?:です|で)?[。!！]?$/.test(after)) {
+      const prior = readTime(pending, current);
+      if (prior.kind === "ask") {
+        const start = prior.from ?? from;
+        const end = prior.to ?? from;
+        if ((prior.from !== undefined && !after.startsWith("から")) ||
+            (prior.to !== undefined && !after.startsWith("まで"))) {
+          if (end < start) return ask("同じ日の範囲で、開始と終了を指定してください。");
+          return { kind: "range", from: start, to: end };
+        }
+      }
+    }
+    if (after.startsWith("まで"))
+      return { kind: "ask", question: "何時台から集計しますか？", to: from };
+    if (/^(から|以降|〜|~)/.test(after))
+      return { kind: "ask", question: "何時台まで集計しますか？", from };
+    return { kind: "hour", hour: from };
+  }
+  if (values.length !== 2) return ask("比較する時刻を2つに絞ってください。");
+  if (/^(?:~|〜|から|−|-)/.test(after)) {
+    if (to < from) return ask("同じ日の範囲で、開始と終了を指定してください。");
+    return { kind: "range", from, to };
+  }
+  if (from !== to && /^(?:と|か|、|,|vs|・|より)/i.test(after) && !/合計|平均/.test(q))
+    return { kind: "pair", slots: [from, to] };
+  return ask("2つの時刻の差と、時間帯全体の集計のどちらですか？");
+}

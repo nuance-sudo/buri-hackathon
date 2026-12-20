@@ -1,0 +1,205 @@
+import { isIsoDate } from "../contracts/dates.js";
+
+export type Period = { date: string; forecast: boolean };
+
+export interface Calendar {
+  today: string;
+  latest: string;
+  observed: ReadonlySet<string>;
+  predicted: ReadonlySet<string>;
+}
+
+export type Resolution = Period & { explicit: boolean; week: boolean; issue?: string };
+
+export function shiftDate(date: string, days: number): string {
+  if (!isIsoDate(date)) throw new Error(`Invalid calendar date: ${date}`);
+  const d = new Date(Date.parse(`${date}T00:00:00Z`));
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+type Entry = { y?: number; m?: number; d: number; rel?: number };
+
+const TOKEN = new RegExp(
+  [
+    "(?<![\\d-])(?<iy>\\d{4})-(?<im>\\d{1,2})-(?<id>\\d{1,2})(?!\\d)",
+    "(?<jy>\\d{4})年\\s*(?<jm>\\d{1,2})月\\s*(?<jd>\\d{1,2})日",
+    "(?<![\\d/])(?<sy>\\d{4})/(?<sm>\\d{1,2})/(?<sd>\\d{1,2})(?![\\d/])",
+    "(?<km>\\d{1,2})月\\s*(?<kd>\\d{1,2})日",
+    "(?<![\\d/.])(?<mm>\\d{1,2})/(?<md>\\d{1,2})(?![\\d/])",
+    "(?<![\\d月])(?<dd>\\d{1,2})日(?!中|あたり|当たり|間|分|ぶん|平均|前|後|ごと|毎|以上|以内|以下)",
+    "(?<rel>一昨日|おととい|昨日|今日|本日|明後日|あさって|明日)",
+  ].join("|"),
+  "g",
+);
+
+const REL: Record<string, number> = {
+  一昨日: -2, おととい: -2, 昨日: -1, 今日: 0, 本日: 0, 明日: 1, 明後日: 2, あさって: 2,
+};
+
+function extract(text: string): Entry[] {
+  const out: Entry[] = [];
+  for (const m of text.matchAll(TOKEN)) {
+    const g = m.groups ?? {};
+    const n = (v: string | undefined) => Number(v);
+    if (g.rel) out.push({ d: 0, rel: REL[g.rel] });
+    else if (g.iy) out.push({ y: n(g.iy), m: n(g.im), d: n(g.id) });
+    else if (g.jy) out.push({ y: n(g.jy), m: n(g.jm), d: n(g.jd) });
+    else if (g.sy) out.push({ y: n(g.sy), m: n(g.sm), d: n(g.sd) });
+    else if (g.km) out.push({ m: n(g.km), d: n(g.kd) });
+    else if (g.mm) out.push({ m: n(g.mm), d: n(g.md) });
+    else if (g.dd) out.push({ d: n(g.dd) });
+  }
+  return out;
+}
+
+const pad = (v: number, w: number) => String(v).padStart(w, "0");
+
+function make(y: number, m: number, d: number): string | undefined {
+  if (y < 1 || m < 1 || m > 12 || d < 1 || d > 31) return undefined;
+  const iso = `${pad(y, 4)}-${pad(m, 2)}-${pad(d, 2)}`;
+  return isIsoDate(iso) ? iso : undefined;
+}
+
+type Spec = boolean | undefined;
+
+function pool(spec: Spec, cal: Calendar): string[] {
+  if (spec === true) return [...cal.predicted];
+  if (spec === false) return [...cal.observed];
+  return [...cal.observed, ...cal.predicted];
+}
+
+function availability(date: string, spec: Spec, cal: Calendar): { period?: Period; issue?: string } {
+  if (spec === true) {
+    return cal.predicted.has(date)
+      ? { period: { date, forecast: true } }
+      : { issue: `${date} の予測は未発行です。別の日付か実測でよいか確認してください。` };
+  }
+  if (spec === false) {
+    return cal.observed.has(date)
+      ? { period: { date, forecast: false } }
+      : { issue: `${date} の実測データがありません（欠測または未収録）。別の日付で確認してください。` };
+  }
+  if (cal.observed.has(date)) return { period: { date, forecast: false } };
+  if (cal.predicted.has(date)) return { period: { date, forecast: true } };
+  return { issue: `${date} はデータに収録されていません。別の日付で確認してください。` };
+}
+
+/** Raw ISO for an entry (relative to today / base year-month). */
+function raw(e: Entry, base: Period, cal: Calendar): string | undefined {
+  if (e.rel !== undefined) return shiftDate(cal.today, e.rel);
+  const [by, bm] = base.date.split("-").map(Number) as [number, number];
+  return make(e.y ?? by, e.m ?? bm, e.d);
+}
+
+function diffDays(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
+}
+
+export function resolveDate(text: string, base: Period, calendar: Calendar): Resolution {
+  const cleaned = text.normalize("NFKC").replace(/[−‐–—]/g, "-").replace(/あした|あす/g, "明日");
+
+  const forecastW = /予測|予想|予報/.test(cleaned);
+  const actualW = /実測|実績/.test(cleaned);
+  const spec: Spec = forecastW === actualW ? undefined : forecastW;
+  const kindGiven = forecastW || actualW;
+
+  const compare = /前週|先週|昨週/.test(cleaned) && /比較|比べ|対比|週比|から|より|差|増減|増え|減っ|違い/.test(cleaned);
+  let shift = 0;
+  if (!compare) {
+    if (/翌週|来週/.test(cleaned)) shift = 7;
+    else if (/先週|前週|昨週/.test(cleaned)) shift = -7;
+  }
+  const latestW = /最新|直近/.test(cleaned) && spec !== true;
+
+  const fail = (issue: string, explicit = true): Resolution => ({
+    ...base, explicit, week: compare, issue,
+  });
+  const ok = (p: Period, explicit: boolean, week = compare): Resolution => ({ ...p, explicit, week });
+
+  if (forecastW && actualW) return fail("実測か予測のどちらを表示しますか？");
+  const entries = extract(cleaned);
+
+  if (entries.length === 0) {
+    if (latestW && !forecastW) {
+      return ok({ date: calendar.latest, forecast: false }, true);
+    }
+    if (shift !== 0) {
+      const date = shiftDate(base.date, shift);
+      const r = availability(date, spec ?? base.forecast, calendar);
+      return r.period ? ok(r.period, true) : fail(r.issue!);
+    }
+    if (forecastW && !actualW) {
+      const r = availability(calendar.today, true, calendar);
+      return r.period ? ok(r.period, true) : fail(r.issue!);
+    }
+    if (actualW && !forecastW) {
+      const r = availability(base.date, false, calendar);
+      return r.period ? ok(r.period, true) : fail(r.issue!);
+    }
+    return { ...base, explicit: kindGiven || /今週/.test(cleaned), week: compare };
+  }
+
+  if (entries.length > 2) {
+    return fail("複数の日付が指定されています。基準にする日付を1つ確認してください。");
+  }
+
+  const raws = entries.map((e) => raw(e, base, calendar));
+  const single = entries.length === 1 ? entries[0]! : undefined;
+  const leapFallback = single !== undefined && single.y === undefined && single.rel === undefined &&
+    single.m !== undefined && single.m === 2 && single.d === 29;
+  if (raws.some((r) => r === undefined) && !leapFallback) {
+    return fail("存在しない日付が指定されています。日付を確認してください。");
+  }
+
+  if (entries.length === 2) {
+    let [a, b] = raws as [string, string];
+    let gap = Math.abs(diffDays(a, b));
+    if (gap !== 7) {
+      // Year-crossing without explicit years: nudge the later-written year-less entry.
+      const [ea, eb] = entries as [Entry, Entry];
+      if (eb.y === undefined && eb.rel === undefined) {
+        for (const delta of [1, -1]) {
+          const bYear = Number(b.slice(0, 4)) + delta;
+          const alt = make(bYear, Number(b.slice(5, 7)), Number(b.slice(8, 10)));
+          if (alt && Math.abs(diffDays(a, alt)) === 7) { b = alt; gap = 7; break; }
+        }
+      }
+      if (gap !== 7 && ea.y === undefined && ea.rel === undefined) {
+        for (const delta of [1, -1]) {
+          const aYear = Number(a.slice(0, 4)) + delta;
+          const alt = make(aYear, Number(a.slice(5, 7)), Number(a.slice(8, 10)));
+          if (alt && Math.abs(diffDays(alt, b)) === 7) { a = alt; gap = 7; break; }
+        }
+      }
+    }
+    if (gap !== 7) {
+      return fail("複数の日付が指定されています。基準にする日付を1つ確認してください。");
+    }
+    const [early, late] = a < b ? [a, b] : [b, a];
+    if (spec === true || !calendar.observed.has(early))
+      return fail("比較元には前週の実測が必要です。予測だけの2日間は比較できません。");
+    const r = availability(late, spec, calendar);
+    return r.period ? ok(r.period, true, true) : fail(r.issue!);
+  }
+
+  // Single date.
+  const e = entries[0]!;
+  let date = raws[0];
+  let r: { period?: Period; issue?: string } = date
+    ? availability(date, spec, calendar)
+    : { issue: "存在しない日付が指定されています。日付を確認してください。" };
+  if (!r.period && e.y === undefined && e.rel === undefined && spec === undefined && e.m !== undefined &&
+      (!date || (!calendar.observed.has(date) && !calendar.predicted.has(date)))) {
+    // Year omitted and base-year candidate unavailable: use the latest matching month/day on record.
+    const [, bm] = base.date.split("-").map(Number) as [number, number];
+    const suffix = `-${pad(e.m ?? bm, 2)}-${pad(e.d, 2)}`;
+    const hit = pool(spec, calendar).filter((d) => d.slice(4) === suffix).sort().pop();
+    if (hit) {
+      date = hit;
+      r = availability(date, spec, calendar);
+    }
+  }
+  if (!r.period) return fail(r.issue!);
+  return ok(r.period, true);
+}

@@ -1,3 +1,4 @@
+import { conversationRequest, type Models } from "../conversation/router.js";
 import { randomUUID } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -49,11 +50,15 @@ async function serveAsset(path: string, root: string, response: ServerResponse):
   }
 }
 
-export async function startLocalServer(service: AnalyticsService, options: { port?: number; webRoot?: string; forecastRoot?: string } = {}) {
+export async function startLocalServer(service: AnalyticsService, options: { conversation?: Models; port?: number; webRoot?: string; forecastRoot?: string } = {}) {
   const webRoot = options.webRoot ? await realpath(options.webRoot) : undefined;
   const server = createServer(async (request, response) => {
     const requestId = randomUUID();
     const [path, ...query] = (request.url ?? "/").split("?");
+    if (path === "/conversation" && webRoot) {
+      await conversationRequest(request, response, options.conversation);
+      return;
+    }
     if (path === "/forecast" && !service.getForecast) {
       const headers = {
         "content-type": "application/json; charset=utf-8",

@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import { resolveDate, shiftDate, type Calendar, type Period } from "../src/conversation/calendar.js";
+
+function range(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let d = from; d <= to; d = shiftDate(d, 1)) out.push(d);
+  return out;
+}
+
+const observed = new Set<string>([
+  ...range("2025-12-25", "2026-01-07"),
+  "2024-02-29",
+  ...range("2026-06-01", "2026-06-11"),
+  "2026-06-13",
+]);
+const predicted = new Set<string>([...range("2026-06-14", "2026-06-20"), "2026-06-10"]);
+const cal: Calendar = { today: "2026-06-14", latest: "2026-06-13", observed, predicted };
+const base: Period = { date: "2026-06-13", forecast: false };
+const r = (t: string, b: Period = base) => resolveDate(t, b, cal);
+
+describe("shiftDate", () => {
+  it("handles month, year and leap boundaries in UTC", () => {
+    expect(shiftDate("2024-02-28", 1)).toBe("2024-02-29");
+    expect(shiftDate("2025-02-28", 1)).toBe("2025-03-01");
+    expect(shiftDate("2025-12-31", 1)).toBe("2026-01-01");
+    expect(shiftDate("2026-01-01", -1)).toBe("2025-12-31");
+    expect(shiftDate("2024-03-01", -1)).toBe("2024-02-29");
+  });
+  it("rejects invalid dates", () => {
+    expect(() => shiftDate("2025-02-29", 1)).toThrow();
+  });
+});
+
+describe("resolveDate: explicit dates", () => {
+  it.each([
+    "2026-06-10", "２０２６年６月１０日", "2026年6月10日", "2026/6/10", "２０２６／６／１０",
+    "6月10日", "6/10", "６/１０", "10日",
+  ])("parses %s", (t) => {
+    expect(r(`${t}の売上`)).toEqual({ date: "2026-06-10", forecast: false, explicit: true, week: false });
+  });
+
+  it("resolves relative days from today", () => {
+    expect(r("今日の予測")).toMatchObject({ date: "2026-06-14", forecast: true, explicit: true });
+    expect(r("昨日")).toMatchObject({ date: "2026-06-13", forecast: false });
+    expect(r("明日")).toMatchObject({ date: "2026-06-15", forecast: true });
+    expect(r("明後日")).toMatchObject({ date: "2026-06-16", forecast: true });
+  });
+
+  it("uses the latest observed date", () => {
+    expect(r("最新の実測")).toEqual({ date: "2026-06-13", forecast: false, explicit: true, week: false });
+  });
+});
+
+describe("resolveDate: kind", () => {
+  it("forecast alone means today", () => {
+    expect(r("予測を見せて", { date: "2026-06-01", forecast: false }))
+      .toMatchObject({ date: "2026-06-14", forecast: true, explicit: true });
+  });
+  it("explicit date with only a forecast uses the forecast", () => {
+    expect(r("6/15")).toMatchObject({ date: "2026-06-15", forecast: true, explicit: true });
+    expect(r("6/10の予測")).toMatchObject({ date: "2026-06-10", forecast: true });
+    expect(r("6/10")).toMatchObject({ forecast: false });
+  });
+  it("does not fill explicit actuals with forecasts", () => {
+    const x = r("6/15の実測");
+    expect(x.issue).toBeTruthy();
+    expect(x).toMatchObject({ date: base.date, forecast: false });
+  });
+  it("reports unissued forecasts and missing actuals", () => {
+    expect(r("6/21の予測").issue).toBeTruthy();
+    expect(r("6/12の実測").issue).toBeTruthy();
+    expect(r("一昨日の実測").issue).toBeTruthy();
+    expect(r("6/12").issue).toBeTruthy();
+  });
+});
+
+describe("resolveDate: no date information", () => {
+  it("keeps base with explicit=false", () => {
+    expect(r("売上を教えて")).toEqual({ ...base, explicit: false, week: false });
+  });
+  it.each(["1日あたりの売上", "50％増えた", "30代の利用者", "10時30分の状況", "12:30時点", "全角１日あたり"])(
+    "ignores number-like text: %s",
+    (t) => {
+      expect(r(t)).toEqual({ ...base, explicit: false, week: false });
+    },
+  );
+});
+
+describe("resolveDate: weeks", () => {
+  it.each(["前週と比較", "先週比", "先週から何％増えた"])("comparison %s keeps base", (t) => {
+    expect(r(t)).toEqual({ ...base, explicit: false, week: true });
+  });
+  it("shifts by a week for plain week references", () => {
+    expect(r("先週は？")).toMatchObject({ date: "2026-06-06", forecast: false, explicit: true, week: false });
+    expect(r("翌週の予測")).toMatchObject({ date: "2026-06-20", forecast: true });
+  });
+  it("two dates 7 days apart use the later as base", () => {
+    expect(r("6/6と6/13の比較")).toEqual({ date: "2026-06-13", forecast: false, explicit: true, week: true });
+    expect(r("6/13と6/6を比較")).toMatchObject({ date: "2026-06-13", week: true });
+  });
+  it("other multiple dates ask for confirmation and keep base", () => {
+    for (const t of ["6/1と6/13の比較", "6/6と6/7と6/13"]) {
+      const x = r(t);
+      expect(x.issue).toBeTruthy();
+      expect(x).toMatchObject({ date: base.date, forecast: false });
+    }
+  });
+});
+
+describe("resolveDate: invalid dates, years and leap days", () => {
+  it("flags invalid dates", () => {
+    expect(r("2/30").issue).toBeTruthy();
+    expect(r("2025年2月29日").issue).toBeTruthy();
+    expect(r("13/45").issue).toBeTruthy();
+  });
+  it("falls back to the latest matching month/day when base year has none", () => {
+    expect(r("12/28")).toMatchObject({ date: "2025-12-28", explicit: true });
+    expect(r("2/29")).toMatchObject({ date: "2024-02-29" });
+    expect(r("3/3").issue).toBeTruthy();
+  });
+  it("handles year-crossing pairs", () => {
+    expect(r("2025/12/31と2026/1/7の比較")).toMatchObject({ date: "2026-01-07", week: true });
+    const b: Period = { date: "2025-12-30", forecast: false };
+    expect(r("12/31と1/7の比較", b)).toMatchObject({ date: "2026-01-07", week: true });
+  });
+});
+
+it("never treats two forecasts as a comparison against an observed baseline", () => {
+  expect(r("6/10と6/17の予測の比較").issue).toBeTruthy();
+  expect(r("6/14の実測").issue).toBeTruthy();
+});

@@ -16,7 +16,7 @@
 
 Loop Engineering の初期成果は、固定 fixture の人流 1 件を API 経由で地図（MapLibre GL JS の 2.5D 表現）に表示する E2E です。この検証を外部タイルや実クラウドの認証に依存させず、失敗の証跡から再現できるようにします。 [開発手順](../../AGENTS.md) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9)
 
-合成 fixture の Stage 1 を CI で実行し、AWS サービスの組み合わせは Stage 2 でローカル配備して確認します。これにより、アプリの検証は AWS Emulator の導入状況に依存せず、AWS 連携の問題は実環境を用意する前に調査できます。現行の Stage 3 では接続先と認証を明示的に切り替えて実 AWS を検証し、Stage 4 で展示と復旧を確認します。 [検証の流れ](../loop-harness.md) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
+合成 fixture の Stage 1 を CI で実行し、AWS サービスの組み合わせは Stage 2 でローカル配備して確認します。これにより、アプリの検証は AWS Emulator の導入状況に依存せず、AWS 連携の問題は実環境を用意する前に調査できます。現行の Stage 3 では接続先と認証を明示的に切り替えて実 AWS を検証し、Stage 4 で会場端末を使って展示の操作と表示を確認します。 [検証の流れ](../loop-harness.md) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
 
 ## 技術候補
 
