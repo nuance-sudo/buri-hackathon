@@ -130,6 +130,50 @@ it("never treats two forecasts as a comparison against an observed baseline", ()
   expect(r("6/14の実測").issue).toBeTruthy();
 });
 
+describe("resolveDate: next-week comparison, paired forecast, bare weekdays", () => {
+  const sixth: Period = { date: "2026-06-06", forecast: false };
+
+  it("compares next week using the observed value 7 days after the base", () => {
+    expect(r("翌週と比較", sixth)).toEqual({ date: "2026-06-13", forecast: false, explicit: true, week: true });
+    expect(r("来週と比べて", sixth)).toMatchObject({ date: "2026-06-13", week: true });
+  });
+  it("supports explicit dates for next-week comparison", () => {
+    expect(r("6/6の翌週と比較")).toEqual({ date: "2026-06-13", forecast: false, explicit: true, week: true });
+  });
+  it("reports missing next-week actuals", () => {
+    expect(r("翌週と比較").issue).toBeTruthy();
+  });
+  it("keeps previous-week comparison and plain next week as before", () => {
+    expect(r("先週と比較")).toEqual({ ...base, explicit: false, week: true });
+    expect(r("翌週の予測")).toMatchObject({ date: "2026-06-20", forecast: true, week: false });
+  });
+
+  it("resolves forecast-vs-actual comparison without asking and flags it", () => {
+    expect(r("予測と実測を比較")).toEqual({ ...base, explicit: true, week: false, pairedForecast: true });
+    const x = r("6/10の予測と実測の差");
+    expect(x).toMatchObject({ date: "2026-06-10", forecast: false, pairedForecast: true });
+    expect(x.issue).toBeUndefined();
+  });
+  it("still asks for a plain either/or choice", () => {
+    const x = r("予測と実測");
+    expect(x.issue).toBeTruthy();
+    expect(x.pairedForecast).toBeUndefined();
+  });
+
+  it("resolves a bare weekday to the latest one on or before the base date", () => {
+    expect(r("土曜日")).toMatchObject({ date: "2026-06-13", forecast: false, explicit: true, week: false });
+    expect(r("土曜日の売上", { date: "2026-06-10", forecast: false })).toMatchObject({ date: "2026-06-06" });
+    expect(r("日曜日")).toMatchObject({ date: "2026-06-07" });
+  });
+  it("resolves last-week weekday 7 days earlier", () => {
+    expect(r("先週の土曜日")).toMatchObject({ date: "2026-06-06", forecast: false, week: false });
+  });
+  it("does not disturb habitual weekday phrases or explicit dates", () => {
+    expect(r("土曜日の平均")).toEqual({ ...base, explicit: false, week: false });
+    expect(r("6/10の土曜日")).toMatchObject({ date: "2026-06-10" });
+  });
+});
+
 it("keeps the selected date for the last four occurrences", () => {
   const older = { date: "2026-06-06", forecast: false };
   expect(r("直近4回の土曜日の平均", older)).toMatchObject(older);

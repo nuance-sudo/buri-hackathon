@@ -4,7 +4,7 @@ import { shiftDate } from "../../../../src/conversation/calendar.js";
 import { compareStops } from "../pulse/copilot-analysis.js";
 import { reading, type DemoData, type Selection } from "./snapshot.js";
 
-type Plan = Selection & Pick<Conditions, "metric" | "from" | "to"> & { area?: string | null };
+export type Plan = Selection & Pick<Conditions, "metric" | "from" | "to"> & { area?: string | null };
 export const rangeMode = (pl: Plan) => pl.metric === "sum" || pl.metric === "mean";
 
 // Both renderers use the same versioned responses from the #9 repository.

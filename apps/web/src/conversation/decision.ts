@@ -1,3 +1,4 @@
+import type { Comparison } from "./period-answer.js";
 import { apiUrl } from "../api/url.js";
 import { expectedTool, reconcile, response, selection, turn } from "../../../../src/conversation/contract.js";
 import type { Selection, Turn } from "../../../../src/conversation/contract.js";
@@ -6,7 +7,7 @@ import type { Location } from "../../../../src/contracts/models.js";
 type Plan = Omit<Selection, "places" | "zoom" | "area"> & { places: Location[]; zoom?: number; area?: string | null };
 type Request = {
   mode: "agent" | "component"; task: Plan; issue?: string; operation?: string;
-  slots?: number[]; ratio?: number;
+  slots?: number[]; ratio?: number; comparison?: Comparison; fixedArea?: boolean;
 };
 type Entry = { query: string; manual?: boolean };
 type Auth = { guest?: boolean; token: string; onUnauthorized: () => void } | null;
@@ -44,6 +45,8 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth }:
     need: req.issue ? "clarify" : req.mode === "component" ? "direct" : req.operation ?? "explain",
     slots: req.slots, ratio: req.ratio,
   });
+  // Both operands have already been resolved locally from the validated selection and history.
+  if (input.need === "direct" && (req.comparison || req.fixedArea)) return { ...req, provider: "集計条件を指定" };
   // A date-only command is equivalent to the calendar control. The app has already
   // checked availability, attributes and the projected map state at this point.
   const dateOnly = /^(?:最新|直近|一昨日|昨日|今日|本日|明日|明後日|(?:\d{4}年)?\d{1,2}月\d{1,2}日|\d{4}-\d{1,2}-\d{1,2}|(?:\d{4}\/)?\d{1,2}\/\d{1,2})(?:の?(?:実測|実績|予測))?(?:に戻って|にして|を見せて|を表示して|を表示|は)?[?。]?$/;

@@ -83,8 +83,11 @@ async function openSnapshot(request: ReturnType<typeof useApiRequest>, signal: A
     measured.set(date, result);
     return result;
   }
-  async function ensureUsual(date: string, abort: AbortSignal) {
-    await Promise.all(comparisonDates(date).filter(key => calendar.observed.has(key)).map(key => loadCounts(key, abort)));
+  function ensureUsual(date: string, abort: AbortSignal) {
+    return ensureMeasurements(comparisonDates(date), abort);
+  }
+  async function ensureMeasurements(dates: string[], abort: AbortSignal) {
+    await Promise.all(dates.filter(key => calendar.observed.has(key)).map(key => loadCounts(key, abort)));
   }
   async function loadDay(date: string, abort: AbortSignal) {
     const period = { dateFrom: date, dateTo: date };
@@ -107,7 +110,7 @@ async function openSnapshot(request: ReturnType<typeof useApiRequest>, signal: A
     }
   }
   await ensure(latest, signal);
-  return { version: cameras.version, calendar, available, predictions, days, ensure, ensureUsual, measured, festival, sites, stops, network: network[0], access,
+  return { version: cameras.version, calendar, available, predictions, days, ensure, ensureUsual, ensureMeasurements, measured, festival, sites, stops, network: network[0], access,
     synthetic: cameras.result.dataClassification === "synthetic_fixture" };
 }
 
@@ -151,5 +154,5 @@ export function reading(data: DemoData, plan: Selection, site: Location, hour: n
     // Match the hourly counts on the forecast map, including in follow-up calculations.
     return value == null ? null : Math.round(value);
   }
-  return data.days.get(plan.date)?.observe(site, hour, plan.age) ?? null;
+  return (data.days.get(plan.date) ?? data.measured.get(plan.date))?.observe(site, hour, plan.age) ?? null;
 }

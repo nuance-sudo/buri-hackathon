@@ -9,7 +9,12 @@ export interface Calendar {
   predicted: ReadonlySet<string>;
 }
 
-export type Resolution = Period & { explicit: boolean; week: boolean; issue?: string };
+export type Resolution = Period & {
+  explicit: boolean;
+  week: boolean;
+  issue?: string;
+  pairedForecast?: true;
+};
 
 export function shiftDate(date: string, days: number): string {
   if (!isIsoDate(date)) throw new Error(`Invalid calendar date: ${date}`);
@@ -96,6 +101,15 @@ function diffDays(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
 }
 
+export function recentWeekdays(date: string) {
+  const dates: string[] = [];
+  for (let day = date; dates.length < 5; day = shiftDate(day, -1)) {
+    const weekday = new Date(day + "T00:00:00Z").getUTCDay();
+    if (weekday > 0 && weekday < 6) dates.unshift(day);
+  }
+  return dates;
+}
+
 export function resolveDate(text: string, base: Period, calendar: Calendar): Resolution {
   const cleaned = text.normalize("NFKC").replace(/[−‐–—]/g, "-").replace(/あした|あす/g, "明日");
 
@@ -112,13 +126,41 @@ export function resolveDate(text: string, base: Period, calendar: Calendar): Res
   }
   const latestW = /最新|直近(?!\s*[4四]\s*(?:回|週))/.test(cleaned) && spec !== true;
 
+  const pairedW = forecastW && actualW && /比較|比べ|対比|差|違い|乖離|ズレ|誤差/.test(cleaned);
   const fail = (issue: string, explicit = true): Resolution => ({
     ...base, explicit, week: compare, issue,
   });
-  const ok = (p: Period, explicit: boolean, week = compare): Resolution => ({ ...p, explicit, week });
+  const ok = (p: Period, explicit: boolean, week = compare): Resolution => ({
+    ...p, explicit, week, ...(pairedW ? { pairedForecast: true } : {}),
+  });
 
-  if (forecastW && actualW) return fail("実測か予測のどちらを表示しますか？");
+  if (forecastW && actualW && !pairedW) return fail("実測か予測のどちらを表示しますか？");
   const entries = extract(cleaned);
+
+  // Next-week comparison: the observed value 7 days after the anchor date.
+  if (
+    !forecastW && /翌週|来週/.test(cleaned) && !/前週|先週|昨週/.test(cleaned) &&
+    /比較|比べ|対比|週比|差|増減|増え|減っ|違い/.test(cleaned)
+  ) {
+    if (entries.length > 1) return fail("複数の日付が指定されています。基準にする日付を1つ確認してください。");
+    const anchor = entries.length === 1 ? raw(entries[0]!, base, calendar) : base.date;
+    if (!anchor) return fail("存在しない日付が指定されています。日付を確認してください。");
+    const r = availability(shiftDate(anchor, 7), false, calendar);
+    return r.period ? ok(r.period, true, true) : fail(r.issue!);
+  }
+
+  // Bare weekday: the latest such weekday on or before the base date.
+  const wd = cleaned.match(/([日月火水木金土])曜/);
+  if (
+    wd && entries.length === 0 && !compare && !/翌週|来週/.test(cleaned) &&
+    !/平均|毎|普段|いつも|通常|曜日別|曜日ごと|傾向|直近\s*\d+\s*(?:回|週)|直近\s*[四]\s*(?:回|週)/.test(cleaned)
+  ) {
+    const dow = new Date(`${base.date}T00:00:00Z`).getUTCDay();
+    let date = shiftDate(base.date, -((dow - "日月火水木金土".indexOf(wd[1]!) + 7) % 7));
+    if (/先週|前週|昨週/.test(cleaned)) date = shiftDate(date, -7);
+    const r = availability(date, spec, calendar);
+    return r.period ? ok(r.period, true) : fail(r.issue!);
+  }
 
   if (entries.length === 0) {
     if (latestW && !forecastW) {
@@ -137,7 +179,7 @@ export function resolveDate(text: string, base: Period, calendar: Calendar): Res
       const r = availability(base.date, false, calendar);
       return r.period ? ok(r.period, true) : fail(r.issue!);
     }
-    return { ...base, explicit: kindGiven || /今週/.test(cleaned), week: compare };
+    return ok(base, kindGiven || /今週/.test(cleaned));
   }
 
   if (entries.length > 2) {

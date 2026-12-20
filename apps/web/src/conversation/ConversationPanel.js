@@ -1,3 +1,4 @@
+import { periodAnswer } from "./period-answer.js";
 import * as React from "react";
 import { usePreviewAuth, VERSION_CHANGED } from "../api/client.js";
 import { shiftDate } from "../../../../src/conversation/calendar.js";
@@ -191,6 +192,10 @@ export function ConversationPanel({
       if (ctrl.signal.aborted) return;
       if (!resolved.issue) {
         assertPlan(resolved.task, sites);
+        if (phase === "submit" && resolved.comparison?.kind === "weekday") {
+          await data.ensureMeasurements(resolved.comparison.dates, ctrl.signal);
+          ctrl.signal.throwIfAborted();
+        }
         if (phase === "submit" && resolved.task.view === "usual") {
           await data.ensureUsual(resolved.task.date, ctrl.signal);
           ctrl.signal.throwIfAborted();
@@ -221,13 +226,14 @@ export function ConversationPanel({
     if (!text.trim()) return;
     const pl = req.task;
     // Only call the local analysis adapter on a submitted fallback, never on a keystroke.
-    const answer =
-      !req.issue && (hasAreas(pl) || pl.view === "usual")
+    const answer = req.comparison
+      ? periodAnswer(data, pl, req.comparison, req.context, name)
+      : !req.issue && (hasAreas(pl) || pl.view === "usual")
         ? (hasAreas(pl) ? areaAnswer(pl) : usualAnswer(pl))
         : req.mode === "agent"
           ? fallback(req, committed)
           : { body: concise(pl) };
-    if (pl.forecast && !req.issue) {
+    if (pl.forecast && !req.issue && !req.comparison) {
       const model = data.predictions.get(pl.date)?.models[0];
       answer.refs = [pl.date + " の人流予測（実測ではありません）" +
         (model ? " ・ " + model.label + " ・ 発行 " + model.issuedAt : ""), ...(answer.refs ?? [])];
@@ -247,10 +253,12 @@ export function ConversationPanel({
       query: text.trim(),
       result,
       answer,
+      comparison: req.comparison,
       mode: req.mode,
       issue,
       manual,
       resume,
+      resumeForecast: req.resumeForecast,
       clarify: req.clarify,
     };
     logSet((old) => (manual && old.at(-1)?.manual ? [...old.slice(0, -1), item] : [...old, item]));
@@ -914,7 +922,7 @@ export function ConversationPanel({
       agent = item.mode === "agent",
       area = hasAreas(pl);
     const fallbackEvidence =
-      !agent && !item.issue && !area && pl.view !== "map" && pl.view !== "help" ? componentEvidence(pl) : null;
+      !agent && !item.issue && !item.comparison && !area && pl.view !== "map" && pl.view !== "help" ? componentEvidence(pl) : null;
     const refs = answer.refs?.length > 0 ? answer.refs : fallbackEvidence?.refs || [];
     const locations = answer.locations?.length > 0 ? answer.locations : fallbackEvidence?.locations || [];
     const source = refs.length > 0;
@@ -960,7 +968,7 @@ export function ConversationPanel({
           h("small", null, "時刻を選ぶと地図が切り替わります。現在は" + pl.hour + "時台です。"),
         answer.facts?.map((s, i) => h("p", { className: "msg-fact", key: i }, s)),
         answer.advice && h("p", { className: "msg-advice" }, answer.advice),
-        !current &&
+        !current && !item.comparison &&
           !agent &&
           !area &&
           pl.places.length > 1 &&
@@ -975,7 +983,7 @@ export function ConversationPanel({
             locations.length > 0 && h("p", null, locations.join(" / ")),
             refs.map((r, i) => h("p", { key: i }, r)),
           ),
-        current && !agent && !area && component(false),
+        current && !item.comparison && !agent && !area && component(false),
       ),
     );
   }
@@ -1013,7 +1021,7 @@ export function ConversationPanel({
           { className: "msg-condition" },
           req.context || (hasAreas(state) ? condition(state) : condition(state) + "　" + siteNames(state)),
         ),
-      req.mode === "component" && (area ? area.table && tableView(area.table) : component(true)),
+      !req.comparison && req.mode === "component" && (area ? area.table && tableView(area.table) : component(true)),
     );
   }
   function options() {
