@@ -1,0 +1,46 @@
+import { strict as assert } from "node:assert";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { App } from "aws-cdk-lib";
+import { Template } from "aws-cdk-lib/assertions";
+import { conversationWebStack } from "./conversation-web";
+
+const env = {
+  CDK_DEFAULT_ACCOUNT: "000000000000", WEB_ORIGIN: "https://preview.example.amplifyapp.com",
+  VITE_COGNITO_CLIENT_ID: "testclient", VITE_COGNITO_POOL_ID: "ap-northeast-1_example",
+  OPENAI_SECRET_ARN: "arn:aws:secretsmanager:ap-northeast-1:000000000000:secret:fixture",
+  TRIAL_TABLE: "ToyamaPulseConversation-TrialA0000000-fixture", TRIAL_END_MS: String(Date.now() + 60_000),
+};
+
+test("only the conversation endpoint moves and both functions use the same trial", t => {
+  const dir = mkdtempSync(join(tmpdir(), "conversation-web-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "index.js"), "// fixture");
+  const template = Template.fromStack(conversationWebStack(new App(), env, dir));
+  template.resourceCountIs("AWS::DynamoDB::Table", 0);
+  template.resourceCountIs("AWS::ApiGatewayV2::Api", 0);
+  template.resourceCountIs("AWS::Lambda::WebFunction", 1);
+  template.hasResourceProperties("AWS::Lambda::WebFunctionEndpoint", {
+    AuthType: "ApplicationManaged", EndpointType: "HomeRegion",
+    ScalingConfig: { MaxEnvironments: 2 }, ThrottleConfig: { RateLimit: 100 },
+  });
+  template.hasResourceProperties("AWS::Lambda::WebFunctionRevision", {
+    ServiceConfig: {
+      EnvironmentVariables: {
+        CLIENT_ID: env.VITE_COGNITO_CLIENT_ID, USER_POOL_ID: env.VITE_COGNITO_POOL_ID,
+        WEB_ORIGIN: env.WEB_ORIGIN, TRIAL_TABLE: env.TRIAL_TABLE, TRIAL_END_MS: env.TRIAL_END_MS,
+        MODEL_ID: "jp.amazon.nova-2-lite-v1:0", SECRET_ARN: env.OPENAI_SECRET_ARN,
+      },
+      MaxConcurrencyPerEnvironment: 4,
+    },
+  });
+});
+
+test("requires the existing conversation trial table and a live deadline", () => {
+  for (const table of [undefined, "UnrelatedTable"]) {
+    assert.throws(() => conversationWebStack(new App(), { ...env, TRIAL_TABLE: table }), /CounterTable/);
+  }
+  assert.throws(() => conversationWebStack(new App(), { ...env, TRIAL_END_MS: "1000000000000" }), /trial window/);
+});

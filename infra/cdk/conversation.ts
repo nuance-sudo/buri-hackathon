@@ -10,7 +10,7 @@ import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
 
 const region = "ap-northeast-1";
 
-export function conversationStack(app: App, env: NodeJS.ProcessEnv, asset = join(__dirname, "../../../dist/conversation-lambda")) {
+export function conversationConfig(env: NodeJS.ProcessEnv) {
   const { WEB_ORIGIN: origin, VITE_COGNITO_POOL_ID: pool, VITE_COGNITO_CLIENT_ID: client,
     OPENAI_SECRET_ARN: secret, TRIAL_END_MS: end, CDK_DEFAULT_ACCOUNT: account } = env;
   if (!account || !/^\d{12}$/.test(account) || !secret ||
@@ -21,6 +21,23 @@ export function conversationStack(app: App, env: NodeJS.ProcessEnv, asset = join
     throw new Error("Check preview, trial window, Tokyo secret and approved model");
   }
   const model = "jp.amazon.nova-2-lite-v1:0";
+  return { account, region, origin, pool, client, secret, end, model };
+}
+
+export function grantConversation(fn: Pick<Function, "addToRolePolicy">, tableArn: string,
+  { secret, account, model }: ReturnType<typeof conversationConfig>) {
+  fn.addToRolePolicy(new PolicyStatement({ actions: ["secretsmanager:GetSecretValue"], resources: [secret] }));
+  fn.addToRolePolicy(new PolicyStatement({ actions: ["dynamodb:UpdateItem"], resources: [tableArn] }));
+  const resources = [
+    `arn:aws:bedrock:${region}:${account}:inference-profile/${model}`,
+    ...[region, "ap-northeast-3"].map(r => `arn:aws:bedrock:${r}::foundation-model/${model.slice(3)}`),
+  ];
+  fn.addToRolePolicy(new PolicyStatement({ actions: ["bedrock:InvokeModel"], resources }));
+}
+
+export function conversationStack(app: App, env: NodeJS.ProcessEnv, asset = join(__dirname, "../../../dist/conversation-lambda")) {
+  const config = conversationConfig(env);
+  const { account, origin, pool, client, secret, end, model } = config;
   const stack = new Stack(app, "ToyamaPulseConversation", { env: { account, region } });
   const counters = new Table(stack, "Trial", {
     billingMode: BillingMode.PAY_PER_REQUEST, partitionKey: { name: "provider", type: AttributeType.STRING },
@@ -35,13 +52,7 @@ export function conversationStack(app: App, env: NodeJS.ProcessEnv, asset = join
     environment: { CLIENT_ID: client, WEB_ORIGIN: origin, TRIAL_TABLE: counters.tableName, TRIAL_END_MS: end,
       MODEL_ID: model, SECRET_ARN: secret },
   });
-  fn.addToRolePolicy(new PolicyStatement({ actions: ["secretsmanager:GetSecretValue"], resources: [secret] }));
-  fn.addToRolePolicy(new PolicyStatement({ actions: ["dynamodb:UpdateItem"], resources: [counters.tableArn] }));
-  const resources = [
-    `arn:aws:bedrock:${region}:${account}:inference-profile/${model}`,
-    ...[region, "ap-northeast-3"].map(r => `arn:aws:bedrock:${r}::foundation-model/${model.slice(3)}`),
-  ];
-  fn.addToRolePolicy(new PolicyStatement({ actions: ["bedrock:InvokeModel"], resources }));
+  grantConversation(fn, counters.tableArn, config);
   const api = new HttpApi(stack, "Chat", {
     corsPreflight: { allowOrigins: [origin], allowHeaders: ["authorization", "content-type"],
       allowMethods: [CorsHttpMethod.POST], maxAge: Duration.minutes(5) },

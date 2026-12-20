@@ -13,7 +13,7 @@ export function checkPreviewAccess(
 ): 401 | 403 | undefined {
   if (!allowedOrigin || origin !== allowedOrigin) return 403;
 
-  // API Gateway validates the signature, issuer, audience, and expiry.
+  // The gateway or CognitoJwtVerifier validates the token before this scope check.
   const claims = jwt?.claims;
   if (
     !clientId ||
