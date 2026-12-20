@@ -130,3 +130,9 @@
 - [Amplify の料金](https://aws.amazon.com/amplify/pricing/) · [PR プレビュー](https://docs.aws.amazon.com/amplify/latest/userguide/pr-previews.html) · [Web Functions の設定](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-configuration.html)
 - [Athena のスキャン制限](https://docs.aws.amazon.com/athena/latest/ug/workgroups-setting-control-limits-cloudwatch.html) · [S3 の料金](https://aws.amazon.com/s3/pricing/) · [S3 Tables の保守](https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-tables-maintenance.html)
 - [Chronos-3 Small](https://huggingface.co/amazon/chronos-3-small) · [Chronos-3 Mini](https://huggingface.co/amazon/chronos-3-mini) · [AWS Context の提供範囲](https://aws.amazon.com/about-aws/whats-new/2026/12/aws-context-is-now-generally-available/) · [Context の料金](https://aws.amazon.com/data/context/pricing/)
+
+## イベント予測の使い分け
+
+2026 年 12 月 19 日。[#31](https://github.com/nuance-sudo/buri-hackathon/issues/31) では、比較可能な年次行事に前年の時刻別差分の半分を加える。会場・参加形式の相違や明示的な比較不可を除く。初開催や前年実績が使えない場合は通常予測を維持し、影響を想定できる地点だけ[別ファイルで比較](../forecast-events.md#初開催の地点別予測を通常版と比べる)する。
+
+富山初を含む 10 件の初日を対象にした回顧比較では、開催中 66 枠の WAPE が文章なしの 29.15% から地点別の指示で 24.99% に下がった。改善は 6 件で、行事ごとの WAPE の単純平均は 38.37% から 39.76% に上がった。実施を事後確認したのは 3 件。告知の当時の取得版は未確認で、記録済みの入力からの再現とは区別する。このため一律に配信値へ反映しない。

@@ -30,6 +30,8 @@ interface Edition {
   fetched_at: string;
   source: string;
   venue_id?: string;
+  participation_id?: string;
+  comparable?: boolean;
   exclude_dates: string[];
   cancelled_days?: number[];
 }
@@ -86,6 +88,9 @@ function edition(rows: Edition[], series: Series, date: string, cutoff: string) 
     if (published > cutoff || fetched > cutoff) continue;
     if (published > fetched || !["scheduled", "held", "cancelled"].includes(row.status) ||
         typeof row.source !== "string" || !/^https:\/\/[^/\s]+/.test(row.source) ||
+        (row.venue_id !== undefined && (typeof row.venue_id !== "string" || !row.venue_id.trim())) ||
+        (row.participation_id !== undefined && (typeof row.participation_id !== "string" || !row.participation_id.trim())) ||
+        (row.comparable !== undefined && typeof row.comparable !== "boolean") ||
         !Array.isArray(row.exclude_dates) || !row.exclude_dates.every(isIsoDate) ||
         (row.cancelled_days !== undefined && (!Array.isArray(row.cancelled_days) ||
           !row.cancelled_days.every(n => Number.isInteger(n) && n >= 1 && n <= PROGRAMMES[series].days)))) {
@@ -100,7 +105,8 @@ function edition(rows: Edition[], series: Series, date: string, cutoff: string) 
     timestampJst(a.fetched_at).localeCompare(timestampJst(b.fetched_at)));
   const [selected] = eligible;
   if (!selected) return;
-  const payload = (e: Edition) => JSON.stringify([e.date, e.status, e.venue_id, e.exclude_dates, e.cancelled_days ?? []]);
+  const payload = (e: Edition) => JSON.stringify([e.date, e.status, e.venue_id ?? null,
+    e.participation_id ?? null, e.comparable ?? null, e.exclude_dates, e.cancelled_days ?? []]);
   for (const candidate of eligible.slice(1)) {
     if (timestampJst(candidate.published_at) !== timestampJst(selected.published_at)) break;
     if (payload(candidate) !== payload(selected)) throw new Error("Conflicting annual event revisions");
@@ -126,6 +132,11 @@ export function annualForDay(root: string, day: string, cutoff: string): AnnualE
   const prior = edition(rows, series, previous, asOf);
   if (current?.status !== "scheduled" || prior?.status !== "held" ||
       current.cancelled_days?.includes(index + 1) || prior.cancelled_days?.includes(index + 1)) return;
+
+  // Explicit exclusion wins; comparable:true never overrides a mismatch below.
+  if (current.comparable === false || prior.comparable === false) return;
+  // An optional attribute must be present on both editions and equal, or absent on both.
+  if (current.venue_id !== prior.venue_id || current.participation_id !== prior.participation_id) return;
 
   if (series === "burikaigi" &&
       (current.venue_id !== CONFERENCE_CENTER || prior.venue_id !== CONFERENCE_CENTER)) return;

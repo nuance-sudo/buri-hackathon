@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hourStart } from "../src/contracts/constants.js";
 import { annualForDay } from "../src/passages/annual-events.js";
 import { issueTomorrow, readDayAhead } from "../src/passages/day-ahead.js";
+import { comparisonInput } from "../src/passages/event-comparison.js";
 import { evaluateDay } from "../src/passages/evaluate.js";
 import { rangeTargets, saveReceipt } from "../src/passages/receipts.js";
 import type { Predict } from "../src/passages/update-today.js";
@@ -83,6 +84,20 @@ describe("annual event day-ahead publication and evaluation", () => {
     expect(run()).toMatchObject({ status: "unchanged" });
     expect(loadEvent).toHaveBeenCalledTimes(1);
     expect(readFileSync(issued.path, "utf8")).toBe(saved);
+  });
+
+  it("replays the original contexts and marks only sites with annual offsets", () => {
+    loadEvent.mockReturnValue(event);
+    run();
+    const input = comparisonInput(root, day);
+    expect(input.annual_sites).toEqual(["07", "19"]);
+    expect(input.base["07"][5]).toBe(40);
+    expect(input.contexts["07"]).toHaveLength(672);
+    expect(input.contexts["07"]).toContain(35);
+    save("2026-05-24", "2026-05-31T01:00:00+09:00", 100);
+    expect(comparisonInput(root, day)).toEqual(input);
+    save("2026-05-23", "2026-05-30T20:00:00+09:00", 60);
+    expect(() => comparisonInput(root, day)).toThrow("Cannot reproduce");
   });
 
   it("evaluates both Chronos variants on the common set", () => {

@@ -195,6 +195,41 @@ describe("annual event adjustment", () => {
       .toBe(40);
   });
 
+  it("applies venue_id, participation_id and comparable eligibility to every series", () => {
+    validHistory();
+    const base = [prior, current];
+    calendar(...base);
+    expect(annualForDay(root, targetDay, cutoff)).toBeDefined();
+    const same = { venue_id: "v1", participation_id: "p1" };
+    calendar({ ...prior, ...same }, { ...current, ...same });
+    expect(annualForDay(root, targetDay, cutoff)).toBeDefined();
+    for (const [p, c] of [
+      [{ venue_id: "v1" }, {}], [{}, { venue_id: "v1" }], [{ venue_id: "v1" }, { venue_id: "v2" }],
+      [{ participation_id: "p1" }, {}], [{}, { participation_id: "p1" }],
+      [{ participation_id: "p1" }, { participation_id: "p2" }],
+      [{ ...same, comparable: true }, { venue_id: "v1", participation_id: "p2", comparable: true }],
+    ]) {
+      calendar({ ...prior, ...p }, { ...current, ...c });
+      expect(annualForDay(root, targetDay, cutoff)).toBeUndefined();
+    }
+    calendar(prior, { ...current, comparable: false });
+    expect(annualForDay(root, targetDay, cutoff)).toBeUndefined();
+    calendar(prior, { ...current, comparable: true });
+    expect(annualForDay(root, targetDay, cutoff)).toBeDefined();
+  });
+
+  it("validates the new attributes and treats them as conflicting revisions", () => {
+    validHistory();
+    for (const bad of [{ venue_id: "" }, { participation_id: 3 }, { comparable: "no" }]) {
+      calendar(prior, { ...current, ...bad });
+      expect(() => annualForDay(root, targetDay, cutoff)).toThrow("Invalid annual event record");
+    }
+    for (const alt of [{ participation_id: "p1" }, { comparable: false }, { venue_id: "v1" }]) {
+      calendar(prior, current, { ...current, ...alt });
+      expect(() => annualForDay(root, targetDay, cutoff)).toThrow("Conflicting annual event revisions");
+    }
+  });
+
   it("requires usable prior event data", () => {
     validHistory();
     save(historicalDay, 0, { received: "2026-06-04T12:00:00+09:00" });

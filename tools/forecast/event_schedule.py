@@ -58,7 +58,7 @@ def _payload(event: dict) -> dict:
     return {key: value for key, value in event.items() if key != "fetched_at"}
 
 
-def select(events: Iterable[dict], target: date, mode: str) -> list[dict]:
+def select(events: Iterable[dict], target: date, mode: str, *, as_of: datetime | None = None) -> list[dict]:
     """Select versions before filtering for scheduled events on the target date.
 
     Strict mode uses the records actually received by the forecast deadline.
@@ -68,6 +68,8 @@ def select(events: Iterable[dict], target: date, mode: str) -> list[dict]:
     if mode not in MODES:
         raise ValueError(f"Unknown schedule mode: {mode!r}")
     cutoff = issue_time(target)
+    if as_of is not None:
+        cutoff = min(cutoff, as_of)
     history: dict[str, list[tuple[datetime | None, datetime, dict]]] = defaultdict(list)
     for event in events:
         if not isinstance(event, dict) or REQUIRED - event.keys():
