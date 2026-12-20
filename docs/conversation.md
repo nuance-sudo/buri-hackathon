@@ -82,17 +82,25 @@ node tools/loop/conversation-smoke.mjs
 
 地図右下の「まちの動き」で会話を開く。閉じても履歴は残り、[「クリア」で入力、候補、回答履歴を消す](images/conversation-cleared.png)。確定した地図の条件は維持し、次の質問には以前の質問文を含めない。
 
-[都市プロファイルの表示例（合成データ）](images/conversation-profile-fixture.png)では、主地点と集計半径を選べる。スマホでは「詳細」から開く。周辺人口や施設の表示には、対応するデータを収録した配信版が必要。
+「都市プロファイル」（スマホでは「詳細」）を開くと、選択中の地点と時刻で通行者の内訳を確認できる。合成データを使った[PCの表示例](images/conversation-profile-fixture.png)と[スマホの表示例](images/conversation-profile-mobile.png)を参照。
+
+- 実測では「年代」「性別」を切り替え、延べ通過数、分類率、分類済みの中での構成比を確認できる。開始時刻は地図と連動する。例えば 11:00〜13:00 を選ぶと、11時台と12時台を合計する。表の「普段」は直近4週の同曜日・同時間帯の有効日平均。詳しくは[集計と欠測の扱い](pulse-attributes.md)を参照。
+- 予測で確認できるのは全体の延べ通過数。属性の内訳を見るには、実測のある日を選んで「実測」に切り替える。
+- 「周辺環境」では半径を250mと500mから選べる。周辺人口や施設の表示には、対応するデータを収録した配信版が必要。半径を変えてもカメラの通過数は変わらない。
 
 - 上部の日付欄か「2025年4月1日の中央通りの13時」で過去の実測日を選ぶ。「最新の実測に戻って」で有効な観測地点のある直近の日を選ぶ。「最新の実測を見せて」「6月13日の予測」など日付だけの明確な切り替えは、対象のデータがあればアプリで完結し、モデル判定を待たない。「今日」「昨日」は日本時間が基準。年を省略した月日は表示中の年を優先する。データ種別も省略し、該当日が未収録なら同じ月日の最新の収録年を使う。
 - 「今日の富山駅の予測をグラフで」で発行済みの予測を開く。「条件」からも予測の対象日を選べる。実測と予測の両方がある日は上部で切り替えられる。予測は全体の延べ通過数に限り、過去の再計算を除く。通常地図に合わせて時間ごとに整数に丸め、同じ値で合計や増減率も計算する。実測・予測を明示したときに該当データがなければ地図を維持する。
 - 「前週と比較」は表示日の7日前の実測と比べる。[データの取得](../apps/web/src/conversation/snapshot.ts)は選択日と前週の明細を読み、普段との比較時には不足する週の通過数だけを追加で取得し、画面を開いた時点の版と照合する。日次更新後は再読み込みして新版を使う。
 
 - 入力中から OpenAI Decisions に質問と直近2問、確定した地図条件を送る。分析が必要な送信時だけ、候補条件や計算の種類・指定割合も含めて Amazon Bedrock の `jp.amazon.nova-2-lite-v1:0` に渡す。推論先は東京・大阪。回答文と観測明細はリクエストの型から除外する。自由入力自体は送信されるため、個人情報や実測値は入力しない。
-- [会話 API](../infra/cdk/conversation.ts) はチームの Cognito アクセストークンとプレビューの Origin を要求する。質問、応答、トークンはログに記録しない。[Lambda](../src/conversation/lambda.ts) が各呼び出し前に DynamoDB のカウンターを条件付きで更新する。試験開始から最長24時間、全員で Decisions 1,000回、Bedrock 200回まで。同じ1分間に Decisions が60回、Bedrock が15回に達すると、該当するモデル種別と件数だけを警告ログに残す。中断や失敗も数え、期限切れや該当枠の消化後は HTTP 410 を返す。手動の「条件」は引き続き使える。
+- [会話 API](../infra/cdk/conversation-web.ts) は東京の Lambda Web Functions で動く。ブラウザーはチームの Cognito アクセストークンを送る。指定したプレビューの Origin だけを受け付ける。質問、応答、トークンはログに記録しない。[Lambda](../src/conversation/lambda.ts) が各呼び出し前に DynamoDB のカウンターを条件付きで更新する。試験開始から最長24時間、全員で Decisions 1,000回、Bedrock 200回まで。同じ1分間に Decisions が60回、Bedrock が15回に達すると、該当するモデル種別と件数だけを警告ログに残す。中断や失敗も数え、期限切れや該当枠の消化後は HTTP 410 を返す。手動の「条件」は引き続き使える。
 - 入力を各回1万トークンと仮定し、[Decisions](https://developers.openai.com/api/docs/guides/decisions) の入力1,000万トークン、[Bedrock](https://aws.amazon.com/bedrock/pricing/) の入力200万・出力32,000トークンで約1.9米ドル。為替を1ドル165円とすると推論分は約320円。リクエスト、転送、ログなどは別途従量課金で、金額連動の自動停止は行わない。
 
-配備には東京の既存プレビューの出力から `WEB_ORIGIN`、`VITE_COGNITO_POOL_ID`、`VITE_COGNITO_CLIENT_ID` を設定する。承認済みの同一アカウントのシークレット ARN を `OPENAI_SECRET_ARN`、試験の終了時刻を Unix ミリ秒で `TRIAL_END_MS` に設定する。更新時も同じ期限を使う。再配備やテーブルの作り直しで試験を延長しない。
+### 会話 API の配備と切り戻し
+
+会話の入力中と送信時は同じ `POST /conversation` を使う。[HTTP サーバー](../src/conversation/web-server.ts)が事前確認の OPTIONS に応答し、[起動時に作る検証器](../src/conversation/web-entry.ts)が署名、発行元、有効期限、クライアント、アクセストークン用途、`toyama-preview/read` を確認する。認証はモデル利用枠の確保より前に行う。Cognito の公開鍵取得に失敗した場合は 503 を返し、セッションを維持する。
+
+初回は [従来のスタック](../infra/cdk/conversation.ts) で試験用テーブルを作る。既存のチーム環境ではこの手順を飛ばす。東京の既存プレビューの出力から `WEB_ORIGIN`、`VITE_COGNITO_POOL_ID`、`VITE_COGNITO_CLIENT_ID` を設定する。承認済みの同一アカウントのシークレット ARN を `OPENAI_SECRET_ARN`、試験の終了時刻を Unix ミリ秒で `TRIAL_END_MS` に設定する。更新時も同じ期限を使う。再配備やテーブルの作り直しで試験を延長しない。
 
 ```bash
 npm run conversation:lambda
@@ -101,7 +109,32 @@ npm --prefix infra/cdk run build
 (cd infra/cdk && ./node_modules/.bin/cdk deploy --app 'node dist/conversation.js' ToyamaPulseConversation)
 ```
 
-出力 `ConversationOrigin` を `VITE_CONVERSATION_ORIGIN` に設定し、[チーム用ビルドと配信](aws-preview.md#合成版の初回投入と共通の画面配備)を行う。緊急停止時は会話 Lambda の予約済み同時実行数を0にする。配信を戻す場合は保存した直前の Amplify 成果物を使う。
+Web Function は同じアカウントの `ToyamaPulsePreview` から `WebOrigin`、`UserPoolId`、`ClientId` を取得して上記3つの画面・認証用環境変数に設定する。`OPENAI_SECRET_ARN` は既存の会話 Lambda と同じ参照先を使う。`ToyamaPulseConversation` の出力 `CounterTable` と `TrialEndMs` はそのまま使う。既存テーブルは削除しない。
+
+```bash
+export AWS_REGION=ap-northeast-1
+conversation_output() {
+  aws cloudformation describe-stacks --stack-name ToyamaPulseConversation \
+    --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue | [0]" --output text
+}
+export TRIAL_TABLE=$(conversation_output CounterTable)
+export TRIAL_END_MS=$(conversation_output TrialEndMs)
+npm run conversation:web
+npm --prefix infra/cdk run build
+node --test infra/cdk/dist/conversation-web.test.js
+(cd infra/cdk && ./node_modules/.bin/cdk synth --app 'node dist/conversation-web.js' ToyamaPulseConversationWeb)
+(cd infra/cdk && ./node_modules/.bin/cdk deploy --app cdk.out ToyamaPulseConversationWeb)
+```
+
+CDK は専用の非公開 S3 に配備用コードを置く。新スタックの `ConversationOrigin` を `VITE_CONVERSATION_ORIGIN` に設定して[チーム用ビルドと配信](aws-preview.md#合成版の初回投入と共通の画面配備)を行う。`VITE_API_ORIGIN` は従来の分析 API のままにする。切り替え前に許可 Origin の事前確認が 204、別 Origin が 403、未認証 POST が 401 になることと、ログイン後の候補・確定回答を確認する。画面を戻す場合は以前の API Gateway を参照する検証済みの Amplify 成果物を再配信する。
+
+[ApplicationManaged](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-endpoint-access-control.html) の URL には未認証のリクエストも届き、関数の利用料が発生し得る。試験期限はモデル呼び出しだけを止める。Web Function の緊急停止は `ToyamaPulseConversationWeb` のエンドポイントを確認し、[リクエスト上限](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-endpoints.html)を 0 に設定する。旧 API も止めるときは旧会話 Lambda の予約済み同時実行数も 0 にする。再配備で上限が戻るため、再開前に両方の設定を確認する。
+
+```bash
+aws lambda-web update-web-function-endpoint --region ap-northeast-1 \
+  --function-name "$WEB_FUNCTION_NAME" --endpoint-name "$WEB_ENDPOINT_NAME" \
+  --throttle-config rateLimit=0
+```
 
 ### 合成質問での実接続
 

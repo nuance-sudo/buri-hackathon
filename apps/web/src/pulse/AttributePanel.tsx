@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Location } from "../../../../src/contracts/models.js";
 import type { Dimension } from "../../../../src/passages/attributes.js";
+import { VERSION_CHANGED } from "../api/client.js";
 import type { DayEventEntry } from "./Calendar.js";
 import { status, type Attributes } from "./attributes.js";
 import { AttributeChart } from "./AttributeChart.js";
@@ -49,7 +50,8 @@ function Results({ attributes, site, hour, colored }: {
   attributes: Attributes; site: Location; hour: number; colored: boolean;
 }) {
   const { report, rows, colors, dimension, end } = attributes;
-  if (!report) return <p role="status">{rows?.error ? "通行者の集計を取得できませんでした。" : "通行者を集計中…"}</p>;
+  if (!report) return <p role="status">{rows?.error === VERSION_CHANGED ? VERSION_CHANGED :
+    rows?.error ? "通行者の集計を取得できませんでした。" : "通行者を集計中…"}</p>;
   const { current, days, total, groups, validGroupDays, validTotalDays, baselineCoverage } = report;
   const axis = dimension === "age" ? "年代" : "性別";
   const change = total.delta === null ? "比較不可" :

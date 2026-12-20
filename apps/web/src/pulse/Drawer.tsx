@@ -113,7 +113,7 @@ export function Profile({ site, contexts, samples, radius, hour, available, flow
   </>;
 }
 
-function SitePicker({ label, sites, value, choose }: {
+export function SitePicker({ label, sites, value, choose }: {
   label: string; sites: readonly Location[]; value: string; choose: (id: string) => void;
 }) {
   return <label className="site-picker">{label}<select value={value} onChange={(event) => choose(event.target.value)}>

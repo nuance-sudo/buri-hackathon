@@ -1,5 +1,6 @@
 const current = "2026-06-13",
   previous = "2026-06-06";
+const observed = ["2025-04-01", previous, current];
 
 export async function loadConversation(page, origin, { usual = false } = {}) {
   // Synthetic coordinates, totals and classifications. No live data or external tiles.
@@ -46,8 +47,10 @@ export async function loadConversation(page, origin, { usual = false } = {}) {
     }
     if (pathname === "/" || pathname.startsWith("/assets/") ||
         (pathname === "/conversation" && route.request().method() === "POST")) return route.continue();
-    const date = searchParams.get("dateFrom");
-    const reads = sites.flatMap((site) =>
+    const from = searchParams.get("dateFrom"), to = searchParams.get("dateTo") ?? from;
+    const dates = observed.filter((day) => day >= from && day <= to);
+    const place = searchParams.get("locationId");
+    const reads = dates.flatMap((date) => sites.filter((site) => !place || site.locationId === place).flatMap((site) =>
       [11, 12, 13, 14].map((hour) => {
         const age = site.locationId === "09" ? [3, 5, 12, 8][hour - 11] : 6;
         return {
@@ -70,7 +73,7 @@ export async function loadConversation(page, origin, { usual = false } = {}) {
           femaleCount: 5,
         };
       }),
-    );
+    ));
     if (pathname === "/forecast") {
       const days = [current, "2026-06-14"].map(day => ({
         day, primary: "chronos_small", publishedAs: "chronos_small",
@@ -81,7 +84,7 @@ export async function loadConversation(page, origin, { usual = false } = {}) {
     }
     const items =
       {
-        "/pedestrian-dates": ["2025-04-01", previous, current].map(observedDateJst => ({ observedDateJst, validLocationCount: 27 })),
+        "/pedestrian-dates": observed.map(observedDateJst => ({ observedDateJst, validLocationCount: 27 })),
         "/events": events,
         "/location-context": sites.map(({ locationId }) => ({
           locationId, radiusM: Number(searchParams.get("radiusM")), populationSeries: [], mesh: null,
@@ -92,7 +95,10 @@ export async function loadConversation(page, origin, { usual = false } = {}) {
         "/pedestrian-counts": reads,
       }[pathname] ?? [];
     return route.fulfill({
-      json: { items, dataClassification: "synthetic_fixture" },
+      json: {
+        items, dataClassification: "synthetic_fixture",
+        provenance: [{ sourceName: "合成データ", datasetVersion: "fixture-1" }],
+      },
       headers: { "x-snapshot-version": "test" },
     });
   });
