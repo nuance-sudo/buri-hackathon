@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#102c3b">
-<title>富山の人流は、どこまで予測できる？｜TOYAMA PULSE　時系列分析 2026.12.14</title>
+<title>富山の人流は、どこまで予測できる？｜勘ぶり。　時系列分析 2026.12.14</title>
 <style>
 :root{--ink:#102c3b;--muted:#496271;--sub:#d9e4e4;--teal:#006e66;--mint:#65ebc8;--orange:#b04b15;--wash:#e8f6f2;--sea:#0a8176}
 *{box-sizing:border-box}
@@ -201,7 +201,7 @@ h2{font-size:32px}h3{font-size:19px}.lead{margin:8px 0 16px;font-size:16px}
 }
 </style>
 <nav aria-label="章の移動"><div>
-<div class="brand"><svg width="33" height="22" viewBox="0 0 33 22" aria-hidden="true"><path d="M0 12H6L10 4L15 19L21 2L25 12H33" stroke="#65ebc8" stroke-width="2.7" fill="none" stroke-linejoin="round"/></svg> TOYAMA PULSE</div>
+<div class="brand"><svg width="33" height="22" viewBox="0 0 33 22" aria-hidden="true"><path d="M0 12H6L10 4L15 19L21 2L25 12H33" stroke="#65ebc8" stroke-width="2.7" fill="none" stroke-linejoin="round"/></svg> 勘ぶり。</div>
 <div class="tabs"><a href="#result" aria-current="location">比較結果</a><a href="#model">仕組み</a><a href="#rain">降水予報</a><a href="#snow">雪</a><a href="#events">イベント</a><a href="#route">地下道</a><a href="#update">当日更新</a><a href="#base">モデル選定</a></div>
 <button onclick="window.print()">印刷 / PDF</button>
 </div></nav>
@@ -493,7 +493,7 @@ chart.addEventListener('pointermove',e=>{if(e.buttons===1)point(e)});
 site.addEventListener('change',render);range.addEventListener('input',render);
 window.addEventListener('resize',render);window.addEventListener('beforeprint',render);window.addEventListener('afterprint',render);
 const sections=[...document.querySelectorAll('section')],tabs=[...document.querySelectorAll('.tabs a')];
-sections.forEach((s,i)=>s.insertAdjacentHTML('beforeend','<div class="pg">TOYAMA PULSE　 /　0'+(i+1)+'　—　'+String(sections.length).padStart(2,'0')+'</div>'));
+sections.forEach((s,i)=>s.insertAdjacentHTML('beforeend','<div class="pg">勘ぶり。　 /　0'+(i+1)+'　—　'+String(sections.length).padStart(2,'0')+'</div>'));
 function active(){let ix=sections.reduce((a,s,i)=>s.getBoundingClientRect().top<=130?i:a,0);if(window.scrollY+innerHeight>=document.documentElement.scrollHeight-5)ix=sections.length-1;tabs.forEach((t,i)=>i===ix?t.setAttribute('aria-current','location'):t.removeAttribute('aria-current'))}
 window.addEventListener('scroll',active,{passive:true});render();active();
 </script>
