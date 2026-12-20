@@ -96,7 +96,7 @@ async function openSnapshot(request: ReturnType<typeof useApiRequest>, signal: A
     ]);
     return { ...observed, weather, feed: summarizeTramFeed(departures) };
   }
-  // Keep previously visited days for follow-up questions, ranked results and undo.
+  // Keep previously visited days for follow-up questions and ranked results.
   const days = new Map<string, Awaited<ReturnType<typeof loadDay>>>();
   async function ensure(date: string, abort: AbortSignal) {
     for (const key of [date, shiftDate(date, -7)]) {
@@ -115,7 +115,7 @@ export type DemoData = Awaited<ReturnType<typeof openSnapshot>>;
 
 export function useDemoData() {
   const request = useApiRequest();
-  // Renew the bearer token without replacing the data and undo history of an open chat.
+  // Renew the bearer token without replacing the data and history of an open chat.
   const current = useRef(request);
   useEffect(() => { current.current = request; }, [request]);
   const [state, set] = useState<{ data?: DemoData; error?: string }>({});

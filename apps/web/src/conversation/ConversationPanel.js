@@ -25,9 +25,10 @@ export function ConversationPanel({
   const h = React.createElement,
     { useRef, useState } = React;
   const { sites, festival: demoEvent, calendar: index, days } = data;
-  const [committed, set] = useState(() => ({
+  const [initialCommitted] = useState(() => ({
     places: pair,
-    date, forecast,
+    date,
+    forecast,
     hour,
     age,
     view: "home",
@@ -36,6 +37,7 @@ export function ConversationPanel({
     to: 23,
     metric: "hour",
   }));
+  const [committed, set] = useState(initialCommitted);
   const [draft, write] = useState(""),
     [log, logSet] = useState([]),
     [history, showHistory] = useState(false);
@@ -157,19 +159,6 @@ export function ConversationPanel({
       .join(",") +
     "#" +
     (pl.zoom || 0);
-  const samePlan = (a, b) =>
-    a.date === b.date &&
-    !!a.forecast === !!b.forecast &&
-    a.hour === b.hour &&
-    a.age === b.age &&
-    a.view === b.view &&
-    a.all === b.all &&
-    a.from === b.from &&
-    a.to === b.to &&
-    a.metric === b.metric &&
-    (a.area ?? null) === (b.area ?? null) &&
-    a.places.length === b.places.length &&
-    a.places.every((p, i) => p.locationId === b.places[i]?.locationId);
   const formatError = (err) => err?.message === VERSION_CHANGED ? VERSION_CHANGED : err?.name === "TrialEnded"
     ? "AIの利用期間または回数の上限に達しました。「条件」から地図を操作できます。"
     : err?.name === "TimeoutError"
@@ -183,7 +172,6 @@ export function ConversationPanel({
     setBusy(null);
   }
   const last = log.at(-1);
-  const undoIndex = log.findLastIndex((item) => item.mapOp);
   async function resolve(text, phase) {
     abortPending();
     const ctrl = new AbortController();
@@ -224,18 +212,13 @@ export function ConversationPanel({
   }
   function commit(text, req, manual = false) {
     if (!text.trim()) return;
-    if (/^(元に戻|取り消|ひとつ戻)/.test(normalize(text))) {
-      undoIndex >= 0 ? undo() : cancel();
-      return;
-    }
-    const origin = { state: committed, cam: camera() },
-      pl = req.task;
+    const pl = req.task;
     // Only call the local analysis adapter on a submitted fallback, never on a keystroke.
     const answer =
       !req.issue && pl.view === "usual"
         ? usualAnswer(pl)
         : req.mode === "agent"
-          ? fallback(req, origin.state)
+          ? fallback(req, committed)
           : { body: concise(pl) };
     if (pl.forecast && !req.issue) {
       const model = data.predictions.get(pl.date)?.models[0];
@@ -247,42 +230,23 @@ export function ConversationPanel({
     const result = issue ? committed : { ...dest, zoom: 0 };
     if (!issue) {
       if (!dest.zoom && frameKey(dest) === frameKey(committed) && dest.view !== "map") move(dest);
-      else mapTo(dest, origin.cam);
+      else mapTo(dest);
     }
-    const mapOp =
-      !issue &&
-      !req.clarify &&
-      result.view !== "help" &&
-      (Boolean(dest.zoom) || dest.view === "map" || !samePlan(result, origin.state));
     const resume =
       req.issue === "notice" || (req.issue === "limit" && ["path", "future"].includes(pl.blocked))
         ? { ...pl, blocked: null }
         : null;
     const item = {
-      ...origin,
       query: text.trim(),
       result,
       answer,
       mode: req.mode,
       issue,
       manual,
-      mapOp,
       resume,
       clarify: req.clarify,
     };
-    logSet((old) =>
-      manual && old.at(-1)?.manual
-        ? [
-            ...old.slice(0, -1),
-            {
-              ...item,
-              state: old.at(-1).state,
-              cam: old.at(-1).cam,
-              mapOp: old.at(-1).mapOp || item.mapOp,
-            },
-          ]
-        : [...old, item],
-    );
+    logSet((old) => (manual && old.at(-1)?.manual ? [...old.slice(0, -1), item] : [...old, item]));
     set(result);
     finish();
   }
@@ -293,10 +257,6 @@ export function ConversationPanel({
     setError(null);
     setRequest(null);
     if (text !== draft) write(text);
-    if (/^(元に戻|取り消|ひとつ戻)/.test(normalize(text))) {
-      undoIndex >= 0 ? undo() : cancel();
-      return;
-    }
     void resolve(text, "submit");
     if (window.matchMedia("(max-width:790px)").matches) field.current?.blur();
     else field.current?.focus({ preventScroll: true });
@@ -326,8 +286,9 @@ export function ConversationPanel({
       setError(formatError(err));
     }
   }
-  function mapTo(pl, cam) {
-    const zoom = pl.zoom && cam ? { center: cam.center, zoom: cam.zoom + pl.zoom } : null;
+  function mapTo(pl) {
+    const cam = pl.zoom ? camera() : null;
+    const zoom = cam ? { center: cam.center, zoom: cam.zoom + pl.zoom } : null;
     move(pl, previewFrame(pl), zoom);
   }
   React.useEffect(() => {
@@ -363,17 +324,7 @@ export function ConversationPanel({
       if (pending || error) finish();
     }
     if (!open && (hour !== committed.hour || date !== committed.date || forecast !== committed.forecast || age !== committed.age)) {
-      set({
-        places: pair,
-        date, forecast,
-        hour,
-        age,
-        view: "home",
-        all: false,
-        from: 0,
-        to: 23,
-        metric: "hour",
-      });
+      set({ ...initialCommitted, places: pair, date, forecast, hour, age });
       finish();
     }
   }, [open, hour, date, forecast, age]);
@@ -396,22 +347,15 @@ export function ConversationPanel({
   function clear() {
     abortPending();
     composing.current = false;
-    logSet([]);
-    setProvider("");
-    finish();
-  }
-  function undo() {
-    abortPending();
-    if (undoIndex < 0) return;
-    const target = log[undoIndex];
     try {
-      move(target.state, null, target.cam);
+      move(initialCommitted, sites);
     } catch (err) {
       setError(formatError(err));
       return;
     }
-    set(target.state);
-    logSet(log.slice(0, undoIndex));
+    set(initialCommitted);
+    logSet([]);
+    setProvider("");
     finish();
   }
   function escape() {
@@ -909,7 +853,7 @@ export function ConversationPanel({
     }
     set(result);
     setError(null);
-    logSet((old) => [...old.slice(0, -1), { ...item, result, mapOp: true }]);
+    logSet((old) => [...old.slice(0, -1), { ...item, result }]);
   }
   function componentEvidence(pl) {
     const target = pl.view === "rank" ? order(pl).slice(0, 5) : pl.places;
@@ -1199,7 +1143,6 @@ export function ConversationPanel({
       h(
         "div",
         { className: "msg-header-actions" },
-        undoIndex >= 0 && btn("元に戻す", undo, "msg-undo"),
         btn("クリア", clear, "msg-clear"),
         btn(
           history ? "会話に戻る" : "条件",

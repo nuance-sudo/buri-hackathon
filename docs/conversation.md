@@ -80,7 +80,11 @@ node tools/loop/conversation-smoke.mjs
 
 ![会話を閉じた初期表示。富山市 AI カメラ人流データを加工。建物・道路は © OpenStreetMap contributors](images/conversation-minimized.png)
 
-地図右下の「まちの動き」で会話を開く。閉じても履歴は残り、[「クリア」で入力、候補、回答履歴を消す](images/conversation-cleared.png)。確定した地図の条件は維持し、次の質問には以前の質問文を含めない。
+地図右下の「まちの動き」で会話を開く。閉じて開き直すと、会話と地図の条件を引き継いで続けられる。
+
+別の条件で調べ直すには「クリア」を押す。入力、候補、会話履歴が消え、地図は最新の実測日の11時台に戻る。年代や性別の絞り込みと時間帯の集計が解除され、次の質問は総曲輪フェリオと中央通りを選んだ状態から始まる。回答待ちの質問だけを止めるには「取り消し」を押す。
+
+合成データの画面例で、[クリア前の30代・12〜14時台の合計](images/conversation-before-clear.png)と[クリア後の全体・11時台の通過数](images/conversation-cleared.png)を確認できる。
 
 「都市プロファイル」（スマホでは「詳細」）を開くと、選択中の地点と時刻で通行者の内訳を確認できる。合成データを使った[PCの表示例](images/conversation-profile-fixture.png)と[スマホの表示例](images/conversation-profile-mobile.png)を参照。
 
