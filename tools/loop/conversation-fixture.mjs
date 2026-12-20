@@ -2,7 +2,7 @@ const current = "2026-06-13",
   previous = "2026-06-06";
 const observed = ["2025-04-01", previous, current];
 
-export async function loadConversation(page, origin) {
+export async function loadConversation(page, origin, { usual = false } = {}) {
   // Synthetic coordinates, totals and classifications. No live data or external tiles.
   const sites = Array.from({ length: 27 }, (_, i) => ({
     locationId: String(i + 1).padStart(2, "0"),
@@ -12,6 +12,14 @@ export async function loadConversation(page, origin) {
     areaId: i < 13 ? "1" : "2",
     supportsAttributes: true,
   }));
+  // Hourly counts for a five-hour Saturday comparison, including a legitimate zero.
+  const fifties = {
+    "2026-05-16": [0, 10, 10, 10, 10],
+    "2026-05-23": [10, 10, 10, 10, 10],
+    "2026-05-30": [12, 12, 12, 12, 12],
+    [previous]: [14, 14, 14, 14, 15],
+    [current]: [16, 16, 16, 16, 16],
+  };
   const venue = { ...sites[16], locationId: "event", displayName: "Synthetic venue" };
   const events = [
     {
@@ -24,6 +32,19 @@ export async function loadConversation(page, origin) {
   await page.route("**/*", async (route) => {
     const { origin: host, pathname, searchParams } = new URL(route.request().url());
     if (host !== origin) return route.abort();
+    if (usual && (pathname === "/pedestrian-dates" || pathname === "/pedestrian-counts")) {
+      const date = searchParams.get("dateFrom");
+      const items = pathname === "/pedestrian-dates"
+        ? Object.keys(fifties).map(observedDateJst => ({ observedDateJst, validLocationCount: 1 }))
+        : fifties[date].map((age50Count, index) => ({
+          observedDateJst: date, hourJst: 11 + index, locationId: "17", qualityFlag: "ok", passingCount: 120,
+          age0Count: 0, age10Count: 0, age20Count: 0, age30Count: 6, age40Count: 0, age50Count,
+          age60Count: 0, age70PlusCount: 0, maleCount: 10, femaleCount: 5,
+        }));
+      return route.fulfill({
+        json: { items, dataClassification: "synthetic_fixture" }, headers: { "x-snapshot-version": "test" },
+      });
+    }
     if (pathname === "/" || pathname.startsWith("/assets/") ||
         (pathname === "/conversation" && route.request().method() === "POST")) return route.continue();
     const from = searchParams.get("dateFrom"), to = searchParams.get("dateTo") ?? from;

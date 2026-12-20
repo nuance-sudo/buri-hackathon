@@ -110,7 +110,7 @@ export function resolveDate(text: string, base: Period, calendar: Calendar): Res
     if (/翌週|来週/.test(cleaned)) shift = 7;
     else if (/先週|前週|昨週/.test(cleaned)) shift = -7;
   }
-  const latestW = /最新|直近/.test(cleaned) && spec !== true;
+  const latestW = /最新|直近(?!\s*[4四]\s*(?:回|週))/.test(cleaned) && spec !== true;
 
   const fail = (issue: string, explicit = true): Resolution => ({
     ...base, explicit, week: compare, issue,
