@@ -318,6 +318,8 @@ test("the city profile follows the selected location and radius without losing t
   await expect(page.getByRole("textbox", { name: "メッセージ" })).toBeHidden();
   const profile = page.getByRole("complementary", { name: "都市プロファイル" });
   await expect(profile.getByRole("combobox", { name: "観測地点" })).toHaveValue("20");
+  await expect(page.locator(".map-frame")).toHaveAttribute("data-ring", "off");
+  await profile.getByRole("button", { name: "周辺環境" }).click();
   await expect(profile).toContainText("120 件");
   await expect(profile).toContainText("250 件");
   await profile.getByRole("button", { name: "500m" }).click();
@@ -329,4 +331,75 @@ test("the city profile follows the selected location and radius without losing t
   await expect(page.locator(".map-frame")).toHaveAttribute("data-ring", "off");
   await openChat(page);
   await expect(page.locator(".msg-turn")).toContainText("20件多かった");
+});
+
+async function openPassers(page) {
+  await page.getByRole("button", { name: "都市プロファイル" }).click();
+  const profile = page.getByRole("complementary", { name: "都市プロファイル" });
+  await expect(profile.getByRole("button", { name: "通行者" })).toHaveAttribute("aria-pressed", "true");
+  return profile;
+}
+
+test("the city profile opens on passers-by with composition, baseline and hour window", async ({ page }, info) => {
+  const query = page.waitForRequest(req => {
+    const url = new URL(req.url());
+    return url.pathname === "/pedestrian-counts" && url.searchParams.has("locationId");
+  });
+  const profile = await openPassers(page);
+  const params = new URL((await query).url()).searchParams;
+  expect(Object.fromEntries(params)).toEqual({ locationId: "17", dateFrom: "2026-05-16", dateTo: "2026-06-13" });
+  const report = profile.getByRole("region", { name: "普段との比較" });
+  await expect(report).toContainText("120件");
+  await expect(report).toContainText("普段（1/4日）100件");
+  await expect(report).toContainText("年代の分類率 5%");
+  await expect(report.getByRole("row", { name: /30代/ })).toContainText("100%");
+  await page.screenshot({ path: info.outputPath("city-profile-passers-desktop.png") });
+  await profile.getByRole("button", { name: "性別" }).click();
+  await expect(report.getByRole("row", { name: /女性/ })).toContainText("33.3%");
+  await profile.getByLabel("終了 JST").selectOption("13");
+  await expect(report).toContainText("240件");
+  await profile.getByLabel("開始 JST").selectOption("12");
+  await expect(page.locator(".simple-time input")).toHaveValue("12");
+  await profile.getByLabel("観測地点").selectOption("09");
+  await profile.getByRole("button", { name: "年代" }).click();
+  await expect(report).toContainText("分類済み 17件");
+  await expect(page.locator('[data-location="09"]')).toHaveAttribute("data-focus", "primary");
+});
+
+test("the profile keeps forecasts separate from observed attributes", async ({ page }) => {
+  const profile = await openPassers(page);
+  await expect(profile.getByRole("table")).toBeVisible();
+  const source = page.getByLabel("データの種類");
+  await source.selectOption("forecast");
+  await expect(profile).toContainText("234");
+  await expect(profile.getByRole("table")).toHaveCount(0);
+  await source.selectOption("observed");
+  await expect(profile.getByRole("table")).toBeVisible();
+});
+
+test("the profile rejects a different snapshot without losing the selected map reading", async ({ page }) => {
+  await page.route(origin + "/pedestrian-counts?*", route => {
+    if (!new URL(route.request().url()).searchParams.has("locationId")) return route.fallback();
+    return route.fulfill({ json: { items: [], provenance: [] }, headers: { "x-snapshot-version": "new" } });
+  });
+  const profile = await openPassers(page);
+  await expect(profile).toContainText("配信版の切り替え中");
+  await expect(profile.getByRole("table")).toHaveCount(0);
+  await expect(page.locator('[data-location="17"]')).toHaveAccessibleName(/120$/);
+});
+
+test("phone profile distinguishes unsupported attributes from missing counts", async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const profile = await openPassers(page);
+  await profile.getByRole("button", { name: "性別" }).click();
+  const male = profile.getByRole("row", { name: /男性/ });
+  await expect(male).toContainText("66.7%");
+  await expect(male).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("city-profile-passers-mobile.png") });
+  await profile.getByLabel("観測地点").selectOption("06");
+  await expect(profile).toContainText("属性非対応");
+  await expect(profile).toContainText("120件");
+  await profile.getByLabel("開始 JST").selectOption("15");
+  await expect(profile).toContainText("欠測");
+  await expect(profile.getByRole("table")).toHaveCount(0);
 });
