@@ -10,18 +10,21 @@ import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
 
 const region = "ap-northeast-1";
 
-export function conversationConfig(env: NodeJS.ProcessEnv) {
+export function conversationConfig(env: NodeJS.ProcessEnv, allowPublicEvent = false) {
   const { WEB_ORIGIN: origin, VITE_COGNITO_POOL_ID: pool, VITE_COGNITO_CLIENT_ID: client,
     OPENAI_SECRET_ARN: secret, TRIAL_END_MS: end, CDK_DEFAULT_ACCOUNT: account } = env;
+  const publicEvent = allowPublicEvent && env.PUBLIC_EVENT === "burikaigi2027";
+  if (env.PUBLIC_EVENT !== undefined && !publicEvent) throw new Error("Invalid public event mode");
+  const validEnd = !!end && /^\d{13}$/.test(end) && Number(end) > Date.now() && Number(end) <= Date.now() + 86_400_000;
   if (!account || !/^\d{12}$/.test(account) || !secret ||
       !new RegExp("^arn:aws:secretsmanager:ap-northeast-1:" + account + ":secret:[\\w/+=.@-]+$").test(secret) ||
       !origin || !/^https:\/\/preview\.[a-z0-9]+\.amplifyapp\.com$/.test(origin) ||
       !pool || !/^ap-northeast-1_[A-Za-z0-9]+$/.test(pool) || !client || !/^[a-z0-9]+$/.test(client) ||
-      !end || !/^\d{13}$/.test(end) || Number(end) <= Date.now() || Number(end) > Date.now() + 86_400_000) {
+      (!publicEvent && !validEnd)) {
     throw new Error("Check preview, trial window, Tokyo secret and approved model");
   }
   const model = "jp.amazon.nova-2-lite-v1:0";
-  return { account, region, origin, pool, client, secret, end, model };
+  return { account, region, origin, pool, client, secret, end: end ?? "", model, publicEvent };
 }
 
 export function grantConversation(fn: Pick<Function, "addToRolePolicy">, tableArn: string,

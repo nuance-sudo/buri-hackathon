@@ -23,6 +23,7 @@ export function ConversationPanel({
   onClose,
 }) {
   const auth = usePreviewAuth();
+  const dailyLimit = import.meta.env.VITE_PUBLIC_SITE === "true" && auth && !auth.eventOpen;
   const h = React.createElement,
     { useRef, useState } = React;
   const { sites, festival: demoEvent, calendar: index, days } = data;
@@ -163,7 +164,9 @@ export function ConversationPanel({
     "#" +
     (pl.zoom || 0);
   const hasAreas = (pl) => Boolean(pl?.areaIds?.length);
-  const formatError = (err) => err?.message === VERSION_CHANGED ? VERSION_CHANGED : err?.name === "TrialEnded"
+  const formatError = (err) => err?.name === "DailyLimit"
+    ? "本日の質問は30回に達しました。日本時間の午前0時からまた質問できます。"
+    : err?.message === VERSION_CHANGED ? VERSION_CHANGED : err?.name === "TrialEnded"
     ? "AIの利用期間または回数の上限に達しました。「条件」から地図を操作できます。"
     : err?.name === "TimeoutError"
     ? "応答に時間がかかっています。地図を保ったまま、もう一度お試しください。"
@@ -211,7 +214,7 @@ export function ConversationPanel({
     showHistory(false);
     setError(null);
     setRequest(null);
-    if (!text.trim() || composing.current || isComposing) return;
+    if (dailyLimit || !text.trim() || composing.current || isComposing) return;
     debounceTimer.current = setTimeout(() => resolve(text, "preview"), auth ? 700 : PREVIEW_DEBOUNCE_MS);
   }
   function commit(text, req, manual = false) {
@@ -1054,7 +1057,8 @@ export function ConversationPanel({
       h(
         "p",
         null,
-        "入力すると候補が表示されます。送信するか候補を選ぶと、地図に反映します。続けて「どちらがおすすめ？」とも聞けます。",
+        dailyLimit ? "AIへの質問は1日30回まで。送信すると地図に反映します。続けて質問することもできます。"
+          : "入力すると候補が表示されます。送信するか候補を選ぶと、地図に反映します。続けて「どちらがおすすめ？」とも聞けます。",
       ),
       h(
         "div",

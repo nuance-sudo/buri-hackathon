@@ -44,3 +44,22 @@ test("requires the existing conversation trial table and a live deadline", () =>
   }
   assert.throws(() => conversationWebStack(new App(), { ...env, TRIAL_END_MS: "1000000000000" }), /trial window/);
 });
+
+test("public mode uses an independent stack with daily TTL and dedicated event budget", t => {
+  const dir = mkdtempSync(join(tmpdir(), "conversation-event-web-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "index.js"), "// fixture");
+  const publicEnv = { ...env, PUBLIC_EVENT: "burikaigi2027", TRIAL_END_MS: undefined, TRIAL_TABLE: undefined };
+  const stack = conversationWebStack(new App(), publicEnv, dir);
+  assert.equal(stack.stackName, "ToyamaPulseEventConversationWeb");
+  const template = Template.fromStack(stack);
+  template.resourceCountIs("AWS::DynamoDB::Table", 2);
+  template.hasResourceProperties("AWS::DynamoDB::Table", { TimeToLiveSpecification: { AttributeName: "expiresAt", Enabled: true } });
+  const [revision] = Object.values(template.findResources("AWS::Lambda::WebFunctionRevision"));
+  const vars = revision.Properties.ServiceConfig.EnvironmentVariables;
+  assert.equal(vars.PUBLIC_EVENT, "burikaigi2027");
+  assert.equal(vars.TRIAL_END_MS, undefined);
+  assert.notDeepEqual(vars.TRIAL_TABLE, vars.EVENT_TRIAL_TABLE);
+  assert.throws(() => conversationWebStack(new App(), { ...publicEnv, TRIAL_TABLE: env.TRIAL_TABLE }, dir), /dedicated counters/);
+  assert.throws(() => conversationWebStack(new App(), { ...publicEnv, PUBLIC_EVENT: "unexpected" }, dir), /Invalid public event mode/);
+});

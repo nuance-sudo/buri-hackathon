@@ -201,3 +201,31 @@ test("dailyBucket requires preview mode, a fixed archive and a valid bucket name
     emulator: false, assetRoot: assets, toyamaSha256: sha256, dailyBucket: "source-daily-bucket",
   }), /toyamaSha256|dailyBucket/);
 });
+
+test("the separate public site uses verified email and limits anonymous GETs to the event map", t => {
+  const props = { emulator: false, preview: true, publicSite: true, assetRoot: testAssets(t) };
+  assert.throws(() => new ToyamaPulseApiStack(new App(), "Missing", props), /fixed archive/);
+  const template = Template.fromStack(new ToyamaPulseApiStack(new App(), "Public", {
+    ...props, toyamaSha256: "a".repeat(64),
+  }));
+  template.hasResourceProperties("AWS::Cognito::UserPool", {
+    AdminCreateUserConfig: { AllowAdminCreateUserOnly: false },
+    UsernameAttributes: ["email"], AutoVerifiedAttributes: ["email"],
+  });
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Environment: { Variables: { PUBLIC_EVENT: "burikaigi2027" } },
+  });
+  const anonymous: string[] = [];
+  for (const { Properties: route } of Object.values(template.findResources("AWS::ApiGatewayV2::Route"))) {
+    if (route.AuthorizationType === "NONE") {
+      assert.equal(route.AuthorizationScopes?.length ?? 0, 0);
+      anonymous.push(route.RouteKey);
+    } else {
+      assert.equal(route.AuthorizationType, "JWT");
+      assert.equal(route.AuthorizationScopes.length, 1);
+    }
+  }
+  assert.deepEqual(anonymous.sort(), ["status", "locations", "pedestrian-counts", "pedestrian-dates", "weather-hourly",
+    "events", "location-context", "transit-stop-hourly", "location-tram-access", "transit-network", "forecast"]
+    .map(name => "GET /event/" + name).sort());
+});

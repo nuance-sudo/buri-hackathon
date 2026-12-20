@@ -9,7 +9,7 @@ type Request = {
   slots?: number[]; ratio?: number;
 };
 type Entry = { query: string; manual?: boolean };
-type Auth = { token: string; onUnauthorized: () => void } | null;
+type Auth = { guest?: boolean; token: string; onUnauthorized: () => void } | null;
 
 // VITE_CONVERSATION_ORIGIN is fixed when the team bundle is built. Keep the previous API for rollback.
 const teamOrigin = /^https:\/\/(?:[a-z0-9]+\.execute-api\.ap-northeast-1\.amazonaws\.com|[a-z0-9]+\.[a-z0-9]+\.lambda-web\.ap-northeast-1\.on\.aws)$/;
@@ -29,14 +29,14 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth }:
   text: string; base: Plan; log: Entry[]; req: Request; phase: Turn["phase"]; signal: AbortSignal;
   auth?: Auth;
 }) {
-  const team = import.meta.env.VITE_TEAM_PREVIEW === "true";
+  const team = import.meta.env.VITE_TEAM_PREVIEW === "true" || import.meta.env.VITE_PUBLIC_SITE === "true";
   let url = apiUrl("conversation");
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (team) {
     const origin = import.meta.env.VITE_CONVERSATION_ORIGIN;
-    if (!auth?.token || !origin || !teamOrigin.test(origin)) throw new Error("Conversation unavailable");
-    url = apiUrl("conversation", {}, origin);
-    headers.authorization = `Bearer ${auth.token}`;
+    if ((!auth?.guest && !auth?.token) || !origin || !teamOrigin.test(origin)) throw new Error("Conversation unavailable");
+    url = apiUrl(auth.guest ? "event/conversation" : "conversation", {}, origin);
+    if (!auth.guest) headers.authorization = `Bearer ${auth.token}`;
   }
   const input = turn.parse({
     phase, text, base: project(base), candidate: project(req.task),
@@ -59,6 +59,10 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth }:
   if (!result.ok) {
     if (team && result.status === 401) auth?.onUnauthorized();
     const error = new Error("Conversation unavailable");
+    if (team && result.status === 429) {
+      const body = await result.json().catch(() => null);
+      if (body?.code === "DAILY_USER_LIMIT") error.name = "DailyLimit";
+    }
     if (team && result.status === 410) error.name = "TrialEnded";
     throw error;
   }

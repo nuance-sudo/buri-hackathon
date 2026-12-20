@@ -37,3 +37,35 @@ it("only serves the forecast in the configured API and checks the query first", 
   expect(response.headers["x-snapshot-version"]).toBe("test");
   expect(JSON.parse(response.body)).toEqual({ days: [] });
 });
+
+it("opens only the public event map for the JST event day according to server time", async () => {
+  const origin = "https://preview.example.test";
+  vi.stubEnv("ALLOWED_ORIGIN", origin);
+  vi.stubEnv("PUBLIC_EVENT", "");
+  const get = (path: string, source = origin, method = "GET") => handler({
+    requestContext: { http: { method, path } }, headers: { origin: source },
+    // Invalid query avoids touching the repository and shows when the router was reached.
+    rawQueryString: "file=anything",
+  });
+  const clock = vi.spyOn(Date, "now");
+  try {
+    clock.mockReturnValue(Date.parse("2027-01-09T00:00:00+09:00"));
+    expect((await get("/event/forecast")).statusCode).toBe(403);
+    vi.stubEnv("PUBLIC_EVENT", "burikaigi2027");
+    expect((await get("/event/forecast", "https://wrong.example")).statusCode).toBe(403);
+    expect((await get("/event/forecast", origin, "POST")).statusCode).toBe(403);
+    for (const [timestamp, open] of [
+      ["2027-01-08T14:59:59.999Z", false], ["2027-01-08T15:00:00Z", true],
+      ["2027-01-09T14:59:59.999Z", true], ["2027-01-09T15:00:00Z", false],
+    ] as const) {
+      clock.mockReturnValue(Date.parse(timestamp));
+      const status = await get("/event/status");
+      expect(JSON.parse(status.body).open).toBe(open);
+      expect(status.headers).toMatchObject({ "cache-control": "no-store" });
+      expect((await get("/event/forecast")).statusCode).toBe(open ? 400 : 401);
+      expect((await get("/forecast")).statusCode).toBe(401);
+    }
+  } finally {
+    clock.mockRestore();
+  }
+});

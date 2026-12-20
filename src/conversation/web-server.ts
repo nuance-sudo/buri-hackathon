@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { FetchError, JwksValidationError, WaitPeriodNotYetEndedJwkError } from "aws-jwt-verify/error";
+import { isEventOpen } from "../api/event-access.js";
 import { handler as conversationHandler } from "./lambda.js";
 
 const maxBody = 16 * 1024;
@@ -10,7 +11,7 @@ export type VerifyToken = (token: string) => Promise<VerifiedPayload>;
 export interface ConversationEvent {
   routeKey: string;
   headers: Record<string, string>;
-  requestContext: { authorizer: { jwt: { claims: VerifiedPayload; scopes: string[] } } };
+  requestContext: { authorizer?: { jwt: { claims: VerifiedPayload; scopes: string[] } } };
   body: string;
   isBase64Encoded: false;
 }
@@ -71,9 +72,11 @@ export function createConversationServer(options: ConversationServerOptions) {
 
   return createServer(async (request, response) => {
     try {
-      if (request.url !== "/conversation") return send(response, 404);
+      const eventRoute = request.url === "/event/conversation";
+      if (!eventRoute && request.url !== "/conversation") return send(response, 404);
       const origin = request.headers.origin;
       if (origin !== allowedOrigin) return send(response, 403);
+      if (eventRoute && !isEventOpen()) return send(response, 410, origin);
 
       if (request.method === "OPTIONS") {
         const requested = request.headers["access-control-request-headers"]?.split(",") ?? [];
@@ -90,20 +93,24 @@ export function createConversationServer(options: ConversationServerOptions) {
       if (request.method !== "POST") return send(response, 405, origin, { allow: "POST, OPTIONS" });
       if (request.headers["content-type"] !== "application/json") return send(response, 400, origin);
 
-      if (request.headersDistinct.authorization?.length !== 1) return send(response, 401, origin);
-      const token = bearer(request.headers.authorization);
-      if (!token) return send(response, 401, origin);
-      let payload: VerifiedPayload;
-      try {
-        payload = await options.verify(token);
-      } catch (error) {
-        // A 401 ends the browser session. Keep it alive during a JWKS outage.
-        const unavailable = error instanceof FetchError || error instanceof JwksValidationError ||
-          error instanceof WaitPeriodNotYetEndedJwkError;
-        return send(response, unavailable ? 503 : 401, origin);
+      let requestContext: ConversationEvent["requestContext"] = {};
+      if (!eventRoute) {
+        if (request.headersDistinct.authorization?.length !== 1) return send(response, 401, origin);
+        const token = bearer(request.headers.authorization);
+        if (!token) return send(response, 401, origin);
+        let payload: VerifiedPayload;
+        try {
+          payload = await options.verify(token);
+        } catch (error) {
+          // A 401 ends the browser session. Keep it alive during a JWKS outage.
+          const unavailable = error instanceof FetchError || error instanceof JwksValidationError ||
+            error instanceof WaitPeriodNotYetEndedJwkError;
+          return send(response, unavailable ? 503 : 401, origin);
+        }
+        const scope = payload.scope;
+        const scopes = typeof scope === "string" ? scope.split(" ").filter(Boolean) : [];
+        requestContext = { authorizer: { jwt: { claims: payload, scopes } } };
       }
-      const scope = payload.scope;
-      const scopes = typeof scope === "string" ? scope.split(" ").filter(Boolean) : [];
 
       let body: string;
       try { body = await readBody(request); } catch (error) {
@@ -112,9 +119,9 @@ export function createConversationServer(options: ConversationServerOptions) {
       if (!body) return send(response, 400, origin);
 
       const result = await run({
-        routeKey: "POST /conversation",
+        routeKey: eventRoute ? "POST /event/conversation" : "POST /conversation",
         headers: { origin, "content-type": "application/json" },
-        requestContext: { authorizer: { jwt: { claims: payload, scopes } } },
+        requestContext,
         body,
         isBase64Encoded: false,
       });

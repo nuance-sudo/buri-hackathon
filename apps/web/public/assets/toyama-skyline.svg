@@ -1,0 +1,304 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 220"
+  preserveAspectRatio="xMidYMax slice"
+  focusable="false"
+>
+  <defs>
+    <linearGradient id="kanburi-mountain-back" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#93c1e2" />
+      <stop offset="100%" stop-color="#cde5f7" />
+    </linearGradient>
+    <linearGradient id="kanburi-mountain-front" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2c6ea4" />
+      <stop offset="55%" stop-color="#6ea5cf" />
+      <stop offset="100%" stop-color="#b8d9f0" />
+    </linearGradient>
+    <linearGradient id="kanburi-snow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#e5f3fd" />
+    </linearGradient>
+    <linearGradient id="kanburi-ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e5f1fa" />
+      <stop offset="100%" stop-color="#ffffff" />
+    </linearGradient>
+  </defs>
+
+  <!-- Soft sky clouds & subtle Toyama sun -->
+  <circle cx="1015" cy="42" r="24" fill="#ffe57f" fill-opacity="0.55" />
+  <g fill="#ffffff" fill-opacity="0.72">
+    <path d="M88 58c8-12 26-14 38-6 9-12 31-12 41 0 11-5 24 1 27 12H78c1-4 5-6 10-6Z" />
+    <path d="M685 38c7-10 22-11 32-4 8-9 24-9 32 1 9-3 19 2 21 10h-92c1-3 3-6 7-7Z" />
+    <path d="M1050 66c6-8 19-9 28-4 7-8 22-7 29 1 8-2 16 2 18 9h-82c1-3 3-5 7-6Z" />
+  </g>
+
+  <!-- Distant mountain range -->
+  <path
+    d="M-20 175 L82 96 L154 114 L232 68 L314 106 L418 72 L505 94 L622 62 L718 96 L812 64 L916 86 L1024 68 L1120 102 L1220 78 V200 H-20 Z"
+    fill="url(#kanburi-mountain-back)"
+    fill-opacity="0.7"
+  />
+
+  <!-- Snowy Tateyama Mountain Range (Tsurugidake, Tateyama Sanzan, Yakushidake) -->
+  <path
+    d="M-15 190 L58 118 L124 130 L182 84 L216 48 L244 74 L276 62 L322 108 L374 66 L414 82 L478 60 L542 30 L584 56 L628 42 L688 86 L748 64 L818 40 L874 68 L938 58 L1006 96 L1076 74 L1146 112 L1215 92 V198 H-15 Z"
+    fill="url(#kanburi-mountain-front)"
+  />
+
+  <!-- Snow caps & glacial valleys -->
+  <g fill="url(#kanburi-snow)">
+    <!-- Tsurugidake snow -->
+    <path d="M182 84 L216 48 L244 74 L276 62 L302 92 L274 88 L254 102 L236 86 L216 98 L200 88 Z" />
+    <!-- Dainichi / Bessan snow -->
+    <path d="M350 86 L374 66 L414 82 L442 74 L416 102 L392 92 L370 104 Z" />
+    <!-- Tateyama Oyama central grand snowfield -->
+    <path d="M478 60 L542 30 L584 56 L628 42 L670 74 L636 84 L608 72 L582 96 L552 76 L526 98 L498 84 L468 92 Z" />
+    <!-- Yakushidake snow -->
+    <path d="M748 64 L818 40 L874 68 L938 58 L966 80 L928 84 L896 96 L864 82 L826 96 L792 80 L762 92 Z" />
+    <!-- Eastern ridge snow -->
+    <path d="M1046 86 L1076 74 L1110 92 L1082 96 L1062 102 Z" />
+  </g>
+
+  <!-- Hand-drawn style mountain ridge & shadow lines -->
+  <g fill="none" stroke="#005596" stroke-opacity="0.28" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M58 118 L124 130 L182 84 L216 48 L244 74 L276 62 L322 108 L374 66 L414 82 L478 60 L542 30 L584 56 L628 42 L688 86 L748 64 L818 40 L874 68 L938 58 L1006 96 L1076 74 L1146 112" />
+    <path d="M216 48 L224 88 M542 30 L554 78 M628 42 L614 82 M818 40 L832 88 M374 66 L386 98" stroke-opacity="0.2" />
+  </g>
+
+  <!-- Soft rolling Toyama foothills -->
+  <path
+    d="M-10 194 Q130 154 275 174 T570 172 T880 168 T1210 176 V202 H-10 Z"
+    fill="#b8d9ef"
+  />
+
+  <!-- Far-left skyline & river bridge -->
+  <g stroke="#005596" stroke-opacity="0.45" stroke-width="1.3" stroke-linejoin="round">
+    <rect x="34" y="150" width="38" height="44" rx="2" fill="#eaf5fd" />
+    <rect x="80" y="138" width="46" height="56" rx="2" fill="#ffffff" />
+    <rect x="134" y="156" width="34" height="38" rx="2" fill="#dff0fc" />
+    <!-- Bridge arches -->
+    <path d="M180 184 Q205 162 230 184 Q255 162 280 184 Q305 162 330 184" fill="none" stroke="#2c6ea4" stroke-width="2.2" />
+    <line x1="172" y1="184" x2="338" y2="184" stroke="#005596" stroke-width="2.2" />
+  </g>
+
+  <!-- Toyama Station (富山駅) canopy & modern glass facade -->
+  <g>
+    <rect x="352" y="152" width="114" height="42" rx="3" fill="#ffffff" stroke="#005596" stroke-width="1.6" />
+    <!-- Sweeping station roof -->
+    <path d="M342 152 Q409 138 476 152 L470 158 H348 Z" fill="#005596" />
+    <!-- Station glass bays -->
+    <rect x="364" y="162" width="22" height="22" rx="1.5" fill="#cde8fb" stroke="#005596" stroke-width="1.1" />
+    <rect x="392" y="160" width="34" height="34" rx="2" fill="#dff2ff" stroke="#005596" stroke-width="1.2" />
+    <rect x="432" y="162" width="22" height="22" rx="1.5" fill="#cde8fb" stroke="#005596" stroke-width="1.1" />
+    <!-- Warm lit entrance glow & clock -->
+    <rect x="401" y="176" width="16" height="18" fill="#ffe066" fill-opacity="0.65" />
+    <circle cx="409" cy="147" r="4" fill="#ffffff" stroke="#005596" stroke-width="1" />
+    <path d="M409 145 v2 h1.8" stroke="#005596" stroke-width="0.9" stroke-linecap="round" fill="none" />
+  </g>
+
+  <!-- Matsukawa riverside trees -->
+  <g fill="#5ea392" stroke="#005596" stroke-opacity="0.35" stroke-width="1.1">
+    <circle cx="484" cy="179" r="10" />
+    <circle cx="496" cy="182" r="8" fill="#77b8a8" />
+    <circle cx="566" cy="180" r="9" />
+    <circle cx="722" cy="181" r="8.5" fill="#77b8a8" />
+  </g>
+
+  <!-- Toyama Castle (富山城 天守閣) -->
+  <g>
+    <!-- Stone moat base -->
+    <path d="M498 194 L506 175 H548 L556 194 Z" fill="#89a9c2" stroke="#005596" stroke-width="1.3" />
+    <!-- Lower white tier & roof -->
+    <rect x="509" y="163" width="36" height="12" fill="#ffffff" stroke="#005596" stroke-width="1.2" />
+    <path d="M500 165 Q527 156 554 165 L548 168 H506 Z" fill="#005596" />
+    <!-- Mid tier & roof -->
+    <rect x="514" y="150" width="26" height="11" fill="#ffffff" stroke="#005596" stroke-width="1.2" />
+    <path d="M506 152 Q527 144 548 152 L542 155 H512 Z" fill="#005596" />
+    <!-- Top keep & curved gable -->
+    <rect x="519" y="140" width="16" height="8" fill="#ffffff" stroke="#005596" stroke-width="1.1" />
+    <path d="M512 141 Q527 131 542 141 Z" fill="#005596" />
+    <!-- Golden ridge accent -->
+    <line x1="521" y1="134" x2="533" y2="134" stroke="#f0be00" stroke-width="2.2" stroke-linecap="round" />
+  </g>
+
+  <!-- Central-right city buildings & Sogawa / Nishicho / TOYAMA Kirari inspired skyline -->
+  <g>
+    <!-- Office building behind tram -->
+    <rect x="646" y="144" width="44" height="50" rx="2" fill="#eaf5fd" stroke="#005596" stroke-opacity="0.55" stroke-width="1.3" />
+    <g fill="#ffd95a" fill-opacity="0.75">
+      <rect x="654" y="152" width="7" height="6" rx="1" />
+      <rect x="665" y="152" width="7" height="6" rx="1" />
+      <rect x="676" y="152" width="7" height="6" rx="1" />
+      <rect x="654" y="163" width="7" height="6" rx="1" />
+      <rect x="665" y="163" width="7" height="6" rx="1" />
+    </g>
+
+    <!-- TOYAMA Kirari (Glass & timber angled facade) -->
+    <path
+      d="M742 194 V142 L768 130 L798 134 L812 146 V194 Z"
+      fill="#ffffff"
+      stroke="#005596"
+      stroke-width="1.6"
+      stroke-linejoin="round"
+    />
+    <path d="M748 152 L794 140 L806 150 L748 164 Z" fill="#d3ecfc" />
+    <path d="M748 168 L806 154 L806 168 L748 180 Z" fill="#ffe680" fill-opacity="0.65" />
+    <g stroke="#005596" stroke-opacity="0.45" stroke-width="1">
+      <line x1="762" y1="133" x2="762" y2="194" />
+      <line x1="780" y1="132" x2="780" y2="194" />
+      <line x1="796" y1="136" x2="796" y2="194" />
+    </g>
+
+    <!-- Sogawa Shopping Street (総曲輪通り) arcade & shops -->
+    <rect x="816" y="154" width="68" height="40" rx="2" fill="#ffffff" stroke="#005596" stroke-width="1.5" />
+    <!-- Striped awning -->
+    <path d="M812 169 H888 L884 177 H816 Z" fill="#005596" />
+    <path d="M824 169 H836 L834 177 H823 Z M848 169 H860 L859 177 H848 Z M872 169 H882 L880 177 H871 Z" fill="#f4c400" />
+    <rect x="826" y="179" width="16" height="15" fill="#dff2ff" stroke="#005596" stroke-width="1" />
+    <rect x="850" y="179" width="22" height="15" fill="#fff3bf" stroke="#005596" stroke-width="1" />
+
+    <!-- Right outer skyline -->
+    <rect x="896" y="146" width="46" height="48" rx="2" fill="#eaf5fd" stroke="#005596" stroke-opacity="0.5" stroke-width="1.3" />
+    <rect x="950" y="136" width="54" height="58" rx="2" fill="#ffffff" stroke="#005596" stroke-opacity="0.5" stroke-width="1.3" />
+    <rect x="1012" y="156" width="42" height="38" rx="2" fill="#dff0fc" stroke="#005596" stroke-opacity="0.45" stroke-width="1.3" />
+    <rect x="1064" y="148" width="52" height="46" rx="2" fill="#ffffff" stroke="#005596" stroke-opacity="0.45" stroke-width="1.3" />
+    <g fill="#f4c400" fill-opacity="0.55">
+      <rect x="960" y="146" width="9" height="7" rx="1" />
+      <rect x="974" y="146" width="9" height="7" rx="1" />
+      <rect x="988" y="146" width="9" height="7" rx="1" />
+      <rect x="960" y="158" width="9" height="7" rx="1" />
+      <rect x="988" y="158" width="9" height="7" rx="1" />
+    </g>
+  </g>
+
+  <!-- Subtle dashed comparison arc between Toyama Station & Sogawa -->
+  <path
+    d="M409 116 Q604 72 796 106"
+    fill="none"
+    stroke="#005596"
+    stroke-opacity="0.38"
+    stroke-width="1.8"
+    stroke-dasharray="5 6"
+    stroke-linecap="round"
+  />
+
+  <!-- Red map pin accents over Toyama Station & Sogawa/Nishicho -->
+  <g>
+    <ellipse cx="409" cy="134" rx="7" ry="2.2" fill="#005596" fill-opacity="0.2" />
+    <path
+      d="M409 102c-6.6 0-12 5.1-12 11.4 0 7.7 9.8 17.5 11.4 19a.9.9 0 0 0 1.2 0c1.6-1.5 11.4-11.3 11.4-19 0-6.3-5.4-11.4-12-11.4Z"
+      fill="#e03a3e"
+      stroke="#ffffff"
+      stroke-width="1.6"
+    />
+    <circle cx="409" cy="113.5" r="4.2" fill="#ffffff" />
+  </g>
+  <g>
+    <ellipse cx="796" cy="126" rx="7" ry="2.2" fill="#005596" fill-opacity="0.2" />
+    <path
+      d="M796 94c-6.6 0-12 5.1-12 11.4 0 7.7 9.8 17.5 11.4 19a.9.9 0 0 0 1.2 0c1.6-1.5 11.4-11.3 11.4-19 0-6.3-5.4-11.4-12-11.4Z"
+      fill="#e03a3e"
+      stroke="#ffffff"
+      stroke-width="1.6"
+    />
+    <circle cx="796" cy="105.5" r="4.2" fill="#ffffff" />
+  </g>
+
+  <!-- Tram catenary poles & overhead wire -->
+  <g stroke="#005596" stroke-opacity="0.45" stroke-width="1.3">
+    <line x1="0" y1="154" x2="1200" y2="154" stroke-opacity="0.32" />
+    <line x1="250" y1="146" x2="250" y2="194" />
+    <line x1="250" y1="154" x2="262" y2="154" />
+    <line x1="482" y1="146" x2="482" y2="194" />
+    <line x1="482" y1="154" x2="494" y2="154" />
+    <line x1="726" y1="146" x2="726" y2="194" />
+    <line x1="714" y1="154" x2="726" y2="154" />
+    <line x1="946" y1="146" x2="946" y2="194" />
+    <line x1="934" y1="154" x2="946" y2="154" />
+  </g>
+
+  <!-- Ground transition & tram rails -->
+  <rect x="0" y="194" width="1200" height="26" fill="url(#kanburi-ground)" />
+  <line x1="0" y1="194" x2="1200" y2="194" stroke="#9bc2df" stroke-width="1.5" />
+  <line x1="0" y1="201" x2="1200" y2="201" stroke="#6f9ec2" stroke-width="1.6" />
+  <line x1="0" y1="205" x2="1200" y2="205" stroke="#a6c6df" stroke-width="1.2" />
+
+  <!-- Small tram stop sign (電停) -->
+  <g>
+    <line x1="516" y1="176" x2="516" y2="196" stroke="#005596" stroke-width="1.8" />
+    <circle cx="516" cy="173" r="4.5" fill="#f4c400" stroke="#005596" stroke-width="1.3" />
+  </g>
+
+  <!-- Walking pedestrians (人通り) near Station & Sogawa -->
+  <g fill="#005596" fill-opacity="0.72">
+    <circle cx="436" cy="182" r="2.2" />
+    <path d="M434 185h4l1 9h-2l-.8-4.5-.8 4.5h-2Z" />
+    <circle cx="446" cy="183" r="2" />
+    <path d="M444.2 186h3.6l.8 8h-1.8l-.6-4-.7 4h-1.8Z" />
+    <circle cx="758" cy="182" r="2.2" />
+    <path d="M756 185h4l1 9h-2l-.8-4.5-.8 4.5h-2Z" />
+    <circle cx="769" cy="183.5" r="1.9" />
+    <path d="M767.4 186h3.2l.8 8h-1.6l-.6-3.8-.6 3.8h-1.6Z" />
+    <circle cx="838" cy="182.5" r="2.1" />
+    <path d="M836 185.5h4l.8 8.5h-1.8l-.7-4.2-.8 4.2h-1.8Z" />
+  </g>
+
+  <!-- Detailed Low-Floor Toyama Tram (富山市電・セントラム/ポートラム風) -->
+  <g>
+    <!-- Soft shadow on tracks -->
+    <ellipse cx="622" cy="201" rx="84" ry="3.5" fill="#005596" fill-opacity="0.16" />
+
+    <!-- Diamond pantograph touching overhead wire -->
+    <path
+      d="M590 168 L582 161 L592 154 L602 161 L594 168 M584 154 H600"
+      fill="none"
+      stroke="#005596"
+      stroke-width="1.6"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+
+    <!-- Articulated 2-car sleek body -->
+    <path
+      d="M542 197 L546 173 Q548 168 555 168 H617 V197 Z"
+      fill="#ffffff"
+      stroke="#005596"
+      stroke-width="1.8"
+      stroke-linejoin="round"
+    />
+    <rect x="617" y="170" width="8" height="26" fill="#2c5980" />
+    <path
+      d="M625 168 H687 Q694 168 696 173 L700 197 H625 Z"
+      fill="#ffffff"
+      stroke="#005596"
+      stroke-width="1.8"
+      stroke-linejoin="round"
+    />
+
+    <!-- Roof equipment -->
+    <rect x="562" y="165" width="22" height="3" rx="1.2" fill="#8bb4d4" />
+    <rect x="646" y="165" width="24" height="3" rx="1.2" fill="#8bb4d4" />
+
+    <!-- Deep blue lower skirt & vibrant yellow accent stripe -->
+    <path d="M543 189 H617 V197 H542 Z" fill="#005596" />
+    <path d="M625 189 H699 L700 197 H625 Z" fill="#005596" />
+    <rect x="544" y="186" width="73" height="3.2" fill="#f4c400" />
+    <rect x="625" y="186" width="73" height="3.2" fill="#f4c400" />
+
+    <!-- Panoramic tram windows -->
+    <g fill="#bfe3fa" stroke="#005596" stroke-width="1.1">
+      <path d="M548 173 H560 V184 H546 Z" />
+      <rect x="564" y="173" width="18" height="11" rx="1.2" />
+      <rect x="586" y="173" width="14" height="14" rx="1.2" fill="#d9f0fe" />
+      <rect x="603" y="173" width="11" height="11" rx="1.2" />
+      <rect x="629" y="173" width="12" height="11" rx="1.2" />
+      <rect x="644" y="173" width="14" height="14" rx="1.2" fill="#d9f0fe" />
+      <rect x="662" y="173" width="18" height="11" rx="1.2" />
+      <path d="M684 173 H694 L696 184 H684 Z" />
+    </g>
+
+    <!-- Front glowing headlight & rear tail light -->
+    <circle cx="545.5" cy="192.5" r="2.3" fill="#ffe066" />
+    <circle cx="696.5" cy="192.5" r="2" fill="#e03a3e" />
+  </g>
+</svg>

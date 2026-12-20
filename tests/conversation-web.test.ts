@@ -1,5 +1,6 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
+import { EVENT_START_MS, EVENT_END_MS } from "../src/api/event-access.js";
 import { FetchError } from "aws-jwt-verify/error";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -10,6 +11,8 @@ const origin = "https://app.example.com";
 const servers: Server[] = [];
 afterEach(async () => {
   await Promise.all(servers.splice(0).map(server => new Promise(done => server.close(done))));
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 async function start(handler: ConversationHandler, verify = async (token: string) => {
@@ -98,8 +101,8 @@ describe("conversation web server", () => {
     expect(seen?.routeKey).toBe("POST /conversation");
     expect(seen?.body).toBe('{"a":1}');
     expect(seen?.headers.origin).toBe(origin);
-    expect(seen?.requestContext.authorizer.jwt.claims.client_id).toBe("client");
-    expect(seen?.requestContext.authorizer.jwt.scopes).toContain("toyama-preview/read");
+    expect(seen?.requestContext.authorizer?.jwt.claims.client_id).toBe("client");
+    expect(seen?.requestContext.authorizer?.jwt.scopes).toContain("toyama-preview/read");
   });
 
   it("propagates 410 and hides handler failures", async () => {
@@ -114,7 +117,7 @@ describe("conversation web server", () => {
   it("isolates concurrent requests", async () => {
     const url = await start(async event => {
       await new Promise(done => setTimeout(done, event.body === "slow" ? 40 : 0));
-      const sub = event.requestContext.authorizer.jwt.claims.sub;
+      const sub = event.requestContext.authorizer?.jwt.claims.sub;
       return { statusCode: 200, body: JSON.stringify({ sub, body: event.body }) };
     });
     const [a, b] = await Promise.all([
@@ -124,4 +127,34 @@ describe("conversation web server", () => {
     expect(await a.json()).toEqual({ sub: "good-a", body: "slow" });
     expect(await b.json()).toEqual({ sub: "good-b", body: "fast" });
   });
+});
+
+it("opens only the explicit event endpoint for unsigned requests during the JST event day", async () => {
+  const handler = vi.fn(ok);
+  const verify = vi.fn(async () => { throw new Error("must not verify guest token"); });
+  const url = await start(handler, verify);
+  const eventPost = (body = "{}", requestOrigin = origin) => fetch(url + "/event/conversation", {
+    method: "POST", body, headers: { origin: requestOrigin, "content-type": "application/json" },
+  });
+  const clock = vi.spyOn(Date, "now").mockReturnValue(EVENT_START_MS);
+  vi.stubEnv("PUBLIC_EVENT", "");
+  expect((await eventPost()).status).toBe(410);
+  vi.stubEnv("PUBLIC_EVENT", "burikaigi2027");
+  clock.mockReturnValue(EVENT_START_MS - 1);
+  expect((await eventPost()).status).toBe(410);
+  clock.mockReturnValue(EVENT_START_MS);
+  expect((await fetch(url + "/event/conversation", { method: "OPTIONS", headers: {
+    origin, "access-control-request-method": "POST", "access-control-request-headers": "content-type",
+  } })).status).toBe(204);
+  expect((await eventPost("{}", "https://evil.example")).status).toBe(403);
+  expect((await eventPost("")).status).toBe(400);
+  expect((await eventPost("x".repeat(16385))).status).toBe(413);
+  expect((await post(url, "{}", { authorization: "" })).status).toBe(401);
+  expect((await eventPost()).status).toBe(200);
+  expect(handler).toHaveBeenCalledOnce();
+  expect(handler.mock.calls[0][0]).toMatchObject({ routeKey: "POST /event/conversation", requestContext: {} });
+  expect(verify).not.toHaveBeenCalled();
+  clock.mockReturnValue(EVENT_END_MS);
+  expect((await eventPost()).status).toBe(410);
+  expect(handler).toHaveBeenCalledOnce();
 });

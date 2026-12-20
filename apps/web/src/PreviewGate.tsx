@@ -3,6 +3,7 @@ import { InMemoryWebStorage, UserManager, WebStorageStateStore } from "oidc-clie
 import { PreviewAuthProvider } from "./api/client.js";
 import { PreviewLogin } from "./PreviewLogin.js";
 
+const publicSite = import.meta.env.VITE_PUBLIC_SITE === "true";
 const apiOrigin = import.meta.env.VITE_API_ORIGIN;
 const domain = import.meta.env.VITE_LOGIN_ORIGIN;
 const clientId = import.meta.env.VITE_COGNITO_CLIENT_ID;
@@ -36,9 +37,42 @@ const Chat = lazy(() => import("./conversation/ConversationMap.js").then(m => ({
 
 export function PreviewGate() {
   const ending = useRef(false);
+  const [eventOpen, setEventOpen] = useState(false);
+  const [checking, setChecking] = useState(publicSite && configured);
+  const [guest, setGuest] = useState(false);
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(returning && !!manager);
   const [error, setError] = useState(manager ? "" : "ログイン設定を確認してください。");
+
+  useEffect(() => {
+    if (!publicSite || !configured) return;
+    const controller = new AbortController();
+    let timer: number;
+    async function refresh() {
+      try {
+        const response = await fetch(apiOrigin + "/event/status", {
+          credentials: "omit", redirect: "error", cache: "no-store",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+        });
+        if (!response.ok) throw new Error();
+        const { open, nextChangeMs } = await response.json();
+        if (controller.signal.aborted) return;
+        const active = open === true && Number.isFinite(nextChangeMs) && nextChangeMs > 0;
+        setEventOpen(active);
+        if (!active) setGuest(false);
+        if (nextChangeMs > 0) timer = window.setTimeout(refresh, Math.min(nextChangeMs + 100, 86400000));
+      } catch {
+        if (controller.signal.aborted) return;
+        setGuest(false);
+        setEventOpen(false);
+        timer = window.setTimeout(refresh, 60000);
+      } finally {
+        if (!controller.signal.aborted) setChecking(false);
+      }
+    }
+    void refresh();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, []);
 
   useEffect(() => {
     if (!manager) return;
@@ -60,6 +94,12 @@ export function PreviewGate() {
   }, []);
 
   function endSession() {
+    if (guest) {
+      setGuest(false);
+      setEventOpen(false);
+      setError("イベント公開が終了しました。ログインして地図を開けます。");
+      return;
+    }
     ending.current = true;
     setToken("");
     setError("セッションが終了しました。もう一度ログインしてください。");
@@ -94,8 +134,11 @@ export function PreviewGate() {
     location.replace(`${domain}/logout?${query}`);
   }
 
-  const auth = useMemo(() => ({ apiOrigin, token, onUnauthorized: endSession, logout }), [token]);
-  if (!token) return <PreviewLogin busy={busy} error={error} onLogin={login} />;
+  const auth = useMemo(() => ({
+    apiOrigin, token, guest, eventOpen, onUnauthorized: endSession, logout: guest ? undefined : logout,
+  }), [token, guest, eventOpen]);
+  if (!token && !guest) return <PreviewLogin mode={eventOpen ? "event" : publicSite ? "public" : "team"}
+    busy={busy || checking} disabled={!manager} error={eventOpen ? "" : error} onLogin={eventOpen ? () => setGuest(true) : login} />;
   return <PreviewAuthProvider value={auth}>
     <Suspense fallback={<main role="status">会話地図を開いています…</main>}>
       <Chat />

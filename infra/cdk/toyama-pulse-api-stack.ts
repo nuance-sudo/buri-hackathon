@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { CfnOutput, CfnParameter, Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
 import type { StackProps } from "aws-cdk-lib";
-import { CfnStage, CorsHttpMethod, HttpApi, HttpMethod } from "aws-cdk-lib/aws-apigatewayv2";
+import { CfnStage, CorsHttpMethod, HttpApi, HttpMethod, HttpNoneAuthorizer } from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import { Architecture, Code, Function, Runtime } from "aws-cdk-lib/aws-lambda";
 import { BlockPublicAccess, Bucket, BucketEncryption } from "aws-cdk-lib/aws-s3";
@@ -14,6 +14,7 @@ import type { Construct } from "constructs";
 interface ToyamaPulseApiStackProps extends StackProps {
   emulator: boolean;
   preview?: boolean;
+  publicSite?: boolean;
   allowedOrigin?: string;
   toyamaSha256?: string;
   dailyBucket?: string;
@@ -30,7 +31,7 @@ function validBucketName(name: unknown): name is string {
 
 export class ToyamaPulseApiStack extends Stack {
   constructor(scope: Construct, id: string, {
-    emulator, allowedOrigin, preview, toyamaSha256, dailyBucket, assetRoot = join(__dirname, "../../../dist"), ...props
+    emulator, allowedOrigin, preview, publicSite, toyamaSha256, dailyBucket, assetRoot = join(__dirname, "../../../dist"), ...props
   }: ToyamaPulseApiStackProps) {
     super(scope, id, props);
 
@@ -45,8 +46,11 @@ export class ToyamaPulseApiStack extends Stack {
     )) {
       throw new Error("dailyBucket requires deployMode=preview, toyamaSha256 and a valid S3 bucket name");
     }
+    if (publicSite && (!preview || !toyamaSha256 || dailyBucket)) {
+      throw new Error("Public access requires a separately approved fixed archive");
+    }
     const snapshotVersion = toyamaSha256 ? `toyama-${toyamaSha256.slice(0, 16)}` : previewVersion;
-    const team = preview ? createPreview(this, snapshotVersion) : undefined;
+    const team = preview ? createPreview(this, snapshotVersion, publicSite) : undefined;
     const snapshotBucket = new Bucket(this, "SnapshotBucket", {
       blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
       encryption: BucketEncryption.S3_MANAGED,
@@ -80,6 +84,7 @@ export class ToyamaPulseApiStack extends Stack {
         SNAPSHOT_POINTER_KEY: "snapshots/current.json",
         ...(team ? {
           ALLOWED_ORIGIN: team.origin,
+          ...(publicSite ? { PUBLIC_EVENT: "burikaigi2027" } : {}),
           PREVIEW_CLIENT_ID: team.client.userPoolClientId,
           SNAPSHOT_VERSION: snapshotVersion,
           ...(toyamaSha256 ? { TOYAMA_SHA256: toyamaSha256 } : {}),
@@ -134,6 +139,14 @@ export class ToyamaPulseApiStack extends Stack {
     if (toyamaSha256) paths.push("/forecast");
     for (const path of paths) {
       api.addRoutes({ path, methods: [HttpMethod.GET], integration });
+    }
+
+    if (publicSite) {
+      for (const path of ["status", "locations", "pedestrian-counts", "pedestrian-dates", "weather-hourly",
+        "events", "location-context", "transit-stop-hourly", "location-tram-access", "transit-network", "forecast"]) {
+        api.addRoutes({ path: "/event/" + path, methods: [HttpMethod.GET], integration,
+          authorizer: new HttpNoneAuthorizer(), authorizationScopes: [] });
+      }
     }
 
     if (dailyBucket && toyamaSha256) {

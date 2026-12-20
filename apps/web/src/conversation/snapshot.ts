@@ -11,7 +11,7 @@ import { ageSlots } from "../pulse/attributes.js";
 import { summarizeTramFeed } from "../tram/analysis.js";
 
 export const labels = [...ageLabels, "男性", "女性"];
-const team = import.meta.env.VITE_TEAM_PREVIEW === "true";
+const team = import.meta.env.VITE_TEAM_PREVIEW === "true" || import.meta.env.VITE_PUBLIC_SITE === "true";
 
 async function openSnapshot(request: ReturnType<typeof useApiRequest>, signal: AbortSignal) {
   const cameras = await request<AnalyticsResult<Location>>("locations", { locationType: "camera" }, signal);
