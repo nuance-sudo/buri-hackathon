@@ -32,11 +32,10 @@ export function PreviewLogin({
           <span className="preview-pill preview-pill-team"><i aria-hidden="true" />チーム限定プレビュー</span>
         </div>
         <div className="preview-brand">
-          <span className="preview-mark" aria-hidden="true"><i /><i /><i /></span>
-          <div>
-            <h1 id="preview-title">TOYAMA PULSE</h1>
-            <p className="preview-sub">富山駅 – 総曲輪・西町</p>
-          </div>
+          <h1 id="preview-title">
+            <img className="preview-logo" src="./assets/kanburi-main.png" alt="勘ぶり。" width={110} height={110} />
+          </h1>
+          <p className="preview-sub">富山駅 – 総曲輪・西町</p>
         </div>
         <p className="preview-desc">
           地図で時間帯を選んで、人の通行量と路面電車の予定本数を見比べられます。

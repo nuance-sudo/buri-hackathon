@@ -37,17 +37,14 @@
   border: 1px solid #435d68; background: #19282e; color: #dbeaf1;
 }
 .preview-pill-team i { width: 6px; height: 6px; border-radius: 50%; background: var(--amber, #ffc27c); }
-.preview-brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
-.preview-mark {
-  display: flex; align-items: flex-end; justify-content: center; gap: 4px; flex: none;
-  width: 42px; height: 42px; padding: 10px;
-  border: 1px solid #3d6e68; border-radius: 11px; background: #163232;
+.preview-brand { display: grid; justify-items: center; gap: 10px; text-align: center; min-width: 0; }
+.preview-brand h1 { margin: 0; font-size: 1.15rem; line-height: 1.2; color: #f1f9fc; }
+.preview-logo {
+  display: block; width: 110px; height: auto; aspect-ratio: 1;
+  object-fit: contain; background: #fff; border-radius: 14px;
+  box-shadow: 0 4px 16px rgba(4, 11, 16, 0.35);
 }
-.preview-mark i { width: 4px; height: 46%; border-radius: 4px; background: #7de0ce; }
-.preview-mark i:nth-child(2) { height: 100%; }
-.preview-mark i:nth-child(3) { height: 67%; }
-.preview-brand h1 { margin: 0; font-size: 1.28rem; letter-spacing: 0.11em; line-height: 1.2; color: #f1f9fc; }
-.preview-sub { margin: 4px 0 0; font-size: 0.78rem; color: var(--muted, #a7c1ce); }
+.preview-sub { margin: 0; font-size: 0.78rem; color: var(--muted, #a7c1ce); }
 .preview-desc { margin: 0; font-size: 0.86rem; line-height: 1.65; color: #cce0ea; }
 .preview-error {
   margin: 0; padding: 10px 12px; border-radius: 9px; overflow-wrap: anywhere;
@@ -66,8 +63,7 @@
 @media (max-width: 480px) {
   .preview-gate { padding: 14px; }
   .preview-card { padding: 20px 16px 18px; gap: 14px; border-radius: 12px; }
-  .preview-mark { width: 36px; height: 36px; padding: 8px; }
-  .preview-brand h1 { font-size: 1.12rem; }
+  .preview-logo { width: 96px; border-radius: 12px; }
 }
 .preview-logout { font-size: .78rem; white-space: nowrap; }
 .simple-top .preview-logout {

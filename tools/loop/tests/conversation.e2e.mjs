@@ -167,6 +167,31 @@ test("a newer submitted question supersedes a delayed answer", async ({ page }) 
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+test("Kanburi branding loads on desktop and mobile", async ({ page }) => {
+  await expect(page).toHaveTitle(/勘ぶり。/);
+  const logo = page.getByRole("img", { name: "勘ぶり。" });
+  await logo.evaluate(image => image.decode());
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(logo).toBeInViewport({ ratio: 1 });
+    await expect(page.getByLabel("表示日", { exact: true })).toBeInViewport();
+  }
+  await page.evaluate(async () => {
+    const manifest = document.querySelector('link[rel="manifest"]').href;
+    const { icons } = await (await fetch(manifest)).json();
+    const sources = [
+      document.querySelector('link[rel="icon"]').href,
+      document.querySelector('link[rel="apple-touch-icon"]').href,
+      ...icons.map(icon => new URL(icon.src, manifest).href),
+    ];
+    await Promise.all(sources.map(src => {
+      const image = new Image();
+      image.src = src;
+      return image.decode();
+    }));
+  });
+});
+
 test("initially the map is wide and the input and normal-map controls are absent", async ({ page }, testInfo) => {
   await expect(page.getByRole("textbox", { name: "メッセージ" })).toBeHidden();
   await expect(page.getByRole("link", { name: /通常/ })).toHaveCount(0);
