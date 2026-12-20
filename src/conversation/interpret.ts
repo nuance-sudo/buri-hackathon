@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { decision } from "./contract.js";
 import type { Turn } from "./contract.js";
-import { readTime } from "./time.js";
+import { firstObservationHour, readTime } from "./time.js";
 
 // The model can classify the relation between literal time mentions, not supply
 // coordinates, timestamps, numbers, tool arguments or map commands.
@@ -13,8 +13,9 @@ export const intent = z.strictObject({
 export type Intent = z.infer<typeof intent>;
 
 export function interpret(t: Turn, choice: Intent) {
-  const literal = readTime(t.text, t.base.hour);
-  const completed = readTime(t.text, t.base.hour, t.history.at(-1));
+  const first = firstObservationHour(t.candidate.date);
+  const literal = readTime(t.text, t.base.hour, undefined, first);
+  const completed = readTime(t.text, t.base.hour, t.history.at(-1), first);
   const continuation = completed.kind === "range" && literal.kind !== "range" &&
     completed.from === t.candidate.from && completed.to === t.candidate.to &&
     ["sum", "mean"].includes(t.candidate.metric);

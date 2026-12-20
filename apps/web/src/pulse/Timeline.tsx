@@ -14,7 +14,7 @@ const PLOT_BOT = 96;
 
 export function Timeline({ ageLabel, sites, slots, weather, hour, first, setHour, setFirst, tram }: {
   ageLabel?: string; sites: readonly Location[]; slots: Parameters<typeof totalAt>[1]; weather?: readonly WeatherHour[];
-  hour: number; first: 0 | 5; setHour: (hour: number) => void; setFirst: (hour: 0 | 5) => void;
+  hour: number; first: 0 | 5; setHour: (hour: number) => void; setFirst?: (hour: 0 | 5) => void;
   tram: { feed: TramFeed; network?: TramNetwork; stops: readonly Location[]; reference?: string };
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -152,7 +152,8 @@ export function Timeline({ ageLabel, sites, slots, weather, hour, first, setHour
             aria-valuetext={`${hour} 時台 JST`}
             onChange={(event) => setHour(Number(event.target.value))}
           />
-          <Segment<0 | 5> label="時間帯の範囲" options={[[5, "05–23時"], [0, "00–23時"]]} value={first} choose={setFirst} />
+          {setFirst ? <Segment<0 | 5> label="時間帯の範囲" options={[[5, "05–23時"], [0, "00–23時"]]} value={first} choose={setFirst} />
+            : <small>5時〜24時</small>}
         </div>
       </div>
       <div className="gauges" aria-label="選択時刻の集計">

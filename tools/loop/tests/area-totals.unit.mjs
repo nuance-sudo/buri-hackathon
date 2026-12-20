@@ -30,3 +30,20 @@ test("area names select groups at the current time, including a comparison acros
   expect((await route("総曲輪エリア、富山駅前エリア", base, signal)).task.areaIds).toEqual(["2", "1"]);
   expect((await route("駅前エリアのランキング", base, signal)).task).toMatchObject({ view: "rank", area: "1" });
 });
+
+test("all-day totals and peaks ignore overnight values from April 2024", async () => {
+  const date = "2024-04-01";
+  const sites = [{ locationId: "09", displayName: "Synthetic 09", areaId: "1" }];
+  const data = {
+    sites, calendar: { latest: date, today: date, observed: new Set([date]), predicted: new Set() },
+    ensure: async () => {}, days: new Map([[date, { observe: (_, hour) => hour < 5 ? 100 : hour }]]),
+  };
+  const { route } = createConversation(data, sites, []);
+  const base = { date, places: sites, age: null, view: "home", metric: "hour", hour: 11, from: 5, to: 23 };
+  const { task } = await route("終日の合計", base, new AbortController().signal);
+  expect(task).toMatchObject({ from: 5, to: 23, metric: "sum" });
+  const { read, peak } = readTools(data);
+  expect(read(task, sites[0])).toBe(19 * 14);
+  expect(read({ ...task, metric: "mean" }, sites[0])).toBe(14);
+  expect(peak(task)).toBe(23);
+});

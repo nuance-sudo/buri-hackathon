@@ -1,9 +1,19 @@
 // Local, read-only interpretation of a message. Previewing a route never commits map state.
 import { asksUsual, compareUsual, usualMetric, weekday } from "../../../../src/conversation/usual.js";
-import { readTime } from "../../../../src/conversation/time.js";
-import { readTools, rangeMode, hours } from "./read-tools.js";
+import { firstObservationHour, readTime } from "../../../../src/conversation/time.js";
+import { readTools, rangeMode } from "./read-tools.js";
 import { resolveDate, shiftDate } from "../../../../src/conversation/calendar.js";
 import { labels } from "./snapshot.js";
+
+export function observationWindow(plan, date) {
+  const first = firstObservationHour(date);
+  const fullDay = plan.from === firstObservationHour(plan.date) && plan.to === 23;
+  return {
+    from: fullDay ? first : Math.max(first, plan.from),
+    to: Math.max(first, plan.to),
+    hour: Math.max(first, plan.hour),
+  };
+}
 
 export function createConversation(data, pair, log) {
   const last = log.at(-1);
@@ -201,7 +211,8 @@ export function createConversation(data, pair, log) {
       if (chosen) found.splice(0, found.length, chosen);
       else note.push("該当する順位の地点がありません。");
     }
-    const timeInput = readTime(q, base.hour, pending);
+    const first = firstObservationHour(state.date);
+    const timeInput = readTime(q, base.hour, pending, first);
     const range = timeInput.kind === "range";
     const clock = timeInput.kind === "hour" || timeInput.kind === "pair";
     if (timeInput.kind === "ask") note.push(timeInput.question);
@@ -225,7 +236,7 @@ export function createConversation(data, pair, log) {
     }
     if (range) Object.assign(state, { from: timeInput.from, to: timeInput.to, hour: timeInput.from });
     else if (clock) Object.assign(state, {
-      hour: timeInput.kind === "hour" ? timeInput.hour : timeInput.slots[0], from: 0, to: 23,
+      hour: timeInput.kind === "hour" ? timeInput.hour : timeInput.slots[0], from: first, to: 23,
     });
     if ([...q.matchAll(/\d+代|70歳以上/g)].length > 1 || (/男性|男子/.test(q) && /女性|女子/.test(q)))
       note.push("属性は一度に1つ選べます。どの年代または性別を見ますか？");
@@ -318,7 +329,7 @@ export function createConversation(data, pair, log) {
         !["event", "weather", "tram", "map"].includes(state.view)) {
       const areaIds = ids.length ? ids : base.areaIds;
       Object.assign(state, { areaIds, area: null, view: "compare", all: true, places: base.places });
-      // 合計 alone refers to adding sites at the selected time, not all 24 hours.
+      // 合計 alone refers to adding sites at the selected time, not the whole observation day.
       if (!range && !clock && !/平均/.test(q)) state.metric = base.metric === "peak" ? "hour" : base.metric;
       if (timeInput.kind === "pair" || /ピーク|何時|推移|グラフ|時間別|前週|先週|試食|%/.test(q))
         note.push("エリア合計は時刻を1つ、または連続する時間帯で指定してください。");
@@ -432,7 +443,7 @@ export function createConversation(data, pair, log) {
       }
       if (["help", "compare", "rank"].includes(plan.view)) plan.view = "chart";
     }
-    const timeInput = readTime(q, base.hour);
+    const timeInput = readTime(q, base.hour, undefined, firstObservationHour(plan.date));
     const hasPeriod = timeInput.kind !== "inherit";
     const source = {
       ...plan,
@@ -621,8 +632,10 @@ export function createConversation(data, pair, log) {
     const period = resolveDate(text, { date: base.date, forecast: !!base.forecast }, calendar);
     await data.ensure(period.date, signal);
     signal.throwIfAborted();
+    const first = firstObservationHour(period.date);
+    base = { ...base, ...observationWindow(base, period.date) };
     const [plan, notice] = decide(text, base, pending, period);
-    if (pending && readTime(q, base.hour, pending).kind === "range" && readTime(q, base.hour).kind !== "range") {
+    if (pending && readTime(q, base.hour, pending, first).kind === "range" && readTime(q, base.hour, undefined, first).kind !== "range") {
       if (base.metric === "mean" && plan.view !== "usual") plan.metric = "mean";
       if (["compare", "chart", "rank", "event"].includes(base.view)) plan.view = base.view;
     }
@@ -1042,7 +1055,6 @@ export function createConversation(data, pair, log) {
     read,
     pool,
     order,
-    hours,
     planMap,
     compareDays,
     peak,

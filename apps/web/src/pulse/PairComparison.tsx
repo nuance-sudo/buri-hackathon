@@ -27,7 +27,7 @@ export function PairComparison({ attributes, site, other, hour, chooseWindow, ev
     }));
   }, [rows, otherRows, site, other, date, age, hour, end]);
   const controls = <div className="attr-controls pair-controls">
-    <WindowPicker {...{ hour, end, chooseWindow, events }}>
+    <WindowPicker {...{ date, hour, end, chooseWindow, events }}>
       <AgePicker attributes={attributes} label="比較する年代" />
     </WindowPicker>
   </div>;

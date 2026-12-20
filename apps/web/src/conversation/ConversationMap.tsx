@@ -1,3 +1,4 @@
+import { firstObservationHour } from "../../../../src/conversation/time.js";
 import { useEffect, useRef, useState } from "react";
 import { PulseMap, type MapControls } from "../pulse/PulseMap.js";
 import { initialBasemap } from "../pulse/basemaps.js";
@@ -31,17 +32,18 @@ function Demo({ data, actions }: { data: DemoData; actions?: React.ReactNode }) 
   const [basemap, setBasemap] = useState(() =>
     initialBasemap(new URLSearchParams(location.search).get("basemap"), undefined, false),
   );
-  const playback = usePlayback(11, 0, true);
-  const { hour, seek, mode, setMode } = playback;
   const [plan, setPlan] = useState<Selection>(() => ({
     date: data.calendar.latest,
     forecast: false,
     age: null,
-    hour,
+    hour: 11,
     places: ["17", "20"].map((id) => data.sites.find((site) => site.locationId === id)!),
   }));
   const [aggregate, setAggregate] = useState<Aggregate | null>(null);
   const { date, places, age } = plan;
+  const first = firstObservationHour(date);
+  const playback = usePlayback(plan.hour, first, true);
+  const { hour, seek, mode, setMode } = playback;
   const day = data.days.get(date)!;
   const ageLabel = age === null ? undefined : labels[age];
   const activeEvents = data.festival && date === data.festival.session.dateJst ? [data.festival] : [];
@@ -188,7 +190,8 @@ function Demo({ data, actions }: { data: DemoData; actions?: React.ReactNode }) 
           <PlaybackControls />
           <input
             type="range"
-            min={0}
+            min={first}
+            title={`観測時間 ${first}時〜24時（JST）`}
             max={23}
             value={hour}
             aria-label="地図の時刻"
