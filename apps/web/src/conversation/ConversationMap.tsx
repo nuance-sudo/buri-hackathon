@@ -4,30 +4,32 @@ import { initialBasemap } from "../pulse/basemaps.js";
 import { Playback, PlaybackControls, usePlayback } from "../pulse/Playback.js";
 import { cityWeather } from "../pulse/weather.js";
 import { difference } from "../pulse/analysis.js";
-import { usePreviewLogout } from "../api/client.js";
+import type { LocationContextResult } from "../../../../src/contracts/models.js";
+import { Profile } from "../pulse/Drawer.js";
+import { Icon, Segment } from "../pulse/ui.js";
+import { useApi, usePreviewLogout } from "../api/client.js";
 import { ConversationPanel, type PanelActions } from "./ConversationPanel.js";
 import { labels, reading, useDemoData, type Aggregate, type DemoData, type Selection } from "./snapshot.js";
 import styles from "./conversation.css?inline";
 
-export function ConversationMap({ onShowMap }: { onShowMap?: () => void } = {}) {
+export function ConversationMap() {
   const logout = usePreviewLogout();
   const { data, error } = useDemoData();
-  const controls = onShowMap && <div className="preview-actions">
-    <button type="button" className="layout-toggle preview-switch" onClick={onShowMap}>通常地図</button>
-    <button type="button" className="preview-logout" onClick={logout}>ログアウト</button>
-  </div>;
+  const controls = logout && <button type="button" className="preview-logout" onClick={logout}>ログアウト</button>;
   return <>
     <style>{styles}</style>
-    {data ? <Demo data={data} actions={controls} onShowMap={onShowMap} /> :
+    {data ? <Demo data={data} actions={controls} /> :
       <main role="status">{error ?? "実測と予測のデータを読み込んでいます…"}{controls}</main>}
   </>;
 }
 
-function Demo({ data, actions, onShowMap }: { data: DemoData; actions?: React.ReactNode; onShowMap?: () => void }) {
-  const [open, setOpen] = useState(true);
+function Demo({ data, actions }: { data: DemoData; actions?: React.ReactNode }) {
+  const [panel, setPanel] = useState<"chat" | "profile" | null>(null);
+  const profile = panel === "profile";
+  const [radius, setRadius] = useState<250 | 500>(250);
+  const context = useApi<LocationContextResult>("location-context", { radiusM: radius }, profile, data);
   const controls = useRef<MapControls>(undefined);
   const bridge = useRef<PanelActions>(null);
-  const started = useRef(false);
   const [basemap, setBasemap] = useState(() =>
     initialBasemap(new URLSearchParams(location.search).get("basemap"), undefined, false),
   );
@@ -54,20 +56,21 @@ function Demo({ data, actions, onShowMap }: { data: DemoData; actions?: React.Re
 
   useEffect(() => {
     if (mode === "playing") {
-      setOpen(false);
+      setPanel(null);
       setAggregate(null);
     }
   }, [mode]);
   useEffect(() => {
     function escape(event: KeyboardEvent) {
-      if (open && event.key === "Escape" && !event.isComposing && !bridge.current?.escape()) setOpen(false);
+      if (event.key !== "Escape" || event.isComposing) return;
+      if (panel === "profile" || (panel === "chat" && !bridge.current?.escape())) setPanel(null);
     }
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [open]);
-  function showPanel() {
+  }, [panel]);
+  function showPanel(next: "chat" | "profile") {
     setMode("paused");
-    setOpen(true);
+    setPanel(next);
   }
 
   return (
@@ -96,10 +99,16 @@ function Demo({ data, actions, onShowMap }: { data: DemoData; actions?: React.Re
           <span className="simple-kind">
             {ageLabel ? "推定" + ageLabel : "全体"} · {aggregate ? aggregate.label + " (" + aggregate.unit + ")" : "件/時"}
           </span>
-          {actions ?? <a className="layout-toggle" href="?copilot=map">通常地図</a>}
+          <div className="conversation-actions">
+            <button type="button" className="layout-toggle profile-toggle" aria-expanded={profile}
+              aria-label="都市プロファイル" onClick={() => profile ? setPanel(null) : showPanel("profile")}>
+              <Icon name="layers" /><span>都市プロファイル</span><span>詳細</span>
+            </button>
+            {actions}
+          </div>
         </div>
       </header>
-      <main className="workspace simple-map conversation" data-asking={open}>
+      <main className="workspace simple-map conversation" data-asking={panel !== null}>
         <div className="observation-map">
           <PulseMap
             lightTheme
@@ -119,30 +128,29 @@ function Demo({ data, actions, onShowMap }: { data: DemoData; actions?: React.Re
             basemap={basemap}
             setBasemap={setBasemap}
             primary={places[0]}
+            radius={profile ? radius : undefined}
             comparisonId={places[1]?.locationId}
             activeEvents={
               data.festival && date === data.festival.session.dateJst ? [data.festival] : []
             }
             selectSite={(id) => {
-              showPanel();
+              if (!profile) showPanel("chat");
               bridge.current?.pick(id);
             }}
             readingKind={plan.forecast && !aggregate ? "予測" : undefined}
             synthetic={data.synthetic}
             tram={{ stops: data.stops, network: data.network, feed: day.feed, date, hour }}
           />
-          {!open && (
-            <button type="button" className="launch-copilot" onClick={showPanel}>
+          {!panel && (
+            <button type="button" className="launch-copilot" onClick={() => showPanel("chat")}>
               まちの動き
             </button>
           )}
         </div>
-        <div className="assistant-slot" hidden={!open}>
+        <div className="assistant-slot" hidden={panel !== "chat"}>
           <ConversationPanel
-            onShowMap={onShowMap}
             data={data}
-            open={open}
-            started={started}
+            open={panel === "chat"}
             pair={places}
             date={date}
             forecast={plan.forecast}
@@ -150,7 +158,8 @@ function Demo({ data, actions, onShowMap }: { data: DemoData; actions?: React.Re
             age={age}
             bridge={bridge}
             camera={() => controls.current?.capture()}
-            onClose={() => setOpen(false)}
+            onOpen={() => showPanel("chat")}
+            onClose={() => setPanel(null)}
             move={(next, frame, view, totals) => {
               setMode("paused");
               setPlan(next);
@@ -161,6 +170,29 @@ function Demo({ data, actions, onShowMap }: { data: DemoData; actions?: React.Re
             }}
           />
         </div>
+        {profile && <aside className="assistant-slot" aria-label="都市プロファイル">
+          <div className="live-panel city-profile">
+            <header>
+              <h2>都市プロファイル</h2>
+              <button type="button" className="lp-close" aria-label="詳細を閉じる" onClick={() => setPanel(null)}>×</button>
+            </header>
+            <div className="profile-controls">
+              <select aria-label="観測地点" value={places[0].locationId} onChange={e => bridge.current?.pick(e.target.value)}>
+                {data.sites.map(site => <option key={site.locationId} value={site.locationId}>{site.displayName}</option>)}
+              </select>
+              <Segment<250 | 500> label="集計半径" options={[[250, "250m"], [500, "500m"]]} value={radius} choose={setRadius} />
+            </div>
+            <div className="drawer-body">
+              {context?.error ? <p role="alert">{context.error}</p> : !context?.result ?
+                <p role="status">都市プロファイルを読み込んでいます…</p> :
+                <Profile site={places[0]} contexts={context.result.items} available={context.result.items.length > 0}
+                  radius={radius} hour={hour} samples={samples} flow={{
+                    label: `${plan.forecast ? "予測" : "通行量"}（${ageLabel ? ageLabel + " · " : ""}${aggregate?.label ?? hour + "時台"}）`,
+                    unit: " " + (aggregate?.unit ?? "件"),
+                  }} />}
+            </div>
+          </div>
+        </aside>}
         <section className="simple-time" aria-label="地図の時間操作">
           <PlaybackControls />
           <input

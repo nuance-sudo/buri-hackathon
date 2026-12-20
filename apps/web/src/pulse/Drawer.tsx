@@ -31,9 +31,9 @@ const field = (label: string, value: ReactNode) => <div key={label}><dt>{label}<
 
 const unavailable = "このスナップショットには準静的都市特徴量が含まれていません";
 
-function Profile({ site, contexts, samples, radius, hour, available }: {
+export function Profile({ site, contexts, samples, radius, hour, available, flow }: {
   site: Location; contexts: readonly LocationContextItem[]; samples: readonly Sample[];
-  radius: number; hour: number; available: boolean;
+  radius: number; hour: number; available: boolean; flow?: { label: string; unit: string };
 }) {
   const context = contexts.find((item) => item.locationId === site.locationId);
   if (!context) return <p className="context-empty">{available ? "この地点の準静的都市特徴量はありません。" : unavailable}</p>;
@@ -43,7 +43,7 @@ function Profile({ site, contexts, samples, radius, hour, available }: {
   const getContext = (id: string) => contexts.find((item) => item.locationId === id);
   const age = samples[0]?.ageLabel;
   const positions = [
-    [`通行量（${age ? age + " · " : ""}${hour}時）`, (id: string) => observed(id), age ? " 件" : " 人", "#69def0"],
+    [flow?.label ?? `通行量（${age ? age + " · " : ""}${hour}時）`, observed, flow?.unit ?? (age ? " 件" : " 人"), "#69def0"],
     ["周辺人口（R7）", (id: string) => getContext(id)?.mesh?.populationWeightedSum, " 人", "#79e3c9"],
     ["Overture POI", (id: string) => getContext(id)?.urban?.poiTotalCount, " 件", "#ffc786"],
     ["歩行者系道路", (id: string) => {
@@ -72,7 +72,7 @@ function Profile({ site, contexts, samples, radius, hour, available }: {
         const high = Math.max(...values);
         const position = value == null ? 0 : high === low ? 1 : (value - low) / (high - low);
         return <div className="position-row" key={label}><span>{label}</span><Meter value={position} color={color} />
-          <b>{value == null && label.startsWith("通行量") ? "未計測" : fmt(value, unit)}</b></div>;
+          <b>{value == null && get === observed ? "未計測" : fmt(value, unit)}</b></div>;
       })}
     </Card>
     {mesh && <Card title="居住の厚みと 5 年推移" note={`MESH＋ · ${radius}m 面積按分`}>

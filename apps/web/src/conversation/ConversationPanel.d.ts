@@ -14,11 +14,10 @@ export function ConversationPanel(
   props: Omit<Selection, "places"> & {
     data: DemoData;
     open: boolean;
-    started: RefObject<boolean>;
     pair: Location[];
     bridge: RefObject<PanelActions | null>;
     camera(): CameraView | undefined;
-    onShowMap?(): void;
+    onOpen(): void;
     onClose(): void;
     move(plan: Selection, frame?: Location[], view?: CameraView, aggregate?: Aggregate | null): void;
   },
