@@ -11,7 +11,7 @@
 | 富山市オープンデータカタログ | カタログ掲載の市の著作物は個別条件が優先し、通常は CC BY 4.0。出典と加工を明示すれば加工・複製・再配布・商用利用が可能で、事前手続は不要。第 5 条は他サイトと条件が異なる場合の適用範囲をカタログに限る。カタログの都市関連メッシュは旧版も含む別リソース。施設圏域の作成には NTT タウンページ等が使われたとの記載があり、元の施設名簿・点データを取り込まない。 [カタログの規約第1・2・5条](https://opdt.city.toyama.lg.jp/pages/terms) · [都市関連メッシュ](https://opdt.city.toyama.lg.jp/dataset/toshikanrenmesh) · [内閣府の配布形態の整理](https://www.chisou.go.jp/tiiki/toshisaisei/itoshisaisei/download/guidance_2.pdf#page=36) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja) |
 | e-Stat | e-Stat 本体は政府標準利用規約第2.0版準拠。公式ダウンロードで別条件の指定がなければ、出典と加工の明示により複製・加工・再配布・商用利用が可能で、事前手続は不要。別条件や第三者の著作物、外部 API 連携には提供元の条件が適用される。デジタル庁の公共データ利用規約第1.0版（公式略称 PDL1.0、CC BY 4.0 互換）は採用機関・コンテンツが適用を明示する場合の根拠。e-Stat が掲示するルールを確認した。 [e-Stat 利用規約](https://www.e-stat.go.jp/terms-of-use) · [デジタル庁 PDL1.0](https://www.digital.go.jp/resources/open_data/public_data_license_v1.0) |
 
-MESH＋の集計結果の表示例は「出典 富山市『都市オープンデータサイト MESH＋』（人口分布、社会増減、商業圏域人口、公共施設圏域人口）。TOYAMA PULSE が 250 m メッシュと地点周辺の円を面積按分して加工。2026-12-07 取得」。表示する指標に対応するデータ名と原典を添える。参照座標にも出典と推定精度の記録がある。 [MESH＋](https://www.city.toyama.lg.jp/shisei/machizukuri/1015125/1014857.html) · [座標の出典と精度](../data/reference/README.md)
+MESH＋の集計結果の表示例は「出典 富山市『都市オープンデータサイト MESH＋』（人口分布、社会増減、商業圏域人口、公共施設圏域人口）。『勘ぶり。』が 250 m メッシュと地点周辺の円を面積按分して加工。2026-12-07 取得」。表示する指標に対応するデータ名と原典を添える。参照座標にも出典と推定精度の記録がある。 [MESH＋](https://www.city.toyama.lg.jp/shisei/machizukuri/1015125/1014857.html) · [座標の出典と精度](../data/reference/README.md)
 
 ## 原本と統計基準日
 

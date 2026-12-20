@@ -1,4 +1,4 @@
-# TOYAMA PULSE の開発手順
+# 「勘ぶり。」の開発手順
 
 ## 作業を始める
 
@@ -20,7 +20,7 @@ Git に含めないユーザー向け成果物（調査メモ、HTML レポー�
 
 ## 任意のペルソナテスト
 
-ユーザーが模擬評価を依頼したときだけ、[TOYAMA PULSE のペルソナテスト](.agents/skills/toyama-persona-test/SKILL.md)を使う。通常の画面変更、PR作成、`make verify`、CIでは実行しない。
+ユーザーが模擬評価を依頼したときだけ、[「勘ぶり。」のペルソナテスト](.agents/skills/toyama-persona-test/SKILL.md)を使う。通常の画面変更、PR作成、`make verify`、CIでは実行しない。
 
 - `$toyama-persona-test` で変更に関係する1役を試す。例は「店長だけ、スマホで」。
 - `$toyama-persona-test 全員` で出店担当・店長・市職員の3役を試し、比較レポートを残す。

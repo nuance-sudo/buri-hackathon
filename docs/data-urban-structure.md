@@ -33,11 +33,11 @@ Transportation は `subtype = road` を集計し、`footway`・`pedestrian`・`p
 
 Places の抽出は元の提供元とライセンスを列に残す。CDLA-Permissive-2.0 のデータを共有する際は契約本文またはリンクを付す。Apache-2.0 は該当データの再配布時にライセンス・必要な通知を保持し、加工を明示する。CC0 は継承条件を課さない。Places の出典は Overture Maps Foundation と各提供元。 [CDLA-Permissive-2.0](https://cdla.dev/permissive-2-0/) · [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) · [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [Overture の出典](https://docs.overturemaps.org/attribution/)
 
-Transportation の区分は **© OpenStreetMap contributors, Overture Maps Foundation（ODbL 1.0）**。このページの道路延長は TOYAMA PULSE による集計。ODbL 4.3 は公開する Produced Work に出典を求める。4.4 と 4.6 により派生 DB を公開利用する場合は、同種ライセンスと、派生 DB または変更内容・変更方法を機械可読で取得できる手段が必要になる。元の道路データを保持する抽出と、Places の抽出は別パスとする。統合 Parquet/JSON の外部配布はライセンス判定と公開方法の確認後に行う。公開 S3 の固定版は保持期限があるため、上流リンクだけで長期再現性を保証できない。 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) · [Overture の版保持方針](https://docs.overturemaps.org/release-calendar/)
+Transportation の区分は **© OpenStreetMap contributors, Overture Maps Foundation（ODbL 1.0）**。このページの道路延長は 「勘ぶり。」による集計。ODbL 4.3 は公開する Produced Work に出典を求める。4.4 と 4.6 により派生 DB を公開利用する場合は、同種ライセンスと、派生 DB または変更内容・変更方法を機械可読で取得できる手段が必要になる。元の道路データを保持する抽出と、Places の抽出は別パスとする。統合 Parquet/JSON の外部配布はライセンス判定と公開方法の確認後に行う。公開 S3 の固定版は保持期限があるため、上流リンクだけで長期再現性を保証できない。 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) · [Overture の版保持方針](https://docs.overturemaps.org/release-calendar/)
 
 ### 令和 3 年度 道路交通センサス
 
-出典は国土交通省「令和 3 年度全国道路・街路交通情勢調査 一般交通量調査」。TOYAMA PULSE が富山県の CP932 CSV を抽出・加工した。公式ダウンロードを TOYAMA PULSE の User-Agent で直列に要求し、2 秒以上空けた。原本、取得日時、HTTP 更新日時、サイズ、SHA-256 を `.artifacts/issue-33/bronze/road-census/` に保存した。CSV の HTTP 更新日時と調査年は別に記録する。 [箇所別基本表](https://www.mlit.go.jp/road/census/r3/data/csv/kasyo16.csv) · [時間帯別交通量表](https://www.mlit.go.jp/road/census/r3/data/csv/zkntrf16.csv) · [説明資料](https://www.mlit.go.jp/road/census/r3/data/pdf/kasyorep.pdf)
+出典は国土交通省「令和 3 年度全国道路・街路交通情勢調査 一般交通量調査」。「勘ぶり。」が富山県の CP932 CSV を抽出・加工した。公式ダウンロードを旧プロジェクト名（TOYAMA PULSE）を含む User-Agent で直列に要求し、2 秒以上空けた。原本、取得日時、HTTP 更新日時、サイズ、SHA-256 を `.artifacts/issue-33/bronze/road-census/` に保存した。CSV の HTTP 更新日時と調査年は別に記録する。 [箇所別基本表](https://www.mlit.go.jp/road/census/r3/data/csv/kasyo16.csv) · [時間帯別交通量表](https://www.mlit.go.jp/road/census/r3/data/csv/zkntrf16.csv) · [説明資料](https://www.mlit.go.jp/road/census/r3/data/pdf/kasyorep.pdf)
 
 | ファイル | SHA-256 |
 | --- | --- |
