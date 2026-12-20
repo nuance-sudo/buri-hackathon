@@ -53,6 +53,8 @@ test("the team preview requires Cognito on every API route and limits API reads 
   template.hasResourceProperties("AWS::Cognito::UserPool", {
     AdminCreateUserConfig: { AllowAdminCreateUserOnly: true }, UserPoolTier: "LITE",
   });
+  template.hasResourceProperties("AWS::Cognito::UserPoolDomain", { ManagedLoginVersion: 1 });
+  template.resourceCountIs("AWS::Cognito::ManagedLoginBranding", 0);
   const client = properties("AWS::Cognito::UserPoolClient");
   assert.equal(client.GenerateSecret, false);
   assert.deepEqual(client.AllowedOAuthFlows, ["code"]);
@@ -210,11 +212,22 @@ test("the separate public site uses verified email and limits anonymous GETs to 
   }));
   template.hasResourceProperties("AWS::Cognito::UserPool", {
     AdminCreateUserConfig: { AllowAdminCreateUserOnly: false },
-    UsernameAttributes: ["email"], AutoVerifiedAttributes: ["email"],
+    UsernameAttributes: ["email"], AutoVerifiedAttributes: ["email"], UserPoolTier: "ESSENTIALS",
+    VerificationMessageTemplate: { EmailSubject: "【勘ぶり。】確認コード" },
+  });
+  template.hasResourceProperties("AWS::Cognito::UserPoolDomain", { ManagedLoginVersion: 2 });
+  template.hasResourceProperties("AWS::Cognito::ManagedLoginBranding", {
+    Assets: [{ Category: "FORM_LOGO", ColorMode: "LIGHT", Extension: "PNG" }],
+    Settings: { components: { form: { logo: { enabled: true } } } },
   });
   template.hasResourceProperties("AWS::Lambda::Function", {
     Environment: { Variables: { PUBLIC_EVENT: "burikaigi2027" } },
   });
+  const [branding] = Object.values(template.findResources("AWS::Cognito::ManagedLoginBranding"));
+  const logo = Buffer.from(branding.Properties.Assets[0].Bytes, "base64");
+  // Cognito accepts form logos with aspect ratios from 1:1 to 4:1.
+  const ratio = logo.readUInt32BE(16) / logo.readUInt32BE(20);
+  assert.ok(ratio >= 1 && ratio <= 4);
   const anonymous: string[] = [];
   for (const { Properties: route } of Object.values(template.findResources("AWS::ApiGatewayV2::Route"))) {
     if (route.AuthorizationType === "NONE") {
