@@ -1,6 +1,12 @@
 # TOYAMA PULSE — 開発セッション引き継ぎ
 
-2026-12-16（JST）に #96 の実 AWS 集計を追記。その他の AWS 運用状況は 12 月 15 日夜時点の確認。次の目標は 2027-01-09 のぶり会議で PULSE と TRAM を来場者が操作できる展示にすること。実装済みの範囲と開発計画は [README](README.md)、技術選定と予算は [ADR 0008](docs/adr/0008-aws-hackathon.md)、実行手順は [AGENTS.md](AGENTS.md) を参照する。
+2026-12-20（JST）に画面の案内を更新。AWS 運用状況は個別に記したものを除き 12 月 15 日夜時点。次の目標は 2027-01-09 のぶり会議で、来場者が一枚の地図で場所と時間を変え、人通りと市電の発車予定を見比べられるようにすること。実装済みの範囲と開発計画は [README](README.md)、技術選定と予算は [ADR 0008](docs/adr/0008-aws-hackathon.md)、実行手順は [AGENTS.md](AGENTS.md) を参照する。
+
+## まず画面を確認する
+
+[ローカルプレビュー](docs/loop-harness.md#富山-27-地点をローカルで確認する)を起動し、日付を URL に付けずに開く。チーム版もログイン後は[会話地図](docs/conversation.md#地図から始める)が開く。右下の「まちの動き」で比較を続け、上部の「都市プロファイル」で地点の内訳を調べる。会話を閉じると履歴と条件が残り、「クリア」で初期状態に戻る。
+
+ローカルの通常起動は固定応答。チーム版の会話には[試験期限と回数制限](docs/conversation.md#チーム限定プレビュー)がある。展示では質問を送信せずに日付・時刻・観測地点を変える手順も確認する。
 
 ## 日次予測の運用状況
 
@@ -18,10 +24,10 @@
 
 ## 展示用プレビュー
 
-東京の [チーム限定プレビュー](docs/aws-preview.md) は Amplify に手動配備する。分析データの読み取りは Cognito、API Gateway HTTP API と通常の Lambda を継続する。[#46](https://github.com/nuance-sudo/buri-hackathon/issues/46) の[比較結果](docs/web-functions.md)を踏まえ、Web Functions の再検証や Hono の導入は予定しない。[#47](https://github.com/nuance-sudo/buri-hackathon/issues/47) の PR ごとの自動配備は見送った。GitHub Actions はテストのみ実行する。
+東京の [チーム限定プレビュー](docs/aws-preview.md) は Amplify に手動配備する。[#46](https://github.com/nuance-sudo/buri-hackathon/issues/46) の[比較結果](docs/web-functions.md)を踏まえ、分析 API は Cognito、API Gateway HTTP API と通常の Lambda を維持する。[会話 API](docs/conversation.md#会話-api-の配備と切り戻し)だけを Lambda Web Functions に移した。[#47](https://github.com/nuance-sudo/buri-hackathon/issues/47) の PR ごとの自動配備は見送った。GitHub Actions はテストのみ実行する。
 
 - **配信データ**　[#29](https://github.com/nuance-sudo/buri-hackathon/issues/29) の過年度分を含め、12 月 15 日の配備時点で 2023-02-25〜2026-12-14 の 1,389 日分を確認。12 月 6〜13 日の過去検証と、14 日の前日発行版（Mini）を区別する。台帳と固定版から専用 Lambda が[毎朝 08:40 に日次版を更新](docs/aws-preview.md#毎朝の人流更新)する。再配備で `dailyBucket` を省くと自動更新が解除される。
-- **配備済みの画面と API**　[PR 92](https://github.com/nuance-sudo/buri-hackathon/pull/92) の月別人流を 12 月 15 日に API → 画面の順に配備した。ログイン後に 11 月と 12 月の間で日付を 5 回表示し、地図の人流取得は 2 回だった。配信版の変更時は月別キャッシュを破棄する。切り戻しは画面が先。
+- **通常地図の配備記録**　[PR 92](https://github.com/nuance-sudo/buri-hackathon/pull/92) の月別人流を 12 月 15 日に API → 画面の順に配備した。ログイン後に 11 月と 12 月の間で日付を 5 回表示し、地図の人流取得は 2 回だった。配信版の変更時は月別キャッシュを破棄する。切り戻しは画面が先。
 - **復旧確認**　[#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で東京の一時環境を使って合成入力を 2 回集計し、破損版の拒否と切り戻しを確認して撤収した。実測版はローカルで現行 → 旧版 → 現行を確認。稼働中の実測版の切り戻しは未確認。
 
 ## 次に進める作業
