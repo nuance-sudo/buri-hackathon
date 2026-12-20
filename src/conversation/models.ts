@@ -12,6 +12,7 @@ const labels: Record<Decision, string> = {
   find: "観測地点を探す", compare: "同じ時間帯の2地点の件数・合計・平均",
   when: "日付や時刻の選択", filter: "年代または性別の絞り込み", chart: "時系列のグラフ・ピーク",
   rank: "地点の多い順", weather: "気象", event: "催事または前週との件数差",
+  usual: "普段との比較・直前4回の同曜日の平均（時間平均とは別）",
   tram: "最寄りの電停・発車予定", map: "地図の拡大縮小",
   analysis: "時刻間の差・増減率・試算・最少・提案・解釈", clarify: "条件が曖昧または収録外",
 };

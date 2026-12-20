@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AnalyticsResult, Event, Location, PedestrianCount, PedestrianDateSummary,
   TramAccess, TramNetwork, TransitHourResponse, WeatherHour } from "../../../../src/contracts/models.js";
 import type { ForecastResponse } from "../../../../src/contracts/forecast.js";
-import { ageLabels } from "../../../../src/passages/attributes.js";
+import { ageLabels, comparisonDates } from "../../../../src/passages/attributes.js";
 import { shiftDate, type Calendar } from "../../../../src/conversation/calendar.js";
 import { useApiRequest, VERSION_CHANGED } from "../api/client.js";
 import { publishedCpuDays } from "../forecast/analysis.js";
@@ -56,18 +56,10 @@ async function openSnapshot(request: ReturnType<typeof useApiRequest>, signal: A
   const venue = venues.find(v => v.locationId === event?.venueLocationId);
   const festival = event && session && venue ? { event, session, venue } : undefined;
 
-  async function loadDay(date: string, abort: AbortSignal) {
-    const period = { dateFrom: date, dateTo: date };
-    const [counts, weather, departures] = await Promise.all([
-      calendar.observed.has(date) ? rows<PedestrianCount>("pedestrian-counts", period, abort) : [],
-      rows<WeatherHour>("weather-hourly", period, abort),
-      // The analytics snapshot materializes tram schedules only for observation dates.
-      calendar.observed.has(date) ? rows<TransitHourResponse>("transit-stop-hourly", { date }, abort) : [],
-    ]);
+  function observations(date: string, counts: readonly PedestrianCount[]) {
     const slots = measuredSlots(counts);
     const attributes = new Map<number, ReturnType<typeof ageSlots>>();
     return {
-      weather, feed: summarizeTramFeed(departures),
       hasAttributes: counts.some(row => row.age30Count != null),
       observe(site: Location, hour: number, age: number | null) {
         if (age !== null && !attributes.has(age)) attributes.set(age, ageSlots(counts, date, sites, age));
@@ -76,6 +68,33 @@ async function openSnapshot(request: ReturnType<typeof useApiRequest>, signal: A
         return row.value;
       },
     };
+  }
+
+  // A baseline only needs counts. Cache them separately so a later map visit
+  // can still load that day's weather and tram schedule.
+  const measured = new Map<string, ReturnType<typeof observations>>();
+  async function loadCounts(date: string, abort: AbortSignal) {
+    const cached = measured.get(date);
+    if (cached) return cached;
+    const counts = calendar.observed.has(date)
+      ? await rows<PedestrianCount>("pedestrian-counts", { dateFrom: date, dateTo: date }, abort) : [];
+    abort.throwIfAborted();
+    const result = observations(date, counts);
+    measured.set(date, result);
+    return result;
+  }
+  async function ensureUsual(date: string, abort: AbortSignal) {
+    await Promise.all(comparisonDates(date).filter(key => calendar.observed.has(key)).map(key => loadCounts(key, abort)));
+  }
+  async function loadDay(date: string, abort: AbortSignal) {
+    const period = { dateFrom: date, dateTo: date };
+    const [observed, weather, departures] = await Promise.all([
+      loadCounts(date, abort),
+      rows<WeatherHour>("weather-hourly", period, abort),
+      // The analytics snapshot materializes tram schedules only for observation dates.
+      calendar.observed.has(date) ? rows<TransitHourResponse>("transit-stop-hourly", { date }, abort) : [],
+    ]);
+    return { ...observed, weather, feed: summarizeTramFeed(departures) };
   }
   // Keep previously visited days for follow-up questions, ranked results and undo.
   const days = new Map<string, Awaited<ReturnType<typeof loadDay>>>();
@@ -88,7 +107,7 @@ async function openSnapshot(request: ReturnType<typeof useApiRequest>, signal: A
     }
   }
   await ensure(latest, signal);
-  return { version: cameras.version, calendar, available, predictions, days, ensure, festival, sites, stops, network: network[0], access,
+  return { version: cameras.version, calendar, available, predictions, days, ensure, ensureUsual, measured, festival, sites, stops, network: network[0], access,
     synthetic: cameras.result.dataClassification === "synthetic_fixture" };
 }
 

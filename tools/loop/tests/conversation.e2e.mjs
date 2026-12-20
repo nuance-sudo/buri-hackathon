@@ -5,7 +5,7 @@ const origin = process.env.LOOP_ANALYTICS_URL;
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin ?? "")) throw new Error("Use make verify");
 test.use({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
 
-test.beforeEach(async ({ page }) => loadConversation(page, origin));
+test.beforeEach(async ({ page }, info) => loadConversation(page, origin, { usual: info.tags.includes("@usual") }));
 
 async function openChat(page) {
   await page.getByRole("button", { name: "まちの動き" }).click();
@@ -244,7 +244,7 @@ test("a single end time completes a pending interval without changing the places
   const clock = page.locator(".simple-time input");
   await expect(await send(page, "富山駅と総曲輪の30代を12時から合計で比較")).toContainText("何時台まで");
   await expect(clock).toHaveValue("11");
-  const answer = await send(page, "14時まで");
+  const answer = await send(page, "14時台まで");
   await expect(answer).toContainText("12〜14時台");
   await expect(page.locator('[data-location="09"]')).toHaveAccessibleName(/30代 25$/);
   await expect(clock).toHaveValue("12");
@@ -309,6 +309,84 @@ test("an older observation and an issued forecast stay distinct on the map and i
   await expect(source).toHaveValue("observed");
   await date.fill("2025-04-01");
   await expect(page.locator('[data-location="20"]')).toHaveAccessibleName(/77$/);
+});
+
+test.describe("same-weekday baseline", { tag: "@usual" }, () => {
+  test("usual Saturdays preserve the selected site, age and unit across turns", async ({ page }, info) => {
+    await openChat(page);
+    const reads = [];
+    page.on("request", request => {
+      const url = new URL(request.url());
+      if (url.pathname === "/pedestrian-counts") reads.push(url.searchParams.get("dateFrom"));
+    });
+    const period = "2026年6月13日の総曲輪フェリオ北西側の50代の11〜15時台";
+    await expect(await send(page, period + "の合計で見せて")).toContainText("80件");
+    expect(reads).toEqual([]);
+    const answer = await send(page, "普段の土曜日の平均");
+    await expect(answer).toContainText("直前4回の土曜");
+    await expect(answer).toContainText("推定50代");
+    await expect(answer).toContainText("11〜15時台");
+    await expect(answer).toContainText("有効4/4日");
+    await expect(answer.locator("table")).toContainText("55.25件");
+    await expect(answer.locator("table")).toContainText("+44.8%");
+    await expect(answer).not.toContainText("中央通り");
+    expect(reads.sort()).toEqual(["2026-05-16", "2026-05-23", "2026-05-30"]);
+    await page.screenshot({ path: info.outputPath("usual-saturdays.png") });
+    await expect(await send(page, period + "の1時間あたりの平均を見せて")).toContainText("16件/時");
+    await expect((await send(page, period + "について、普段の土曜日の平均を教えて")).locator("table")).toContainText("11.1件/時");
+    await expect((await send(page, "直近4回の土曜の合計の平均")).locator("table")).toContainText("55.25件");
+    expect(reads).toHaveLength(3);
+  });
+
+  test("usual comparison uses the end boundary and keeps previous week separate", async ({ page }) => {
+    await openChat(page);
+    const result = await send(page, "総曲輪フェリオ北西側の2026年6月13日（土）11時から16時までの50代の人流を普段の土曜と比較したい");
+    await expect(result).toContainText("11〜15時台");
+    await expect(result.locator("table")).toContainText("55.25件");
+    await expect(result).not.toContainText("中央通り");
+    await expect(page.locator('[data-location="17"]')).toHaveAccessibleName(/50代 80$/);
+    await expect(await send(page, "前週と比べて何％増えた？", { name: "comparePlaces", operation: "rate" })).toContainText("12.7％増");
+  });
+
+  test("a usual-day average asks only for the unit and preserves the pending interval", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openChat(page);
+    const prompt = await send(page, "総曲輪の50代で12〜15時台の普段の土曜日の平均は？");
+    await expect(prompt).toContainText("合計と1時間あたりのどちら");
+    await expect(page.locator(".simple-time input")).toHaveValue("11");
+    const answer = await send(page, "合計で");
+    await expect(answer).toContainText("12〜15時台");
+    await expect(answer.locator("table")).toContainText("46.25件");
+    await expect(page.locator(".simple-time input")).toHaveValue("12");
+    await answer.getByRole("button", { name: "1時間あたり" }).click();
+    await expect(page.locator(".msg-answer").last().locator("table")).toContainText("11.6件/時");
+    await expect(page.locator('[data-location="17"]')).toHaveAccessibleName(/50代 16$/);
+  });
+
+  test("usual comparison refuses a different version and the map stays usable", async ({ page }) => {
+    await openChat(page);
+    await send(page, "総曲輪の13時");
+    await page.route("**/pedestrian-counts?**", route => {
+      const date = new URL(route.request().url()).searchParams.get("dateFrom");
+      if (date !== "2026-05-30") return route.fallback();
+      return route.fulfill({ json: { items: [] }, headers: { "x-snapshot-version": "other" } });
+    });
+    await page.getByRole("button", { name: "条件", exact: true }).click();
+    await page.getByRole("button", { name: "普段と比較", exact: true }).click();
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(page.locator(".simple-time input")).toHaveValue("13");
+    await page.unroute("**/pedestrian-counts?**");
+    await page.getByRole("button", { name: "普段と比較", exact: true }).click();
+    await expect(page.locator(".msg-answer").last()).toContainText("有効4/4日");
+  });
+
+  test("usual comparison survives a missing end time and a single-hour follow-up", async ({ page }) => {
+    await openChat(page);
+    await expect(await send(page, "総曲輪の50代を11時から普段の土曜日と比較")).toContainText("何時台まで");
+    const result = await send(page, "15時台まで");
+    await expect(result.locator("table")).toContainText("55.25件");
+    await expect((await send(page, "13時台は？")).locator("table")).toContainText("11.5件");
+  });
 });
 
 test("the city profile follows the selected location and radius without losing the chat", async ({ page }, info) => {
