@@ -11,7 +11,8 @@ type Request = {
 type Entry = { query: string; manual?: boolean };
 type Auth = { token: string; onUnauthorized: () => void } | null;
 
-const teamOrigin = /^https:\/\/[a-z0-9]+\.execute-api\.ap-northeast-1\.amazonaws\.com$/;
+// VITE_CONVERSATION_ORIGIN is fixed when the team bundle is built. Keep the previous API for rollback.
+const teamOrigin = /^https:\/\/(?:[a-z0-9]+\.execute-api\.ap-northeast-1\.amazonaws\.com|[a-z0-9]+\.[a-z0-9]+\.lambda-web\.ap-northeast-1\.on\.aws)$/;
 
 function project(plan: Plan) {
   const { view, places, date, hour, from, to, age, metric, area, all, zoom } = plan;

@@ -16,6 +16,7 @@
     "analytics:build": "node dist/analytics/build.js",
     "analytics:daily": "node dist/analytics/build-daily.js",
     "analytics:run": "node dist/analytics/run.js",
+    "conversation:web": "esbuild src/conversation/web-entry.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/conversation-web/index.js",
     "conversation:lambda": "esbuild src/conversation/lambda.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/conversation-lambda/index.js",
     "analytics:lambda": "esbuild src/analytics/lambda.ts --bundle --platform=node --target=node24 --external:@aws-sdk/client-s3 --outfile=dist/collector/index.js",
     "build:lambda": "node dist/api/build-lambda.js",
@@ -44,6 +45,7 @@
     "@aws-sdk/client-sts": "3.1185.0",
     "@aws-sdk/credential-provider-ini": "3.973.34",
     "@duckdb/node-api": "1.4.4-r.4",
+    "aws-jwt-verify": "5.2.1",
     "fflate": "0.8.3",
     "iconv-lite": "0.7.2",
     "zod": "4.6.7"
