@@ -1,0 +1,307 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram name="勘ぶり。一般公開版" id="kanburi">
+    <mxGraphModel page="1" pageWidth="1480" pageHeight="990" background="#FFFFFF" grid="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="k-aws" value="" style="rounded=0;fillColor=#FFFFFF;strokeColor=#172D46;strokeWidth=2;" parent="1" vertex="1">
+          <mxGeometry x="282" y="17" width="1177" height="953" as="geometry" />
+        </mxCell>
+        <mxCell id="k-cloud" value="" style="shape=image;aspect=fixed;imageAspect=0;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MCA0MCI+PHRpdGxlPkljb24tQXJjaGl0ZWN0dXJlLUdyb3VwLzMyL0FXUy1DbG91ZF8zMjwvdGl0bGU+PGcgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj48cGF0aCBmaWxsPSIjMjQyZjNlIiBkPSJNMCAwaDQwdjQwSDB6Ii8+PHBhdGggZmlsbD0iI2ZmZiIgZD0ibTI4Ljk5MyAyNy45OTUtMTcuNTA2LS4wMTljLTIuMzY2LS4wMDItNC4zMzMtMS44NDctNC40NzUtNC4yQTYgNiAwIDAgMSA3IDIzLjM5NmMwLTMuMDk4IDIuMDkxLTQuMTEgMy4zMzctNC40MzhhLjUuNSAwIDAgMCAuMzctLjU0IDcgNyAwIDAgMS0uMDQ4LS44MjNjMC0yLjQ2NCAxLjY0OS01LjExNCAzLjc1Ni02LjAzMy45NDQtLjQxMyAxLjgxNy0uNTc3IDIuNjA4LS41NzcgMi4yNTMgMCAzLjg0NCAxLjMzIDQuNTM4IDIuMDQ3Ljc2OC43OTMgMS4zNjYgMS44MDUgMS43NzkgMy4wMWEuNDk4LjQ5OCAwIDAgMCAuODc5LjEyOGMuNTg4LS44MiAxLjU0Ny0xLjE4OSAyLjQ0LS45MzIgMS4xMjMuMzIxIDEuODU3IDEuNDg4IDEuOTYxIDMuMDY4YS41LjUgMCAwIDAgLjQwNy41N0MzMC4yMjIgMTkuMDkgMzMgMTkuOTU3IDMzIDIzLjQ0YzAgNC4xNS0zLjg4NiA0LjU0Mi00LjAwNyA0LjU1NW0uNjAxLTEwLjAyYy0uMjE1LTEuOTA4LTEuMTk0LTMuMjc5LTIuNjYtMy42OTctMS4wMzUtLjI5Ni0yLjEyMy0uMDMzLTIuOTQ1LjY3Mi0uNDM2LTEuMDE0LTEuMDEtMS44OS0xLjcwOS0yLjYxMi0yLjI1Ny0yLjMzMy01LjM0Ny0yLjk2Ni04LjI2Ni0xLjY5Mi0yLjQ4MyAxLjA4NC00LjM1NSA0LjA3Mi00LjM1NSA2Ljk1cTAgLjI2MS4wMTcuNTE4QzguMzE5IDE4LjU3NCA2IDE5Ljg3NSA2IDIzLjM5N3EwIC4yMjkuMDE0LjQ0MWMuMTc0IDIuODc4IDIuNTc5IDUuMTM1IDUuNDcyIDUuMTM4bDE3LjU0OC4wMTdDMjkuMDg0IDI4Ljk5IDM0IDI4LjUyIDM0IDIzLjQ0YzAtMy45MzgtMi45OTctNS4xMjYtNC40MDYtNS40NjYiLz48L2c+PC9zdmc+;" parent="1" vertex="1">
+          <mxGeometry x="282" y="17" width="51" height="51" as="geometry" />
+        </mxCell>
+        <mxCell id="k-region" value="AWS Cloud    /    東京リージョン   ap-northeast-1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=22;fontStyle=1;fontColor=#172D46;" parent="1" vertex="1">
+          <mxGeometry x="348" y="18" width="700" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="k-brand" value="勘ぶり。   一般公開版" style="text;html=0;strokeColor=none;fillColor=none;align=right;verticalAlign=middle;fontFamily=Helvetica;fontSize=22;fontStyle=1;fontColor=#172D46;" parent="1" vertex="1">
+          <mxGeometry x="1090" y="18" width="345" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="k-daily" value="" style="rounded=0;fillColor=#EEF8F5;strokeColor=none;strokeWidth=2;" parent="1" vertex="1">
+          <mxGeometry x="301" y="78" width="1139" height="273" as="geometry" />
+        </mxCell>
+        <mxCell id="k-daily-title" value="01    予測と配信データの更新" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=22;fontStyle=1;fontColor=#09756B;" parent="1" vertex="1">
+          <mxGeometry x="320" y="84" width="380" height="39" as="geometry" />
+        </mxCell>
+        <mxCell id="k-map" value="" style="rounded=0;fillColor=#EEF6FD;strokeColor=none;strokeWidth=2;" parent="1" vertex="1">
+          <mxGeometry x="301" y="362" width="1139" height="310" as="geometry" />
+        </mxCell>
+        <mxCell id="k-map-title" value="02    3D 地図の表示" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=22;fontStyle=1;fontColor=#1169AE;" parent="1" vertex="1">
+          <mxGeometry x="320" y="368" width="380" height="39" as="geometry" />
+        </mxCell>
+        <mxCell id="k-ask" value="" style="rounded=0;fillColor=#F7F3FC;strokeColor=none;strokeWidth=2;" parent="1" vertex="1">
+          <mxGeometry x="301" y="683" width="1139" height="269" as="geometry" />
+        </mxCell>
+        <mxCell id="k-ask-title" value="03    会話で条件を選ぶ" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=22;fontStyle=1;fontColor=#70449A;" parent="1" vertex="1">
+          <mxGeometry x="320" y="689" width="380" height="39" as="geometry" />
+        </mxCell>
+        <mxCell id="k-inputs" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
+          <mxGeometry x="28.0" y="196.0" width="222" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="k-inputs-icon" value="" style="shape=image;aspect=fixed;imageAspect=0;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PHRpdGxlPkljb24tUmVzb3VyY2UvR2VuZXJhbC1SZXNvdXJjZS9SZXNfRG9jdW1lbnRzXzQ4X0xpZ2h0PC90aXRsZT48cGF0aCBmaWxsPSIjMjMyZjNkIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Im00MC43MDggMTcuMjkyLTIuODc0LTIuODc0LTEuNDE0IDEuNDE0IDIuNTgxIDIuNTgxVjQ0aC0yNHYtMmgtMnYzYTEgMSAwIDAgMCAxIDFoMjZhMSAxIDAgMCAwIDEtMVYxNy45OTljMC0uMjY1LS4xMDYtLjUyLS4yOTMtLjcwN00zMyAzOFYxMi45OTloLTcuOTk5YTEgMSAwIDAgMS0xLTFWNEg5djM0em0tNi45OTktMjcuMDAxaDUuNTg1bC01LjU4NS01LjU4NXpNMzQgNDBIOGExIDEgMCAwIDEtMS0xVjNhMSAxIDAgMCAxIDEtMWgxNy4wMDFjLjI2NiAwIC41MTkuMTA1LjcwNy4yOTNsOC45OTkgOC45OTlhMSAxIDAgMCAxIC4yOTMuNzA3VjM5YTEgMSAwIDAgMS0xIDFNMTMuMDAxIDE4SDIzdi0yaC05Ljk5OXptMCAxMkgyM3YtMmgtOS45OTl6bTAtNi4wMDFIMjd2LTJIMTMuMDAxeiIvPjwvc3ZnPg==;" parent="k-inputs" vertex="1">
+          <mxGeometry x="81.0" y="1" width="60" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k-inputs-name" value="公開データ" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=23;fontStyle=1;fontColor=#172D46;" parent="k-inputs" vertex="1">
+          <mxGeometry x="0" y="67" width="222" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-inputs-what" value="人流・気象・行事" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="k-inputs" vertex="1">
+          <mxGeometry x="0" y="101" width="222" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-prediction" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
+          <mxGeometry x="348.0" y="196.0" width="260" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="k-prediction-icon" value="" style="shape=image;aspect=fixed;imageAspect=0;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRpdGxlPkljb24tQXJjaGl0ZWN0dXJlLzQ4L0FyY2hfQVdTLUxhbWJkYV80ODwvdGl0bGU+PGcgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj48cGF0aCBmaWxsPSIjZWQ3MTAwIiBkPSJNMCAwaDY0djY0SDB6Ii8+PHBhdGggZmlsbD0iI2ZmZiIgZD0iTTIyLjY4IDUyaC05LjEwNmwxMC4yNjQtMjEuNTkgNC41NjIgOS40NTF6bTIuMDQ3LTI0LjMzM2EuOTkuOTkgMCAwIDAtLjg5Ni0uNTY0aC0uMDAzYS45OS45OSAwIDAgMC0uODk2LjU2OUwxMS4wOTcgNTIuNTY5Yy0uMTQ3LjMxLS4xMjYuNjc0LjA1Ny45NjUuMTgxLjI5LjUuNDY2Ljg0Mi40NjZIMjMuMzFhMSAxIDAgMCAwIC45LS41NzJsNi4xOTQtMTMuMTQ0YTEgMSAwIDAgMC0uMDA1LS44NjR6TTUxLjAwOCA1MmgtOS4wMjJMMjYuOTU1IDE5LjU3OGExIDEgMCAwIDAtLjkwMy0uNTc4aC01LjkyNGwuMDA3LTdoMTEuNjhsMTQuOTYgMzIuNDJjLjE2My4zNTQuNTE2LjU4LjkwNC41OGgzLjMzem0uOTk2LTloLTMuNjlsLTE0Ljk2LTMyLjQyYTEgMSAwIDAgMC0uOTAzLS41OEgxOS4xNGExIDEgMCAwIDAtLjk5Ni45OTlsLS4wMDggOUEuOTkzLjk5MyAwIDAgMCAxOS4xMzEgMjFoNi4yODZsMTUuMDMgMzIuNDIyYTEgMSAwIDAgMCAuOTAzLjU3OGgxMC42NTRjLjU1IDAgLjk5Ni0uNDQ4Ljk5Ni0xdi05YzAtLjU1Mi0uNDQ1LTEtLjk5Ni0xIi8+PC9nPjwvc3ZnPg==;" parent="k-prediction" vertex="1">
+          <mxGeometry x="100.0" y="1" width="60" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k-prediction-name" value="AWS Lambda" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=23;fontStyle=1;fontColor=#172D46;" parent="k-prediction" vertex="1">
+          <mxGeometry x="0" y="67" width="260" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-prediction-what" value="Chronos-3 Small / CPU" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="k-prediction" vertex="1">
+          <mxGeometry x="0" y="101" width="260" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-ledger" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
+          <mxGeometry x="735.0" y="196.0" width="262" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="k-ledger-icon" value="" style="shape=image;aspect=fixed;imageAspect=0;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRpdGxlPkljb24tQXJjaGl0ZWN0dXJlLzQ4L0FyY2hfQW1hem9uLVNpbXBsZS1TdG9yYWdlLVNlcnZpY2VfNDg8L3RpdGxlPjxnIGZpbGw9Im5vbmUiIGZpbGwtcnVsZT0iZXZlbm9kZCI+PHBhdGggZmlsbD0iIzdhYTExNiIgZD0iTTAgMGg2NHY2NEgweiIvPjxwYXRoIGZpbGw9IiNmZmYiIGQ9Im00Ny43NTkgMzMuOTQ4LjIzNC0xLjgxN2MyLjE3MyAxLjI1NCAyLjg0OSAxLjk5IDMuMDQ0IDIuMjkzLS4zMjQuMDYxLTEuMjA1LjA4NS0zLjI3OC0uNDc2TTMwLjQ5OSAyMWMtMTAuMzc0IDAtMTcuMTE3LTIuNTEyLTE3LjUtNC4zMDR2LS4xODVjLjM1LTEuMTE5IDYuMTQtNC41MSAxNy41LTQuNTEgMTEuMzQgMCAxNy4xMzMgMy4zOCAxNy41IDQuNTA0di4xMTFDNDcuNzI1IDE4LjQ0NiA0MC45NjIgMjEgMzAuNSAyMW0xNS4zMTkgMTIuMzYyYy00Ljc2NS0xLjU2NS0xMC45MDYtNC4zODMtMTMuMjI0LTUuNDc0YTIuMDkgMi4wOSAwIDAgMC0yLjA4Mi0xLjk4MkEyLjA5NyAyLjA5NyAwIDAgMCAyOC40MTggMjhjMCAxLjE1NC45NCAyLjA5NCAyLjA5NCAyLjA5NC40NTcgMCAuODc3LS4xNTIgMS4yMi0uNCAyLjQgMS4xMjggOC44ODcgNC4xMDQgMTMuODI2IDUuNjg2bC0xLjcyMSAxMy4zNDRDNDMuNTgzIDUwLjM1MiAzOC45MTkgNTIgMzAuNDk3IDUyYy04LjQyNSAwLTEzLjA5Mi0xLjY0OC0xMy4zNDItMy4yNDlsLTMuNzItMjguOTM3QzE2Ljk0NSAyMS45MTUgMjMuNzQ5IDIzIDMwLjUgMjNjNi43NSAwIDEzLjU1NC0xLjA4NSAxNy4wNjUtMy4xODV6TTUwIDE2LjVjMC0zLjA2OS04LjM0LTYuNS0xOS41LTYuNVMxMSAxMy40MzEgMTEgMTYuNXYuNTQzbDQuMTc0IDMxLjk5QzE1Ljg3NCA1My41MTYgMjYuMTIzIDU0IDMwLjQ5NyA1NGM0LjM3MiAwIDE0LjYxNi0uNDg0IDE1LjMyLTQuOTkzbDEuNjg0LTEzLjA2YzEuMjc3LjMzMiAyLjMxLjUxIDMuMTE1LjUwOC45OSAwIDEuNjU3LS4yNTIgMi4wOC0uNzU4LjM1LS40MTYuNDg5LS45NC4zODktMS40NzYtLjIyOC0xLjIyLTEuNjgyLTIuNTA5LTQuNzE1LTQuMTc3bC0uMS0uMDU1TDUwIDE3LjA0NHoiLz48L2c+PC9zdmc+;" parent="k-ledger" vertex="1">
+          <mxGeometry x="101.0" y="1" width="60" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k-ledger-name" value="Amazon S3" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=23;fontStyle=1;fontColor=#172D46;" parent="k-ledger" vertex="1">
+          <mxGeometry x="0" y="67" width="262" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-ledger-what" value="実績・予測の非公開台帳" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="k-ledger" vertex="1">
+          <mxGeometry x="0" y="101" width="262" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-publish" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
+          <mxGeometry x="1145.0" y="196.0" width="218" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="k-publish-icon" value="" style="shape=image;aspect=fixed;imageAspect=0;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRpdGxlPkljb24tQXJjaGl0ZWN0dXJlLzQ4L0FyY2hfQVdTLUxhbWJkYV80ODwvdGl0bGU+PGcgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj48cGF0aCBmaWxsPSIjZWQ3MTAwIiBkPSJNMCAwaDY0djY0SDB6Ii8+PHBhdGggZmlsbD0iI2ZmZiIgZD0iTTIyLjY4IDUyaC05LjEwNmwxMC4yNjQtMjEuNTkgNC41NjIgOS40NTF6bTIuMDQ3LTI0LjMzM2EuOTkuOTkgMCAwIDAtLjg5Ni0uNTY0aC0uMDAzYS45OS45OSAwIDAgMC0uODk2LjU2OUwxMS4wOTcgNTIuNTY5Yy0uMTQ3LjMxLS4xMjYuNjc0LjA1Ny45NjUuMTgxLjI5LjUuNDY2Ljg0Mi40NjZIMjMuMzFhMSAxIDAgMCAwIC45LS41NzJsNi4xOTQtMTMuMTQ0YTEgMSAwIDAgMC0uMDA1LS44NjR6TTUxLjAwOCA1MmgtOS4wMjJMMjYuOTU1IDE5LjU3OGExIDEgMCAwIDAtLjkwMy0uNTc4aC01LjkyNGwuMDA3LTdoMTEuNjhsMTQuOTYgMzIuNDJjLjE2My4zNTQuNTE2LjU4LjkwNC41OGgzLjMzem0uOTk2LTloLTMuNjlsLTE0Ljk2LTMyLjQyYTEgMSAwIDAgMC0uOTAzLS41OEgxOS4xNGExIDEgMCAwIDAtLjk5Ni45OTlsLS4wMDggOUEuOTkzLjk5MyAwIDAgMCAxOS4xMzEgMjFoNi4yODZsMTUuMDMgMzIuNDIyYTEgMSAwIDAgMCAuOTAzLjU3OGgxMC42NTRjLjU1IDAgLjk5Ni0uNDQ4Ljk5Ni0xdi05YzAtLjU1Mi0uNDQ1LTEtLjk5Ni0xIi8+PC9nPjwvc3ZnPg==;" parent="k-publish" vertex="1">
+          <mxGeometry x="79.0" y="1" width="60" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k-publish-name" value="AWS Lambda" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=23;fontStyle=1;fontColor=#172D46;" parent="k-publish" vertex="1">
+          <mxGeometry x="0" y="67" width="218" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-publish-what" value="配信用 ZIP を作成" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="k-publish" vertex="1">
+          <mxGeometry x="0" y="101" width="218" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-timer" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
+          <mxGeometry x="699" y="98" width="344" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="k-timer-icon" value="" style="shape=image;aspect=fixed;imageAspect=0;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRpdGxlPkljb24tQXJjaGl0ZWN0dXJlLzQ4L0FyY2hfQW1hem9uLUV2ZW50QnJpZGdlXzQ4PC90aXRsZT48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxwYXRoIGZpbGw9IiNlNzE1N2IiIGQ9Ik0wIDBoNjR2NjRIMHoiLz48cGF0aCBmaWxsPSIjZmZmIiBkPSJNNDMuMjYyIDUyYy0xLjU2NiAwLTIuODQtMS4yNjQtMi44NC0yLjgxOHMxLjI3NC0yLjgxOCAyLjg0LTIuODE4IDIuODM5IDEuMjY0IDIuODM5IDIuODE4UzQ0LjgyNyA1MiA0My4yNiA1Mm0tNi43MTgtMTNIMjguNGwtNC4wNzItNyA0LjA3Mi03aDguMTQ0bDQuMDcyIDd6TTIyLjc0NiAxNy42MzZjLTEuNTY2IDAtMi44NC0xLjI2NC0yLjg0LTIuODE4UzIxLjE4IDEyIDIyLjc0NiAxMnMyLjg0IDEuMjY0IDIuODQgMi44MTgtMS4yNzUgMi44MTgtMi44NCAyLjgxOG0yMC41MTYgMjYuNzI4Yy0uNTQyIDAtMS4wNTUuMTA5LTEuNTQzLjI3MmwtMy4xMDMtNS4xOTggNC4wMzYtNi45MzhjLjE4LS4zMS4xOC0uNjkgMC0xbC00LjY1NC04Yy0uMTgtLjMxLS41MTItLjUtLjg3My0uNWgtOC4zMjRsLTIuNzc3LTQuNjUxYy45NjMtLjg4MSAxLjU3Ni0yLjEzMiAxLjU3Ni0zLjUzMSAwLTIuNjU2LTIuMTc3LTQuODE4LTQuODU0LTQuODE4cy00Ljg1NSAyLjE2Mi00Ljg1NSA0LjgxOGMwIDIuNjU3IDIuMTc3IDQuODE4IDQuODU1IDQuODE4LjU0MiAwIDEuMDU1LS4xMDkgMS41NDItLjI3MmwyLjU2NiA0LjI5NS00LjU2MSA3Ljg0MWMtLjE4LjMxLS4xOC42OSAwIDFsNC42NTMgOGMuMTguMzEuNTEyLjUuODczLjVoOS4zMDZjLjAyNiAwIC4wNS0uMDA4LjA3NS0uMDFsMi43ODMgNC42NjFjLS45NjIuODgxLTEuNTc1IDIuMTMyLTEuNTc1IDMuNTMxIDAgMi42NTYgMi4xNzcgNC44MTggNC44NTQgNC44MThzNC44NTQtMi4xNjIgNC44NTQtNC44MThjMC0yLjY1Ny0yLjE3Ny00LjgxOC00Ljg1NC00LjgxOG00LjY3Mi0xOC43MjhjLTEuNTY2IDAtMi44NC0xLjI2NC0yLjg0LTIuODE4UzQ2LjM2NyAyMCA0Ny45MzMgMjBjMS41NjQgMCAyLjgzOSAxLjI2NCAyLjgzOSAyLjgxOHMtMS4yNzUgMi44MTgtMi44NCAyLjgxOG0zLjA0NS45MDNjMS4wOTQtLjg4NCAxLjgwOS0yLjIxNCAxLjgwOS0zLjcyMSAwLTIuNjU2LTIuMTc3LTQuODE4LTQuODU0LTQuODE4YTQuOCA0LjggMCAwIDAtMS44LjM1M2wtMi43My0zLjkyMWMtLjE4OS0uMjctLjQ5OS0uNDMyLS44My0uNDMyaC05LjA2N3YyaDguNTRsMi40MSAzLjQ2NmE0Ljc4IDQuNzggMCAwIDAtMS4zNzkgMy4zNTJjMCAyLjY1NyAyLjE3OCA0LjgxOCA0Ljg1NiA0LjgxOC40MzQgMCAuODQ4LS4wNzUgMS4yNS0uMTgyTDUxLjgzIDMybC0zLjg1IDYuNjE2IDEuNzQ2IDEgNC4xMzktNy4xMTZjLjE4LS4zMS4xOC0uNjkgMC0xek0xNy43MSA0My42MzZjLTEuNTY2IDAtMi44NC0xLjI2NC0yLjg0LTIuODE4UzE2LjE0MiAzOCAxNy43MDggMzhjMS41NjQgMCAyLjgzOSAxLjI2NCAyLjgzOSAyLjgxOHMtMS4yNzUgMi44MTgtMi44NCAyLjgxOG0yLjkxMyAxLjAxMWMxLjE3LS44OCAxLjk0LTIuMjYxIDEuOTQtMy44MjkgMC0yLjY1Ni0yLjE3Ny00LjgxOC00Ljg1NC00LjgxOC0uNyAwLTEuMzY0LjE1NS0xLjk2NS40MjFMMTMuMTcgMzJsNC40NzItNy42ODktMS43NDUtMS00Ljc2MyA4LjE4OWMtLjE4LjMxLS4xOC42OSAwIDFsMi45NzQgNS4xMTRjLS43NzEuODU0LTEuMjU2IDEuOTY5LTEuMjU2IDMuMjA0IDAgMi42NTcgMi4xNzggNC44MTggNC44NTUgNC44MTguMzY4IDAgLjcyMy0uMDQ4IDEuMDY2LS4xMjVsMi44MjEgNC4wNTdjLjE4OS4yNy40OTguNDMyLjgzLjQzMmg5LjA2N3YtMmgtOC41Mzd6Ii8+PC9nPjwvc3ZnPg==;" parent="k-timer" vertex="1">
+          <mxGeometry x="0" y="3" width="60" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k-timer-name" value="Amazon EventBridge" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=22;fontStyle=1;fontColor=#172D46;" parent="k-timer" vertex="1">
+          <mxGeometry x="74" y="0" width="270" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="k-timer-what" value="Scheduler で定時起動" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="k-timer" vertex="1">
+          <mxGeometry x="74" y="32" width="270" height="31" as="geometry" />
+        </mxCell>
+        <mxCell id="k-inputs-prediction" parent="1" edge="1" source="k-inputs" target="k-prediction" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#09756B;endArrow=block;endFill=1;endSize=9;startArrow=none;startSize=9;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="k-timer-prediction" parent="1" edge="1" source="k-timer" target="k-prediction" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#09756B;endArrow=block;endFill=1;endSize=9;startArrow=none;startSize=9;startFill=1;exitX=0;exitY=0.5;entryX=0.5;entryY=0;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="478" y="131" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="k-timer-publish" parent="1" edge="1" source="k-timer" target="k-publish" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#09756B;endArrow=block;endFill=1;endSize=9;startArrow=none;startSize=9;startFill=1;exitX=1;exitY=0.5;entryX=0.5;entryY=0;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1254" y="131" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="k-times" value="1 日 6 回" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=1;fontColor=#09756B;" parent="1" vertex="1">
+          <mxGeometry x="498" y="136" width="175" height="37" as="geometry" />
+        </mxCell>
+        <mxCell id="k-morning" value="毎朝 08:40" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=1;fontColor=#09756B;" parent="1" vertex="1">
+          <mxGeometry x="1057" y="136" width="180" height="37" as="geometry" />
+        </mxCell>
+        <mxCell id="k-prediction-ledger" parent="1" edge="1" source="k-prediction" target="k-ledger" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#09756B;endArrow=block;endFill=1;endSize=9;startArrow=none;startSize=9;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="k-ledger-publish" parent="1" edge="1" source="k-ledger" target="k-publish" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#09756B;endArrow=block;endFill=1;endSize=9;startArrow=none;startSize=9;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="k-browser" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
+          <mxGeometry x="16.5" y="462.0" width="245" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="k-browser-icon" value="" style="shape=image;aspect=fixed;imageAspect=0;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PHRpdGxlPkljb24tUmVzb3VyY2UvR2VuZXJhbC1SZXNvdXJjZS9SZXNfQ2xpZW50XzQ4X0xpZ2h0PC90aXRsZT48cGF0aCBmaWxsPSIjMjMyZjNkIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik00Mi4yOTkgMzguNzczdjEuOTIzYS43OTMuNzkzIDAgMCAxLS43OTMuNzk0SDMwLjc2MmEuNzk0Ljc5NCAwIDAgMS0uNzk0LS43OTR2LTEuOTIzYzAtLjQzOC4zNTUtLjc5My43OTQtLjc5M2gxMC43NDRjLjQzOSAwIC43OTMuMzU1Ljc5My43OTNtMS40OTggMy42MjZhLjY0Ni42NDYgMCAwIDEtLjY0NC42NDVINC42NDVBLjY0Ni42NDYgMCAwIDEgNCA0Mi4zOTl2LTUuMzg4YzAtLjM1NS4yODktLjY0NC42NDUtLjY0NGgzOC41MDhjLjM1NSAwIC42NDQuMjg5LjY0NC42NDR6bS0uNjQ0LTguMDMySDQuNjQ1QTIuNjUgMi42NSAwIDAgMCAyIDM3LjAxMXY1LjM4OGEyLjY1IDIuNjUgMCAwIDAgMi42NDUgMi42NDVoMzguNTA4YTIuNjUgMi42NSAwIDAgMCAyLjY0NC0yLjY0NXYtNS4zODhhMi42NDcgMi42NDcgMCAwIDAtMi42NDQtMi42NDRNNy41MDEgMjcuMjFoMzIuNzYzVjcuNTAySDcuNTAxek00MC44NDIgNS41MDJINi45MjRjLS43ODQgMC0xLjQyMy42MzctMS40MjMgMS40MjF2MjAuODY1YzAgLjc4NC42MzkgMS40MjIgMS40MjMgMS40MjJoMzMuOTE4Yy43ODQgMCAxLjQyMi0uNjM4IDEuNDIyLTEuNDIyVjYuOTIzYzAtLjc4NC0uNjM4LTEuNDIxLTEuNDIyLTEuNDIxbTIuOTU1IDI0LjU2NWEuNjQ1LjY0NSAwIDAgMS0uNjQ0LjY0NEg0LjY0NUEuNjQ1LjY0NSAwIDAgMSA0IDMwLjA2N1Y0LjY0NEM0IDQuMjg5IDQuMjg5IDQgNC42NDUgNGgzOC41MDhjLjM1NSAwIC42NDQuMjg5LjY0NC42NDR6TTQzLjE1MyAySDQuNjQ1QTIuNjUgMi42NSAwIDAgMCAyIDQuNjQ0djI1LjQyM2EyLjY1IDIuNjUgMCAwIDAgMi42NDUgMi42NDRoMzguNTA4YTIuNjQ3IDIuNjQ3IDAgMCAwIDIuNjQ0LTIuNjQ0VjQuNjQ0QTIuNjQ3IDIuNjQ3IDAgMCAwIDQzLjE1MyAyIi8+PC9zdmc+;" parent="k-browser" vertex="1">
+          <mxGeometry x="92.5" y="1" width="60" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k-browser-name" value="利用者のブラウザ" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=23;fontStyle=1;fontColor=#172D46;" parent="k-browser" vertex="1">
+          <mxGeometry x="0" y="67" width="245" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-browser-what" value="React / MapLibre GL JS" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="k-browser" vertex="1">
+          <mxGeometry x="0" y="101" width="245" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-local" value="ブラウザで集計・表示" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=18;fontStyle=0;fontColor=#415571;" parent="1" vertex="1">
+          <mxGeometry x="310" y="618" width="335" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-amplify" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
+          <mxGeometry x="572" y="384" width="283" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="k-amplify-icon" value="" style="shape=image;aspect=fixed;imageAspect=0;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRpdGxlPkljb24tQXJjaGl0ZWN0dXJlLzQ4L0FyY2hfQVdTLUFtcGxpZnlfNDg8L3RpdGxlPjxnIGZpbGw9Im5vbmUiIGZpbGwtcnVsZT0iZXZlbm9kZCI+PHBhdGggZmlsbD0iI2RkMzQ0YyIgZD0iTTAgMGg2NHY2NEgweiIvPjxwYXRoIGZpbGw9IiNmZmYiIGQ9Ik00Ni42MzcgNDcuNjc3IDMyLjMzMyAxN2gzLjc5NEw1MC40MyA0Ny42Nzd6bTYuMjcuNTc4TDM3LjY3IDE1LjU3N2ExIDEgMCAwIDAtLjkwNi0uNTc3aC02YTEgMSAwIDAgMC0uOTA2IDEuNDIybDE1LjIzNiAzMi42NzdhMSAxIDAgMCAwIC45MDYuNTc4aDZhMSAxIDAgMCAwIC45MDctMS40MjJtLTE2LjI3Ny0uNTc4LTEwLjUzNi0yMi4wMyAyLjMyNS0zLjg0NiAxMi4wMTUgMjUuODc2em0tNy4xODctMjguNDIyYTEgMSAwIDAgMC0uODUzLS41NzguOTYuOTYgMCAwIDAtLjkxLjQ4MWwtMy41NzYgNS45MTVhMSAxIDAgMCAwLS4wNDcuOTVsMTEuMDQgMjMuMDg2Yy4xNjcuMzQ3LjUxOS41NjguOTAzLjU2OGg2YTEgMSAwIDAgMCAuOTA4LTEuNDIxem0tMTYuNjcgMjguNDIyIDkuNjM5LTE1Ljk0IDEuNjE5IDMuMjM2LTQuNzgyIDguMTAyYTEgMSAwIDAgMCAuODYyIDEuNTA4aDguNzA0bDEuNTYgMy4wOTR6bTE3LjU1LTQuNTQ0YTEgMSAwIDAgMC0uODkzLS41NWgtNy41NjhsNC4xNjgtNy4wNjJjLjE3LS4yOTIuMTg0LS42NTIuMDMzLS45NTVsLTIuNjczLTUuMzQ3YTEgMSAwIDAgMC0uODU1LS41NTIuOTkuOTkgMCAwIDAtLjg5NS40ODJsLTExLjQ5NSAxOS4wMUExIDEgMCAwIDAgMTEgNDkuNjc3aDIxYTEgMSAwIDAgMCAuODkzLTEuNDUxeiIvPjwvZz48L3N2Zz4=;" parent="k-amplify" vertex="1">
+          <mxGeometry x="0" y="3" width="60" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k-amplify-name" value="AWS Amplify" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=22;fontStyle=1;fontColor=#172D46;" parent="k-amplify" vertex="1">
+          <mxGeometry x="74" y="0" width="209" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="k-amplify-what" value="画面を配信" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="k-amplify" vertex="1">
+          <mxGeometry x="74" y="32" width="209" height="31" as="geometry" />
+        </mxCell>
+        <mxCell id="k-cognito" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
+          <mxGeometry x="926" y="384" width="300" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="k-cognito-icon" value="" style="shape=image;aspect=fixed;imageAspect=0;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRpdGxlPkljb24tQXJjaGl0ZWN0dXJlLzQ4L0FyY2hfQW1hem9uLUNvZ25pdG9fNDg8L3RpdGxlPjxnIGZpbGw9Im5vbmUiIGZpbGwtcnVsZT0iZXZlbm9kZCI+PHBhdGggZmlsbD0iI2RkMzQ0YyIgZD0iTTAgMGg2NHY2NEgweiIvPjxwYXRoIGZpbGw9IiNmZmYiIGQ9Ik00OC4zODUgMjEuMDA2di01LjMwM2MwLS45MjItLjYxOC0xLjcwMi0xLjM1LTEuNzAySDEzLjM3Yy0uNzMzIDAtMS4zNS43OC0xLjM1IDEuNzAydjUuMzAzaDE1LjE1MXYtNC4wMDJjMC0uNTUzLjQ1Mi0xLjAwMSAxLjAxLTEuMDAxaDE3LjE3M2MuNTU4IDAgMS4wMS40NDggMS4wMSAxdjQuMDAzem0tNC4wNC0zLjAwMkgyOS4xOTN2MTIuMzg0YTguNiA4LjYgMCAwIDEgNC41MzMtMy45ODUgNC40MiA0LjQyIDAgMCAxLS45NTQtMi43MzdjMC0yLjQ2NyAyLjAzOS00LjQ3NCA0LjU0Ni00LjQ3NCAyLjUwNiAwIDQuNTQ2IDIuMDA3IDQuNTQ2IDQuNDc0YTQuNDIgNC40MiAwIDAgMS0xLjA4IDIuODggOC43IDguNyAwIDAgMSAzLjU2IDIuODQ1em0tNC41MDIgNS42NjJjMC0xLjM2NC0xLjEzMi0yLjQ3Mi0yLjUyNS0yLjQ3MnMtMi41MjUgMS4xMDgtMi41MjUgMi40NzJjMCAuODk3LjQ5OCAxLjcyMyAxLjMgMi4xNThhMi41OSAyLjU5IDAgMCAwIDIuNDQ1LS4wMDEgMi40NiAyLjQ2IDAgMCAwIDEuMzA1LTIuMTU3bTguNTQzIDkuMzQ5VjIzLjAwOGgtMi4wMjF2Ny4wMDVoLTEuNzEzbC0xLjY0Ni45ODVhNi43IDYuNyAwIDAgMC0zLjc1NS0yLjg5NCA1LjQyIDUuNDIgMCAwIDEtNC4zMzYgMCA2LjU4IDYuNTggMCAwIDAtNC42OCA1LjkxMmg2LjAyOXYyLjAwMWgtOC4wODJjLS41NTggMC0xLjAxLS40NDgtMS4wMS0xdi0xMi4wMUgxMi4wMnYxNC4zMWMwIC45MjMuNjE4IDEuNzAyIDEuMzUgMS43MDJoMTkuODYzdjIuMDAySDEzLjM3MWMtMS44NTkgMC0zLjM3MS0xLjY2Mi0zLjM3MS0zLjcwM1YxNS43MDNDMTAgMTMuNjYgMTEuNTEyIDEyIDEzLjM3IDEyaDMzLjY2NWMxLjg1OCAwIDMuMzcgMS42NjEgMy4zNyAzLjcwM3YxNy4zMTJ6bS01LjA4IDEzLjk3OSA1LjYyNi01LjU3NC0xLjQyOS0xLjQxNS00LjkxMiA0Ljg2Ni0yLjExNS0yLjA5NS0xLjQyOSAxLjQxNSAyLjgzIDIuODAzYTEuMDE0IDEuMDE0IDAgMCAwIDEuNDI4IDBtMi4wMTEtMTEuMDMxYTcuNTggNy41OCAwIDAgMSA1LjgzMyA0LjA1N2MuNjkgMS4zNC45NTcgMi44NDMuNzczIDQuMzQ0YTcuNSA3LjUgMCAwIDEtMS43NjUgMy45OTcgNy42NSA3LjY1IDAgMCAxLTIuNTI2IDEuOTE4IDcuNTYgNy41NiAwIDAgMS00LjE0My42NjUgNy42IDcuNiAwIDAgMS0zLjc4LTEuNTY3IDcuNDggNy40OCAwIDAgMS0yLjgyNS02LjgzNCA3LjU1IDcuNTUgMCAwIDEgNC4wNjQtNS44MDYgNy41NSA3LjU1IDAgMCAxIDQuMzctLjc3NG0zLjE4MSAxNi4xMjRhOS43IDkuNyAwIDAgMCAzLjE5Ni0yLjQyNiA5LjUgOS41IDAgMCAwIDIuMjM1LTUuMDU2IDkuNDYgOS40NiAwIDAgMC0uOTgtNS40OTUgOS42IDkuNiAwIDAgMC03LjM4Ny01LjEzMyA5LjU3IDkuNTcgMCAwIDAtNS41NDIuOTgzIDkuNTUgOS41NSAwIDAgMC01LjE0MiA3LjM0MWMtLjQwNiAzLjMyOS45MyA2LjU2IDMuNTc0IDguNjQzQTkuNiA5LjYgMCAwIDAgNDQuNDEgNTNjMS40MTMgMCAyLjgwNy0uMzEgNC4wODgtLjkxM00yMS4xMTEgMzMuMDE1aDMuMDN2LTIuMDAyaC0zLjAzem0tNy4wNyAwaDYuMDZ2LTIuMDAyaC02LjA2em0wLTUuMDA0aDkuMDlWMjYuMDFoLTkuMDl6Ii8+PC9nPjwvc3ZnPg==;" parent="k-cognito" vertex="1">
+          <mxGeometry x="0" y="3" width="60" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k-cognito-name" value="Amazon Cognito" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=22;fontStyle=1;fontColor=#172D46;" parent="k-cognito" vertex="1">
+          <mxGeometry x="74" y="0" width="226" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="k-cognito-what" value="通常日のログイン" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="k-cognito" vertex="1">
+          <mxGeometry x="74" y="32" width="226" height="31" as="geometry" />
+        </mxCell>
+        <mxCell id="k-analysis" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
+          <mxGeometry x="692.0" y="515.0" width="256" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="k-analysis-icon" value="" style="shape=image;aspect=fixed;imageAspect=0;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRpdGxlPkljb24tQXJjaGl0ZWN0dXJlLzQ4L0FyY2hfQVdTLUxhbWJkYV80ODwvdGl0bGU+PGcgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj48cGF0aCBmaWxsPSIjZWQ3MTAwIiBkPSJNMCAwaDY0djY0SDB6Ii8+PHBhdGggZmlsbD0iI2ZmZiIgZD0iTTIyLjY4IDUyaC05LjEwNmwxMC4yNjQtMjEuNTkgNC41NjIgOS40NTF6bTIuMDQ3LTI0LjMzM2EuOTkuOTkgMCAwIDAtLjg5Ni0uNTY0aC0uMDAzYS45OS45OSAwIDAgMC0uODk2LjU2OUwxMS4wOTcgNTIuNTY5Yy0uMTQ3LjMxLS4xMjYuNjc0LjA1Ny45NjUuMTgxLjI5LjUuNDY2Ljg0Mi40NjZIMjMuMzFhMSAxIDAgMCAwIC45LS41NzJsNi4xOTQtMTMuMTQ0YTEgMSAwIDAgMC0uMDA1LS44NjR6TTUxLjAwOCA1MmgtOS4wMjJMMjYuOTU1IDE5LjU3OGExIDEgMCAwIDAtLjkwMy0uNTc4aC01LjkyNGwuMDA3LTdoMTEuNjhsMTQuOTYgMzIuNDJjLjE2My4zNTQuNTE2LjU4LjkwNC41OGgzLjMzem0uOTk2LTloLTMuNjlsLTE0Ljk2LTMyLjQyYTEgMSAwIDAgMC0uOTAzLS41OEgxOS4xNGExIDEgMCAwIDAtLjk5Ni45OTlsLS4wMDggOUEuOTkzLjk5MyAwIDAgMCAxOS4xMzEgMjFoNi4yODZsMTUuMDMgMzIuNDIyYTEgMSAwIDAgMCAuOTAzLjU3OGgxMC42NTRjLjU1IDAgLjk5Ni0uNDQ4Ljk5Ni0xdi05YzAtLjU1Mi0uNDQ1LTEtLjk5Ni0xIi8+PC9nPjwvc3ZnPg==;" parent="k-analysis" vertex="1">
+          <mxGeometry x="98.0" y="1" width="60" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k-analysis-name" value="分析 API" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=23;fontStyle=1;fontColor=#172D46;" parent="k-analysis" vertex="1">
+          <mxGeometry x="0" y="67" width="256" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-analysis-what" value="Lambda Web Functions" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="k-analysis" vertex="1">
+          <mxGeometry x="0" y="101" width="256" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-archives" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
+          <mxGeometry x="1139.0" y="515.0" width="230" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="k-archives-icon" value="" style="shape=image;aspect=fixed;imageAspect=0;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRpdGxlPkljb24tQXJjaGl0ZWN0dXJlLzQ4L0FyY2hfQW1hem9uLVNpbXBsZS1TdG9yYWdlLVNlcnZpY2VfNDg8L3RpdGxlPjxnIGZpbGw9Im5vbmUiIGZpbGwtcnVsZT0iZXZlbm9kZCI+PHBhdGggZmlsbD0iIzdhYTExNiIgZD0iTTAgMGg2NHY2NEgweiIvPjxwYXRoIGZpbGw9IiNmZmYiIGQ9Im00Ny43NTkgMzMuOTQ4LjIzNC0xLjgxN2MyLjE3MyAxLjI1NCAyLjg0OSAxLjk5IDMuMDQ0IDIuMjkzLS4zMjQuMDYxLTEuMjA1LjA4NS0zLjI3OC0uNDc2TTMwLjQ5OSAyMWMtMTAuMzc0IDAtMTcuMTE3LTIuNTEyLTE3LjUtNC4zMDR2LS4xODVjLjM1LTEuMTE5IDYuMTQtNC41MSAxNy41LTQuNTEgMTEuMzQgMCAxNy4xMzMgMy4zOCAxNy41IDQuNTA0di4xMTFDNDcuNzI1IDE4LjQ0NiA0MC45NjIgMjEgMzAuNSAyMW0xNS4zMTkgMTIuMzYyYy00Ljc2NS0xLjU2NS0xMC45MDYtNC4zODMtMTMuMjI0LTUuNDc0YTIuMDkgMi4wOSAwIDAgMC0yLjA4Mi0xLjk4MkEyLjA5NyAyLjA5NyAwIDAgMCAyOC40MTggMjhjMCAxLjE1NC45NCAyLjA5NCAyLjA5NCAyLjA5NC40NTcgMCAuODc3LS4xNTIgMS4yMi0uNCAyLjQgMS4xMjggOC44ODcgNC4xMDQgMTMuODI2IDUuNjg2bC0xLjcyMSAxMy4zNDRDNDMuNTgzIDUwLjM1MiAzOC45MTkgNTIgMzAuNDk3IDUyYy04LjQyNSAwLTEzLjA5Mi0xLjY0OC0xMy4zNDItMy4yNDlsLTMuNzItMjguOTM3QzE2Ljk0NSAyMS45MTUgMjMuNzQ5IDIzIDMwLjUgMjNjNi43NSAwIDEzLjU1NC0xLjA4NSAxNy4wNjUtMy4xODV6TTUwIDE2LjVjMC0zLjA2OS04LjM0LTYuNS0xOS41LTYuNVMxMSAxMy40MzEgMTEgMTYuNXYuNTQzbDQuMTc0IDMxLjk5QzE1Ljg3NCA1My41MTYgMjYuMTIzIDU0IDMwLjQ5NyA1NGM0LjM3MiAwIDE0LjYxNi0uNDg0IDE1LjMyLTQuOTkzbDEuNjg0LTEzLjA2YzEuMjc3LjMzMiAyLjMxLjUxIDMuMTE1LjUwOC45OSAwIDEuNjU3LS4yNTIgMi4wOC0uNzU4LjM1LS40MTYuNDg5LS45NC4zODktMS40NzYtLjIyOC0xLjIyLTEuNjgyLTIuNTA5LTQuNzE1LTQuMTc3bC0uMS0uMDU1TDUwIDE3LjA0NHoiLz48L2c+PC9zdmc+;" parent="k-archives" vertex="1">
+          <mxGeometry x="85.0" y="1" width="60" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k-archives-name" value="Amazon S3" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=23;fontStyle=1;fontColor=#172D46;" parent="k-archives" vertex="1">
+          <mxGeometry x="0" y="67" width="230" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-archives-what" value="日次 ZIP・固定 ZIP" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="k-archives" vertex="1">
+          <mxGeometry x="0" y="101" width="230" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-amplify-browser" parent="1" edge="1" source="k-amplify" target="k-browser" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#1169AE;endArrow=block;endFill=1;endSize=9;startArrow=none;startSize=9;startFill=1;exitX=0;exitY=0.5;entryX=0.3;entryY=0;dashed=0;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="90" y="417" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="k-browser-cognito" parent="1" edge="1" source="k-browser" target="k-cognito" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#1169AE;endArrow=block;endFill=1;endSize=9;startArrow=block;startSize=9;startFill=1;exitX=1;exitY=0.1543;entryX=0.5;entryY=1;dashed=0;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1076" y="483.6" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="k-publish-archives" parent="1" edge="1" source="k-publish" target="k-archives" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#09756B;endArrow=block;endFill=1;endSize=9;startArrow=none;startSize=9;startFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="k-archives-analysis" parent="1" edge="1" source="k-archives" target="k-analysis" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#1169AE;endArrow=block;endFill=1;endSize=9;startArrow=none;startSize=9;startFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="k-analysis-browser" parent="1" edge="1" source="k-analysis" target="k-browser" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#1169AE;endArrow=block;endFill=1;endSize=9;startArrow=none;startSize=9;startFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.87857;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="k-get" value="初期表示を一括取得" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=21;fontStyle=1;fontColor=#1169AE;" parent="1" vertex="1">
+          <mxGeometry x="312" y="528" width="330" height="37" as="geometry" />
+        </mxCell>
+        <mxCell id="k-data" value="実測・予測・市電の予定" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="1" vertex="1">
+          <mxGeometry x="310" y="584" width="335" height="35" as="geometry" />
+        </mxCell>
+        <mxCell id="k-duck" value="DuckDB" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=20;fontStyle=1;fontColor=#1169AE;" parent="1" vertex="1">
+          <mxGeometry x="949" y="539" width="188" height="37" as="geometry" />
+        </mxCell>
+        <mxCell id="k-parquet" value="Parquet" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="1" vertex="1">
+          <mxGeometry x="949" y="593" width="188" height="37" as="geometry" />
+        </mxCell>
+        <mxCell id="k-ai" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
+          <mxGeometry x="23.0" y="828.0" width="232" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="k-ai-name" value="OpenAI Decisions" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=23;fontStyle=1;fontColor=#172D46;" parent="k-ai" vertex="1">
+          <mxGeometry x="0" y="7" width="232" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-ai-what" value="質問の意図を判定" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="k-ai" vertex="1">
+          <mxGeometry x="0" y="41" width="232" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-conversation" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
+          <mxGeometry x="348.0" y="798.0" width="260" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="k-conversation-icon" value="" style="shape=image;aspect=fixed;imageAspect=0;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRpdGxlPkljb24tQXJjaGl0ZWN0dXJlLzQ4L0FyY2hfQVdTLUxhbWJkYV80ODwvdGl0bGU+PGcgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj48cGF0aCBmaWxsPSIjZWQ3MTAwIiBkPSJNMCAwaDY0djY0SDB6Ii8+PHBhdGggZmlsbD0iI2ZmZiIgZD0iTTIyLjY4IDUyaC05LjEwNmwxMC4yNjQtMjEuNTkgNC41NjIgOS40NTF6bTIuMDQ3LTI0LjMzM2EuOTkuOTkgMCAwIDAtLjg5Ni0uNTY0aC0uMDAzYS45OS45OSAwIDAgMC0uODk2LjU2OUwxMS4wOTcgNTIuNTY5Yy0uMTQ3LjMxLS4xMjYuNjc0LjA1Ny45NjUuMTgxLjI5LjUuNDY2Ljg0Mi40NjZIMjMuMzFhMSAxIDAgMCAwIC45LS41NzJsNi4xOTQtMTMuMTQ0YTEgMSAwIDAgMC0uMDA1LS44NjR6TTUxLjAwOCA1MmgtOS4wMjJMMjYuOTU1IDE5LjU3OGExIDEgMCAwIDAtLjkwMy0uNTc4aC01LjkyNGwuMDA3LTdoMTEuNjhsMTQuOTYgMzIuNDJjLjE2My4zNTQuNTE2LjU4LjkwNC41OGgzLjMzem0uOTk2LTloLTMuNjlsLTE0Ljk2LTMyLjQyYTEgMSAwIDAgMC0uOTAzLS41OEgxOS4xNGExIDEgMCAwIDAtLjk5Ni45OTlsLS4wMDggOUEuOTkzLjk5MyAwIDAgMCAxOS4xMzEgMjFoNi4yODZsMTUuMDMgMzIuNDIyYTEgMSAwIDAgMCAuOTAzLjU3OGgxMC42NTRjLjU1IDAgLjk5Ni0uNDQ4Ljk5Ni0xdi05YzAtLjU1Mi0uNDQ1LTEtLjk5Ni0xIi8+PC9nPjwvc3ZnPg==;" parent="k-conversation" vertex="1">
+          <mxGeometry x="100.0" y="1" width="60" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k-conversation-name" value="会話 API" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=23;fontStyle=1;fontColor=#172D46;" parent="k-conversation" vertex="1">
+          <mxGeometry x="0" y="67" width="260" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-conversation-what" value="Lambda Web Functions" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="k-conversation" vertex="1">
+          <mxGeometry x="0" y="101" width="260" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-limits" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
+          <mxGeometry x="738.0" y="798.0" width="256" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="k-limits-icon" value="" style="shape=image;aspect=fixed;imageAspect=0;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRpdGxlPkljb24tQXJjaGl0ZWN0dXJlLzQ4L0FyY2hfQW1hem9uLUR5bmFtb0RCXzQ4PC90aXRsZT48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxwYXRoIGZpbGw9IiNjOTI1ZDEiIGQ9Ik0wIDBoNjR2NjRIMHoiLz48cGF0aCBmaWxsPSIjZmZmIiBkPSJNNDYuNTg2IDI1LjI1SDQzYTEgMSAwIDAgMS0uODIyLS40MzUgMS4wMiAxLjAyIDAgMCAxLS4xMTQtLjkzMWwyLjQ5My02LjcyMmgtOC45MTNsLTQuMDkxIDkuMDk4SDM2Yy4zMiAwIC42MjMuMTU2LjgxMi40Mi4xODcuMjY0LjIzOS42MDIuMTM2LjkxbC0zLjY2IDExLjEwMXptMy4xMi0uMjk3TDMxLjcwOSA0My4xNWEuOTkuOTkgMCAwIDEtMS4yMzIuMTQ2IDEuMDE0IDEuMDE0IDAgMCAxLS40MjMtMS4xOGw0LjU2LTEzLjgzM0gzMGExIDEgMCAwIDEtLjg0MS0uNDYzIDEuMDIgMS4wMiAwIDAgMS0uMDctLjk2Nmw1LTExLjEyYTEgMSAwIDAgMSAuOTEtLjU5M2gxMWMuMzI5IDAgLjYzNi4xNjMuODIzLjQzNS4xODcuMjczLjIzLjYyLjExNS45MzFsLTIuNDk0IDYuNzIxSDQ5YTEgMSAwIDAgMSAuOTI0LjYyNGMuMTU1LjM3OC4wNjkuODEzLS4yMTcgMS4xMDJNNDEuMDAyIDQ0LjIyYy0yLjcxIDEuODg2LTcuNjg3IDIuODgyLTEyLjQ2OCAyLjg4Mi00LjgxNiAwLTkuODM3LTEuMDEtMTIuNTMzLTIuOTI0bC4wMDEgMy44MTZjMCAxLjY2NCA0Ljc2OCAzLjk4NCAxMi41MzIgMy45ODQgNy40OTUgMCAxMi40NjgtMi43MDIgMTIuNDY4LTQuNDl6bTIuMDY0LTMuMjdjMCAuMTg3LS4wMzIuMzY3LS4wNjQuNTQ2djUuOTkzQzQzIDUxLjA3OSAzNi41MSA1NCAyOC41MzMgNTRjLTYuOTAzIDAtMTMuODcxLTEuODktMTQuNDczLTUuNWgtLjA1OUwxNCA0My40NDVWMTYuMTUxaC4wMDFjMC0zLjk5NiA3LjQ4Ny02LjE1MSAxNC41MzItNi4xNTEgMy45NCAwIDcuNzMuNjQgMTAuMzk3IDEuNzU2bC0uNzY2IDEuODY4Yy0yLjQzMi0xLjAxOS01Ljk0My0xLjYwMi05LjYzMS0xLjYwMi03Ljc2NCAwLTEyLjUzMiAyLjQwNS0xMi41MzIgNC4xMyAwIDEuNzI0IDQuNzY4IDQuMTI5IDEyLjUzMiA0LjEyOS4xOTUgMCAuMzk5IDAgLjU5Ni0uMDA3bC4wNzggMi4wMmMtLjIyNS4wMDktLjQ1LjAwOS0uNjc0LjAwOS00LjgxNyAwLTkuODM3LTEuMDEtMTIuNTMzLTIuOTI0djQuMzU4aC4wMDF2LjAxN2MuMDA1LjUzLjQ4OSAxLjE0MyAxLjM2NCAxLjcyIDEuOTgyIDEuMjg4IDUuNTUgMi4xNjggOS41MzkgMi4zNTFsLS4wOTEgMi4wMmMtNC4xMjYtLjE5LTcuNzUtMS4wNjktMTAuMDg2LTIuNDE2LS4zMS4yOTgtLjcyNiAxLjA1Ni0uNzI2IDEuNDY3IDAgMS43MjQgNC43NjggNC4xMjkgMTIuNTMyIDQuMTI5LjczOCAwIDEuNDY1LS4wMjUgMi4xNjItLjA3NWwuMTQgMi4wMTdjLS43NDMuMDU0LTEuNTE4LjA4LTIuMzAyLjA4LTQuODE3IDAtOS44MzctMS4wMDktMTIuNTMzLTIuOTI0djMuNjdoLjAwMWMuMDA1LjU0Ny40ODkgMS4xNiAxLjM2NCAxLjczNyAyLjI2OCAxLjQ3NCA2LjU0OSAyLjM5MyAxMS4xNjggMi4zOTNoLjMzdjIuMDIyaC0uMzNjLTQuNzc4IDAtOS44Ni0xLjAwOC0xMi41MzItMi41NDMtLjMyMi4yOTggMCAxLjAxIDAgMS41NDggMCAxLjcyNSA0Ljc2OCA0LjEzIDEyLjUzMiA0LjEzczEyLjUzMi0yLjQwNSAxMi41MzItNC4xM2MwLS42MS0uNi0xLjE3NC0xLjA5Mi0xLjUzOC0uNDEuMjQ3LS44Ni40ODMtMS4zNzIuN2wtLjc2OC0xLjg2OGMuNTMtLjIyMy45OS0uNDYzIDEuMzY0LS43MTEgMS4xLS43MzQgMS44MDQtMS43NzkgMS44MDQtMi4xNzVoMmMwIC45NC0uNjIxIDEuOTQ3LTEuNDE3IDIuNzc1IDEuMTkyIDEuMDQgMS40OCAyLjA3OCAxLjQ4IDIuODE3TTE3LjE0MiA0OC4zOWMuNzkxLjQwOCAxLjcxNi43NzIgMi43NTIgMS4wOGwuNTY0LTEuOTRhMTQgMTQgMCAwIDEtMi40MDYtLjk0em0yLjc1Mi0xMS4wNS41NjQtMS45NGMtLjkxNi0uMjcyLTEuNzI2LS41ODktMi40MDYtLjk0bC0uOTEgMS43OTljLjc5MS40MSAxLjcxNi43NzIgMi43NTIgMS4wOG0tMi43NTItMTMuMjEuOTEtMS44MDFjLjY4LjM1MiAxLjQ5LjY2OCAyLjQwNi45NGwtLjU2NCAxLjk0YTE2IDE2IDAgMCAxLTIuNzUyLTEuMDgiLz48L2c+PC9zdmc+;" parent="k-limits" vertex="1">
+          <mxGeometry x="98.0" y="1" width="60" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k-limits-name" value="Amazon DynamoDB" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=23;fontStyle=1;fontColor=#172D46;" parent="k-limits" vertex="1">
+          <mxGeometry x="0" y="67" width="256" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-limits-what" value="利用回数の管理" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="k-limits" vertex="1">
+          <mxGeometry x="0" y="101" width="256" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-bedrock" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
+          <mxGeometry x="1112.0" y="798.0" width="284" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="k-bedrock-icon" value="" style="shape=image;aspect=fixed;imageAspect=0;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRpdGxlPkljb24tQXJjaGl0ZWN0dXJlLzQ4L0FyY2hfQW1hem9uLUJlZHJvY2tfNDg8L3RpdGxlPjxnIGZpbGw9Im5vbmUiIGZpbGwtcnVsZT0iZXZlbm9kZCI+PHBhdGggZmlsbD0iIzAxYTg4ZCIgZD0iTTAgMGg2NHY2NEgweiIvPjxwYXRoIGZpbGw9IiNmZmYiIGQ9Ik01MSAzMWExLjAwMSAxLjAwMSAwIDAgMSAwLTIgMS4wMDEgMS4wMDEgMCAwIDEgMCAyTTI2Ljk3NyA1MS44NDhsLTMuMjAzLTEuNzQ2IDMuNzQxLTIuMjQ1LTEuMDMtMS43MTQtNC43NDcgMi44NDhMMTcgNDYuNDA2di01Ljg0bDQuNTE1LTIuNzEtMS4wMy0xLjcxM0wxNiAzOC44MzNsLTQtMi40di0zLjgxNWw1LjQ0Ny0yLjcyMy0uODk0LTEuNzlMMTIgMzAuMzgydi0yLjc2NGw0Ljk1Ni0yLjQ3OEwyMSAyNy41NjZ2Mi44MTZsLTMuNDQ3IDEuNzIzLjg5NCAxLjc5IDMuNTU2LTEuNzc4IDMuNTU0IDEuNzYuODg2LTEuNzkyTDIzIDMwLjM4di0yLjgxNGw0LjUxNS0yLjcxQTEgMSAwIDAgMCAyOCAyNHYtNWgtMnY0LjQzNGwtNCAyLjQtNC0yLjR2LTYuODQ2bDMtMS42NjZWMjFoMnYtNy4xOWwzLjAyNC0xLjY4IDQuOTc4IDIuNDg2LS4wMDEgMjEuODM0LTEwLjUzOCA2LjcwNiAxLjA3NCAxLjY4OCA5LjQ2NC02LjAyMkwzMSA0OS40MzR6TTQ4IDM5YTEuMDAxIDEuMDAxIDAgMCAxIDAgMiAxLjAwMSAxLjAwMSAwIDAgMSAwLTJtLTggMTBhMS4wMDEgMS4wMDEgMCAwIDEgMC0yIDEuMDAxIDEuMDAxIDAgMCAxIDAgMm0yLTMzYTEuMDAxIDEuMDAxIDAgMCAxIDAgMiAxLjAwMSAxLjAwMSAwIDAgMSAwLTJtOSAxMWEzIDMgMCAwIDAtMi44MTYgMkgzMy4wMDF2LTRINDJhMSAxIDAgMCAwIDEtMXYtNC4xODRBMyAzIDAgMCAwIDQ1IDE3YzAtMS42NTQtMS4zNDYtMy0zLTNzLTMgMS4zNDYtMyAzYzAgMS4zMDIuODM5IDIuNDAyIDIgMi44MTZWMjNoLTcuOTk5bC4wMDEtOS4wMDJhMSAxIDAgMCAwLS41NTMtLjg5NGwtNi4wMDItM2ExIDEgMCAwIDAtLjkzMi4wMjJsLTkgNUExIDEgMCAwIDAgMTYgMTZ2Ny4zODJsLTUuNDQ3IDIuNzIzYy0uMzM5LjE3LS41NTMuNTE2LS41NTMuODk1djEwYTEgMSAwIDAgMCAuNDg1Ljg1N0wxNSA0MC41NjZWNDdhMSAxIDAgMCAwIC41MjEuODc4bDExIDZhMSAxIDAgMCAwIC45OTQtLjAyMWw1LTNBMSAxIDAgMCAwIDMzIDUwdi03aDZ2Mi4xODRBMyAzIDAgMCAwIDM3IDQ4YzAgMS42NTQgMS4zNDYgMyAzIDNzMy0xLjM0NiAzLTNhMyAzIDAgMCAwLTItMi44MTZWNDJhMSAxIDAgMCAwLTEtMWgtN2wuMDAxLTRoMTAuNTg1bDEuNzE1IDEuNzE1QTIuOTUgMi45NSAwIDAgMCA0NSA0MGMwIDEuNjU0IDEuMzQ2IDMgMyAzczMtMS4zNDYgMy0zLTEuMzQ2LTMtMy0zYTIuOTUgMi45NSAwIDAgMC0xLjI4NS4zbC0yLjAwOC0yLjAwN0ExIDEgMCAwIDAgNDQgMzVIMzMuMDAxdi00aDE1LjE4M0EzIDMgMCAwIDAgNTEgMzNjMS42NTQgMCAzLTEuMzQ2IDMtM3MtMS4zNDYtMy0zLTMiLz48L2c+PC9zdmc+;" parent="k-bedrock" vertex="1">
+          <mxGeometry x="112.0" y="1" width="60" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k-bedrock-name" value="Amazon Bedrock" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=23;fontStyle=1;fontColor=#172D46;" parent="k-bedrock" vertex="1">
+          <mxGeometry x="0" y="67" width="284" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-bedrock-what" value="Nova で集計方法を選択" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="k-bedrock" vertex="1">
+          <mxGeometry x="0" y="101" width="284" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="k-browser-conversation" parent="1" edge="1" source="k-browser" target="k-conversation" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#70449A;endArrow=block;endFill=1;endSize=9;startArrow=block;startSize=9;startFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;dashed=0;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="139" y="757" />
+              <mxPoint x="478" y="757" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="k-question" value="質問・条件" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=18;fontStyle=1;fontColor=#70449A;" parent="1" vertex="1">
+          <mxGeometry x="146" y="700" width="129" height="37" as="geometry" />
+        </mxCell>
+        <mxCell id="k-action" value="集計の指示" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=18;fontStyle=1;fontColor=#70449A;" parent="1" vertex="1">
+          <mxGeometry x="143" y="765" width="134" height="37" as="geometry" />
+        </mxCell>
+        <mxCell id="k-conversation-ai" parent="1" edge="1" source="k-conversation" target="k-ai" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#70449A;endArrow=block;endFill=1;endSize=9;startArrow=block;startSize=9;startFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="k-conversation-limits" parent="1" edge="1" source="k-conversation" target="k-limits" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#70449A;endArrow=block;endFill=1;endSize=9;startArrow=none;startSize=9;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="k-conversation-bedrock" parent="1" edge="1" source="k-conversation" target="k-bedrock" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#70449A;endArrow=block;endFill=1;endSize=9;startArrow=block;startSize=9;startFill=1;exitX=0.8;exitY=0;entryX=0.5;entryY=0;dashed=0;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="556" y="757" />
+              <mxPoint x="1254" y="757" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="k-when" value="複雑な比較・試算が必要なとき" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=1;fontColor=#70449A;" parent="1" vertex="1">
+          <mxGeometry x="729" y="709" width="370" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="k-tz" value="時刻は日本時間" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=17;fontStyle=0;fontColor=#415571;" parent="1" vertex="1">
+          <mxGeometry x="15" y="926" width="249" height="34" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
