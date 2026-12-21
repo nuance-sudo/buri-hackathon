@@ -136,14 +136,14 @@ export class ToyamaPulseApiStack extends Stack {
       "/weather-hourly", "/events", "/location-context", "/mesh-profiles",
       "/transit-stop-hourly", "/location-tram-access", "/transit-network",
     ];
-    if (toyamaSha256) paths.push("/forecast");
+    if (toyamaSha256) paths.push("/forecast", "/map-bootstrap");
     for (const path of paths) {
       api.addRoutes({ path, methods: [HttpMethod.GET], integration });
     }
 
     if (publicSite) {
       for (const path of ["status", "locations", "pedestrian-counts", "pedestrian-dates", "weather-hourly",
-        "events", "location-context", "transit-stop-hourly", "location-tram-access", "transit-network", "forecast"]) {
+        "events", "location-context", "transit-stop-hourly", "location-tram-access", "transit-network", "forecast", "map-bootstrap"]) {
         api.addRoutes({ path: "/event/" + path, methods: [HttpMethod.GET], integration,
           authorizer: new HttpNoneAuthorizer(), authorizationScopes: [] });
       }

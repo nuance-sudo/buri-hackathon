@@ -57,6 +57,48 @@ describe("analytics router", () => {
     });
   });
 
+  it("bootstraps the latest observed day from one snapshot with the seven individual GET responses", async () => {
+    const getRepository = vi.fn(async () => ({ version: "extended", repository: extended }));
+    const getForecast = vi.fn(async () => ({ days: [] }));
+    const archive = { ...service, provider: { getRepository }, getForecast };
+    const response = await request("/map-bootstrap", "", "GET", archive);
+    expect(response.statusCode).toBe(200);
+    expect(response.headers).toMatchObject({ "x-snapshot-version": "extended", "cache-control": "no-store" });
+    expect(getRepository).toHaveBeenCalledTimes(1);
+    expect(getForecast).toHaveBeenCalledTimes(1);
+    const read = async (path: string, query = "") => {
+      const result = await request(path, query, "GET", archive);
+      expect(result.statusCode).toBe(200);
+      return JSON.parse(result.body);
+    };
+    const date = "2026-05-11"; // May 18 is in the calendar but has no observations.
+    const period = `dateFrom=${date}&dateTo=${date}`;
+    expect(JSON.parse(response.body)).toEqual({
+      date, locations: await read("/locations"), dates: await read("/pedestrian-dates"),
+      network: await read("/transit-network"), forecast: await read("/forecast"),
+      counts: await read("/pedestrian-counts", period), weather: await read("/weather-hourly", period),
+      departures: await read("/transit-stop-hourly", `date=${date}`),
+    });
+  });
+
+  it("rejects unsupported bootstrap requests before reading data and never substitutes a forecast for missing observations", async () => {
+    const getRepository = vi.fn(async () => ({ version: "local-v1", repository }));
+    const archive = { ...service, provider: { getRepository }, getForecast: async () => ({ days: [] }) };
+    expect((await request("/map-bootstrap")).statusCode).toBe(404);
+    expect((await request("/map-bootstrap", "date=2026-05-03", "GET", archive)).statusCode).toBe(400);
+    expect((await request("/map-bootstrap", "", "POST", archive)).statusCode).toBe(405);
+    expect(getRepository).not.toHaveBeenCalled();
+    const dates = await repository.listPedestrianDates();
+    const index = vi.spyOn(repository, "listPedestrianDates").mockResolvedValueOnce({ ...dates, items: [] });
+    try {
+      const response = await request("/map-bootstrap", "", "GET", archive);
+      expect(response.statusCode).toBe(503);
+      expect(JSON.parse(response.body).error.code).toBe("SNAPSHOT_UNAVAILABLE");
+    } finally {
+      index.mockRestore();
+    }
+  });
+
   it("returns the unmodified repository envelope for locations and counts", async () => {
     const locations = await request("/locations", "locationType=camera&areaId=SYN_A");
     expect(locations.statusCode).toBe(200);

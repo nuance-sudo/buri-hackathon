@@ -16,7 +16,7 @@ it("rejects untrusted bytes and unsafe part names before writing files", async (
   await expect(openToyamaArchive(zip, digest(zip))).rejects.toThrow("Invalid Parquet path");
 });
 
-it.each(["/forecast", "/locations", "/pedestrian-counts"])("fails closed on %s before loading the archive", async path => {
+it.each(["/map-bootstrap", "/forecast", "/locations", "/pedestrian-counts"])("fails closed on %s before loading the archive", async path => {
   const origin = "https://preview.example.test";
   vi.stubEnv("ALLOWED_ORIGIN", origin);
   vi.stubEnv("PREVIEW_CLIENT_ID", "test");
@@ -64,6 +64,8 @@ it("opens only the public event map for the JST event day according to server ti
       expect(status.headers).toMatchObject({ "cache-control": "no-store" });
       expect((await get("/event/forecast")).statusCode).toBe(open ? 400 : 401);
       expect((await get("/forecast")).statusCode).toBe(401);
+      expect((await get("/event/map-bootstrap")).statusCode).toBe(open ? 400 : 401);
+      expect((await get("/map-bootstrap")).statusCode).toBe(401);
     }
   } finally {
     clock.mockRestore();
