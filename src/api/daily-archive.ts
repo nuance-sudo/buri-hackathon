@@ -15,12 +15,19 @@ import { buildPassages } from "../passages/snapshot.js";
 import { readLocalForecast } from "./local-forecast.js";
 import { digest, openToyamaArchive, parquetFiles } from "./toyama-archive.js";
 
-// Only the team preview for the January exhibition uses this feed and ledger.
+// Rebuild the exhibition window from the private ledger, including late corrections.
 const first = "2026-12-14";
 const last = "2027-01-09";
 const holidays = new Set(["2027-01-01"]);
 const json = (value: unknown) => Buffer.from(JSON.stringify(value));
 const unpack = (bytes: Uint8Array) => JSON.parse(Buffer.from(bytes).toString("utf8"));
+
+export function validateBaseDate(date: string | undefined, through: string) {
+  // The public baseline already includes observations through Dec 19.
+  if (!date || !["2026-12-13", first, "2026-12-19"].includes(date) || date > through) {
+    throw new Error("Unexpected base date");
+  }
+}
 
 export function serviceFor(day: string) {
   if (!isIsoDate(day) || day < first || day > last) throw new Error("Outside the exhibition calendar");
@@ -94,7 +101,7 @@ export async function buildDailyArchive(base: Uint8Array, sha: string, ledger: U
     // Recompute the entire daily window from the ledger, including late corrections to the first day.
     const calendar = manifest.generation.transit_target_dates;
     const baseDate = calendar.at(-1);
-    if (baseDate !== "2026-12-13" && baseDate !== first) throw new Error("Unexpected base date");
+    validateBaseDate(baseDate, end);
     manifest.generation.transit_target_dates = calendar.filter(day => day < first);
     for (const [name, hash] of parquetFiles(manifest)) {
       if (digest(files[name]) !== hash) throw new Error("Damaged base table");

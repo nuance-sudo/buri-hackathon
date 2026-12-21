@@ -11,7 +11,7 @@ import { ToyamaPulseApiStack } from "./toyama-pulse-api-stack";
 function testAssets(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "toyama-preview-cdk-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  for (const variant of ["lambda", "lambda-toyama"]) {
+  for (const variant of ["lambda", "lambda-toyama", "map-web"]) {
     const directory = join(root, variant, "code");
     mkdirSync(directory, { recursive: true });
     writeFileSync(join(directory, "index.js"), `exports.variant = "${variant}";\n`);
@@ -205,7 +205,7 @@ test("dailyBucket requires preview mode, a fixed archive and a valid bucket name
   }), /toyamaSha256|dailyBucket/);
 });
 
-test("the separate public site uses verified email and limits anonymous GETs to the event map", t => {
+test("the public site uses verified email and the application-managed Web endpoint", t => {
   const props = { emulator: false, preview: true, publicSite: true, assetRoot: testAssets(t) };
   assert.throws(() => new ToyamaPulseApiStack(new App(), "Missing", props), /fixed archive/);
   const template = Template.fromStack(new ToyamaPulseApiStack(new App(), "Public", {
@@ -221,25 +221,48 @@ test("the separate public site uses verified email and limits anonymous GETs to 
     Assets: [{ Category: "FORM_LOGO", ColorMode: "LIGHT", Extension: "PNG" }],
     Settings: { components: { form: { logo: { enabled: true } } } },
   });
-  template.hasResourceProperties("AWS::Lambda::Function", {
-    Environment: { Variables: { PUBLIC_EVENT: "burikaigi2027" } },
+  template.resourceCountIs("AWS::ApiGatewayV2::Api", 0);
+  template.resourceCountIs("AWS::Lambda::WebFunction", 1);
+  template.hasResourceProperties("AWS::Lambda::WebFunctionEndpoint", {
+    AuthType: "ApplicationManaged", ScalingConfig: { MaxEnvironments: 2 }, ThrottleConfig: { RateLimit: 100 },
   });
+  template.hasResourceProperties("AWS::Lambda::WebFunctionRevision", {
+    ServiceConfig: { MaxConcurrencyPerEnvironment: 4, EnvironmentVariables: {
+      USER_POOL_ID: Match.anyValue(), PREVIEW_CLIENT_ID: Match.anyValue(), ALLOWED_ORIGIN: Match.anyValue(),
+      PUBLIC_EVENT: "burikaigi2027", DAILY_KEY: Match.absent(),
+    } },
+  });
+  assert.ok(template.findOutputs("ApiEndpoint").ApiEndpoint);
   const [branding] = Object.values(template.findResources("AWS::Cognito::ManagedLoginBranding"));
   const logo = Buffer.from(branding.Properties.Assets[0].Bytes, "base64");
   // Cognito accepts form logos with aspect ratios from 1:1 to 4:1.
   const ratio = logo.readUInt32BE(16) / logo.readUInt32BE(20);
   assert.ok(ratio >= 1 && ratio <= 4);
-  const anonymous: string[] = [];
-  for (const { Properties: route } of Object.values(template.findResources("AWS::ApiGatewayV2::Route"))) {
-    if (route.AuthorizationType === "NONE") {
-      assert.equal(route.AuthorizationScopes?.length ?? 0, 0);
-      anonymous.push(route.RouteKey);
-    } else {
-      assert.equal(route.AuthorizationType, "JWT");
-      assert.equal(route.AuthorizationScopes.length, 1);
-    }
-  }
-  assert.deepEqual(anonymous.sort(), ["status", "locations", "pedestrian-counts", "pedestrian-dates", "weather-hourly",
-    "events", "location-context", "transit-stop-hourly", "location-tram-access", "transit-network", "forecast", "map-bootstrap"]
-    .map(name => "GET /event/" + name).sort());
+});
+
+test("the public Web Function only reads the fixed and daily ZIPs and keeps the isolated refresh", t => {
+  const props = { emulator: false, preview: true, publicSite: true, assetRoot: testAssets(t), toyamaSha256: "a".repeat(64) };
+  const template = Template.fromStack(new ToyamaPulseApiStack(new App(), "PublicDaily", {
+    ...props, dailyBucket: "source-daily-bucket",
+  }));
+  assert.throws(() => new ToyamaPulseApiStack(new App(), "PublicBadBucket", { ...props, dailyBucket: "UPPER" }), /dailyBucket/);
+  template.hasResourceProperties("AWS::Lambda::WebFunctionRevision", {
+    ServiceConfig: { EnvironmentVariables: {
+      DAILY_BUCKET: Match.absent(), DAILY_KEY: "daily/preview.zip", PUBLIC_EVENT: "burikaigi2027",
+    } },
+  });
+  const policies = template.findResources("AWS::IAM::Policy");
+  const reader = Object.entries(policies).find(([name]) => name.startsWith("PublicMapServiceRoleDefaultPolicy"))![1];
+  const statements = reader.Properties.PolicyDocument.Statement;
+  assert.equal(statements.length, 1);
+  assert.equal(statements[0].Action, "s3:GetObject");
+  assert.deepEqual(statements[0].Resource.map((arn: any) => arn["Fn::Join"][1][1]).sort(),
+    ["/daily/preview.zip", "/snapshots/toyama-aaaaaaaaaaaaaaaa/preview.zip"]);
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Handler: "refresh.handler", Environment: { Variables: { DAILY_BUCKET: "source-daily-bucket" } },
+  });
+  template.hasResourceProperties("AWS::Scheduler::Schedule", {
+    ScheduleExpression: "cron(40 8 * * ? *)", ScheduleExpressionTimezone: "Asia/Tokyo", State: "ENABLED",
+  });
+  assert.ok(template.findOutputs("RefreshFunctionName").RefreshFunctionName);
 });

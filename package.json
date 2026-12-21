@@ -16,6 +16,7 @@
     "analytics:build": "node dist/analytics/build.js",
     "analytics:daily": "node dist/analytics/build-daily.js",
     "analytics:run": "node dist/analytics/run.js",
+    "map:web": "node tools/build-map-web.mjs",
     "conversation:web": "esbuild src/conversation/web-entry.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/conversation-web/index.js",
     "conversation:lambda": "esbuild src/conversation/lambda.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/conversation-lambda/index.js",
     "analytics:lambda": "esbuild src/analytics/lambda.ts --bundle --platform=node --target=node24 --external:@aws-sdk/client-s3 --outfile=dist/collector/index.js",
