@@ -1,6 +1,6 @@
 # 勘ぶり。資料の目的別索引
 
-[一般公開版を開く](https://preview.d3a2i9bda9s18u.amplifyapp.com/) · [展示の1分デモ](aws-rehearsal.md#1-分の操作例)
+[一般公開版を開く](https://preview.d3a2i9bda9s18u.amplifyapp.com/) · [BuriKaigi 2027 発表スライド（HTML）](kanburi.html) · [展示の1分デモ](aws-rehearsal.md#1-分の操作例)
 
 | 目的 | 資料 |
 | --- | --- |
