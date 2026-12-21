@@ -46,7 +46,8 @@ export interface Trial {
   reserve: () => Promise<void>;
 }
 
-export async function runAnalysis(t: Turn, data: Sample, signal: AbortSignal, onCall: () => void, trial?: Trial) {
+export async function runAnalysis(t: Turn, data: Sample, signal: AbortSignal, onCall: () => void,
+  trial?: Trial, reserveAgentRun?: () => Promise<void>) {
   signal.throwIfAborted();
   const functions = analysisReads(t, data);
   const best = analysisKind(t) === "best";
@@ -92,6 +93,9 @@ export async function runAnalysis(t: Turn, data: Sample, signal: AbortSignal, on
         "原因は断定できません。追加確認すべき要因を1語で返してください。近隣の催しがあれば festival、" +
         "降水量に差があれば rain、根拠がない場合や通過数に差がない場合は unknown。説明文や数値は禁止。",
   });
+  signal.throwIfAborted();
+  await reserveAgentRun?.();
+  signal.throwIfAborted();
   const result = await agent.invoke(JSON.stringify({ text: t.text, history: t.history.slice(-3), conditions: t.candidate }),
     { cancelSignal: signal, limits: { turns: 3, outputTokens: 1536, totalTokens: 16000 } });
   signal.throwIfAborted();

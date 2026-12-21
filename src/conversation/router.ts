@@ -17,6 +17,7 @@ export interface Models {
 
 export interface RouteOptions {
   analysis?: "fixed" | Trial;
+  reserveAgentRun?: () => Promise<void>;
   threshold?: number;
   review?: boolean;
   trace?: (trace: Trace) => void;
@@ -24,6 +25,7 @@ export interface RouteOptions {
 
 // A reservation failure is not a provider attempt. Timeouts and bad replies are.
 export class CallLimit extends Error {}
+export class AgentLimit extends Error {}
 type Reply = z.infer<typeof response>;
 
 async function chooseV2(t: Turn, signal: AbortSignal, models: Models | undefined, options: RouteOptions, trace: Trace) {
@@ -134,7 +136,7 @@ export async function routeTurn(t: Turn, signal: AbortSignal, models?: Models, o
       const reason = trace.reason;
       trace.reason = "invalidTool";
       const analysis = await runAnalysis(t, sample, signal, () => trace.calls.analyze++,
-        options.analysis === "fixed" ? undefined : options.analysis);
+        options.analysis === "fixed" ? undefined : options.analysis, options.reserveAgentRun);
       trace.reason = reason;
       trace.finalOperation = "analysis." + analysis.focus;
       return { ...reply, agent: options.analysis === "fixed" ? "fixed" : "bedrock", tool: expected, analysis };
@@ -152,9 +154,10 @@ export async function routeTurn(t: Turn, signal: AbortSignal, models?: Models, o
     trace.finalOperation = tool.name + "." + tool.operation;
     return { ...reply, agent: models ? "bedrock" : "fixed", tool };
   } catch (error) {
+    if (error instanceof AgentLimit) trace.reason = "noBudget";
     if (error instanceof CallLimit) {
       const stage = trace.calls.analyze ? "analyze" : trace.calls.review ? "review" : "decide";
-      trace.calls[stage]--;
+      if (trace.calls[stage]) trace.calls[stage]--;
       trace.reason = "noBudget";
     }
     throw error;

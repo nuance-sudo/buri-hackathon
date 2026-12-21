@@ -2,6 +2,8 @@ import { z } from "zod";
 import type { Turn } from "./contract.js";
 import { compareValues } from "./operations.js";
 
+export const agentRuns = { dailyPerUser: 3, eventTotal: 100 } as const;
+
 // Only synthetic trials accept this projection. No model gets a URL, a query,
 // a full snapshot, or the ability to choose a different date or location.
 const count = z.int().min(0).max(1_000_000_000).nullable();

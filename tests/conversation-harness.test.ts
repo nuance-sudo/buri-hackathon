@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 // @ts-expect-error The browser interpreter is a JavaScript module.
 import { createConversation } from "../apps/web/src/conversation/conversation.js";
 import { turn, type Turn } from "../src/conversation/contract.js";
-import { routeTurn } from "../src/conversation/router.js";
+import { AgentLimit, routeTurn } from "../src/conversation/router.js";
 import { analysisKind, analysisPlan, analysisReads, verifyAnalysis, type Sample } from "../src/conversation/analysis.js";
 import { fixedStream, runAnalysis, type Trial } from "../src/conversation/harness.mjs";
 import { examples } from "../tools/conversation-eval/cases.js";
@@ -72,6 +72,28 @@ it("uses separate agents, preserves the budget and stops at malformed or failed 
   await expect(run(denied, vi.fn(async () => { throw Error("budget"); }))).rejects.toThrow();
   expect(denied).not.toHaveBeenCalled();
   await expect(runAnalysis(why, data, AbortSignal.abort(), () => {})).rejects.toThrow();
+});
+
+it("reserves after scope validation and before any inference, even if a run later fails", async () => {
+  const reserveAgentRun = vi.fn(async () => {});
+  const reserve = vi.fn(async () => {});
+  const stream = vi.fn(() => fixedStream(["week"], ""));
+  const analysis = { model: { stream, getConfig: () => ({}) }, reserve };
+  const trace = vi.fn();
+  const ask = (sample: Sample) => routeTurn({ ...why, sample }, AbortSignal.timeout(3000), undefined,
+    { analysis, reserveAgentRun, trace });
+  await expect(ask({ ...data, sites: [] })).rejects.toThrow("Mismatched analysis scope");
+  expect(reserveAgentRun).not.toHaveBeenCalled();
+  reserveAgentRun.mockRejectedValueOnce(new AgentLimit());
+  await expect(ask(data)).rejects.toBeInstanceOf(AgentLimit);
+  expect(trace).toHaveBeenLastCalledWith(expect.objectContaining({ reason: "noBudget",
+    calls: { decide: 0, review: 0, analyze: 0 } }));
+  expect(reserve).not.toHaveBeenCalled();
+  expect(stream).not.toHaveBeenCalled();
+  reserveAgentRun.mockClear();
+  await expect(ask(data)).rejects.toThrow();
+  expect(reserveAgentRun).toHaveBeenCalledOnce();
+  expect(reserve).toHaveBeenCalledTimes(3);
 });
 
 it("returns from comparison to a chart with the same place, date and age", async () => {

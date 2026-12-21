@@ -94,9 +94,11 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
   if (!result.ok) {
     if (team && result.status === 401) auth?.onUnauthorized();
     const error = new Error("Conversation unavailable");
-    if (team && result.status === 429) {
+    if (result.status === 429) {
       const body = await result.json().catch(() => null);
-      if (body?.code === "DAILY_USER_LIMIT") error.name = "DailyLimit";
+      if (body?.code === "AGENT_DAILY_LIMIT") error.name = "AgentDailyLimit";
+      if (body?.code === "AGENT_EVENT_LIMIT") error.name = "AgentEventLimit";
+      if (team && body?.code === "DAILY_USER_LIMIT") error.name = "DailyLimit";
     }
     if (team && result.status === 410) error.name = "TrialEnded";
     throw error;

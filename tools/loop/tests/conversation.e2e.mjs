@@ -686,3 +686,29 @@ test("only an analysis submission runs Strands and an invalid plan leaves the ma
   await send(page, "14時のグラフ");
   await expect(clock).toHaveValue("14");
 });
+
+test("agent quota errors keep the map and ordinary questions usable", async ({ page }, info) => {
+  test.skip(process.env.VITE_STRANDS_ANALYSIS !== "fixed", "Synthetic Harness build only");
+  await openChat(page);
+  await send(page, "中央通りの13時台");
+  await send(page, "前週と比較");
+  const field = page.getByRole("textbox", { name: "メッセージ" });
+  const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
+  for (const [code, message] of [
+    ["AGENT_DAILY_LIMIT", "本日の詳しい分析は3回まで"],
+    ["AGENT_EVENT_LIMIT", "本日の詳しい分析は全体で100回"],
+  ]) {
+    await page.route("**/conversation", async route => {
+      if (!route.request().postDataJSON().sample) return route.continue();
+      await route.fulfill({ status: 429, json: { code } });
+    });
+    await field.fill("なぜ先週より多かった？");
+    await field.press("Enter");
+    await expect(page.getByText(message)).toBeVisible();
+    await expect(clock).toHaveValue("13");
+    await page.screenshot({ path: info.outputPath(code + ".png") });
+    await page.unroute("**/conversation");
+  }
+  await send(page, "14時のグラフ");
+  await expect(clock).toHaveValue("14");
+});

@@ -2,9 +2,10 @@ import { createHash } from "node:crypto";
 import { DynamoDBClient, TransactWriteItemsCommand, UpdateItemCommand, type Update } from "@aws-sdk/client-dynamodb";
 import { checkPreviewAccess, type PreviewJwt } from "../api/preview-auth.js";
 import { EVENT_END_MS, isEventOpen } from "../api/event-access.js";
+import { agentRuns } from "./analysis.js";
 import { maxTurnBytes, turn } from "./contract.js";
 import { createModels } from "./models.js";
-import { routeTurn, CallLimit, type Models } from "./router.js";
+import { routeTurn, AgentLimit, CallLimit, type Models } from "./router.js";
 
 interface Event {
   routeKey: string;
@@ -101,13 +102,12 @@ async function reserveDailySubmit(table: string, day: string, subject: string, e
   checkDeadline(end, signal);
 }
 
-async function reserveDailyAnalysis(table: string, day: string, end: number, signal: AbortSignal) {
+async function reserveCounter(update: Update, end: number, signal: AbortSignal, exhausted: Error) {
   checkDeadline(end, signal);
   try {
-    await store.send(new UpdateItemCommand(dailyUpdate(table, day + "#bedrock", limits.bedrock, end)),
-      { abortSignal: signal });
+    await store.send(new UpdateItemCommand(update), { abortSignal: signal });
   } catch (error) {
-    if (error instanceof Error && error.name === "ConditionalCheckFailedException") throw new TrialEnded();
+    if (error instanceof Error && error.name === "ConditionalCheckFailedException") throw exhausted;
     throw error;
   }
   checkDeadline(end, signal);
@@ -173,25 +173,38 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
   try { body = JSON.parse(event.body); } catch { return reply(400); }
   const parsed = turn.safeParse(body);
   if (!parsed.success) return reply(400);
-  const subject = event.requestContext.authorizer?.jwt?.claims?.sub;
-  if (publicDaily) {
-    if (typeof subject !== "string" || !subject || subject.length > 128) return reply(401);
-    if (parsed.data.phase !== "submit") return reply(403);
-  }
+  const sub = event.requestContext.authorizer?.jwt?.claims?.sub;
+  const subject = typeof sub === "string" && sub.length <= 128 ? sub : undefined;
+  const fixed = !process.env.PUBLIC_EVENT && process.env.STRANDS_ANALYSIS === "fixed";
+  if (parsed.data.sample && !fixed) return reply(400);
+  if ((publicDaily || (fixed && parsed.data.sample)) && !subject) return reply(401);
+  if (publicDaily && parsed.data.phase !== "submit") return reply(403);
   const deadline = AbortSignal.timeout(parsed.data.phase === "preview" ? 4000 : 15000);
   const signal = disconnect instanceof AbortSignal ? AbortSignal.any([deadline, disconnect]) : deadline;
-  const fixed = !process.env.PUBLIC_EVENT && !eventBudget && process.env.STRANDS_ANALYSIS === "fixed";
-  if (parsed.data.sample && !fixed) return reply(400);
+
+  // Only the server selects the pool. A run covers the entire Harness loop.
+  async function reserveAgentRun() {
+    if (!table) throw Error("Missing counter table");
+    const until = Math.min(end, window.end);
+    let key = "agent";
+    if (!eventBudget) {
+      if (!subject) throw Error("Missing subject");
+      key = window.day + "#agent#" + createHash("sha256").update(subject).digest("hex");
+    }
+    const limit = eventBudget ? agentRuns.eventTotal : agentRuns.dailyPerUser;
+    await reserveCounter(dailyUpdate(table, key, limit, until), until, signal, new AgentLimit());
+  }
   try {
-    if (publicDaily && typeof subject === "string") {
+    if (publicDaily && subject) {
       await reserveDailySubmit(table!, window.day, subject, end, signal);
     } else {
       await reserve("decisions", end, signal, table);
     }
-    if (fixed) return reply(200, await routeTurn(parsed.data, signal, undefined, { analysis: "fixed" }));
+    if (fixed) return reply(200, await routeTurn(parsed.data, signal, undefined, { analysis: "fixed", reserveAgentRun }));
     const models = await createModels(config, process.env.SECRET_ARN!, process.env.MODEL_ID!, signal);
     async function reserveBedrock(signal: AbortSignal) {
-      if (publicDaily) await reserveDailyAnalysis(table!, window.day, end, signal);
+      if (publicDaily) await reserveCounter(dailyUpdate(table!, window.day + "#bedrock", limits.bedrock, end),
+        end, signal, new TrialEnded());
       else await reserve("bedrock", end, signal, table);
     }
     const metered: Models = {
@@ -214,10 +227,12 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
       },
     };
     return reply(200, await routeTurn(parsed.data, signal, metered, {
+      reserveAgentRun,
       // Trace contains only validated choices, confidence, routing and call counts.
       trace: parsed.data.version === 2 ? trace => console.info("Conversation route", trace) : undefined,
     }));
   } catch (error) {
+    if (error instanceof AgentLimit) return reply(429, { code: eventBudget ? "AGENT_EVENT_LIMIT" : "AGENT_DAILY_LIMIT" });
     if (error instanceof DailyLimit) return reply(429, { code: "DAILY_USER_LIMIT" });
     if (error instanceof TrialEnded) return reply(410);
     // Never log the event, model output or provider error message.
