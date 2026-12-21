@@ -114,49 +114,20 @@
 
 ### 会話地図の設計と評価
 
-単なる自由応答チャットにせず、**状態共有・意図判定・操作可能な回答カード・定量評価**の 4 層で設計しています。
+3 時間の合計なら総曲輪、1 時間の最多なら富山駅。2 問目では、日付・地点・時間帯を引き継いで **比べ方だけ** を変えます。
 
 ```mermaid
 flowchart TD
-    subgraph browser["ブラウザ（状態共有・集計・操作UI）"]
-        state["Shared State：地図・会話・グラフの確定条件"]
-        calc["検証済みツールで集計（数値の自由生成なし）"]
-        ui["操作できる回答カード（試算・確認・比較・グラフ）"]
-    end
-
-    subgraph api["会話 API（意図判定とガードレール）"]
-        dec["OpenAI Decisions v2（目的・時刻関係・集計方法）"]
-        rev["Amazon Bedrock Nova（確信度不足・矛盾時のみ最大1回）"]
-        ask["聞き返し（条件不足・矛盾残存時）"]
-    end
-
-    eval["定量評価基盤（日本語150問で初回正解率・成功率を計測）"]
-
-    state -->|"質問・直近2問・確定条件"| dec
-    dec -->|"高確信度・整合"| calc
-    dec -->|"確信度不足・矛盾"| rev
-    dec -->|"条件不足"| ask
-    rev -->|"許可操作のみ採用"| calc
-    rev -->|"解消せず"| ask
-    calc -->|"集計値と根拠"| ui
-    ui -->|"割合変更・時刻選択（モデル呼出0回）"| state
-    eval -.->|"旧方式・新方式・再判定ありを比較"| dec
-
-    style state fill:#eef6ff,stroke:#0969da,color:#1f2328
-    style calc fill:#eef6ff,stroke:#0969da,color:#1f2328
-    style ui fill:#eef6ff,stroke:#0969da,color:#1f2328
-    style dec fill:#f5f0ff,stroke:#8250df,color:#1f2328
-    style rev fill:#fff8e6,stroke:#bf8700,color:#1f2328
-    style ask fill:#f6f8fa,stroke:#6e7781,color:#1f2328
-    style eval fill:#ecfdf3,stroke:#1a7f37,color:#1f2328
+    q["1時間だけ出店するなら？"] --> keep["前の条件を引き継ぐ<br/>6月13日 12〜14時台<br/>富山駅と総曲輪"]
+    keep --> calc["2地点の通過数を<br/>1時間ごとに比べる"]
+    calc --> answer["最多は富山駅・マルート前<br/>14時台に895件"]
 ```
 
-| 構成要素 | 役割 |
-| --- | --- |
-| **Shared State** | 地点・日時・属性・比較軸・配信版を地図と会話で共有。手動操作や再計算はモデル呼出 0 回 |
-| **意図判定と再判定** | OpenAI Decisions v2 の確信度と整合を検査し、迷う時だけ Bedrock（Nova）で最大 1 回再判定 |
-| **操作できる回答カード** | 試算の割合変更、不足条件の選択、前週／普段切替、グラフ上の時刻選択をその場で反映 |
-| **日本語 150 問の評価基盤** | 調整用 50 問＋評価用 100 問で初回意図正解率（目標 90% 超）とタスク成功率を計測（固定応答 50 問確認済み・実モデル最終評価は今後） |
+ブラウザが地図と同じデータを集計し、回答カードに数値と根拠を表示します。条件を確定できないときは、地図を変えずに聞き返します。
+
+**今後の案**　「何時が一番多い？」は今の集計で答えます。「なぜ増えた？」「どこに出店する？」のような分析や提案だけを [Amazon Ergo のエージェントに任せる案](https://github.com/nuance-sudo/buri-hackathon/issues/144)を検討しています。
+
+**評価**　日本語 150 問のうち 50 問で調整し、残る 100 問で「初回に意図を読み取れたか」「正しい回答や必要な聞き返しができたか」を別々に採点します。
 
 <details>
 <summary>操作できる回答カードの画面例を見る（合成データ）</summary>
@@ -183,7 +154,7 @@ flowchart TD
 | --- | --- |
 | **予測・配信** | EventBridge Scheduler で CPU Lambda を 1 日 6 回起動して非公開 S3 台帳へ保存。毎朝 `08:40` に別 Lambda が検証し、公開用 ZIP へ反映 |
 | **地図・分析 API** | AWS Amplify で画面配信、Amazon Cognito（マネージドログイン）で認証。Lambda Web Functions の DuckDB で S3 ZIP 内の Parquet を検索し、通常日の初回取得は 1 GET・gzip 再利用 |
-| **会話 API** | 別 Lambda Web Function から OpenAI Decisions v2 で判定し、追加分析や再判定時のみ Amazon Bedrock（Nova）を呼出。利用回数は DynamoDB で管理し、数値集計はブラウザが担当 |
+| **会話 API** | 別の Lambda Web Function が OpenAI Decisions v2 を呼び出して意図を判定。条件の補完・再判定・分析ツールの選択には必要に応じて Amazon Bedrock（Nova 2 Lite）を使用。利用回数は DynamoDB で管理 |
 
 詳細: [公開版の配信と運用](docs/aws-preview.md) · [設計方針](docs/adr/0008-aws-hackathon.md) · [Web Functions の性能比較](docs/duckdb-web-test.md)
 
