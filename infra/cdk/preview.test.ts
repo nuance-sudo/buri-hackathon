@@ -243,3 +243,49 @@ test("the separate public site uses verified email and limits anonymous GETs to 
     "events", "location-context", "transit-stop-hourly", "location-tram-access", "transit-network", "forecast", "map-bootstrap"]
     .map(name => "GET /event/" + name).sort());
 });
+
+test("the public site accepts dailyBucket without widening guest access and keeps the 08:40 refresh", (t) => {
+  const assets = testAssets(t);
+  const sha256 = "a".repeat(64);
+  const props = { emulator: false, preview: true, publicSite: true, assetRoot: assets, toyamaSha256: sha256 };
+  const fixed = Template.fromStack(new ToyamaPulseApiStack(new App(), "PublicFixed", props));
+  const template = Template.fromStack(new ToyamaPulseApiStack(new App(), "PublicDaily", {
+    ...props, dailyBucket: "source-daily-bucket",
+  }));
+  assert.throws(() => new ToyamaPulseApiStack(new App(), "PublicBadBucket", { ...props, dailyBucket: "UPPER" }), /dailyBucket/);
+
+  // The route table, anonymous routes and scopes are identical to the fixed-archive public site.
+  const routeSummary = (tpl: Template) => Object.values(tpl.findResources("AWS::ApiGatewayV2::Route")).map(({ Properties: p }) =>
+    [p.RouteKey, p.AuthorizationType, JSON.stringify(p.AuthorizationScopes ?? [])].join("|")).sort();
+  assert.deepEqual(routeSummary(template), routeSummary(fixed));
+  const anonymous = Object.values(template.findResources("AWS::ApiGatewayV2::Route"))
+    .filter(({ Properties: p }) => p.AuthorizationType === "NONE");
+  assert.equal(anonymous.length, 12);
+  for (const { Properties: p } of anonymous) assert.ok(p.RouteKey.startsWith("GET /event/"));
+
+  template.hasResourceProperties("AWS::Cognito::UserPool", {
+    AdminCreateUserConfig: { AllowAdminCreateUserOnly: false },
+    UsernameAttributes: ["email"], AutoVerifiedAttributes: ["email"],
+  });
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Handler: "index.handler",
+    Environment: { Variables: { PUBLIC_EVENT: "burikaigi2027", DAILY_KEY: "daily/preview.zip" } },
+  });
+
+  // The API has no ledger configuration. Only one statement permits S3 writes.
+  const functions = template.findResources("AWS::Lambda::Function");
+  const refresh = Object.values(functions).find((fn) => fn.Properties.Handler === "refresh.handler")!;
+  assert.equal(refresh.Properties.Environment.Variables.PUBLIC_EVENT, undefined);
+  const api = Object.values(functions).find((fn) => fn.Properties.Handler === "index.handler")!;
+  assert.equal(api.Properties.Environment.Variables.DAILY_BUCKET, undefined);
+  const statements = Object.values(template.findResources("AWS::IAM::Policy"))
+    .flatMap((policy) => policy.Properties.PolicyDocument.Statement);
+  const writers = statements.filter((s: { Action: string | string[] }) => JSON.stringify(s.Action).includes("s3:PutObject"));
+  assert.equal(writers.length, 1);
+  assert.doesNotMatch(JSON.stringify(statements), /"s3:(ListBucket|\*)"/);
+
+  template.hasResourceProperties("AWS::Scheduler::Schedule", {
+    ScheduleExpression: "cron(40 8 * * ? *)", ScheduleExpressionTimezone: "Asia/Tokyo", State: "ENABLED",
+  });
+  assert.ok(template.findOutputs("RefreshFunctionName").RefreshFunctionName);
+});

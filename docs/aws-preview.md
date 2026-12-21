@@ -1,10 +1,10 @@
-# 勘ぶり。 チーム限定プレビュー
+# 勘ぶり。 公開版の配信と旧チーム版の記録
 
-一般公開版は[別のスタック](#一般公開版の準備)を使う。以下のチーム限定環境とはアカウントとデータを分ける。
+2026-12-21 に配信先を [一般公開版](#一般公開版の準備) に一本化した。更新には [公開版の再配備手順](#自動更新を維持した再配備) を使う。以下の ToyamaPulsePreview とチーム版専用の手順は撤収前の記録。
 
 ログイン後は[会話地図](conversation.md#地図から始める)を使う。地図右下の「まちの動き」から質問でき、上部の「都市プロファイル」から観測地点の詳細を開ける。ローカル版の通常地図や定型質問のモックへの切り替えはない。
 
-[実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で配備した東京の独立した `ToyamaPulsePreview` は、[ローカルの富山 27 地点](loop-harness.md#富山-27-地点をローカルで確認する) と同じ集計結果をチーム向けに配信する。画面は Amplify に手動配備し、API Gateway HTTP API が Cognito の JWT と読み取りスコープを検証する。通常の Lambda が既存の TypeScript ルーターを使い、非公開 S3 の配信用 ZIP 内の Parquet を DuckDB で読む。
+[実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で配備した東京の独立した `ToyamaPulsePreview` は、[ローカルの富山 27 地点](loop-harness.md#富山-27-地点をローカルで確認する) と同じ集計結果をチーム向けに配信していた。画面は Amplify に手動配備し、API Gateway HTTP API が Cognito の JWT と読み取りスコープを検証する。通常の Lambda が既存の TypeScript ルーターを使い、非公開 S3 の配信用 ZIP 内の Parquet を DuckDB で読む。
 
 2026-12-15 に分析 API の Web Functions 比較を終え、現行構成の継続を決めた。2026-12-20 に[会話 API](conversation.md#会話-api-の配備と切り戻し)だけを Lambda Web Functions に移した。Hono への移行と PR 単位の自動配備は今回の範囲外とする。日次予測は既存の別ジョブで運用する。[比較結果](web-functions.md#東京での比較結果) · [PR #91](https://github.com/nuance-sudo/buri-hackathon/pull/91)
 
@@ -45,16 +45,16 @@ CloudFormation の出力 `RefreshFunctionName` から更新 Lambda を特定す�
 
 ### 自動更新を維持した再配備
 
-東京の既存スタックで、過年度と 2026-12-14 までの実測を含む確認済み ZIP を固定版に指定する。下記の `sha` は固定版の `TOYAMA_SHA256`、`daily_bucket` は同じアカウントの `toyama-daily` の出力 `Bucket`。初期化時のみ固定 ZIP と同じ内容を `daily/preview.zip` に `If-None-Match: *`、メタデータ `sha256`、SHA-256 チェックサム付きで置き、読み戻して検証する。既存の自動更新版を初期化し直さない。
+東京の `KanburiPublic` で、過年度と 2026-12-19 までの実測を含む確認済み ZIP を固定版に指定する。下記の `sha` は固定版の `TOYAMA_SHA256`、`daily_bucket` は同じアカウントの `toyama-daily` の出力 `Bucket`。初期化時のみ固定 ZIP と同じ内容を `daily/preview.zip` に `If-None-Match: *`、メタデータ `sha256`、SHA-256 チェックサム付きで置き、読み戻して検証する。既存の自動更新版を初期化し直さない。
 
 ```bash
 npm run build
 npm run build:lambda -- --toyama
 npm --prefix infra/cdk run build
 node --test infra/cdk/dist/preview.test.js
-npm --prefix infra/cdk run synth -- -c deployMode=preview \
+npm --prefix infra/cdk run synth -- -c deployMode=public \
   -c toyamaSha256="${sha:?}" -c dailyBucket="${daily_bucket:?}"
-(cd infra/cdk && ./node_modules/.bin/cdk deploy --app cdk.out ToyamaPulsePreview)
+(cd infra/cdk && ./node_modules/.bin/cdk deploy --app cdk.out KanburiPublic)
 ```
 
 `dailyBucket` を省いた再配備ではスケジュールと更新関数を撤収し、API を固定版に戻す。以下の合成版・固定版単独の配備手順を稼働中の自動更新環境にそのまま適用しない。
@@ -258,10 +258,10 @@ node dist/api/replay-weather.js --base "$BASE" --inputs "$INPUTS" \
 
 ## 一般公開版の準備
 
-[公開期間と利用上限](adr/0009-public-access.md)に従う。以下は独立した公開版用。新規リソースと継続費用の承認、実測データの加工・公開条件と掲載範囲の確認を済ませてから配備する。チーム版 URL は引き続き招待制。
+[公開期間と利用上限](adr/0009-public-access.md)に従う。以下は独立した公開版用。新規リソースと継続費用の承認、実測データの加工・公開条件と掲載範囲の確認を済ませてから配備する。旧チーム版は再作成しない。
 
-1. 公開可能な固定 ZIP を[実測版の手順](#実測版への切り替え)でローカルに作成する。東京で `npm run build:lambda -- --toyama` と `npm --prefix infra/cdk run build` を済ませ、`npm --prefix infra/cdk run synth -- -c deployMode=public -c toyamaSha256="$sha"` を実行する。`KanburiPublic` を配備し、このスタックの `SnapshotBucketName` のみに固定 ZIP を同じキーで登録・照合する。`dailyBucket` は指定できない。通常経路の JWT と当日専用 GET の一覧を確認する。
+1. 以下は初回構築専用。稼働中は [自動更新を維持した再配備](#自動更新を維持した再配備) を使う。公開可能な固定 ZIP を[実測版の手順](#実測版への切り替え)でローカルに作成する。東京で `npm run build:lambda -- --toyama` と `npm --prefix infra/cdk run build` を済ませ、`npm --prefix infra/cdk run synth -- -c deployMode=public -c toyamaSha256="$sha"` を実行する。`KanburiPublic` を配備し、このスタックの `SnapshotBucketName` のみに固定 ZIP を同じキーで登録・照合する。固定 ZIP の照合後に日次 ZIP を初期化し、上記の手順で `dailyBucket` を指定して更新関数を配備する。初回は手動で起動し、[更新結果を確認](#更新確認と復旧)する。通常経路の JWT と当日専用 GET の一覧を確認する。
 2. `KanburiPublic` の出力 `WebOrigin`、`UserPoolId`、`ClientId` を順に `WEB_ORIGIN`、`VITE_COGNITO_POOL_ID`、`VITE_COGNITO_CLIENT_ID` に設定する。公開版は CDK で Essentials のマネージドログインにロゴと配色を設定する。従来の CSS 適用手順は不要。配信後はトップページから認可リクエストに `lang=ja` が付き、ログイン・新規登録・パスワード再設定が日本語で表示されることを確認する。チーム版の `preview_output` の値を流用しない。
 3. [会話 API](conversation.md#会話-api-の配備と切り戻し)の承認済み `OPENAI_SECRET_ARN` を使う。`TRIAL_TABLE` と `TRIAL_END_MS` を解除し、`PUBLIC_EVENT=burikaigi2027` を設定して `npm run conversation:web` と `(cd infra/cdk && ./node_modules/.bin/cdk synth --app 'node dist/conversation-web.js' ToyamaPulseEventConversationWeb)` を実行する。このスタックを配備し、`ConversationOrigin` を `VITE_CONVERSATION_ORIGIN` に設定する。日次用と当日用のカウンターを新設する。緊急停止時はこの Web Function のリクエスト上限を 0 にする。
-4. `KanburiPublic` の `ApiEndpoint` と `LoginOrigin` を `VITE_API_ORIGIN` と `VITE_LOGIN_ORIGIN` に設定し、上の `VITE_*` をエクスポートしたシェルで `VITE_PUBLIC_SITE=true npm --prefix apps/web run build` を実行する。`apps/web/dist` の `index.html` と `assets/` を ZIP にし、同スタックの `WebAppId` の `preview` ブランチに手動配備する。
+4. `KanburiPublic` の `ApiEndpoint` と `LoginOrigin` を `VITE_API_ORIGIN` と `VITE_LOGIN_ORIGIN` に設定し、上の `VITE_*` をエクスポートしたシェルで `VITE_PUBLIC_SITE=true VITE_MAP_BOOTSTRAP=true npm --prefix apps/web run build` を実行する。`apps/web/dist` の `index.html` と `assets/` を ZIP にし、同スタックの `WebAppId` の `preview` ブランチに手動配備する。
 5. [通常日の入口](images/kanburi-entry-1280.png)からメール登録・確認・ログイン・再ログイン・ログアウトを試し、未認証で地図と AI を利用できないことを確認する。[当日の入口](images/kanburi-entry-390.png)は新しいブラウザーで「地図を開く」から質問まで確認する。公開停止時は画面だけでなく公開 API も止める。公開用ユーザープールはスタック削除後も保持する設定のため、利用者データの管理を継続する。

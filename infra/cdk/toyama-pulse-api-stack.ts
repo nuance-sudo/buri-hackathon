@@ -46,7 +46,7 @@ export class ToyamaPulseApiStack extends Stack {
     )) {
       throw new Error("dailyBucket requires deployMode=preview, toyamaSha256 and a valid S3 bucket name");
     }
-    if (publicSite && (!preview || !toyamaSha256 || dailyBucket)) {
+    if (publicSite && (!preview || !toyamaSha256)) {
       throw new Error("Public access requires a separately approved fixed archive");
     }
     const snapshotVersion = toyamaSha256 ? `toyama-${toyamaSha256.slice(0, 16)}` : previewVersion;

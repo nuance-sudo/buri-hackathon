@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { zipSync } from "fflate";
 import { expect, it } from "vitest";
-import { checkObservations, extractLedger, mergeForecast, serviceFor } from "../src/api/daily-archive.js";
+import { checkObservations, extractLedger, mergeForecast, serviceFor, validateBaseDate } from "../src/api/daily-archive.js";
 import type { ForecastDay } from "../src/contracts/forecast.js";
 
 function sample(day = "2026-12-14"): ForecastDay {
@@ -59,4 +59,11 @@ it("rejects path traversal while extracting the private ledger", () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+it("accepts the public baseline without truncating observations or admitting unknown baselines", () => {
+  for (const date of ["2026-12-13", "2026-12-14", "2026-12-19"]) validateBaseDate(date, "2026-12-20");
+  expect(() => validateBaseDate("2026-12-19", "2026-12-18")).toThrow("Unexpected base date");
+  expect(() => validateBaseDate("2026-12-18", "2026-12-20")).toThrow("Unexpected base date");
+  expect(() => validateBaseDate(undefined, "2026-12-20")).toThrow("Unexpected base date");
 });

@@ -14,7 +14,7 @@
 
 | 境界 | 方針と検証 |
 | --- | --- |
-| 画面 | Amplify のチーム向け固定プレビューに React / Vite のビルドを手動配備する。マージ時の自動配備は行わない。Gen 3 Basic の適用は未確認。 |
+| 画面 | Amplify の一般公開版に React / Vite のビルドを手動配備する。マージ時の自動配備は行わない。Gen 3 Basic の適用は未確認。 |
 | 認証と API | Cognito と API Gateway HTTP API の JWT 認証を実測版の通常経路で維持する。一括取得の追加後は全 14 経路になる。通常の Node.js 24 Lambda が TypeScript の共通ルーターで読み取りを処理する。 |
 | 予測 | EventBridge Scheduler が予測用の CPU Lambda を 1 日 6 回起動し、実測・予測・照合結果を非公開 S3 の日次台帳に保存する。 |
 | 配信 | 毎朝 08:40（日本時間）に別の Lambda が日次台帳と固定 ZIP を検証し、配信用 S3 の日次 ZIP を更新する。分析 API は固定版と日次版だけを読み、DuckDB で Parquet を検索する。 |
@@ -22,7 +22,7 @@
 
 ### 2026-12-21 の会話地図の初期取得
 
-[#129](https://github.com/nuance-sudo/buri-hackathon/issues/129) では地図で最初に見る 1 日分と、比較や提案で必要になる情報を分けた。通常日は 14 件から 7 件に減り、3D 街並みは並行取得する。[#130](https://github.com/nuance-sudo/buri-hackathon/issues/130) は同じ 7 件を 1 つの [API](../api-contract.md#会話地図の初期表示) で返す。切り戻せるよう、画面は 7 件取得を既定とし、[ビルド時に切り替える](../aws-preview.md)。AWS 配備と実環境での速度比較は未実施。
+[#129](https://github.com/nuance-sudo/buri-hackathon/issues/129) では地図で最初に見る 1 日分と、比較や提案で必要になる情報を分けた。通常日は 14 件から 7 件に減り、3D 街並みは並行取得する。[#130](https://github.com/nuance-sudo/buri-hackathon/issues/130) は同じ 7 件を 1 つの [API](../api-contract.md#会話地図の初期表示) で返す。切り戻せるよう、画面は 7 件取得を既定とし、[ビルド時に切り替える](../aws-preview.md)。一般公開版で一括取得を有効にし、認証後の初回 1 件と個別 7 件の内容の一致を確認した。実機での速度比較は未実施。
 
 [#131](https://github.com/nuance-sudo/buri-hackathon/issues/131) で [DuckDB のローカル比較](../duckdb-web-test.md)を追加した。同一接続を共有する場合は ZIP 展開の重複が減る一方、同時に来た問い合わせは SQL の順番待ちになる。分析 API は Event Functions を維持し、Web Functions への移行は保留する。
 
