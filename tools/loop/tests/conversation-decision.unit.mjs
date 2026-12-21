@@ -23,7 +23,7 @@ it("projects only selected conditions, not map metadata or manual interactions",
   await expect(submit(reply)).resolves.toMatchObject({ task: { age: 3, metric: "sum", from: 12, to: 14 } });
   const input = JSON.parse(fetch.mock.calls[0][1].body);
   expect(input).toMatchObject({ version: 2, purpose: "read.value", base: { places: ["09"] },
-    history: ["6月6日の30代", "12〜14時台の合計"],
+    history: ["以前", "6月6日の30代", "12〜14時台の合計"],
     candidate: { places: ["17"], date: "2026-06-06", from: 12, to: 14, metric: "sum", age: 3 } });
   expect(input.base).not.toHaveProperty("revision");
 });
@@ -58,4 +58,42 @@ it("accepts aggregation on an open range but protects an explicit unit", async (
   await expect(submit(response, { text: "12〜14時台を見せて", base: first })).resolves.toMatchObject({ task: { metric: "mean" } });
   await expect(submit(response, { text: "12〜14時台を見せて", base: { ...base, from: 10 } })).rejects.toThrow();
   await expect(submit(response, { text: "12〜14時台の合計を見せて" })).rejects.toThrow();
+});
+
+it("rejects extra instructions, preview actions and unoffered resolutions", async () => {
+  const result = { version: 2, provider: "bedrock", choice: "analysis", action: "candidate" };
+  await expect(submit(result)).resolves.toMatchObject({ provider: "Amazon Bedrock", task: { places: [{ locationId: "17" }] } });
+  await expect(submit({ ...result, action: "h14" })).rejects.toThrow();
+  await expect(submit({ ...result, metric: "sum" })).rejects.toThrow();
+  await expect(submit(result, { phase: "preview" })).rejects.toThrow();
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).not.toHaveProperty("options");
+  await expect(submit({ ...result, action: "unavailable" })).resolves.toMatchObject({ issue: "unavailable", task: base });
+});
+
+it("preserves the exact local operation after a reviewed conflict", async () => {
+  await expect(submit({ version: 2, provider: "bedrock", choice: "analysis", action: "candidate" },
+    { text: "通過数の5%を試食用に", req: { mode: "agent", operation: "share", task: base, ratio: 5 } }))
+    .resolves.toMatchObject({ operation: "share", ratio: 5, tool: { name: "comparePlaces", operation: "share" } });
+});
+
+it("keeps complete questions up to the UTF-8 request limit without dropping the current selection", async () => {
+  const log = Array.from({ length: 30 }, (_, i) => ({ query: String(i) + "富山駅".repeat(198) }));
+  await submit(reply, { log });
+  const body = fetch.mock.calls[0][1].body;
+  const input = JSON.parse(body);
+  expect(new TextEncoder().encode(body).length).toBeLessThanOrEqual(16384);
+  expect(input.history.length).toBeGreaterThan(2);
+  expect(input.history).toEqual(log.slice(-input.history.length).map(x => x.query));
+  expect(input.base).toMatchObject({ age: 3, places: ["09"], date: "2026-06-06" });
+  expect(input.candidate.places).toEqual(["17"]);
+  expect(input.text).toBe("やっぱり総曲輪で");
+});
+
+it("keeps confirmed context until clear, including older questions across manual changes", async () => {
+  const log = [{ query: "マルート前" }, { query: "未収録の条件", issue: "limit" }, { query: "30代" },
+    { query: "手動", manual: true }, { query: "13時" }, { query: "14時" }];
+  await submit(reply, { log });
+  expect(JSON.parse(fetch.mock.calls[0][1].body).history).toEqual(["マルート前", "30代", "13時", "14時"]);
+  await submit(reply, { log: [] });
+  expect(JSON.parse(fetch.mock.calls[0][1].body).history).toEqual([]);
 });

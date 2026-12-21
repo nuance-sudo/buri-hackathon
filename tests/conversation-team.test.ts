@@ -258,3 +258,23 @@ it("v2 counts a review and analysis separately but charges one daily submission"
   expect(review).toHaveBeenCalledTimes(2);
   expect(analyze).toHaveBeenCalledTimes(1);
 });
+
+it("keeps the daily submission and Bedrock limits when a clarification skips Decisions", async () => {
+  enablePublic();
+  vi.spyOn(Date, "now").mockReturnValue(EVENT_START_MS - 1);
+  const resolve = vi.fn(async () => "evening");
+  vi.mocked(createModels).mockResolvedValue({ decide, analyze, resolve });
+  const request = { ...member, body: JSON.stringify({ version: 2, phase: "submit", text: "夕方は？",
+    history: [], need: "clarify", hint: "time", options: ["evening", "unavailable"], base, candidate: base }) };
+  const result = await handler(request);
+  expect(result.statusCode).toBe(200);
+  expect(JSON.parse(result.body)).toMatchObject({ action: "evening" });
+  const send = vi.mocked(DynamoDBClient.prototype.send);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[0][0]).toBeInstanceOf(TransactWriteItemsCommand);
+  expect(send.mock.calls[1][0]).toMatchObject({ input: { Key: { provider: { S: "2027-01-08#bedrock" } } } });
+  send.mockResolvedValueOnce({} as never).mockRejectedValueOnce(Object.assign(new Error(), { name: "ConditionalCheckFailedException" }));
+  expect((await handler(request)).statusCode).toBe(410);
+  expect(resolve).toHaveBeenCalledOnce();
+  expect(decide).not.toHaveBeenCalled();
+});

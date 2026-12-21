@@ -2,8 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { FetchError, JwksValidationError, WaitPeriodNotYetEndedJwkError } from "aws-jwt-verify/error";
 import { isEventOpen } from "../api/event-access.js";
 import { handler as conversationHandler } from "./lambda.js";
-
-const maxBody = 16 * 1024;
+import { maxTurnBytes } from "./contract.js";
 
 export type VerifiedPayload = Record<string, unknown>;
 export type VerifyToken = (token: string) => Promise<VerifiedPayload>;
@@ -49,13 +48,13 @@ function send(response: ServerResponse, statusCode: number, origin?: string, ext
 
 async function readBody(request: IncomingMessage) {
   const declared = request.headers["content-length"];
-  if (declared !== undefined && (!/^[0-9]+$/.test(declared) || Number(declared) > maxBody)) throw new TooLarge();
+  if (declared !== undefined && (!/^[0-9]+$/.test(declared) || Number(declared) > maxTurnBytes)) throw new TooLarge();
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
     const part = chunk as Buffer;
     size += part.length;
-    if (size > maxBody) throw new TooLarge();
+    if (size > maxTurnBytes) throw new TooLarge();
     chunks.push(part);
   }
   return Buffer.concat(chunks).toString("utf8");

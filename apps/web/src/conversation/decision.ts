@@ -1,6 +1,7 @@
 import type { Comparison } from "./period-answer.js";
+import { automaticOptions } from "./automatic.js";
 import { apiUrl } from "../api/url.js";
-import { expectedTool, purposeForTurn, reconcile, resolvePurpose, response, selection, turn } from "../../../../src/conversation/contract.js";
+import { expectedTool, maxTurnBytes, purposeForTurn, reconcile, resolvePurpose, response, selection, turn } from "../../../../src/conversation/contract.js";
 import { evidence } from "../../../../src/conversation/review.js";
 import type { Purpose, Selection, Turn } from "../../../../src/conversation/contract.js";
 import type { Location } from "../../../../src/contracts/models.js";
@@ -11,7 +12,25 @@ type Request = {
   purpose?: Purpose; rate?: boolean;
   slots?: number[]; ratio?: number; comparison?: Comparison; fixedArea?: boolean;
 };
-type Entry = { query: string; manual?: boolean };
+type Entry = { query: string; manual?: boolean; issue?: string };
+
+// Keep the entire session locally. Fit the newest whole questions in the wire
+// budget after reserving the current text and the full, authoritative selection.
+function sessionHistory(log: Entry[], input: Turn) {
+  const encoder = new TextEncoder();
+  let remaining = maxTurnBytes - encoder.encode(JSON.stringify(input)).length;
+  const history: string[] = [];
+  for (let i = log.length - 1; i >= 0; i--) {
+    const entry = log[i];
+    if (entry.manual || (entry.issue && i !== log.length - 1)) continue;
+    const query = entry.query.slice(0, 600);
+    const bytes = encoder.encode(JSON.stringify(query)).length + (history.length ? 1 : 0);
+    if (bytes > remaining) break;
+    remaining -= bytes;
+    history.push(query);
+  }
+  return history.reverse();
+}
 type Auth = { guest?: boolean; token: string; onUnauthorized: () => void } | null;
 
 // VITE_CONVERSATION_ORIGIN is fixed when the team bundle is built. Keep the previous API for rollback.
@@ -44,11 +63,14 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth }:
   }
   const input = turn.parse({
     version: 2, purpose: req.purpose, phase, text, base: project(base), candidate: project(req.task),
-    history: log.filter(item => !item.manual).slice(-2).map(item => item.query.slice(0, 600)),
+    history: [],
     need: req.issue ? "clarify" : req.mode === "component" ? "direct" : req.operation ?? "explain",
     slots: req.slots, ratio: req.ratio,
+    ...(phase === "submit" && (req.issue ? automaticOptions(req)
+      : { hint: "candidate", options: ["candidate", "unavailable"] })),
   });
   input.purpose ??= purposeForTurn(input);
+  input.history = sessionHistory(log, input);
   // Both operands have already been resolved locally from the validated selection and history.
   if (input.need === "direct" && (req.comparison || req.fixedArea)) return { ...req, provider: "集計条件を指定" };
   // A date-only command is equivalent to the calendar control. The app has already
@@ -76,6 +98,20 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth }:
   const reply = response.parse(await result.json());
   const { provider, choice, agent, tool, clarifyTime, metric, purpose, need, clarifyField } = reply;
   deadline.throwIfAborted();
+  if (provider === "bedrock") {
+    const action = reply.action;
+    if (!action || !input.options?.includes(action)) throw new Error("Unexpected resolution");
+    if (action === "candidate") {
+      const local = resolvePurpose(input, input.purpose);
+      if (req.issue || local.need === "clarify" || local.need !== input.need || evidence(input).missing)
+        throw new Error("Invalid candidate");
+      return { ...req, provider: "Amazon Bedrock", assumption: "質問文と画面から読み取った条件で集計しました。",
+        ...(local.need !== "direct" && { tool: expectedTool(local) }) };
+    }
+    if (!req.issue) return { ...req, provider: "Amazon Bedrock", issue: "unavailable",
+      mode: "agent", operation: undefined, task: base };
+    return { ...req, provider: "Amazon Bedrock", action };
+  }
   // Select the operation again from the validated purpose and local operands.
   // An API version mismatch must not trigger a second paid request.
   if (reply.version !== 2 || !purpose || !need) throw new Error("Missing v2 decision");

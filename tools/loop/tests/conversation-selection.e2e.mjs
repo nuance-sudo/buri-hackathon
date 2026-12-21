@@ -73,7 +73,13 @@ test("the same rule applies to date, interval, aggregation and individual overri
   expect(turn.base).toMatchObject({ date: "2026-06-06", places: ["17"], age: 3, metric: "sum", from: 12, to: 14 });
   expect(turn.candidate).toMatchObject({ date: "2026-06-06", places: ["17"], age: 3, metric: "hour", hour: 13 });
   await expect(clock(page)).toHaveValue("13");
+  const continued = nextTurn(page);
   await ask(page, "全年代で");
+  expect(await continued).toMatchObject({
+    history: ["6/6のマルート前の30代を12〜14時台の合計で", "やっぱり総曲輪で", "13時台だけ見せて"],
+    base: { date: "2026-06-06", places: ["17"], age: 3, metric: "hour", hour: 13 },
+    candidate: { date: "2026-06-06", places: ["17"], age: null, metric: "hour", hour: 13 },
+  });
   await expect(pin(page, "17")).toHaveAccessibleName(/100$/);
   await expect(clock(page)).toHaveValue("13");
   await page.screenshot({ path: info.outputPath("selection-override.png") });

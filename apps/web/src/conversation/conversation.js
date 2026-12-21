@@ -693,18 +693,32 @@ export function createConversation(data, pair, log) {
     if (!plan.forecast && (period.week || plan.baseline === "week") && (plan.areaIds || /翌週|来週/.test(q)))
       return { kind: "dates", dates: [priorDate(plan), plan.date] };
     if (!bareCompare.test(q)) return;
-    const recent = log.slice(-2).filter(item => !item.issue && !item.manual && !item.comparison);
-    if (recent.length !== 2) return;
-    const [a, b] = recent.map(item => item.result);
-    const scope = p => (p.areaIds ?? p.places.map(site => site.locationId)).join(",");
-    if (scope(a) !== scope(b) || a.age !== b.age || a.metric !== b.metric || a.metric === "peak") return;
-    if (a.date === b.date && a.forecast === b.forecast && b.metric === "hour" && a.hour !== b.hour)
-      return { kind: "hours", dates: [b.date], slots: [a.hour, b.hour] };
-    if (rangeMode(b) ? a.from !== b.from || a.to !== b.to : a.hour !== b.hour) return;
-    if (a.date === b.date && !!a.forecast !== !!b.forecast) return { kind: "forecast", dates: [b.date] };
-    if (a.forecast || b.forecast || a.date === b.date) return;
-    Object.assign(plan, { places: base.places, areaIds: base.areaIds, all: base.all });
-    return { kind: "dates", dates: [a.date, b.date].sort() };
+    const readable = p => p && ["find", "chart", "filter", "when", "compare"].includes(p.view);
+    const b = base;
+    if ((!readable(b) && b.view !== "map") || b.metric === "peak" || b.slots) return;
+    const scope = p => (p.areaIds ?? p.places.map(site => site.locationId)).slice().sort().join(",");
+    const currentScope = scope(b);
+    // The current selection can have changed through playback or a manual
+    // control after the last answer. Only look for a compatible other reading.
+    for (const item of log.slice().reverse()) {
+      if (item.issue || item.manual || item.comparison) continue;
+      const a = item.result;
+      if (!readable(a) || a.slots || scope(a) !== currentScope || a.age !== b.age || a.metric !== b.metric) continue;
+      const sameDate = a.date === b.date;
+      const sameSource = !!a.forecast === !!b.forecast;
+      const sameTime = rangeMode(b) ? a.from === b.from && a.to === b.to : a.hour === b.hour;
+      let comparison;
+      if (sameDate && sameSource && b.metric === "hour" && !sameTime)
+        comparison = { kind: "hours", dates: [b.date], slots: [a.hour, b.hour] };
+      else if (sameDate && !sameSource && sameTime)
+        comparison = { kind: "forecast", dates: [b.date] };
+      else if (!sameDate && !a.forecast && !b.forecast && sameTime)
+        comparison = { kind: "dates", dates: [a.date, b.date].sort() };
+      if (comparison) {
+        Object.assign(plan, { places: b.places, areaIds: b.areaIds, all: b.all, area: b.area });
+        return comparison;
+      }
+    }
   }
 
   async function readRequest(text, base, signal) {
@@ -905,6 +919,9 @@ export function createConversation(data, pair, log) {
   }
   function fallback(req, base) {
     const { task: pl, issue, q, notice, multi } = req;
+    if (issue === "unavailable") return {
+      title: "この条件では集計できません", body: "対象を特定できないため、地図の条件は変更していません。",
+    };
     if (!issue && !req.tool) throw new Error("Missing analysis tool");
     if (req.tool && !["compare", "series", "access"].includes(req.tool.operation))
       return computeReply({ ...req, operation: req.tool.operation });

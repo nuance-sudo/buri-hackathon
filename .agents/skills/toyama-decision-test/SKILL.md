@@ -32,7 +32,7 @@ npm run build && VITE_TEAM_PREVIEW=false VITE_API_ORIGIN='' npm --prefix apps/we
 
 ## 実接続
 
-ユーザーが実接続を指定した場合にだけ以下を使う。対象環境と送信内容、費用・回数の承認範囲を確認する。承認済みの範囲は再確認不要。固定質問、直近2問と条件が送信される。試験期限や枠をリセットしない。実接続の失敗を自動再試行しない。
+ユーザーが実接続を指定した場合にだけ以下を使う。対象環境と送信内容、費用・回数の承認範囲を確認する。承認済みの範囲は再確認不要。固定質問、クリア後の同じシナリオの質問履歴と確定条件が送信される。試験期限や枠をリセットしない。実接続の失敗を自動再試行しない。
 
 - **実モデルと合成データ**　上記でビルド後に `node "$runner" --live`。東京の専用 `CONVERSATION_PROFILE`、承認された `OPENAI_SECRET_ARN` を使う。既定の AWS プロファイルは使えない。既存の liveModels を利用し、1回の起動で Decisions 最大8回、Bedrock 最大3回。標準は Nova Lite。試験対象のコードをローカルで実行する。
 - **実モデルと実データ**　`npm run build` 後に `node "$runner" --team`。チーム配信済み画面を検証する。未配信の PR の結果と混同しない。承認済みの東京のプレビューの WebOrigin、ApiEndpoint、ConversationOrigin をそれぞれ `TOYAMA_WEB_ORIGIN`、`VITE_API_ORIGIN`、`VITE_CONVERSATION_ORIGIN` に設定する。通常は表示されたブラウザで Cognito にログイン。画面なしでは環境に設定済みの専用試験利用者 `TOYAMA_TEST_USERNAME` と `TOYAMA_TEST_PASSWORD` を使用できる。秘密をチャットやログに出さない。利用者の自動作成や配備は行わない。会話 POST は最大8回、送信4回に対し Bedrock は最大4回の可能性がある。登録済み実測日と発行済み予測で再集計する。

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isChangeRate, parseProportion } from "./proportion.js";
 
+export const maxTurnBytes = 16 * 1024;
 const hour = z.int().min(0).max(23);
 const place = z.string().regex(/^(0[1-9]|1[0-9]|2[0-7])$/);
 const cards = ["find", "compare", "when", "filter", "chart", "rank", "weather", "event", "usual", "tram", "map"] as const;
@@ -44,6 +45,11 @@ export const purpose = z.enum(["read.value", "read.series", "compare.difference"
   "rank.order", "derive.proportion", "explain.result", "clarify"]);
 export type Purpose = z.infer<typeof purpose>;
 const need = z.enum(["direct", "clarify", "minimum", "rate", "share", "hours", "best", "explain"]);
+export const resolution = z.enum(["share", "rate", "week", "top", "all", "sum", "mean", "selected",
+  "series", "compare", "morning", "am", "noon", "afternoon", "evening", "night", "candidate", "unavailable"])
+  .or(z.string().regex(/^h(?:[0-9]|1[0-9]|2[0-3])$/));
+const hint = z.enum(["intent", "least", "aggregation", "rate", "attribute", "hour", "start", "end",
+  "unknown", "time", "compare", "candidate"]);
 export const turn = z.strictObject({
   version: z.literal(2).optional(),
   purpose: purpose.optional(),
@@ -51,15 +57,25 @@ export const turn = z.strictObject({
   text: z.string().trim().min(1).max(600),
   base: selection,
   candidate: selection,
-  history: z.array(z.string().max(600)).max(2),
+  history: z.array(z.string().max(600)),
   need,
+  hint: hint.optional(),
+  options: z.array(resolution).min(2).max(26)
+    .refine(values => new Set(values).size === values.length && values.includes("unavailable")).optional(),
   slots: z.tuple([hour, hour]).optional(),
   ratio: z.number().min(0).max(100).optional(),
 }).refine(t => t.version === 2 || !t.purpose)
+  .refine(t => {
+    if (!t.options && !t.hint) return true;
+    if (t.version !== 2 || t.phase !== "submit" || !t.options || !t.hint) return false;
+    if (t.need === "clarify") return t.hint !== "candidate" && !t.options.includes("candidate");
+    return t.hint === "candidate" && t.options.length === 2 && t.options.includes("candidate");
+  })
   .refine(t => (t.need === "hours") === !!t.slots && (t.need === "share") === (t.ratio !== undefined));
 export type Turn = z.infer<typeof turn>;
 export const response = z.strictObject({
-  provider: z.enum(["fixed", "decisions"]),
+  provider: z.enum(["fixed", "decisions", "bedrock"]),
+  action: resolution.optional(),
   version: z.literal(2).optional(),
   purpose: purpose.optional(),
   need: need.optional(),
@@ -69,7 +85,9 @@ export const response = z.strictObject({
   metric: z.enum(["sum", "mean"]).optional(),
   agent: z.enum(["fixed", "bedrock"]).optional(),
   tool: toolCall.optional(),
-});
+}).refine(r => r.provider === "bedrock"
+  ? r.version === 2 && r.choice === "analysis" && !!r.action && Object.keys(r).length === 4
+  : r.action === undefined);
 
 // Purpose describes the result, independently of the component rendering it.
 // Do not infer a percentage change from a numeric factor such as "5%で".

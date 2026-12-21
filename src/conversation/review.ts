@@ -24,7 +24,7 @@ export type Trace = {
   phase: Turn["phase"];
   first?: Answers;
   reason: Reason | "preview" | "missingSlot" | "unresolved" | "invalidReview" | "reviewFailed" |
-    "invalidResponse" | "invalidTool" | "noBudget" | "fixed" | "legacy";
+    "resolve" | "invalidResolution" | "invalidResponse" | "invalidTool" | "noBudget" | "fixed" | "legacy";
   finalPurpose?: Purpose;
   finalOperation?: string;
   finalView?: string;

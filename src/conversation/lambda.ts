@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { DynamoDBClient, TransactWriteItemsCommand, UpdateItemCommand, type Update } from "@aws-sdk/client-dynamodb";
 import { checkPreviewAccess, type PreviewJwt } from "../api/preview-auth.js";
 import { EVENT_END_MS, isEventOpen } from "../api/event-access.js";
-import { turn } from "./contract.js";
+import { maxTurnBytes, turn } from "./contract.js";
 import { createModels } from "./models.js";
 import { routeTurn, CallLimit, type Models } from "./router.js";
 
@@ -161,7 +161,7 @@ export async function handler(event: Event) {
     if (denied) return reply(denied);
   }
   if ((!eventRoute && event.routeKey !== "POST /conversation") || event.headers["content-type"] !== "application/json" ||
-      event.isBase64Encoded || !event.body || Buffer.byteLength(event.body) > 16384) return reply(400);
+      event.isBase64Encoded || !event.body || Buffer.byteLength(event.body) > maxTurnBytes) return reply(400);
   // On the event day, authenticated requests share the same budget as guest requests.
   const publicDaily = process.env.PUBLIC_EVENT === "burikaigi2027" && !eventBudget;
   const window = dailyWindow(now);
@@ -196,6 +196,10 @@ export async function handler(event: Event) {
         signal.throwIfAborted();
         return models.decide(t, signal);
       },
+      resolve: models.resolve && (async (t, signal) => {
+        await reserveBedrock(signal);
+        return models.resolve!(t, signal);
+      }),
       review: models.review && (async (t, signal, fields) => {
         await reserveBedrock(signal);
         return models.review!(t, signal, fields);
