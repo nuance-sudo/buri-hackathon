@@ -144,7 +144,7 @@ export async function reserve(provider: Provider, end: number, signal: AbortSign
   if (!(Date.now() < end)) throw new TrialEnded();
 }
 
-export async function handler(event: Event) {
+export async function handler(event: Event, disconnect?: AbortSignal) {
   const reply = (statusCode: number, result: unknown = {}) => ({
     statusCode, headers: { "content-type": "application/json", "cache-control": "no-store" },
     body: JSON.stringify(result),
@@ -178,13 +178,17 @@ export async function handler(event: Event) {
     if (typeof subject !== "string" || !subject || subject.length > 128) return reply(401);
     if (parsed.data.phase !== "submit") return reply(403);
   }
-  const signal = AbortSignal.timeout(parsed.data.phase === "preview" ? 4000 : 15000);
+  const deadline = AbortSignal.timeout(parsed.data.phase === "preview" ? 4000 : 15000);
+  const signal = disconnect instanceof AbortSignal ? AbortSignal.any([deadline, disconnect]) : deadline;
+  const fixed = !process.env.PUBLIC_EVENT && !eventBudget && process.env.STRANDS_ANALYSIS === "fixed";
+  if (parsed.data.sample && !fixed) return reply(400);
   try {
     if (publicDaily && typeof subject === "string") {
       await reserveDailySubmit(table!, window.day, subject, end, signal);
     } else {
       await reserve("decisions", end, signal, table);
     }
+    if (fixed) return reply(200, await routeTurn(parsed.data, signal, undefined, { analysis: "fixed" }));
     const models = await createModels(config, process.env.SECRET_ARN!, process.env.MODEL_ID!, signal);
     async function reserveBedrock(signal: AbortSignal) {
       if (publicDaily) await reserveDailyAnalysis(table!, window.day, end, signal);

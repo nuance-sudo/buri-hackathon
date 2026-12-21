@@ -82,3 +82,16 @@ test("additional inference is opt-in with a validated review threshold", t => {
     assert.equal(revision.Properties.ServiceConfig.EnvironmentVariables.CONVERSATION_REVIEW_THRESHOLD, value);
   }
 });
+
+test("the fixed Harness can only be enabled for a private trial", t => {
+  const dir = mkdtempSync(join(tmpdir(), "conversation-fixed-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "index.js"), "// fixture");
+  const fixed = { ...env, STRANDS_ANALYSIS: "fixed" };
+  const template = Template.fromStack(conversationWebStack(new App(), fixed, dir));
+  template.hasResourceProperties("AWS::Lambda::WebFunctionRevision", {
+    ServiceConfig: { EnvironmentVariables: { STRANDS_ANALYSIS: "fixed" } },
+  });
+  assert.throws(() => conversationWebStack(new App(), { ...fixed, PUBLIC_EVENT: "burikaigi2027" }), /private trials/);
+  assert.throws(() => conversationWebStack(new App(), { ...fixed, STRANDS_ANALYSIS: "live" }), /private trials/);
+});

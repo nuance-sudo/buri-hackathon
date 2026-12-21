@@ -248,7 +248,8 @@ export function ConversationPanel({
     await runLatest(phase, async signal => {
       const req = await route(text, committed, signal);
       signal.throwIfAborted();
-      let resolved = await resolveTurn({ auth, text, base: committed, log, req, phase, signal });
+      let resolved = await resolveTurn({ auth, text,
+        analysisData: import.meta.env.VITE_STRANDS_ANALYSIS === "fixed" ? data : undefined, base: committed, log, req, phase, signal });
       signal.throwIfAborted();
       if (resolved.action) {
         const next = await applyAutomatic(req, resolved.action, committed, signal, { route, resolveChoiceRequest });

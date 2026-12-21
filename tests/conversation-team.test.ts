@@ -278,3 +278,23 @@ it("keeps the daily submission and Bedrock limits when a clarification skips Dec
   expect(resolve).toHaveBeenCalledOnce();
   expect(decide).not.toHaveBeenCalled();
 });
+
+it("keeps the synthetic Harness private and detached from paid providers", async () => {
+  vi.stubEnv("TRIAL_TABLE", "test");
+  const request = { ...event, body: JSON.stringify({
+    version: 2, text: "なぜ増えた？", base, candidate: base, history: [], phase: "submit",
+    need: "explain", purpose: "explain.result", sample: { version: "demo", rain: null, priorRain: null,
+      festival: false, sites: [{ id: "17", current: 100, previous: [75, null, 65, 70], hourly: [], departures: null }] },
+  }) };
+  expect((await handler(request)).statusCode).toBe(400);
+  vi.stubEnv("STRANDS_ANALYSIS", "fixed");
+  const result = await handler(request);
+  expect(result.statusCode).toBe(200);
+  expect(JSON.parse(result.body).analysis).toMatchObject({ version: "demo", focus: "unknown" });
+  vi.stubEnv("PUBLIC_EVENT", "burikaigi2027");
+  const claims = { ...event.requestContext.authorizer.jwt.claims, sub: "synthetic" };
+  expect((await handler({ ...request, requestContext: { authorizer: {
+    jwt: { ...event.requestContext.authorizer.jwt, claims },
+  } } })).statusCode).toBe(400);
+  expect(createModels).not.toHaveBeenCalled();
+});

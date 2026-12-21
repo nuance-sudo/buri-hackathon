@@ -1,3 +1,4 @@
+import { sample, analysisPlan } from "./analysis.js";
 import { z } from "zod";
 import { isChangeRate, parseProportion } from "./proportion.js";
 
@@ -55,6 +56,7 @@ export const turn = z.strictObject({
   purpose: purpose.optional(),
   phase: z.enum(["preview", "submit"]),
   text: z.string().trim().min(1).max(600),
+  sample: sample.optional(),
   base: selection,
   candidate: selection,
   history: z.array(z.string().max(600)),
@@ -85,6 +87,7 @@ export const response = z.strictObject({
   metric: z.enum(["sum", "mean"]).optional(),
   agent: z.enum(["fixed", "bedrock"]).optional(),
   tool: toolCall.optional(),
+  analysis: analysisPlan.optional(),
 }).refine(r => r.provider === "bedrock"
   ? r.version === 2 && r.choice === "analysis" && !!r.action && Object.keys(r).length === 4
   : r.action === undefined);

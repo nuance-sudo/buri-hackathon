@@ -11,6 +11,9 @@ export function conversationWebStack(app: App, env: NodeJS.ProcessEnv,
   const config = conversationConfig(env, true);
   const { account, region, origin, client, pool, end, model, secret, publicEvent } = config;
   const table = env.TRIAL_TABLE;
+  const analysis = env.STRANDS_ANALYSIS;
+  if (analysis !== undefined && (publicEvent || analysis !== "fixed"))
+    throw new Error("Strands is restricted to fixed private trials");
   if (!publicEvent && (!table || !/^ToyamaPulseConversation-Trial[A-Z0-9]+-[A-Za-z0-9]+$/.test(table))) {
     throw new Error("Use the existing ToyamaPulseConversation CounterTable");
   }
@@ -39,6 +42,7 @@ export function conversationWebStack(app: App, env: NodeJS.ProcessEnv,
     defaultEndpoint: { maxEnvironments: 2, rateLimit: 100 },
     environment: {
       WEB_ORIGIN: origin, CLIENT_ID: client, USER_POOL_ID: pool, TRIAL_TABLE: counters.tableName,
+      ...(analysis && { STRANDS_ANALYSIS: analysis }),
       ...config.review, MODEL_ID: model, SECRET_ARN: secret,
       ...(eventCounters ? { PUBLIC_EVENT: "burikaigi2027", EVENT_TRIAL_TABLE: eventCounters.tableName } : { TRIAL_END_MS: end }),
     },

@@ -645,3 +645,39 @@ test("station south weekday averages skip the Saturday on the map", { tag: "@ful
   }
   await page.screenshot({ path: info.outputPath("station-weekdays.png") });
 });
+
+test("only an analysis submission runs Strands and an invalid plan leaves the map usable", async ({ page }, info) => {
+  test.skip(process.env.VITE_STRANDS_ANALYSIS !== "fixed", "Synthetic Harness build only");
+  await openChat(page);
+  await send(page, "中央通りの13時台");
+  await send(page, "前週と比較");
+  const field = page.getByRole("textbox", { name: "メッセージ" });
+  const question = "なぜ増えた？";
+  const draft = conversationResponse(page, "preview", question);
+  await field.fill(question);
+  expect((await draft).request().postDataJSON().sample).toBeUndefined();
+  const pending = conversationResponse(page, "submit", question);
+  await field.press("Enter");
+  const plan = (await (await pending).json()).analysis;
+  expect(plan).toMatchObject({ version: "test", focus: "unknown" });
+  expect(plan.reads).toEqual(expect.arrayContaining(["week", "usual"]));
+  const answer = page.locator(".msg-turn").last().locator(".msg-answer");
+  await expect(answer).toContainText("100件から6/13の120件");
+  await expect(answer).toContainText("過去4週");
+  await expect(answer).toContainText("要因は特定できません");
+  await page.screenshot({ path: info.outputPath("strands-evidence.png") });
+  const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
+  await page.route("**/conversation", async route => {
+    if (route.request().postDataJSON().phase === "preview") return route.continue();
+    await route.fulfill({ json: { provider: "fixed", version: 2, purpose: "explain.result", need: "explain",
+      choice: "analysis", agent: "fixed", tool: { name: "comparePlaces", operation: "compare" },
+      analysis: { ...plan, version: "stale" } } });
+  });
+  await field.fill("なぜ先週より多かった？");
+  await field.press("Enter");
+  await expect(page.getByText(/回答を確認できませんでした/)).toBeVisible();
+  await expect(clock).toHaveValue("13");
+  await page.unroute("**/conversation");
+  await send(page, "14時のグラフ");
+  await expect(clock).toHaveValue("14");
+});

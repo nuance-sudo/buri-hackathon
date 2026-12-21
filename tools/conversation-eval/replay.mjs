@@ -1,6 +1,6 @@
 // Browser-independent adapter. Consume the same synthetic conditions, parser,
 // HTTP contract and read tools as the map. Never pass the expected label in.
-function fixture() {
+export function fixture() {
   const dates = ["2026-06-13", "2026-06-06", "2026-05-30", "2026-05-23", "2026-05-16"];
   const sites = Array.from({ length: 27 }, (_, i) => ({
     locationId: String(i + 1).padStart(2, "0"), areaId: i < 13 ? "1" : "2", displayName: "Synthetic " + (i + 1),
@@ -23,9 +23,9 @@ function fixture() {
     ...site, predictions: { latest: Array(24).fill(233.86) },
   })) }]]);
   return {
-    sites, days, measured: days, predictions, weatherByDate: new Map(), version: "synthetic-ja-1",
+    synthetic: true, access: [], sites, days, measured: days, predictions, weatherByDate: new Map(), version: "synthetic-ja-1",
     calendar: { today: latest, latest, observed: new Set(dates), predicted: new Set(predictions.keys()) },
-    async ensure() {}, async ensureMeasurements() {}, async ensureUsual() {},
+    async ensureAccess() {}, async ensurePrior() {}, async ensure() {}, async ensureMeasurements() {}, async ensureUsual() {},
   };
 }
 
@@ -84,7 +84,9 @@ function answer(engine, base, req) {
       const rate = output.table.head.at(-1) === "増減率";
       return result(rate ? "rate" : "difference", "comparisonCard", number(cell), rate ? "%" : engine.units(p));
     }
-    if (/断定できません/.test(output.title) && output.refs?.length) {
+    const qualified = req.analysis ? req.operation === "explain" && output.facts?.length &&
+      /特定できません|可能性があります/.test(output.advice) : /断定できません/.test(output.title);
+    if (qualified && output.refs?.length) {
       const count = /から[0-9]+\/[0-9]+の([0-9,]+件)/.exec(output.body);
       if (count) return result("explain", "evidence", number(count[1]), "件");
     }
@@ -111,7 +113,7 @@ function answer(engine, base, req) {
   return result(p.metric === "hour" ? "lookup" : p.metric, "summary", value, engine.units(p));
 }
 
-export async function replay(app, example, transport) {
+export async function replay(app, example, transport, analysis = false) {
   const { history, base: c, text } = example;
   const data = fixture();
   const place = id => data.sites.find(site => site.locationId === id);
@@ -132,7 +134,7 @@ export async function replay(app, example, transport) {
     sent = true;
     return Response.json(await transport(JSON.parse(init.body), init.signal));
   });
-  const resolved = await app.resolveTurn({ base, log, text, req, signal, phase: "submit" });
+  const resolved = await app.resolveTurn({ base, log, text, req, signal, phase: "submit", analysisData: analysis ? data : undefined });
   if (!resolved.issue) app.assertPlan(resolved.task, data.sites);
   return { answer: answer(engine, base, resolved), local: !sent, localPurpose: resolved.purpose };
 }

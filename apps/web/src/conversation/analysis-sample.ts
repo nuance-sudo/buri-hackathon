@@ -1,0 +1,37 @@
+import { analysisKind, sample } from "../../../../src/conversation/analysis.js";
+import type { Turn } from "../../../../src/conversation/contract.js";
+import { comparisonDates } from "../../../../src/passages/attributes.js";
+import { readTools, rangeMode, type Plan } from "./read-tools.js";
+import type { DemoData } from "./snapshot.js";
+
+// Use exactly the map's version-checked rows and attribute selection. No raw
+// camera records, coordinates or transit stop identifiers leave the browser.
+export async function projectAnalysis(data: DemoData, t: Turn, pl: Plan, signal: AbortSignal) {
+  const kind = analysisKind(t);
+  if (!kind || !data.synthetic) return;
+  const { exact } = readTools(data);
+  const dates = comparisonDates(pl.date);
+  const best = kind === "best";
+  const context = !best && !rangeMode(pl);
+  if (!best) await Promise.all([data.ensureUsual(pl.date, signal),
+    context && data.ensurePrior(pl.date, true, signal), context && data.ensureAccess(signal)]);
+  signal.throwIfAborted();
+  const rain = (date: string) => context ? data.weatherByDate.get(date)?.find(
+    row => row.hourJst === pl.hour && row.metricKey === "precipitation_mm")?.value ?? null : null;
+  return sample.parse({
+    version: data.version ?? "local-synthetic",
+    rain: rain(pl.date), priorRain: rain(dates[0]),
+    festival: !best && data.festival?.session.dateJst === pl.date &&
+      (context ? pl.hour >= 10 && pl.hour <= 15 : pl.from <= 15 && pl.to >= 10) &&
+      pl.places.some(site => site.locationId === "17"),
+    sites: pl.places.map(site => {
+      const stop = context && data.access.find(row => row.cameraLocationId === site.locationId && row.distanceRank === 1);
+      return {
+        id: site.locationId, current: best ? null : exact(pl, site),
+        previous: dates.map(date => best ? null : exact({ ...pl, date }, site)),
+        hourly: best ? Array.from({ length: pl.to - pl.from + 1 }, (_, i) => exact(pl, site, pl.from + i)) : [],
+        departures: stop ? data.days.get(pl.date)?.feed.byHour.get(pl.hour)?.get(stop.stopLocationId) ?? null : null,
+      };
+    }),
+  });
+}

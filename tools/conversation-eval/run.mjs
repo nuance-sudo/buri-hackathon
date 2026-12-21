@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { build } from "esbuild";
@@ -29,7 +30,7 @@ async function bundle(folder, name, contents, pinned = false) {
   }] : [];
   await build({
     stdin: { contents, resolveDir: process.cwd() }, plugins, bundle: true, format: "cjs", platform: "node",
-    external: ["@aws-sdk/*"], outfile, define: { "import.meta.env": "{}" }, logLevel: "silent",
+    external: ["@aws-sdk/*", "./harness.mjs"], outfile, define: { "import.meta.env": "{}" }, logLevel: "silent",
     ...(browser && { banner: { js: "let transport; const fetch = (...args) => transport(...args);" } }),
   });
   return createRequire(import.meta.url)(outfile);
@@ -48,14 +49,16 @@ const server = `
 async function run(dir, output) {
   const { values: args } = parseArgs({ options: {
     split: { type: "string", default: "calibration" }, live: { type: "boolean" },
+    analysis: { type: "boolean" },
     regression: { type: "boolean" }, threshold: { type: "string" }, freeze: { type: "boolean" }, lock: { type: "string" },
   } });
   const { split, live = false, freeze = false } = args;
-  if (args.regression && (live || freeze || args.lock)) throw Error("The v1 regression set is offline only");
+  if (args.regression && (args.analysis || live || freeze || args.lock)) throw Error("The v1 regression set is offline only");
   const threshold = Number(args.threshold ?? (live || freeze ? NaN : .8));
   if ((live && freeze) || !["calibration", "holdout"].includes(split) || !(threshold >= 0 && threshold <= 1))
     throw Error("Specify --split calibration|holdout and an explicit --threshold 0..1 for live or freeze");
   const current = await bundle(dir, "current", server + `
+    export { analysisHoldout } from "./tools/conversation-eval/analysis.ts";
     export * as dataset from "./tools/conversation-eval/cases.ts";
     export * as previous from "./tools/conversation-eval/cases-v1.ts";
     export * from "./tools/conversation-eval/score.ts";
@@ -64,25 +67,42 @@ async function run(dir, output) {
     export { purposeForTurn } from "./src/conversation/contract.ts";
   `);
   const { validate, score, digest, budget } = current;
-  const { version, examples } = args.regression ? current.previous : current.dataset;
+  const dataset = args.regression ? current.previous : current.dataset;
+  const version = args.analysis ? "kanburi-analysis-1" : dataset.version;
+  const examples = dataset.examples;
   const excluded = scenarios.flatMap(item => item.steps.map(step => step.text));
   if (!args.regression) excluded.push(...current.previous.examples.map(row => row.text));
   validate(examples, excluded);
-  const rows = examples.filter(row => row.split === split);
+  let rows = examples.filter(row => row.split === split);
   if (rows.length !== (split === "calibration" ? 50 : 100)) throw Error("dataset size mismatch");
-  const old = await bundle(dir, "original", server, true);
+  let harness;
+  if (args.analysis) {
+    validate(current.analysisHoldout, excluded.concat(examples.map(row => row.text)));
+    rows = split === "holdout" ? current.analysisHoldout :
+      examples.filter(row => row.split === "holdout" && row.category === "analysis");
+    if (rows.length !== (split === "calibration" ? 10 : 8)) throw Error("analysis dataset size mismatch");
+    const outfile = join(dir, "harness.mjs");
+    await build({ entryPoints: ["src/conversation/harness.mts"], outfile, platform: "node",
+      bundle: true, format: "esm", packages: "external" });
+    harness = await import(pathToFileURL(outfile));
+  }
+  const old = !args.analysis && await bundle(dir, "original", server, true);
   const front = await bundle(dir, "client", client);
-  const legacy = await bundle(dir, "client-v1", client, true);
+  const legacy = !args.analysis && await bundle(dir, "client-v1", client, true);
   const env = process.env;
   const nova = env.CONVERSATION_EVAL_MODEL ?? "amazon.nova-lite-v1:0";
   const prices = { decide: Number(env.DECIDE_MAX_JPY), review: Number(env.REVIEW_MAX_JPY), analyze: Number(env.ANALYZE_MAX_JPY) };
   const limit = Number(env.EVAL_MAX_JPY);
   const charged = live || freeze ? budget(limit, prices) : null;
   if (charged && prices.decide > limit) throw Error("Initial decision would exceed budget");
+  const bundles = args.analysis ? ["current.cjs", "client.cjs", "harness.mjs"]
+    : ["current.cjs", "original.cjs", "client.cjs", "client-v1.cjs"];
   const manifest = {
-    version, dataset: digest(examples), threshold, ids: rows.map(row => row.id), split,
-    current: git("rev-parse", "HEAD").trim(), original,
-    implementation: digest(["current.cjs", "original.cjs", "client.cjs", "client-v1.cjs"].map(name => readFileSync(join(dir, name), "utf8"))
+    version, dataset: digest(args.analysis ? rows : examples), threshold, ids: rows.map(row => row.id), split,
+    current: git("rev-parse", "HEAD").trim(),
+    ...(args.analysis ? { ergo: harness.ergoId, maxPasses: 3, maxReads: 6,
+      dependencies: digest(readFileSync("package-lock.json", "utf8")) } : { original }),
+    implementation: digest(bundles.map(name => readFileSync(join(dir, name), "utf8"))
       .concat(["run.mjs", "replay.mjs"].map(name => readFileSync("tools/conversation-eval/" + name, "utf8")))),
     decisions: current.decisionRequest({ version: 2 }).model, nova, region: "ap-northeast-1",
     budgetJPY: charged ? limit : 0, ...(charged && { maxJPYPerCall: prices }),
@@ -104,10 +124,12 @@ async function run(dir, output) {
   const lowConfidence = new Set(rows.flatMap((row, i) =>
     (args.regression ? row.id.endsWith("-5") : rows[i - 1]?.group === row.group && rows[i + 1]?.group !== row.group)
       ? [row.id] : []));
-  const observations = { A: [], B: [], C: [] };
+  const arms = args.analysis ? ["C", "novaHarness", "ergoHarness"] : ["A", "B", "C"];
+  const observations = Object.fromEntries(arms.map(arm => [arm, []]));
   let exhausted = false;
   for (const row of rows) {
-    for (const arm of ["A", "B", "C"]) {
+    for (const arm of arms) {
+      const multi = arm.endsWith("Harness");
       const start = performance.now(), before = charged?.usedJPY ?? 0;
       const result = { id: row.id, calls: { decide: 0, review: 0, analyze: 0 } };
       try {
@@ -135,7 +157,15 @@ async function run(dir, output) {
             if (live) result.calls[key]++;
             return (models ?? fixed)[key](...args);
           }]));
-          return backend.routeTurn(t, signal, adapter, { threshold, review: arm === "C", trace: trace => {
+          const analysis = !multi ? undefined : !live ? "fixed" : {
+            model: harness.trialModel(env.CONVERSATION_PROFILE, arm === "novaHarness" ? nova : harness.ergoId),
+            reserve: async () => {
+              if (!charged.reserve("analyze")) { exhausted = true; throw Error("budget"); }
+              result.calls.analyze++;
+            },
+          };
+          const deadline = args.analysis ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : signal;
+          const reply = await backend.routeTurn(t, deadline, adapter, { threshold, review: arm === "C" || multi, analysis, trace: trace => {
             result.fields = trace.first;
             result.first = trace.first?.purpose.choice;
             result.confidence = trace.first?.purpose.confidence;
@@ -144,7 +174,13 @@ async function run(dir, output) {
             result.operation = trace.finalOperation;
             if (!live) result.simulated = trace.calls;
           } });
-        });
+          if (args.analysis) result.toolCalls = reply.analysis?.reads.length ?? (reply.tool ? 1 : 0);
+          if (multi && reply.choice !== "clarify" && !reply.analysis) {
+            result.reason = "skippedAnalysis";
+            throw Error("Skipped analysis");
+          }
+          return reply;
+        }, multi);
         result.local = completed.local;
         result.answer = completed.answer;
         if (completed.local) result.final = completed.localPurpose;
@@ -160,9 +196,18 @@ async function run(dir, output) {
     if (exhausted) break;
   }
   const summaries = {};
-  for (const arm of ["A", "B", "C"]) {
+  for (const arm of arms) {
     const records = observations[arm];
     const report = score(arm, rows, records, threshold, live && !exhausted);
+    if (args.analysis) {
+      report.simulatedInferences = records.reduce((n, r) => n + (r.simulated?.analyze ?? 0), 0);
+      report.reads = records.reduce((n, r) => n + (r.toolCalls ?? 0), 0);
+      report.failureStages = {};
+      for (const r of records) if (report.failureIds.task?.includes(r.id)) {
+        const stage = r.answer ? "answer" : r.reason ?? "failed";
+        report.failureStages[stage] = (report.failureStages[stage] ?? 0) + 1;
+      }
+    }
     summaries[arm] = report;
     console.log(arm, "task", report.task.correct + "/" + report.task.total,
       live && report.initial ? "first " + report.initial.correct + "/" + report.initial.total : "", "skipped", report.skipped);
