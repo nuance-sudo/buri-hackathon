@@ -24,7 +24,7 @@
 
 [#129](https://github.com/nuance-sudo/buri-hackathon/issues/129) では地図で最初に見る 1 日分と、比較や提案で必要になる情報を分けた。通常日は 14 件から 7 件に減り、3D 街並みは並行取得する。[#130](https://github.com/nuance-sudo/buri-hackathon/issues/130) は同じ 7 件を 1 つの [API](../api-contract.md#会話地図の初期表示) で返す。切り戻せるよう、画面は 7 件取得を既定とし、[ビルド時に切り替える](../aws-preview.md)。AWS 配備と実環境での速度比較は未実施。
 
-[#131](https://github.com/nuance-sudo/buri-hackathon/issues/131) で [DuckDB のローカル比較](../duckdb-web-test.md)を追加した。同一接続を共有する場合は ZIP 展開の重複が減る一方、同時に来た問い合わせは SQL の順番待ちになる。分析 API は Event Functions を維持し、Web Functions への移行は保留する。
+[#131](https://github.com/nuance-sudo/buri-hackathon/issues/131) で [DuckDB のローカル比較](../duckdb-web-test.md)を追加した。同一接続を共有する場合は ZIP 展開の重複が減る一方、同時に来た問い合わせは SQL の順番待ちになる。分析 API は Web Functions に移行する方針とした。[東京の実測](../duckdb-web-test.md#2026-12-21-東京での実測)を踏まえ、同一配信版の初期応答の再利用を検討する。公開版は認証・ゲスト制限・版更新と切り戻しを確認してから切り替える。
 
 ### 2026-12-15 の判断
 
