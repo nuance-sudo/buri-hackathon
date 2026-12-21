@@ -45,6 +45,9 @@ export function conversationWebStack(app: App, env: NodeJS.ProcessEnv,
   });
   grantConversation(fn, counters.tableArn, config);
   if (eventCounters) {
+    fn.addToRolePolicy(new PolicyStatement({
+      actions: ["dynamodb:ConditionCheckItem"], resources: [counters.tableArn],
+    }));
     fn.addToRolePolicy(new PolicyStatement({ actions: ["dynamodb:UpdateItem"], resources: [eventCounters.tableArn] }));
     new CfnOutput(stack, "EventCounterTable", { value: eventCounters.tableName });
     new CfnOutput(stack, "CounterTable", { value: counters.tableName });

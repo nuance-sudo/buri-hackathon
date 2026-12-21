@@ -60,6 +60,11 @@ test("public mode uses an independent stack with daily TTL and dedicated event b
   assert.equal(vars.PUBLIC_EVENT, "burikaigi2027");
   assert.equal(vars.TRIAL_END_MS, undefined);
   assert.notDeepEqual(vars.TRIAL_TABLE, vars.EVENT_TRIAL_TABLE);
+  const policies = Object.values(template.findResources("AWS::IAM::Policy"));
+  const checks = policies.flatMap(p => p.Properties.PolicyDocument.Statement)
+    .filter(s => s.Action === "dynamodb:ConditionCheckItem");
+  assert.deepEqual(checks, [{ Action: "dynamodb:ConditionCheckItem", Effect: "Allow",
+    Resource: { "Fn::GetAtt": [vars.TRIAL_TABLE.Ref, "Arn"] } }]);
   assert.throws(() => conversationWebStack(new App(), { ...publicEnv, TRIAL_TABLE: env.TRIAL_TABLE }, dir), /dedicated counters/);
   assert.throws(() => conversationWebStack(new App(), { ...publicEnv, PUBLIC_EVENT: "unexpected" }, dir), /Invalid public event mode/);
 });
