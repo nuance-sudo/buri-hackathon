@@ -157,6 +157,26 @@ describe("selection patches reuse only compatible committed conditions", () => {
     expect(await app.route("このエリアで5%分の試食を用意", area, signal)).toMatchObject({ clarify: "place" });
   });
 
+  it("changes the aggregation for a proportion without repeating the interval", async () => {
+    const mean = await app.route("平均に直し、その5%でチラシ", range, signal);
+    expect(mean.task).toMatchObject({ metric: "mean", from: 12, to: 14 });
+    expect(app.computeReply(mean).proportion.rows[0].value).toBe(1);
+    const sum = await app.route("合計の5%でチラシ", mean.task, signal);
+    expect(sum.task).toMatchObject({ metric: "sum", from: 12, to: 14 });
+    expect(app.computeReply(sum).proportion.rows[0].value).toBe(2);
+  });
+
+  it.each(["20人に1人に試食を配る", "5%で試食を用意"])(
+    "asks for a site instead of using the hidden one after an area total (%s)", async question => {
+      const { task: area } = await app.route("富山駅エリアの17時台の合計", week, signal);
+      expect(area).toMatchObject({ areaIds: ["1"], hour: 17 });
+      expect(await app.route(question, area, signal)).toMatchObject({ clarify: "place", purpose: "derive.proportion" });
+      const explicit = await app.route("マルート前で" + question, area, signal);
+      expect(explicit).toMatchObject({ operation: "share", task: { places: [mall] } });
+      expect(explicit.task.areaIds).toBeUndefined();
+    },
+  );
+
   it("I24/25/26/27 checks the missing basis or unavailable attributes and uses only issued predictions", async () => {
     const noBasis = await app.route("何％増えた？", { ...filtered, age: null }, signal);
     expect(noBasis.clarify).toBe("rate");

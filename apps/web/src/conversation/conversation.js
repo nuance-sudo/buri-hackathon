@@ -13,6 +13,7 @@ import { observationWindow } from "./selection-state.js";
 
 export { observationWindow };
 
+const aggregateWords = /合計|総数|平均|累計/;
 export const asksEvent = q => /イベント|いべんと|催し|スゴ技|何かあった|グランドプラザ/.test(q);
 
 export function createConversation(data, pair, log) {
@@ -268,7 +269,7 @@ export function createConversation(data, pair, log) {
     const eventQuery = asksEvent(q);
     const zoom = /ズームアウト|縮小|引いて|遠く/.test(q) ? -1 : /ズームイン|拡大|寄って|近づ/.test(q) ? 1 : 0;
     const all = /全域|全地点を表示|地図全体|全体を見渡/.test(q);
-    const aggregate = /合計|総数|平均|累計/.test(q);
+    const aggregate = aggregateWords.test(q);
     const hourlyOnly = /時刻別|時間別|1時間ごと/.test(q);
     // At startup, a question about a date + place without a selected hour
     // refers to the observation day. An active investigation keeps its window.
@@ -492,7 +493,7 @@ export function createConversation(data, pair, log) {
       ...plan,
       places: located ? findPlaces(q).slice(0, 2) : plan.places.length === 1 ? plan.places : base.places,
       view: "chart",
-      metric: hasPeriod ? plan.metric : base.metric,
+      metric: hasPeriod || aggregateWords.test(q) ? plan.metric : base.metric,
     };
     const rate = isChangeRate(q);
     const previousSlots = base.slots;
@@ -500,7 +501,9 @@ export function createConversation(data, pair, log) {
       const purpose = "derive.proportion";
       if (share.kind === "invalid")
         return ask("試算する割合を0〜100％の範囲で1つ指定してください。", "factor", { purpose });
-      if (plan.areaIds)
+      // A ratio phrase may omit the sum words that carry an area forward, so
+      // also check the committed area. An explicit site always takes priority.
+      if (plan.areaIds || (base.areaIds && !located))
         return ask("割合を掛ける観測地点を1つ指定してください。", "place", { purpose });
       const slots = timeInput.kind === "pair" ? timeInput.slots : hasPeriod ? undefined : previousSlots;
       if (share.kind === "ambiguous" || rate)

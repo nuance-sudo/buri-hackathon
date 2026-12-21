@@ -71,6 +71,12 @@ export function evidence(t: Turn) {
         // A model can identify an open-ended request for explanation. It must
         // not turn explicit comparisons, arithmetic or time series into one.
         if (local === selected.purpose) return false;
+        // A topic such as 試食 can trigger the advice heuristic even when
+        // the user explicitly requests a time series for the selected site.
+        if (t.need === "explain" && selected.purpose === "read.series" &&
+            t.candidate.view === "chart" && t.candidate.metric === "hour" &&
+            !t.slots && !t.candidate.baseline && /推移|時系列|時間別|時刻別|グラフ/.test(t.text))
+          return false;
         if (selected.purpose === "explain.result" && ["map", "find", "filter", "when"].includes(t.candidate.view))
           return true;
         return t.need !== "direct" || local !== "read.value" ||

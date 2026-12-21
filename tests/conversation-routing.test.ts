@@ -50,6 +50,16 @@ it("C05 corrects contradictions before analysis, preserving the first decision f
   expect(s.analyze).toHaveBeenCalledWith(expect.objectContaining({ purpose: "compare.difference", slots: [12, 14] }), signal);
 });
 
+it("allows review to correct an advice guess only for an explicit time series", async () => {
+  const request: Turn = { ...sum, need: "explain", purpose: "explain.result",
+    candidate: { ...base, view: "chart" }, text: "マルート前の試食向きの時間帯の通過数の推移" };
+  const s = scenario(answer(0.5, "explain.result"), { purpose: "read.series" });
+  expect(await s.run(request)).toMatchObject({ choice: "chart", need: "direct", purpose: "read.series" });
+  expect(s.recorded().calls).toEqual(calls(1, 0));
+  expect(await s.run({ ...request, text: "試食に向いていますか？" })).toMatchObject({ choice: "clarify" });
+  expect(s.analyze).not.toHaveBeenCalled();
+});
+
 it.each(["time", "aggregation"] as const)("C06/C07 reviews only %s, preserving an explicit sum", async field => {
   const first: Answers = { purpose: { choice: "read.value", confidence: 0.99 },
     time: { choice: "range", confidence: 0.99 }, aggregation: { choice: "sum", confidence: 0.99 } };

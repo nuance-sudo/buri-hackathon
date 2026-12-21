@@ -101,6 +101,8 @@
 - 前週と普段の比較を切り替えた場合、未取得の実測だけを同じ配信版から読み込む。有効な0件も数える。欠測と、基準が0件で計算できない増減率は数値に置き換えない。
 - グラフで地点や時刻を選ぶと、地図と次の質問に反映する。表示中の時系列を「表にして」「グラフにして」と切り替えると、手元のデータをそのまま使う。過去の回答は当時の条件を表示する。
 
+合成データでの画面例では、[試食の配布率を10%に変えた結果](images/kanburi-proportion.png)、スマートフォンで[集計の終了時刻を補う操作](images/kanburi-end-hour-mobile.png)と[グラフで地点を選ぶ操作](images/kanburi-graph-mobile.png)を確認できる。
+
 [回答カード](../apps/web/src/conversation/AnswerCards.tsx) · [操作の画面テスト](../tools/loop/tests/conversation-actions.e2e.mjs)
 
 ## 意図の再判定と評価
