@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { createHash } from "node:crypto";
+import { DynamoDBClient, TransactWriteItemsCommand } from "@aws-sdk/client-dynamodb";
 import { EVENT_START_MS, EVENT_END_MS } from "../src/api/event-access.js";
 import { handler, reserve } from "../src/conversation/lambda.js";
 import { createModels } from "../src/conversation/models.js";
@@ -142,12 +143,83 @@ it("distinguishes user and global quota exhaustion before any model call", async
     name: "TransactionCanceledException", CancellationReasons: [{ Code: global }, { Code: user }],
   });
   const send = vi.mocked(DynamoDBClient.prototype.send);
-  send.mockRejectedValueOnce(exhausted("None", "ConditionalCheckFailed"));
+  const exhaustedWithCheck = (global: string, user: string, check: string) => Object.assign(new Error(), {
+    name: "TransactionCanceledException", CancellationReasons: [{ Code: global }, { Code: user }, { Code: check }],
+  });
+  send.mockRejectedValueOnce(exhausted("None", "ConditionalCheckFailed"))
+    .mockRejectedValueOnce(exhaustedWithCheck("None", "None", "ConditionalCheckFailed"));
   expect(await handler(member)).toMatchObject({ statusCode: 429, body: JSON.stringify({ code: "DAILY_USER_LIMIT" }) });
+  expect(send).toHaveBeenCalledTimes(2);
   expect(createModels).not.toHaveBeenCalled();
+  send.mockClear();
   send.mockRejectedValueOnce(exhausted("ConditionalCheckFailed", "None"));
   expect((await handler(member)).statusCode).toBe(410);
+  expect(send).toHaveBeenCalledTimes(1);
   expect(createModels).not.toHaveBeenCalled();
+  send.mockClear();
+  send.mockRejectedValueOnce(exhausted("None", "ConditionalCheckFailed"))
+    .mockRejectedValueOnce(exhaustedWithCheck("ConditionalCheckFailed", "None", "ConditionalCheckFailed"));
+  expect((await handler(member)).statusCode).toBe(410);
+  expect(createModels).not.toHaveBeenCalled();
+});
+it("lets only an administrator-exempted account continue past the personal cap", async () => {
+  enablePublic();
+  vi.spyOn(Date, "now").mockReturnValue(EVENT_START_MS - 1);
+  const cancelled = (...codes: string[]) => Object.assign(new Error(), {
+    name: "TransactionCanceledException", CancellationReasons: codes.map(Code => ({ Code })),
+  });
+  const send = vi.mocked(DynamoDBClient.prototype.send);
+  send.mockRejectedValueOnce(cancelled("None", "ConditionalCheckFailed"));
+  expect((await handler(member)).statusCode).toBe(200);
+  expect(send).toHaveBeenCalledTimes(3);
+  const transaction = (index: number) => {
+    const cmd = send.mock.calls[index][0];
+    if (!(cmd instanceof TransactWriteItemsCommand)) throw new Error("Expected a transaction");
+    return cmd.input.TransactItems!;
+  };
+  const first = transaction(0), retry = transaction(1);
+  expect(retry).toHaveLength(3);
+  expect(retry[0]).toEqual(first[0]);
+  expect(retry[1].Update?.Key).toEqual(first[1].Update?.Key);
+  expect(retry[1].Update?.ConditionExpression).toBeUndefined();
+  expect(retry[1].Update?.ExpressionAttributeValues).not.toHaveProperty(":limit");
+  expect(retry[1].Update?.UpdateExpression).toBe("SET expiresAt = :expiry ADD attempts :one");
+  const userKey = createHash("sha256").update("registered-user").digest("hex");
+  expect(retry[2].ConditionCheck).toEqual({
+    TableName: "daily-table", Key: { provider: { S: "quota-exempt#" + userKey } },
+    ConditionExpression: "#enabled = :enabled", ExpressionAttributeNames: { "#enabled": "enabled" },
+    ExpressionAttributeValues: { ":enabled": { BOOL: true } },
+  });
+  // Global cap errors and other failures never trigger the exemption retry.
+  send.mockClear();
+  send.mockRejectedValueOnce(cancelled("ConditionalCheckFailed", "ConditionalCheckFailed"));
+  expect((await handler(member)).statusCode).toBe(410);
+  send.mockRejectedValueOnce(cancelled("None", "TransactionConflict"));
+  expect((await handler(member)).statusCode).toBe(503);
+  send.mockRejectedValueOnce(new Error("down"));
+  expect((await handler(member)).statusCode).toBe(503);
+  expect(send).toHaveBeenCalledTimes(3);
+  // Retry failures: other cancellation and outage are 503.
+  send.mockClear();
+  send.mockRejectedValueOnce(cancelled("None", "ConditionalCheckFailed"))
+    .mockRejectedValueOnce(cancelled("None", "None", "TransactionConflict"));
+  expect((await handler(member)).statusCode).toBe(503);
+  send.mockRejectedValueOnce(cancelled("None", "ConditionalCheckFailed")).mockRejectedValueOnce(new Error("down"));
+  expect((await handler(member)).statusCode).toBe(503);
+  expect(send).toHaveBeenCalledTimes(4);
+  expect(createModels).toHaveBeenCalledTimes(1);
+});
+it("rechecks the deadline before the exemption retry", async () => {
+  enablePublic();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(EVENT_START_MS - 1);
+  const send = vi.mocked(DynamoDBClient.prototype.send);
+  send.mockImplementationOnce(async () => {
+    clock.mockReturnValue(EVENT_END_MS);
+    throw Object.assign(new Error(), { name: "TransactionCanceledException",
+      CancellationReasons: [{ Code: "None" }, { Code: "ConditionalCheckFailed" }] });
+  });
+  expect((await handler(member)).statusCode).toBe(410);
+  expect(send).toHaveBeenCalledTimes(1);
 });
 
 it("v2 counts a review and analysis separately but charges one daily submission", async () => {

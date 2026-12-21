@@ -47,6 +47,18 @@ function dailyUpdate(table: string, key: string, limit: number, end: number): Up
   };
 }
 
+function exemptDailyUpdate(table: string, key: string, end: number): Update {
+  // Same increment and TTL as dailyUpdate, without the per-user cap.
+  const { ConditionExpression: _condition, ...update } = dailyUpdate(table, key, 0, end);
+  const { ":limit": _limit, ...values } = update.ExpressionAttributeValues!;
+  return { ...update, ExpressionAttributeValues: values };
+}
+
+function cancelCode(error: unknown, index: number) {
+  if (!(error instanceof Error) || error.name !== "TransactionCanceledException") return undefined;
+  return (error as Error & { CancellationReasons?: { Code?: string }[] }).CancellationReasons?.[index]?.Code;
+}
+
 function checkDeadline(end: number, signal: AbortSignal) {
   signal.throwIfAborted();
   if (Date.now() >= end) throw new TrialEnded();
@@ -55,19 +67,36 @@ function checkDeadline(end: number, signal: AbortSignal) {
 async function reserveDailySubmit(table: string, day: string, subject: string, end: number, signal: AbortSignal) {
   const userKey = createHash("sha256").update(subject).digest("hex");
   checkDeadline(end, signal);
+  const globalKey = day + "#decisions";
+  const userItem = day + "#user#" + userKey;
   try {
     // The user and global decision counters advance together.
     await store.send(new TransactWriteItemsCommand({ TransactItems: [
-      { Update: dailyUpdate(table, day + "#decisions", limits.decisions, end) },
-      { Update: dailyUpdate(table, day + "#user#" + userKey, 30, end) },
+      { Update: dailyUpdate(table, globalKey, limits.decisions, end) },
+      { Update: dailyUpdate(table, userItem, 30, end) },
     ] }), { abortSignal: signal });
   } catch (error) {
-    if (error instanceof Error && error.name === "TransactionCanceledException") {
-      const reasons = (error as Error & { CancellationReasons?: { Code?: string }[] }).CancellationReasons;
-      if (reasons?.[0]?.Code === "ConditionalCheckFailed") throw new TrialEnded();
-      if (reasons?.[1]?.Code === "ConditionalCheckFailed") throw new DailyLimit();
+    if (cancelCode(error, 0) === "ConditionalCheckFailed") throw new TrialEnded();
+    if (cancelCode(error, 1) !== "ConditionalCheckFailed") throw error;
+    // Personal cap reached: retry once only for accounts an administrator exempted.
+    checkDeadline(end, signal);
+    try {
+      await store.send(new TransactWriteItemsCommand({ TransactItems: [
+        { Update: dailyUpdate(table, globalKey, limits.decisions, end) },
+        { Update: exemptDailyUpdate(table, userItem, end) },
+        { ConditionCheck: {
+          TableName: table,
+          Key: { provider: { S: "quota-exempt#" + userKey } },
+          ConditionExpression: "#enabled = :enabled",
+          ExpressionAttributeNames: { "#enabled": "enabled" },
+          ExpressionAttributeValues: { ":enabled": { BOOL: true } },
+        } },
+      ] }), { abortSignal: signal });
+    } catch (retry) {
+      if (cancelCode(retry, 0) === "ConditionalCheckFailed") throw new TrialEnded();
+      if (cancelCode(retry, 2) === "ConditionalCheckFailed") throw new DailyLimit();
+      throw retry;
     }
-    throw error;
   }
   checkDeadline(end, signal);
 }
