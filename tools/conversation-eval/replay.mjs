@@ -84,7 +84,7 @@ function answer(engine, base, req) {
       const rate = output.table.head.at(-1) === "増減率";
       return result(rate ? "rate" : "difference", "comparisonCard", number(cell), rate ? "%" : engine.units(p));
     }
-    const qualified = req.analysis ? req.operation === "explain" && output.facts?.length &&
+    const qualified = req.analysis ? req.operation === "explain" && output.body?.includes("差 ") &&
       /特定できません|可能性があります/.test(output.advice) : /断定できません/.test(output.title);
     if (qualified && output.refs?.length) {
       const count = /から[0-9]+\/[0-9]+の([0-9,]+件)/.exec(output.body);

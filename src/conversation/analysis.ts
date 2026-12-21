@@ -22,11 +22,12 @@ export const sample = z.strictObject({
 export type Sample = z.infer<typeof sample>;
 
 export const focus = z.enum(["unknown", "rain", "festival", "hourly"]);
+export const maxAnalysisReads = 10;
 const readName = z.enum(["week", "usual", "hourly", "surroundings"]);
 export type ReadName = z.infer<typeof readName>;
 export const analysisPlan = z.strictObject({
   version: sample.shape.version,
-  reads: z.array(readName).min(1).max(6),
+  reads: z.array(readName).min(1).max(maxAnalysisReads),
   focus,
 });
 export type AnalysisPlan = z.infer<typeof analysisPlan>;
@@ -44,22 +45,33 @@ export function analysisKind(t: Turn) {
     return "explain";
 }
 
+// Stable order also picks the same representative hour for tied counts in
+// the browser and the tools. Missing hours never compete with a measured zero.
+export function rankHours(from: number, sites: Pick<Sample["sites"][number], "id" | "hourly">[]) {
+  return sites.flatMap(({ id, hourly }) => hourly.flatMap((n, i) =>
+    n === null ? [] : [{ id, hour: from + i, count: n }])).sort((a, b) => b.count - a.count);
+}
+
 export function analysisReads(t: Turn, data: Sample) {
   const p = t.candidate;
   const kind = analysisKind(t);
   if (!kind || p.places.length !== data.sites.length || data.sites.some((site, i) =>
     site.id !== p.places[i] || site.hourly.length !== (kind === "best" ? p.to - p.from + 1 : 0)))
     throw Error("Mismatched analysis scope");
+  const ranked = rankHours(p.from, data.sites);
+  const top = ranked[0];
+  const comparison = kind === "best" ? data.sites.filter(site => site.id === top?.id) : data.sites;
   return {
-    week: () => data.sites.map(({ id, current, previous: [before] }) =>
-      ({ id, current, before, difference: compareValues(before, current).difference })),
-    usual: () => data.sites.map(({ id, previous }) => {
+    week: () => comparison.map(({ id, current, previous: [before] }) => {
+      const now = top?.count ?? current;
+      return { id, hour: top?.hour, current: now, before, difference: compareValues(before, now).difference };
+    }),
+    usual: () => comparison.map(({ id, previous }) => {
       const values = previous.filter(n => n !== null);
-      return { id, validDays: values.length, average: values.length ?
+      return { id, hour: top?.hour, validDays: values.length, average: values.length ?
         values.reduce((a, b) => a + b, 0) / values.length : null };
     }),
-    hourly: () => data.sites.flatMap(({ id, hourly }) => hourly.flatMap((n, i) =>
-      n === null ? [] : [{ id, hour: p.from + i, count: n }])).sort((a, b) => b.count - a.count),
+    hourly: () => ranked,
     surroundings: () => ({
       rain: data.rain, priorRain: data.priorRain, festival: data.festival,
       scheduledDepartures: data.sites.map(({ id, departures }) => ({ id, departures })),
@@ -73,8 +85,8 @@ export function verifyAnalysis(t: Turn, data: Sample, plan: AnalysisPlan) {
   const reads = analysisReads(t, data);
   const best = analysisKind(t) === "best";
   const has = (key: ReadName) => plan.reads.includes(key);
-  if (!plan.reads.length || plan.version !== data.version || best !== (plan.focus === "hourly") ||
-      (best ? plan.reads.some(k => k !== "hourly") : has("hourly") || !has("week") || !has("usual")) ||
+  if (plan.reads.length > maxAnalysisReads || plan.version !== data.version || best !== (plan.focus === "hourly") ||
+      (best ? !has("hourly") || has("surroundings") : has("hourly") || !has("week")) ||
       (!best && plan.focus !== "unknown" && (!has("surroundings") || !reads.week().some(r => r.difference))) ||
       (plan.focus === "festival" && !data.festival) ||
       (plan.focus === "rain" && (data.rain == null || data.priorRain == null || data.rain === data.priorRain)))

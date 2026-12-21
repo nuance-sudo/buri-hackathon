@@ -152,7 +152,9 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
       ? { ...req.task, view: "event" as const } : req.task;
     return { ...req, task, purpose, mode: "agent", operation: need, tool,
       provider: agent === "fixed" ? "Strands（固定応答）" : label + " · Strands",
-      analysis: { focus: reply.analysis.focus, week: reads.week(), usual: reads.usual(), hourly: reads.hourly(),
+      analysis: { focus: reply.analysis.focus, hourly: reads.hourly(),
+        week: reply.analysis.reads.includes("week") ? reads.week() : [],
+        usual: reply.analysis.reads.includes("usual") ? reads.usual() : [],
         context: reply.analysis.reads.includes("surroundings") ? reads.surroundings() : undefined } };
   }
   const selected = { ...req, purpose, provider: label + (agent ? agent === "bedrock" ? " · Bedrock" : " · 固定分析" : "") };

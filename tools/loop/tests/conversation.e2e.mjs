@@ -82,7 +82,12 @@ test("a draft leaves the map fixed, then time comparison and analysis use the sa
   await field.fill(best);
   await expectRoute(bestPreview);
   await expect(clock).toHaveValue("12");
-  await expect(await send(page, best, { name: "timeSeries", operation: "best" })).toContainText("13時台が最多の12件");
+  const recommendation = await send(page, best, { name: "timeSeries", operation: "best" });
+  await expect(recommendation).toContainText("13時台が最多の12件");
+  if (process.env.VITE_STRANDS_ANALYSIS === "fixed") {
+    await expect(recommendation).toContainText("候補と同じ地点・時刻の前週は12件");
+    await expect(recommendation).toContainText("過去4週の同じ曜日・時刻の平均は12件（有効1日）");
+  }
   const table = await send(page, "12時と13時を比較して", { name: "timeSeries", operation: "hours" });
   await expect(table).toContainText("+7件");
   const rate = await send(page, "何％増えた？", { name: "timeSeries", operation: "hours" });

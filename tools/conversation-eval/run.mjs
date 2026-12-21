@@ -100,7 +100,7 @@ async function run(dir, output) {
   const manifest = {
     version, dataset: digest(args.analysis ? rows : examples), threshold, ids: rows.map(row => row.id), split,
     current: git("rev-parse", "HEAD").trim(),
-    ...(args.analysis ? { ergo: harness.ergoId, maxPasses: 3, maxReads: 6,
+    ...(args.analysis ? { ergo: harness.ergoId, maxPasses: 3, maxReads: harness.maxAnalysisReads,
       dependencies: digest(readFileSync("package-lock.json", "utf8")) } : { original }),
     implementation: digest(bundles.map(name => readFileSync(join(dir, name), "utf8"))
       .concat(["run.mjs", "replay.mjs"].map(name => readFileSync("tools/conversation-eval/" + name, "utf8")))),

@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createConversation } from "../apps/web/src/conversation/conversation.js";
 import { turn, type Turn } from "../src/conversation/contract.js";
 import { routeTurn } from "../src/conversation/router.js";
-import { analysisKind, analysisReads, verifyAnalysis, type Sample } from "../src/conversation/analysis.js";
+import { analysisKind, analysisPlan, analysisReads, verifyAnalysis, type Sample } from "../src/conversation/analysis.js";
 import { fixedStream, runAnalysis, type Trial } from "../src/conversation/harness.mjs";
 import { examples } from "../tools/conversation-eval/cases.js";
 // @ts-expect-error The Node adapter is JavaScript.
@@ -63,7 +63,7 @@ it("uses separate agents, preserves the budget and stops at malformed or failed 
   await expect(run(() => fixedStream(["week"], ""), reserve)).rejects.toThrow();
   expect(reserve).toHaveBeenCalledTimes(3);
   await expect(run(() => fixedStream(["hourly"], ""))).rejects.toThrow();
-  await expect(run(() => fixedStream(Array(7).fill("week"), ""))).rejects.toThrow();
+
   await expect(run(() => fixedStream([], "unknown"))).rejects.toThrow();
   const failed = vi.fn(() => { throw Error("HTTP 424"); });
   await expect(run(failed)).rejects.toThrow();
@@ -131,4 +131,46 @@ it("never sends observations to a legacy provider or runs extra inference on can
     model: { getConfig: () => ({}), stream }, reserve: async () => controller.abort(),
   })).rejects.toThrow();
   expect(stream).not.toHaveBeenCalled();
+});
+
+
+it("allows ten reads across model turns but refuses an eleventh before execution", async () => {
+  const run = (count: number) => {
+    let step = 0;
+    return runAnalysis(why, data, AbortSignal.timeout(2000), () => {}, {
+      reserve: async () => {},
+      model: { getConfig: () => ({}), stream: () => {
+        step++;
+        return fixedStream(step === 1 ? Array(5).fill("week") :
+          step === 2 ? Array(count - 5).fill("usual") : [], "unknown");
+      } },
+    });
+  };
+  const plan = analysisPlan.parse(await run(10));
+  expect(plan.reads).toHaveLength(10);
+  await expect(run(11)).rejects.toThrow();
+  expect(analysisPlan.safeParse({ ...plan, reads: [...plan.reads, "week"] }).success).toBe(false);
+});
+
+it("accepts a weekly comparison alone but still requires support for any explanation", () => {
+  const valid = { version: data.version, reads: ["week" as const], focus: "unknown" as const };
+  expect(verifyAnalysis(why, data, valid).week()[0].difference).toBe(23);
+  expect(() => verifyAnalysis(why, data, { ...valid, reads: ["usual"] })).toThrow();
+  expect(() => verifyAnalysis(why, { ...data, festival: true }, { ...valid, focus: "festival" })).toThrow();
+});
+
+it("uses the selected stall's peak hour for optional comparisons, not the map clock", async () => {
+  const example = regression.find(row => row.id === "street-stall-1")!;
+  const result = await replay(app, example, async (body: unknown, signal: AbortSignal) => {
+    const t = turn.parse(body);
+    const reply = await routeTurn(t, signal, undefined, { analysis: "fixed" });
+    const plan = reply.analysis!;
+    const reads = verifyAnalysis(t, t.sample!, plan);
+    expect(reads.week()).toEqual([{ id: "20", hour: 13, current: 298, before: 253, difference: 45 }]);
+    expect(reads.usual()).toEqual([{ id: "20", hour: 13, validDays: 4, average: 253 }]);
+    expect(() => verifyAnalysis(t, t.sample!, { ...plan, reads: ["hourly"] })).not.toThrow();
+    expect(() => verifyAnalysis(t, t.sample!, { ...plan, reads: ["week"] })).toThrow();
+    return reply;
+  }, true);
+  expect(result.answer).toEqual(example.expected);
 });

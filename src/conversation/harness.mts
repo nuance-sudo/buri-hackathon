@@ -5,9 +5,10 @@ import { Model, ModelContentBlockDeltaEvent, ModelContentBlockStartEvent, ModelC
 import { fromIni } from "@aws-sdk/credential-provider-ini";
 import { BedrockModel } from "@strands-agents/sdk/models/bedrock";
 import { z } from "zod";
-import { analysisKind, analysisReads, focus, verifyAnalysis, type AnalysisPlan, type ReadName, type Sample } from "./analysis.js";
+import { analysisKind, analysisReads, focus, maxAnalysisReads, verifyAnalysis, type AnalysisPlan, type ReadName, type Sample } from "./analysis.js";
 import type { Turn } from "./contract.js";
 
+export { maxAnalysisReads };
 export const ergoId = "global.amazon.ergo-1.0";
 export function trialModel(profile: string, modelId: string) {
   if (!profile || profile === "default" || ![ergoId, "amazon.nova-lite-v1:0", "amazon.nova-micro-v1:0"].includes(modelId))
@@ -49,7 +50,7 @@ export async function runAnalysis(t: Turn, data: Sample, signal: AbortSignal, on
   signal.throwIfAborted();
   const functions = analysisReads(t, data);
   const best = analysisKind(t) === "best";
-  const allowed: ReadName[] = best ? ["hourly"] : ["week", "usual", "surroundings"];
+  const allowed: ReadName[] = best ? ["hourly", "week", "usual"] : ["week", "usual", "surroundings"];
   const reads: ReadName[] = [];
   let calls = 0, requested = 0;
   class BoundedModel extends Model {
@@ -66,7 +67,7 @@ export async function runAnalysis(t: Turn, data: Sample, signal: AbortSignal, on
       for await (const event of events) {
         signal.throwIfAborted();
         if (event.type === "modelContentBlockStartEvent" && event.start?.type === "toolUseStart" &&
-            (++requested > 6 || !allowed.some(name => name === event.start?.name)))
+            (++requested > maxAnalysisReads || !allowed.some(name => name === event.start?.name)))
           throw Error("Invalid analysis tool");
         yield event;
       }
@@ -80,14 +81,14 @@ export async function runAnalysis(t: Turn, data: Sample, signal: AbortSignal, on
       name, description: description[name], inputSchema: z.strictObject({}),
       callback: () => {
         signal.throwIfAborted();
-        if (reads.length >= 6) throw Error("Analysis read limit");
+        if (reads.length >= maxAnalysisReads) throw Error("Analysis read limit");
         reads.push(name);
         return functions[name]();
       },
     })),
     systemPrompt: best
-      ? "出店・下見の候補を調べます。hourly を呼び、最終出力は hourly の1語のみ。"
-      : "通過数の増減を調べます。week と usual を必ず呼び、必要なら surroundings も呼びます。" +
+      ? "出店・下見の候補を hourly で調べます。必要に応じて候補と同じ地点・時間の前週は week、過去4週の同曜日は usual で確認できます。最終出力は hourly の1語のみ。"
+      : "通過数の増減を調べます。week で前週と比較し、必要に応じて usual や surroundings で掘り下げます。" +
         "原因は断定できません。追加確認すべき要因を1語で返してください。近隣の催しがあれば festival、" +
         "降水量に差があれば rain、根拠がない場合や通過数に差がない場合は unknown。説明文や数値は禁止。",
   });

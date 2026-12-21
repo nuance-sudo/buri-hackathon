@@ -592,10 +592,18 @@ export function createConversation(data, pair, log) {
       const top = choices[0],
         ties = choices.filter((x) => x.n === top.n);
       refs.push(span(pl) + "の地点ごとの1時間値を比較。欠測は除外。");
+      const facts = [];
+      const prior = req.analysis?.week[0];
+      const usual = req.analysis?.usual[0];
+      if (prior) facts.push("候補と同じ地点・時刻の前週は" +
+        (prior.before == null ? "欠測" : num(prior.before)) + "です。");
+      if (usual) facts.push("過去4週の同じ曜日・時刻の平均は" +
+        (usual.validDays ? num(Math.round(usual.average * 10) / 10) + "（有効" + usual.validDays + "日）" : "算出不可") + "です。");
       return {
         ...meta,
         focus: ties.length === 1 ? top.p : null,
         mapState: { ...pl, hour: top.hour },
+        ...(facts.length && { facts }),
         label: "出店候補の比較",
         title: name(top.p) + "の" + top.hour + "時台が最多の" + num(top.n),
         body:
@@ -930,7 +938,7 @@ export function createConversation(data, pair, log) {
       const amount = n => n == null ? "欠測" : fmt(Math.round(n * 10) / 10) + units(pl);
       const facts = usual.map(({ id, average, validDays }) => name(byId(id)) +
         "の過去4週の同曜日平均は" + (validDays ? amount(average) + "（有効" + validDays + "日）" : "算出不可") + "。");
-      const refs = ["富山市 AIカメラ人流データ ・ " + ageName(pl) + " ・ " + timeLabel(pl) + " ・ 前週と過去4週の同曜日"];
+      const refs = ["富山市 AIカメラ人流データ ・ " + ageName(pl) + " ・ " + timeLabel(pl) + (usual.length ? " ・ 前週と過去4週の同曜日" : " ・ 前週")];
       if (context?.rain != null && context.priorRain != null) {
         facts.push("同時刻の降水量は前週" + context.priorRain + "mm、当日" + context.rain + "mm。");
         refs.push("気象観測（時間別降水量）");
@@ -948,7 +956,7 @@ export function createConversation(data, pair, log) {
         : focus === "rain" ? "雨の違いが影響した可能性があります。降水量が近い同曜日も確認してください。"
         : "要因は特定できません。周辺施設の営業状況や当日の行事を確認してください。";
       return {
-        title: "前週と過去4週の同じ曜日で比較",
+        title: usual.length ? "前週と過去4週の同じ曜日で比較" : "前週との比較",
         body: week.map(({ id, before, current, difference }) => name(byId(id)) + "は" +
           (difference == null ? day(priorDate(pl)) + "が" + amount(before) + "、" + day(pl.date) + "が" + amount(current) + "で比較できません。"
             : day(priorDate(pl)) + "の" + amount(before) + "から" + day(pl.date) + "の" + amount(current) +
