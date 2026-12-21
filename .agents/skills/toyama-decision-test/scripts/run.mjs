@@ -195,7 +195,7 @@ try {
         id: group.id + "-" + (i+1), expectedRoute: step.choice ?? "local",
         expectedOperation: step.operation, calls: [], passed: false,
       };
-      current = { ...step, id: result.id, group: group.id, result, history: history.slice(-2) };
+      current = { ...step, id: result.id, group: group.id, result, history: history.slice() };
       report.steps.push(result);
       await interact(step, history, "preview");
       await interact(step, history, "submit");

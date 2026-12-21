@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { z } from "zod";
-import { decision, expectedTool, purposeForTurn, reconcile, resolvePurpose, toolCall, turn } from "./contract.js";
+import { decision, expectedTool, maxTurnBytes, purposeForTurn, reconcile, resolution, resolvePurpose, toolCall, turn } from "./contract.js";
 import type { response, Turn } from "./contract.js";
 import { intent, interpret } from "./interpret.js";
 import { decisionAnswers, parseReview, reviewFields, type Field, type Trace } from "./review.js";
@@ -8,6 +8,7 @@ export type { Trace } from "./review.js";
 
 export interface Models {
   decide(input: Turn, signal: AbortSignal): Promise<unknown>;
+  resolve?(input: Turn, signal: AbortSignal): Promise<unknown>;
   review?(input: Turn, signal: AbortSignal, fields: readonly Field[]): Promise<unknown>;
   analyze(input: Turn, signal: AbortSignal): Promise<unknown>;
 }
@@ -35,8 +36,8 @@ async function chooseV2(t: Turn, signal: AbortSignal, models: Models | undefined
     return { version: 2, provider, choice: fixedChoice(selected), purpose: selected.purpose, need: selected.need } satisfies Reply;
   }
 
-  // An uncalibrated deployment may still ask for confirmation, but must not
-  // start spending a second inference budget without an explicit setting.
+  // A missing threshold disables review. Only clients offering validated
+  // fallback options can ask Bedrock to resolve the outstanding question.
   const configured = process.env.CONVERSATION_REVIEW_THRESHOLD?.trim();
   const threshold = options.threshold ?? (configured ? Number(configured) : 0.8);
   if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1) throw new Error("Invalid threshold");
@@ -81,7 +82,24 @@ export async function routeTurn(t: Turn, signal: AbortSignal, models?: Models, o
     signal.throwIfAborted();
     let reply: Reply;
     if (t.version === 2) {
-      reply = await chooseV2(t, signal, models, options, trace);
+      const resolve = models?.resolve;
+      const direct = t.phase === "submit" && t.need === "clarify" && t.options && resolve;
+      const picked = direct ? undefined : await chooseV2(t, signal, models, options, trace);
+      if (t.phase === "submit" && t.options && resolve &&
+          (!picked || (picked.choice === "clarify" && trace.reason !== "missingSlot"))) {
+        signal.throwIfAborted();
+        trace.reason = "invalidResolution";
+        trace.calls.review++;
+        const action = resolution.parse(await resolve(t, signal));
+        signal.throwIfAborted();
+        if (!t.options.includes(action)) throw new Error("Unexpected resolution");
+        trace.reason = "resolve";
+        trace.finalView = action === "candidate" ? t.candidate.view : "analysis";
+        trace.finalOperation = action;
+        return { version: 2, provider: "bedrock", choice: "analysis", action };
+      }
+      if (!picked) throw new Error("Missing decision");
+      reply = picked;
       trace.finalPurpose = reply.purpose;
       t = resolvePurpose(t, reply.purpose!);
     } else if (models) {
@@ -119,7 +137,7 @@ export async function routeTurn(t: Turn, signal: AbortSignal, models?: Models, o
   } catch (error) {
     if (error instanceof CallLimit) {
       const stage = trace.calls.analyze ? "analyze" : trace.calls.review ? "review" : "decide";
-      trace.calls[stage] = 0;
+      trace.calls[stage]--;
       trace.reason = "noBudget";
     }
     throw error;
@@ -143,7 +161,7 @@ export async function conversationRequest(req: IncomingMessage, res: ServerRespo
     let size = 0;
     for await (const chunk of req) {
       size += chunk.length;
-      if (size > 16384) return reply(413);
+      if (size > maxTurnBytes) return reply(413);
       chunks.push(chunk);
     }
     const parsed = turn.safeParse(JSON.parse(Buffer.concat(chunks).toString()));

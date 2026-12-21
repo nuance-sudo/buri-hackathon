@@ -8,6 +8,7 @@ import { ProportionCard, ClarificationCard, CompareControls, SeriesTable } from 
 import { presentationFor } from "./presentation.js";
 import { acceptsReply, initialSelection, selectDay, selectHour, selectSite } from "./selection-state.js";
 import { asksEvent, createConversation } from "./conversation.js";
+import { applyAutomatic } from "./automatic.js";
 import { assertPlan, resolveTurn } from "./decision.js";
 
 const PREVIEW_DEBOUNCE_MS = 220;
@@ -247,8 +248,13 @@ export function ConversationPanel({
     await runLatest(phase, async signal => {
       const req = await route(text, committed, signal);
       signal.throwIfAborted();
-      const resolved = await resolveTurn({ auth, text, base: committed, log, req, phase, signal });
+      let resolved = await resolveTurn({ auth, text, base: committed, log, req, phase, signal });
       signal.throwIfAborted();
+      if (resolved.action) {
+        const next = await applyAutomatic(req, resolved.action, committed, signal, { route, resolveChoiceRequest });
+        signal.throwIfAborted();
+        resolved = { ...next, provider: resolved.provider };
+      }
       if (!resolved.issue) {
         assertPlan(resolved.task, sites);
         await loadForAnswer(resolved, phase, signal);
@@ -1086,10 +1092,11 @@ export function ConversationPanel({
           "div",
           { className: "msg-meta" },
           h("i", { "aria-hidden": "true" }),
-          item.issue ? "確認" : answer.label || (agent ? "分析・提案" : panelTitle(pl)),
+          item.issue === "unavailable" ? "集計対象外" : item.issue ? "確認" : answer.label || (agent ? "分析・提案" : panelTitle(pl)),
         ),
         !item.issue && pl.view !== "map" && h("div", { className: "msg-condition" },
           answer.condition || condition(pl) + (includeSites ? " ・ " + siteNames(pl) : "")),
+        !item.issue && item.request?.assumption && h("p", { className: "msg-assumption" }, item.request.assumption),
         answer.title && h("h3", null, answer.title),
         current && answer.proportion
           ? h(ProportionCard, { result: answer.proportion, onChange: ratio => adjustRatio(item, ratio) })

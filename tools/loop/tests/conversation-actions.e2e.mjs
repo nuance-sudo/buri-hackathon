@@ -308,3 +308,31 @@ test.describe("mobile controls", () => {
     }
   });
 });
+
+test("submitted questions can resolve a missing time or a review conflict without a second submit", async ({ page }, info) => {
+  await open(page);
+  await send(page, "マルート前の13時の30代は？");
+  const submissions = [];
+  await page.route(origin + "/conversation", async route => {
+    const input = route.request().postDataJSON();
+    if (input.phase !== "submit") return route.continue();
+    submissions.push(input);
+    const action = ["h14", "candidate", "unavailable"][submissions.length - 1];
+    await route.fulfill({ json: { provider: "bedrock", version: 2, choice: "analysis", action } });
+  });
+  const result = await send(page, "12時から合計で");
+  expect(submissions[0].hint).toBe("end");
+  expect(submissions[0].options).toContain("h14");
+  await expect(result.locator(".msg-assumption")).toContainText("14");
+  await expect(result).toContainText("25件");
+  await expect(page.locator('[data-kind="clarification"]')).toHaveCount(0);
+  await expect(clock(page)).toHaveValue("12");
+  await page.screenshot({ path: info.outputPath("automatic-hour.png") });
+  await send(page, "マルート前の13時の30代は？");
+  expect(submissions[1].hint).toBe("candidate");
+  await expect(clock(page)).toHaveValue("13");
+  await expect(latest(page).locator(".msg-assumption")).toBeVisible();
+  await expect(await send(page, "夕方は？")).toContainText("この条件では集計できません");
+  await expect(clock(page)).toHaveValue("13");
+  expect(submissions).toHaveLength(3);
+});

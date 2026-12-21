@@ -226,3 +226,50 @@ it("keeps the hourly average when only the interval changes, regardless of a mod
   expect(result.metric).toBeUndefined();
   expect(s.recorded()).toMatchObject({ finalOperation: "mean", calls: calls(0, 0) });
 });
+
+const incomplete: Turn = { ...sum, need: "clarify", text: "12時から合計で", hint: "end",
+  options: ["h13", "h14", "unavailable"] };
+it("sends only a submitted clarification with bounded options straight to Bedrock", async () => {
+  const s = scenario(answer(0.9));
+  const resolve = vi.fn(async () => "h14");
+  const result = await s.run(turn.parse(incomplete), { ...s.models, resolve });
+  expect(response.parse(result)).toEqual({ version: 2, provider: "bedrock", choice: "analysis", action: "h14" });
+  expect(s.recorded()).toMatchObject({ reason: "resolve", calls: { decide: 0, review: 1, analyze: 0 } });
+  expect(s.models.decide).not.toHaveBeenCalled();
+  expect(s.models.analyze).not.toHaveBeenCalled();
+  expect(resolve).toHaveBeenCalledOnce();
+  expect(response.safeParse({ ...result, tool }).success).toBe(false);
+  expect(response.safeParse({ ...result, provider: "decisions" }).success).toBe(false);
+  expect((await routeTurn(incomplete, signal)).choice).toBe("clarify");
+  for (const change of [{ version: undefined }, { phase: "preview" }, { need: "direct" }, { hint: undefined },
+    { options: ["h24", "unavailable"] }, { options: ["h12", "h12", "unavailable"] },
+    { options: ["h12", "h14"] }, { options: ["candidate", "unavailable"] }])
+    expect(turn.safeParse({ ...incomplete, ...change }).success).toBe(false);
+});
+it("only uses a second, constrained Bedrock call when review still conflicts with a complete candidate", async () => {
+  const request = turn.parse({ ...pair, hint: "candidate", options: ["candidate", "unavailable"] });
+  const resolve = vi.fn(async () => "candidate");
+  const normal = scenario(answer(0.99));
+  expect(await normal.run(request, { ...normal.models, resolve })).toMatchObject({ tool });
+  expect(resolve).not.toHaveBeenCalled();
+  const mismatch = scenario(answer(0.2), { purpose: "read.value" });
+  expect(await mismatch.run(request, { ...mismatch.models, resolve })).toMatchObject({ action: "candidate" });
+  expect(mismatch.recorded().calls).toEqual(calls(2, 0));
+  expect(resolve).toHaveBeenCalledOnce();
+  expect(mismatch.models.analyze).not.toHaveBeenCalled();
+  expect(await routeTurn(request, signal, { ...mismatch.models, resolve }, { review: false }))
+    .toMatchObject({ action: "candidate" });
+  expect(resolve).toHaveBeenCalledTimes(2);
+  expect(await routeTurn({ ...request, text: "12時から" }, signal, { ...mismatch.models, resolve }))
+    .toMatchObject({ choice: "clarify" });
+  expect(resolve).toHaveBeenCalledTimes(2);
+});
+it("does not retry or execute invalid or cancelled resolutions", async () => {
+  const s = scenario(answer(0.5));
+  await expect(s.run(incomplete, { ...s.models, resolve: async () => "h15" })).rejects.toThrow();
+  const controller = new AbortController();
+  await expect(routeTurn(incomplete, controller.signal, { ...s.models,
+    resolve: async () => { controller.abort(); return "h14"; } })).rejects.toMatchObject({ name: "AbortError" });
+  expect(s.models.decide).not.toHaveBeenCalled();
+  expect(s.models.analyze).not.toHaveBeenCalled();
+});
