@@ -21,7 +21,7 @@
 | `GET /location-tram-access` | `cameraLocationId` は非空文字列。 `maxDistanceMeters` は 0 以上の有限数。いずれも任意 | `AnalyticsResult<TramAccess>` |
 | `GET /transit-network` | 指定なし | `AnalyticsResult<TramNetwork>` |
 
-必須と記した項目以外は省略できます。 `dateFrom` と `dateTo` の両方がある場合は `dateFrom <= dateTo` が必要です。 `coreHoursOnly=true` は 05〜23 時の中核時間に絞ります。省略時は人流の実測で全時間帯、曜日別プロファイルで中核時間を返します。明示的な `false` は両経路とも全時間帯です。未知キーと同一キーの複数指定は 400 です。Lambda は API Gateway v2 の `rawQueryString` を使い、重複を検出します。 [API Gateway のペイロード仕様](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-lambda.html)
+必須と記した項目以外は省略できます。 `dateFrom` と `dateTo` の両方がある場合は `dateFrom <= dateTo` が必要です。 `coreHoursOnly=true` は 05〜23 時の中核時間に絞ります。省略時は人流の実測で全時間帯、曜日別プロファイルで中核時間を返します。明示的な `false` は両経路とも全時間帯です。未知キーと同一キーの複数指定は 400 です。合成版の Lambda は API Gateway v2 の `rawQueryString` を使い、重複を検出します。 [API Gateway のペイロード仕様](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-lambda.html)
 
 `AnalyticsResult<T>` は `{ timezone, crs, dataClassification, provenance, notes, items }` です。地点は地点 ID 順、人流は地点 ID・JST 日付・時順です。該当なしは 200 と `items: []` を返します。観測値は `passingCount` に入り、未計測は `null`、計測されたゼロは `0` です。品質フラグ、データ区分、出典、注記も保持します。 `sourceMode` は `local-duckdb`、`local-delivery`、`s3` のいずれかです。 [レスポンス型](../src/contracts/models.ts)
 
@@ -34,7 +34,7 @@
 - 電車アクセスは `gold_location_tram_access` をカメラ地点 ID・距離順位順で返し、上限指定時は等号を含みます。距離は参照座標間の Haversine 直線距離で、徒歩目安は 80 m/分換算です。実際の道路経路・所要時間とは区別します。
 - 路線ネットワークの電停 ID は `GET /locations?locationType=tram_stop` と対応します。共用軌道の区間と本数参照電停、系統形状と配色、代表電停を返します。路線形状を搭載していない版は 200 と `items: []`、未搭載注記を返します。
 
-応答には `Content-Type: application/json; charset=utf-8`、`Cache-Control: no-store`、`X-Content-Type-Options: nosniff` を付けます。共通 12 経路の成功時は `X-Snapshot-Version` を返します。 `ALLOWED_ORIGIN` を設定すると、その値を `Access-Control-Allow-Origin` に使い、`X-Snapshot-Version` をブラウザーから参照可能にします。認証なしの UI は単純 GET を使います。共通ルーターで既知の経路に対する `OPTIONS` は 405 です。東京のチーム限定プレビューではブラウザーがアクセストークンを付け、API Gateway が CORS の事前リクエストに応答します。
+応答には `Content-Type: application/json; charset=utf-8`、`Cache-Control: no-store`、`X-Content-Type-Options: nosniff` を付けます。共通 12 経路の成功時は `X-Snapshot-Version` を返します。 `ALLOWED_ORIGIN` を設定すると、その値を `Access-Control-Allow-Origin` に使い、`X-Snapshot-Version` をブラウザーから参照可能にします。認証なしの UI は単純 GET を使います。共通ルーターで既知の経路に対する `OPTIONS` は 405 です。[一般公開版の Web Function](../src/api/map-web.ts) はルーターの前で Origin を検証し、許可した GET の事前リクエストには 204 を返します。通常経路ではアクセストークンが必要です。ゲスト入口の状態は `GET /event/status` で取得できます。
 
 | HTTP | `error.code` | 条件 |
 | --- | --- | --- |
@@ -52,7 +52,7 @@
 `GET /forecast` はクエリを受け付けず、[ForecastResponse](../src/contracts/forecast.ts) の `{ days: [...] }` を返します。各日には対象日 `day`、基準モデル `primary`、各モデルの版と時刻 `models`、地点別の予測と実測 `sites` が入ります。各地点の `observations` が `null` なら実測未着、24 時間の配列内の `null` はその時台の欠測、`0` は観測されたゼロです。
 
 - [ローカル](loop-harness.md#人流と路面電車の地図で予測を見る)では起動時の `--forecast-root` を読みます。未指定なら `{ days: [] }` を返し、この経路には版ヘッダーを付けません。
-- [東京の実測版](aws-preview.md#実測版への切り替え)では非公開 S3 の固定 ZIP に収録した予測を返し、成功時は `X-Snapshot-Version` で版を示します。通常の全 14 経路で Cognito のアクセストークンと読み取りスコープが必要です。合成版の HTTP API は共通 12 経路だけを公開します。
+- [一般公開版](aws-preview.md#毎朝の人流更新)では非公開 S3 の日次 ZIP（初回に日次版を読めない場合は固定 ZIP） に収録した予測を返し、成功時は `X-Snapshot-Version` で版を示します。通常の全 14 経路で Cognito のアクセストークンと読み取りスコープが必要です。合成版の HTTP API は共通 12 経路だけを公開します。
 - [12 月 6〜13 日の過去検証](aws-preview.md#12-月-613-日の過去検証)では `recalculated: true`、`publishedAs: "backtest"` を返します。`models[].issuedAt` は再計算時刻です。前日発行の実績と分けて集計します。
 
 ### 会話地図の初期表示
@@ -77,7 +77,7 @@
 
 日別一覧の `x-snapshot-version` を基準に、画面を表示中は 5 分ごととタブの再表示時に `/health` で版を確認します。変更時には一覧を読み直し、古い月のキャッシュを破棄して表示に必要な月を再取得します。認証状態の変更時にも破棄します。通常地図をチーム向けに配備した際は、予測、明細、曜日別集計、気象、電停の時刻表も版を照合しました。日次 ZIP の確認時刻は Lambda の実行環境ごとに最大 60 秒ずれるため、不一致の応答は表示せず、65 秒後に再取得します。「人流を再取得」で待たずに再試行できます。
 
-配備する場合は先に API を更新し、ログイン済みの読み取り権限で月指定の 200 と版ヘッダー、通常の明細制限を確認してから画面を更新します。切り戻しは画面を先に戻します。API Gateway の経路、Cognito の設定、S3 の固定 ZIP と日次 ZIP の形式は変わりません。初回の ZIP 全体の取得と展開は従来通りで、DuckDB が指定月の必要な列を抽出します。
+配備する場合は先に API を更新し、ログイン済みの読み取り権限で月指定の 200 と版ヘッダー、通常の明細制限を確認してから画面を更新します。切り戻しは画面を先に戻します。Cognito の設定、S3 の固定 ZIP と日次 ZIP の形式は変わりません。初回の ZIP 全体の取得と展開は従来通りで、DuckDB が指定月の必要な列を抽出します。
 
 ### 東京の実測版の取得範囲
 
@@ -140,4 +140,4 @@ make verify-emulator
 make logs-emulator
 ```
 
-Stage 2 は本体の `ToyamaPulseApiStack` を Emulator 内に配備し、未投入 503、v1 の正常系・異常系、v2 の地点名・メッシュ値・版ヘッダーを確認します。v1・v2 ともに TRAM 3 経路、有効期間外の `null`、距離上限、400・405 を検証します。標準 AWS 向けの synth では、ルートで `npm run build` と `npm run build:lambda` を実行してから、`infra/cdk` の `npm run build` と `npm run synth` を実行します。標準配備は `cdk deploy` のアセット方式を使います。Node.js 24 に更新し、[東京のチーム限定プレビュー](aws-preview.md)で合成版から実測版に切り替えました。実測版では認証必須の `GET /forecast` を追加し、人流・気象の取得期間を制限します。[対象期間と切り替え](aws-preview.md#実測版への切り替え) を参照してください。[合成 12 経路の比較](web-functions.md)を終え、実測版では API Gateway と通常の Lambda を継続しています。 [Amplify の配備と認証](aws-preview.md) · [Stage 2 検証](loop-harness.md#stage-2-を手元で再現する) · [実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
+Stage 2 は本体の `ToyamaPulseApiStack` を Emulator 内に配備し、未投入 503、v1 の正常系・異常系、v2 の地点名・メッシュ値・版ヘッダーを確認します。v1・v2 ともに TRAM 3 経路、有効期間外の `null`、距離上限、400・405 を検証します。合成版の構成と東京の公開版では配備方法が異なります。公開版は [Web Functions の再配備](aws-preview.md#自動更新を維持した再配備) と [認証とゲスト制限](adr/0009-public-access.md) を参照してください。 [Stage 2 検証](loop-harness.md#stage-2-を手元で再現する) · [実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)

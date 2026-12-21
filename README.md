@@ -14,9 +14,13 @@
 
 *富山市 AI カメラ人流データと © OpenStreetMap contributors の建物・道路を加工。歩行者と車両の動きは通過数と予定ダイヤに基づくシミュレーションです。建物の高さには推定を含みます。[3D 表示の仕組み](docs/pulse-buildings.md)*
 
+## 一般公開版を試す
+
+[一般公開版](https://preview.d3a2i9bda9s18u.amplifyapp.com/) はメールアドレスで登録してログインします。通常日の AI への質問は 1 人 1 日 30 回までです。2027 年 1 月 9 日（日本時間）はゲストでも利用できます。[利用条件と全体の上限](docs/adr/0009-public-access.md) を確認し、質問に個人情報や実測値を入力しないでください。
+
 ## 1 時間だけ出店するなら？
 
-[会話地図](#ローカルで試す)を開くと、最新の実測日が表示されます。画面上部で **2026 年 6 月 13 日** の「実測」を選び、地図右下の **「まちの動き」** を開いて、次の 2 問を順に送ってみてください。
+会話地図を開くと、最新の実測日が表示されます。画面上部で **2026 年 6 月 13 日** の「実測」を選び、地図右下の **「まちの動き」** を開いて、次の 2 問を順に送ってみてください。
 
 > 富山駅と総曲輪を12〜14時台の合計で比較
 
@@ -52,17 +56,31 @@ npm run preview:toyama
 
 [会話地図を開く](http://127.0.0.1:4174/)と、上の例を試せます。通常のローカル起動では質問の判定に固定応答を使い、外部モデルを呼びません。予測の表示には[予測データの指定](docs/loop-harness.md#人流と路面電車の地図で予測を見る)が必要です。
 
-[一般公開版](docs/adr/0009-public-access.md)では、通常日はメールアドレスで登録し、ログインして会話地図を開きます。AI への質問に個人情報や実測値を入力しないでください。
-
 ローカルでは、[日付を URL で指定した通常地図](http://127.0.0.1:4174/?date=2026-05-01&hour=8)も開けます。[催事と普段の 2 地点比較](docs/pulse-attributes.md)や[予測と実測の差の表示例（過去検証）](docs/images/forecast-backtest.png)はこちらの画面です。開発時の検証には `make verify` を使います。
 
 ## 仕組み
 
-人流・市電ダイヤ・気象・イベントの公開データを収集・整形し、集計と翌日の人流予測に使います。地図と会話は同じ分析 API のデータを使います。質問に応じて表示や計算方法を選び、ブラウザで集計した結果を地図や表に反映します。[会話 API の構成](docs/conversation.md#会話-api-の配備と切り戻し)は下図の配信・予測基盤と分けています。
+人流・市電ダイヤ・気象・イベントの公開データを収集・整形し、集計と翌日の人流予測に使います。地図と会話は同じ分析 API のデータを使います。質問に応じて表示や計算方法を選び、ブラウザで集計した結果を地図や表に反映します。分析と会話にはそれぞれ Lambda Web Functions を使います。
+
+```mermaid
+flowchart LR
+  A[日次予測・実績照合] --> B[非公開の台帳]
+  B --> C[毎朝 08:40 更新]
+  C --> D[S3 の日次 ZIP]
+  D --> E[分析 API / DuckDB]
+  E --> F[会話地図]
+  F <--> G[会話 API]
+```
+
+<details>
+<summary>移行前の構成図と集計の検証記録</summary>
+
 
 ![「勘ぶり。」の AWS 構成図。画面・分析 API・人流予測・データ更新と、点線枠の分析検証構成](docs/images/aws-preview-architecture.png)
 
 *点線枠の分析構成では、既存の日次台帳を使って[実データの集計と更新](docs/aws-analytics-real-data.md#東京での実行記録)を検証しました。[日次分析](docs/aws-analytics-real-data.md#日次分析の運用)は毎朝 09:10 に直近 11 日間の 27 地点を更新します。*
+
+</details>
 
 [配信と運用](docs/aws-preview.md) · [予測の仕組み](docs/forecast-flow.md) · [予測の評価結果](docs/forecast-rain.md#small)
 
@@ -75,6 +93,8 @@ npm run preview:toyama
 - **地図・街並み**　[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) の建物・道路、富山市の資料、[国土地理院の地図・空中写真](https://maps.gsi.go.jp/development/ichiran.html)を加工して使用しています。
 
 ## 開発資料
+
+[目的別の資料一覧](docs/README.md)
 
 - [企画・ペルソナ・困りごと](docs/personas-and-use-cases.md)
 - [開発手順](AGENTS.md) · [ローカル検証](docs/loop-harness.md)

@@ -1,35 +1,12 @@
-# 勘ぶり。 公開版の配信と旧チーム版の記録
+# 勘ぶり。一般公開版の配信と運用
 
-2026-12-21 に配信先を [一般公開版](#一般公開版の準備) に一本化した。更新には [公開版の再配備手順](#自動更新を維持した再配備) を使う。以下の ToyamaPulsePreview とチーム版専用の手順は撤収前の記録。
+[公開サイト](https://preview.d3a2i9bda9s18u.amplifyapp.com/) · [再配備](#自動更新を維持した再配備) · [更新確認と復旧](#更新確認と復旧) · [初回構築](#一般公開版の準備)
+
+2026-12-21 に東京の一般公開版へ一本化した。画面は Amplify に手動配備する。分析 API は `KanburiPublic`、会話 API は `ToyamaPulseEventConversationWeb` の Lambda Web Functions で動く。日次予測は `toyama-daily` が担当する。[構成の判断](adr/0008-aws-hackathon.md) · [ログインと当日のゲスト利用](adr/0009-public-access.md)
 
 ログイン後は[会話地図](conversation.md#地図から始める)を使う。地図右下の「まちの動き」から質問でき、上部の「都市プロファイル」から観測地点の詳細を開ける。ローカル版の通常地図や定型質問のモックへの切り替えはない。
 
-[実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で配備した東京の独立した `ToyamaPulsePreview` は、[ローカルの富山 27 地点](loop-harness.md#富山-27-地点をローカルで確認する) と同じ集計結果をチーム向けに配信していた。画面は Amplify に手動配備し、API Gateway HTTP API が Cognito の JWT と読み取りスコープを検証する。通常の Lambda が既存の TypeScript ルーターを使い、非公開 S3 の配信用 ZIP 内の Parquet を DuckDB で読む。
-
-2026-12-15 に分析 API の Web Functions 比較を終え、現行構成の継続を決めた。2026-12-20 に[会話 API](conversation.md#会話-api-の配備と切り戻し)だけを Lambda Web Functions に移した。Hono への移行と PR 単位の自動配備は今回の範囲外とする。日次予測は既存の別ジョブで運用する。[比較結果](web-functions.md#東京での比較結果) · [PR #91](https://github.com/nuance-sudo/buri-hackathon/pull/91)
-
-## 過年度の人流
-
-2026-12-15 に [#29 の取得済み履歴](passages-update.md#過年度の取得結果と再現)を追加した。地図上部の表示日で過去の日付を選び、「実測」を確認する。追加時点で 2023-02-25〜2026-12-14 の 1,389 日を収録し、以後は毎朝の更新で日付が増える。通常地図の平日平均・土日祝平均にも過年度を含む。祝日は[内閣府の CSV](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html)に基づく。
-
-- 過年度の通行人数がない旧形式の 49 地点日は時別の行を作らない。時間枠のある地点のうち、注記のない終日ゼロや機器障害は地図上で未計測として扱う。通常のゼロは保持する。2024 年 4 月の観測時間変更があるため、年をまたぐ比較には 05〜23 時台を推奨する。
-- 2025-09-01 以降の市内電車は保存済み GTFS の有効期間内で予定を表示する。2025 年の対象期間は同じ版の平日・土日祝を使い、例外日 5 日の切り替えを確認した。それより前は有効なダイヤがない。過年度の気象・予測は追加していない。
-- 分析用の時別表と出典表は、既存の非公開バケットの `analytics/passages/<スナップショット ID>/` に保存した。品質レポートとマニフェストも同じ場所にある。配信用 ZIP には履歴全体の出典と時別表の SHA-256 を付け、地点日ごとの詳細な取得記録は分析用の出典表に残す。地図の API に分析用の読み取り権限は追加していない。
-
-### 既存の固定版から履歴入りの版を再現する
-
-[一度限りの移行処理](../src/api/history-archive.ts)は、旧固定版 `toyama-b84c2dafb0d023ab`、過年度の分析用マニフェストと同じ場所の人流 Parquet、内閣府の祝日 CSV、12 月 15 日の照合時に保存した台帳 ZIP を使う。入力版をハッシュで限定する。最新の台帳は日次更新側で読み取る。機密データと出力を Git に含めない。
-
-```sh
-npm run build
-node dist/api/history-archive.js base.zip path/to/manifest.json syukujitsu.csv ledger.zip history.zip
-```
-
-履歴入り固定版は `toyama-23b40f394c978bc6`。非公開 S3 の `snapshots/<版>/preview.zip` に新規保存し、読み戻して照合する。固定版の参照を API と更新関数の両方で切り替えてから更新関数を起動する。日次配信用 ZIP だけを差し替えると、翌朝に旧固定版から作り直される。
-
 ## 毎朝の人流更新
-
-2026-12-15 に 12 月 14 日の実測を反映した。27 地点 × 24 時間のうち有効 624 枠、延べ通過数 95,219。終日ゼロで注記のない 1 地点は 24 枠とも欠測とし、正常なゼロは保持した。12 月 6〜13 日の過去検証、14 日の前日発行版、15 日の Small の予測を同じ ZIP に収録している。
 
 - 毎朝 **08:40（日本時間）** に EventBridge Scheduler が専用の更新 Lambda を起動する設定。08:10 の照合後に前日までの実測と、その時点で発行済みの予測を取り込む。昼の補正や遅れて到着した実測は次回の対象となる。会話地図では開いた時点の配信版を使う。更新後のデータを見るには画面を再読み込みする。[日次処理](forecast-daily.md) · [月別取得の API 契約](api-contract.md#地図の人流を月単位で読む)
 - 更新専用ロールが日次バケットの `forecast/state.zip` と配信用の固定 ZIP を読み、[更新処理](../src/api/daily-archive.ts)で 12 月 14 日から前日までを毎回再集計する。遅れて到着したデータも取り込める。展示の対象は 2027-01-09 まで。路面電車は同じ GTFS 版の平日・土日祝の 39 電停の時刻別予定を使い、[例外日](../data/samples/chitetsu-tram-gtfs/calendar_dates.txt)の 12 月 31 日は土日祝ダイヤにする。実測気象・イベント・道路などの静的データは更新対象外。
@@ -64,7 +41,88 @@ npm --prefix infra/cdk run synth -- -c deployMode=public \
 - 認証方式は ApplicationManaged。関数で Origin と Cognito の署名・発行元・クライアント・トークン種別・スコープを確認する。[ゲスト制限](adr/0009-public-access.md)はサーバー時刻で判定する。認証に失敗する要求でも実行費が発生しうる。最大 2 環境、各 4 件同時、エンドポイント上限は毎秒 100 件。緊急停止は分析用 Web Function のエンドポイントの上限を 0 にする。
 - [配信版ごとのキャッシュ](../src/api/map-cache.ts)は、gzip 対応の `GET /map-bootstrap` でクエリなしの成功応答を再利用する。ブラウザーには no-store を返す。各環境では 60 秒ごとに次の要求で日次 ZIP を確認し、新しい版を開けたら交換する。処理中の旧版は最後の読み取りが終わってから閉じる。日次版の読込に失敗した場合は検証済みの版を維持し、初回に限り固定版を読み込む。
 
-`dailyBucket` を省いた再配備ではスケジュールと更新関数を撤収し、API を固定版に戻す。以下の合成版・固定版単独の配備手順を稼働中の自動更新環境にそのまま適用しない。
+`dailyBucket` を省いた再配備ではスケジュールと更新関数を撤収し、API を固定版に戻す。旧環境の配備手順や初回用の手順を稼働中の自動更新環境にそのまま適用しない。
+
+### 画面だけを更新する
+
+公開版のスタック出力を使い、[一般公開版の準備](#一般公開版の準備)の手順 2 と 3 で環境変数を設定する。既存の会話 API を使うときは手順 3 の `ConversationOrigin` の取得だけでよい。手順 4 と 5 で画面を配備し、通常日の初回と再訪で分析用の `GET /map-bootstrap` が各 1 回になることを確認する。認証、公開期間の確認、静的ファイルは別に数える。
+
+## 一般公開版の準備
+
+[公開期間と利用上限](adr/0009-public-access.md)に従う。以下は独立した公開版用。新規リソースと継続費用の承認、実測データの加工・公開条件と掲載範囲の確認を済ませてから配備する。旧チーム版は再作成しない。
+
+1. 以下は初回構築専用。稼働中は [自動更新を維持した再配備](#自動更新を維持した再配備) を使う。公開可能な固定 ZIP を[固定 ZIP の作成と照合](#固定-zip-の作成と照合)でローカルに作成する。東京で `npm run build`、`npm run build:lambda -- --toyama`、`npm run map:web` と `npm --prefix infra/cdk run build` を済ませ、`npm --prefix infra/cdk run synth -- -c deployMode=public -c toyamaSha256="$sha"` を実行する。`KanburiPublic` を配備し、このスタックの `SnapshotBucketName` のみに固定 ZIP を同じキーで登録・照合する。固定 ZIP の照合後に日次 ZIP を初期化し、[再配備手順](#自動更新を維持した再配備)で `dailyBucket` を指定して更新関数を配備する。初回は手動で起動し、[更新結果を確認](#更新確認と復旧)する。通常経路の JWT と当日専用 GET の一覧を確認する。
+2. `KanburiPublic` の出力 `WebOrigin`、`UserPoolId`、`ClientId` を順に `WEB_ORIGIN`、`VITE_COGNITO_POOL_ID`、`VITE_COGNITO_CLIENT_ID` に設定する。公開版は CDK で Essentials のマネージドログインにロゴと配色を設定する。従来の CSS 適用手順は不要。配信後はトップページから認可リクエストに `lang=ja` が付き、ログイン・新規登録・パスワード再設定が日本語で表示されることを確認する。チーム版の `preview_output` の値を流用しない。
+3. [会話 API](conversation.md#公開版の会話-api)の承認済み `OPENAI_SECRET_ARN` を使う。`TRIAL_TABLE` と `TRIAL_END_MS` を解除し、`PUBLIC_EVENT=burikaigi2027` を設定して `npm run conversation:web` と `(cd infra/cdk && ./node_modules/.bin/cdk synth --app 'node dist/conversation-web.js' ToyamaPulseEventConversationWeb)` を実行する。このスタックを配備し、`ConversationOrigin` を `VITE_CONVERSATION_ORIGIN` に設定する。日次用と当日用のカウンターを新設する。緊急停止時はこの Web Function のリクエスト上限を 0 にする。
+4. `KanburiPublic` の `ApiEndpoint` と `LoginOrigin` を `VITE_API_ORIGIN` と `VITE_LOGIN_ORIGIN` に設定し、上の `VITE_*` をエクスポートしたシェルで `VITE_PUBLIC_SITE=true VITE_MAP_BOOTSTRAP=true npm --prefix apps/web run build` を実行する。`apps/web/dist` の `index.html` と `assets/` を ZIP にし、同スタックの `WebAppId` の `preview` ブランチに手動配備する。
+5. [通常日の入口](images/kanburi-entry-1280.png)からメール登録・確認・ログイン・再ログイン・ログアウトを試し、未認証で地図と AI を利用できないことを確認する。[当日の入口](images/kanburi-entry-390.png)は新しいブラウザーで「地図を開く」から質問まで確認する。公開停止時は画面だけでなく公開 API も止める。公開用ユーザープールはスタック削除後も保持する設定のため、利用者データの管理を継続する。
+
+### 固定 ZIP の作成と照合
+
+[富山市の利用条件](https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html) と [地理院タイルの表示条件](https://maps.gsi.go.jp/help/use.html) に沿って出典を地図に表示する。[座標](../data/reference/README.md) は公開資料に基づく参照位置。人流は延べ通過数、電車は GTFS の予定発車数。[MESH＋](data-mesh-plus.md)・[都市構造](data-urban-structure.md) の集計のみを含める。元の道路データや KML、取得 CSV、予測台帳は含めない。外部利用者への権限付与と統合データの外部配布は利用条件を再確認してから判断する。
+
+Linux x64 でルートから実行する。東京の公開版の AWS アカウントを確認し、Fabric v2、#32・#33 の Gold をローカル手順の位置に用意する。気象は気象庁 obsdl 由来の版に限る。発行済み予測を含める場合は `FORECAST_ROOT` にローカルで確認したディレクトリを指定する。未指定なら発行済みの予測は空になる。
+
+過去検証を加える場合は、[日次予測](forecast-daily.md) と同じ Python 環境と Small の重みを `CHRONOS_PYTHON` と `CHRONOS_MODEL_DIR` で指定する。対象期間と各日の直前 29 日間を含む Fabric v2 を `FABRIC_ROOT` に用意し、下の export 直前に `args+=(--fabric "$FABRIC_ROOT" --backtest-from 2026-12-06 --backtest-to 2026-12-13)` を追加する。開始日と終了日を含む。実行当日以降と発行済みの日付は指定できない。発行版を維持するには、対象の発行版を含む `FORECAST_ROOT` を指定し、配備前に旧 ZIP の発行日時、モデル版、各地点の予測値と照合する。
+
+各日について 2 日前の 23 時台までの 28 日分から 48 時間先まで推論し、末尾 24 時間を使用する。気象・イベント補正は加えない。実測の品質が `ok` の時間のみ使い、有効なゼロは保持する。後日訂正された入力が含まれる場合がある。再計算時刻を記録するため ZIP のハッシュは実行ごとに変わる。日次台帳への書き込みは行わない。
+
+```bash
+set -eu
+npm run build
+npm run build:lambda -- --toyama
+npm --prefix infra/cdk run build
+mkdir -p .artifacts
+work=$(mktemp -d "$PWD/.artifacts/preview.XXXXXXXX")
+args=()
+if test -n "${FORECAST_ROOT:-}"; then args+=(--forecast-root "$FORECAST_ROOT"); fi
+node dist/api/export-toyama.js --output "$work/preview.zip" "${args[@]}"
+sha=$(sha256sum "$work/preview.zip" | cut -d' ' -f1)
+key="snapshots/toyama-${sha:0:16}/preview.zip"
+```
+
+手順 1 でスタックを配備し、同じシェルで `bucket` に公開版の `SnapshotBucketName` を設定してから実行する。
+
+```bash
+aws s3api put-object --bucket "$bucket" --key "$key" --body "$work/preview.zip" \
+  --content-type application/zip --if-none-match '*' --server-side-encryption AES256
+aws s3api get-object --bucket "$bucket" --key "$key" "$work/check" >/dev/null
+cmp "$work/preview.zip" "$work/check"
+```
+
+同じキーが存在する場合は上書きせず、読み戻しと照合から再開する。
+
+## 旧チーム版の配備と検証記録
+
+以下は撤収済みの環境での記録。費用試算と配備コマンドは当時の構成に限る。
+
+<details>
+<summary>旧チーム版の構築、費用、検証、撤収の記録を表示</summary>
+
+[実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で配備した東京の独立した `ToyamaPulsePreview` は、[ローカルの富山 27 地点](loop-harness.md#富山-27-地点をローカルで確認する) と同じ集計結果をチーム向けに配信していた。画面は Amplify に手動配備し、API Gateway HTTP API が Cognito の JWT と読み取りスコープを検証する。通常の Lambda が既存の TypeScript ルーターを使い、非公開 S3 の配信用 ZIP 内の Parquet を DuckDB で読む。
+
+2026-12-15 に分析 API の Web Functions 比較を終え、現行構成の継続を決めた。2026-12-20 に[会話 API](conversation.md#会話-api-の配備と切り戻し)だけを Lambda Web Functions に移した。Hono への移行と PR 単位の自動配備は今回の範囲外とする。日次予測は既存の別ジョブで運用する。[比較結果](web-functions.md#東京での比較結果) · [PR #91](https://github.com/nuance-sudo/buri-hackathon/pull/91)
+
+## 過年度の人流
+
+2026-12-15 に [#29 の取得済み履歴](passages-update.md#過年度の取得結果と再現)を追加した。地図上部の表示日で過去の日付を選び、「実測」を確認する。追加時点で 2023-02-25〜2026-12-14 の 1,389 日を収録し、以後は毎朝の更新で日付が増える。通常地図の平日平均・土日祝平均にも過年度を含む。祝日は[内閣府の CSV](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html)に基づく。
+
+- 過年度の通行人数がない旧形式の 49 地点日は時別の行を作らない。時間枠のある地点のうち、注記のない終日ゼロや機器障害は地図上で未計測として扱う。通常のゼロは保持する。2024 年 4 月の観測時間変更があるため、年をまたぐ比較には 05〜23 時台を推奨する。
+- 2025-09-01 以降の市内電車は保存済み GTFS の有効期間内で予定を表示する。2025 年の対象期間は同じ版の平日・土日祝を使い、例外日 5 日の切り替えを確認した。それより前は有効なダイヤがない。過年度の気象・予測は追加していない。
+- 分析用の時別表と出典表は、既存の非公開バケットの `analytics/passages/<スナップショット ID>/` に保存した。品質レポートとマニフェストも同じ場所にある。配信用 ZIP には履歴全体の出典と時別表の SHA-256 を付け、地点日ごとの詳細な取得記録は分析用の出典表に残す。地図の API に分析用の読み取り権限は追加していない。
+
+### 既存の固定版から履歴入りの版を再現する
+
+[一度限りの移行処理](../src/api/history-archive.ts)は、旧固定版 `toyama-b84c2dafb0d023ab`、過年度の分析用マニフェストと同じ場所の人流 Parquet、内閣府の祝日 CSV、12 月 15 日の照合時に保存した台帳 ZIP を使う。入力版をハッシュで限定する。最新の台帳は日次更新側で読み取る。機密データと出力を Git に含めない。
+
+```sh
+npm run build
+node dist/api/history-archive.js base.zip path/to/manifest.json syukujitsu.csv ledger.zip history.zip
+```
+
+履歴入り固定版は `toyama-23b40f394c978bc6`。非公開 S3 の `snapshots/<版>/preview.zip` に新規保存し、読み戻して照合する。固定版の参照を API と更新関数の両方で切り替えてから更新関数を起動する。日次配信用 ZIP だけを差し替えると、翌朝に旧固定版から作り直される。
+
+2026-12-15 に 12 月 14 日の実測を反映した。27 地点 × 24 時間のうち有効 624 枠、延べ通過数 95,219。終日ゼロで注記のない 1 地点は 24 枠とも欠測とし、正常なゼロは保持した。12 月 6〜13 日の過去検証、14 日の前日発行版、15 日の Small の予測を同じ ZIP に収録している。
 
 ## 費用と運用判断
 
@@ -174,29 +232,9 @@ aws cognito-idp set-ui-customization --user-pool-id "$pool_id" --client-id "$cli
 
 ## 実測版への切り替え
 
-[富山市の利用条件](https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html) と [地理院タイルの表示条件](https://maps.gsi.go.jp/help/use.html) に沿って出典を地図に表示する。[座標](../data/reference/README.md) は公開資料に基づく参照位置。人流は延べ通過数、電車は GTFS の予定発車数。[MESH＋](data-mesh-plus.md)・[都市構造](data-urban-structure.md) の集計のみを含める。元の道路データや KML、取得 CSV、予測台帳は含めない。外部利用者への権限付与と統合データの外部配布は利用条件を再確認してから判断する。
-
-Linux x64 でルートから実行する。前節の `preview_output`、`bucket` と AWS アカウントを確認し、Fabric v2、#32・#33 の Gold をローカル手順の位置に用意する。気象は気象庁 obsdl 由来の版に限る。発行済み予測を含める場合は `FORECAST_ROOT` にローカルで確認したディレクトリを指定する。未指定なら発行済みの予測は空になる。
-
-過去検証を加える場合は、[日次予測](forecast-daily.md) と同じ Python 環境と Small の重みを `CHRONOS_PYTHON` と `CHRONOS_MODEL_DIR` で指定する。対象期間と各日の直前 29 日間を含む Fabric v2 を `FABRIC_ROOT` に用意し、下の export 直前に `args+=(--fabric "$FABRIC_ROOT" --backtest-from 2026-12-06 --backtest-to 2026-12-13)` を追加する。開始日と終了日を含む。実行当日以降と発行済みの日付は指定できない。発行版を維持するには、対象の発行版を含む `FORECAST_ROOT` を指定し、配備前に旧 ZIP の発行日時、モデル版、各地点の予測値と照合する。
-
-各日について 2 日前の 23 時台までの 28 日分から 48 時間先まで推論し、末尾 24 時間を使用する。気象・イベント補正は加えない。実測の品質が `ok` の時間のみ使い、有効なゼロは保持する。後日訂正された入力が含まれる場合がある。再計算時刻を記録するため ZIP のハッシュは実行ごとに変わる。日次台帳への書き込みは行わない。
+当時も[固定 ZIP の作成と照合](#固定-zip-の作成と照合)を行った。次のコマンドは旧チーム版のスタックを配備した記録。
 
 ```bash
-set -eu
-npm run build
-npm run build:lambda -- --toyama
-npm --prefix infra/cdk run build
-work=$(mktemp -d "$PWD/.artifacts/preview.XXXXXXXX")
-args=()
-if test -n "${FORECAST_ROOT:-}"; then args+=(--forecast-root "$FORECAST_ROOT"); fi
-node dist/api/export-toyama.js --output "$work/preview.zip" "${args[@]}"
-sha=$(sha256sum "$work/preview.zip" | cut -d' ' -f1)
-key="snapshots/toyama-${sha:0:16}/preview.zip"
-aws s3api put-object --bucket "$bucket" --key "$key" --body "$work/preview.zip" \
-  --content-type application/zip --if-none-match '*' --server-side-encryption AES256
-aws s3api get-object --bucket "$bucket" --key "$key" "$work/check" >/dev/null
-cmp "$work/preview.zip" "$work/check"
 npm --prefix infra/cdk run synth -- -c deployMode=preview -c toyamaSha256="$sha"
 (cd infra/cdk && ./node_modules/.bin/cdk deploy --app cdk.out ToyamaPulsePreview)
 ```
@@ -263,12 +301,4 @@ node dist/api/replay-weather.js --base "$BASE" --inputs "$INPUTS" \
 
 緊急時は対象スタックの `ApiFunctionName` の予約済み同時実行数を 0 にし、Amplify の preview ブランチを停止・削除する。通常の撤収では先に `SnapshotBucketName` を控え、対象を再確認して CDK の `destroy -c deployMode=preview ToyamaPulsePreview` を行う。専用ユーザープールの全ユーザーとログも削除される。スタック外で初回用パラメータを作成した場合は別途削除する。保持された専用 S3 バケットは対象の合成版と実測版を確認後、旧版と削除マーカーを含めて空にし、削除する。URL と API の停止を確認する。共有の CDKToolkit、日次予測用スタック・台帳は撤収対象に含めない。合成データでの動作確認には[ローカルの検証手順](loop-harness.md)を利用する。
 
-## 一般公開版の準備
-
-[公開期間と利用上限](adr/0009-public-access.md)に従う。以下は独立した公開版用。新規リソースと継続費用の承認、実測データの加工・公開条件と掲載範囲の確認を済ませてから配備する。旧チーム版は再作成しない。
-
-1. 以下は初回構築専用。稼働中は [自動更新を維持した再配備](#自動更新を維持した再配備) を使う。公開可能な固定 ZIP を[実測版の手順](#実測版への切り替え)でローカルに作成する。東京で `npm run build`、`npm run build:lambda -- --toyama`、`npm run map:web` と `npm --prefix infra/cdk run build` を済ませ、`npm --prefix infra/cdk run synth -- -c deployMode=public -c toyamaSha256="$sha"` を実行する。`KanburiPublic` を配備し、このスタックの `SnapshotBucketName` のみに固定 ZIP を同じキーで登録・照合する。固定 ZIP の照合後に日次 ZIP を初期化し、上記の手順で `dailyBucket` を指定して更新関数を配備する。初回は手動で起動し、[更新結果を確認](#更新確認と復旧)する。通常経路の JWT と当日専用 GET の一覧を確認する。
-2. `KanburiPublic` の出力 `WebOrigin`、`UserPoolId`、`ClientId` を順に `WEB_ORIGIN`、`VITE_COGNITO_POOL_ID`、`VITE_COGNITO_CLIENT_ID` に設定する。公開版は CDK で Essentials のマネージドログインにロゴと配色を設定する。従来の CSS 適用手順は不要。配信後はトップページから認可リクエストに `lang=ja` が付き、ログイン・新規登録・パスワード再設定が日本語で表示されることを確認する。チーム版の `preview_output` の値を流用しない。
-3. [会話 API](conversation.md#会話-api-の配備と切り戻し)の承認済み `OPENAI_SECRET_ARN` を使う。`TRIAL_TABLE` と `TRIAL_END_MS` を解除し、`PUBLIC_EVENT=burikaigi2027` を設定して `npm run conversation:web` と `(cd infra/cdk && ./node_modules/.bin/cdk synth --app 'node dist/conversation-web.js' ToyamaPulseEventConversationWeb)` を実行する。このスタックを配備し、`ConversationOrigin` を `VITE_CONVERSATION_ORIGIN` に設定する。日次用と当日用のカウンターを新設する。緊急停止時はこの Web Function のリクエスト上限を 0 にする。
-4. `KanburiPublic` の `ApiEndpoint` と `LoginOrigin` を `VITE_API_ORIGIN` と `VITE_LOGIN_ORIGIN` に設定し、上の `VITE_*` をエクスポートしたシェルで `VITE_PUBLIC_SITE=true VITE_MAP_BOOTSTRAP=true npm --prefix apps/web run build` を実行する。`apps/web/dist` の `index.html` と `assets/` を ZIP にし、同スタックの `WebAppId` の `preview` ブランチに手動配備する。
-5. [通常日の入口](images/kanburi-entry-1280.png)からメール登録・確認・ログイン・再ログイン・ログアウトを試し、未認証で地図と AI を利用できないことを確認する。[当日の入口](images/kanburi-entry-390.png)は新しいブラウザーで「地図を開く」から質問まで確認する。公開停止時は画面だけでなく公開 API も止める。公開用ユーザープールはスタック削除後も保持する設定のため、利用者データの管理を継続する。
+</details>

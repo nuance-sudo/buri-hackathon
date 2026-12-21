@@ -189,7 +189,7 @@ footer .wrap,footer nav{flex-wrap:wrap;gap:14px}
 <div class="wrap">
 <div class="eyebrow">DEVELOPMENT ROADMAP　/　2026 – 2027</div>
 <h1>ぶり会議までの開発計画</h1>
-<p class="lead">富山駅と総曲輪の人流を見比べ、明日の街を予測する。<br>東京のチーム限定地図で、前日発行の予測と過去検証を分けて表示しています。</p>
+<p class="lead">富山駅と総曲輪の人流を見比べ、明日の街を予測する。<br>一般公開版の地図で、前日発行の予測と過去検証を分けて表示しています。</p>
 </div></div>
 <main class="wrap">
 <section id="plan">
@@ -234,8 +234,8 @@ footer .wrap,footer nav{flex-wrap:wrap;gap:14px}
 <p>雨・雪・前年の行事による補正を実測で検証します。ダイヤや祝日の履歴は、発行時点で使えた版を引き続き確認します。</p>
 </div>
 <div class="rail" style="--color:var(--blue);--tint:#e9f0ff">
-<h3>AWS での展示</h3><div class="stops" data-route="45+48+46,14,15"></div>
-<p><a href="aws-preview.md">東京の固定プレビュー</a>で認証と地図を確認し、合成データで再集計と切り戻しを検証しました。次は会場端末で地図を開き、来場者が地点と時刻を変えられるか確認します。</p>
+<h3>AWS での展示</h3><div class="stops" data-route="45+48+131,14,15"></div>
+<p><a href="aws-preview.md">東京の一般公開版</a>で認証と地図を確認し、合成データで再集計と切り戻しを検証しました。次は会場端末で地図を開き、来場者が地点と時刻を変えられるか確認します。</p>
 </div>
 <div class="rail" style="--color:var(--purple);--tint:#f2ebf9">
 <h3>余力で拡張</h3><div class="stops" data-route="12+34+50"></div>
@@ -253,7 +253,7 @@ footer .wrap,footer nav{flex-wrap:wrap;gap:14px}
 </div>
 </section>
 </main>
-<footer><div class="wrap"><span>勘ぶり。　 /　2026.12.15 更新</span><nav aria-label="関連資料"><a href="forecast-flow.md">予測の運用</a><a href="architecture.html">AWS 構成図</a><a href="adr/0008-aws-hackathon.md">設計方針</a><a href="../HANDOFF.md">引き継ぎ</a><a href="https://github.com/nuance-sudo/buri-hackathon/issues">GitHub Issues ↗</a></nav></div></footer>
+<footer><div class="wrap"><span>勘ぶり。　 /　2026.12.21 更新</span><nav aria-label="関連資料"><a href="forecast-flow.md">予測の運用</a><a href="architecture.html">AWS 構成図</a><a href="adr/0008-aws-hackathon.md">設計方針</a><a href="../HANDOFF.md">引き継ぎ</a><a href="https://github.com/nuance-sudo/buri-hackathon/issues">GitHub Issues ↗</a></nav></div></footer>
 <script>
 const phases = [
   {
@@ -270,8 +270,8 @@ const phases = [
   },
   {
     name:'AWS 基盤の検証（完了）', short:'分析・配信', start:2, end:10, color:'blue', tint:'#e9f0ff',
-    goal:'東京の固定プレビューは Amplify に手動配備します。Cognito でログインし、API Gateway と通常の Lambda から分析データを取得します。',
-    issues:[[45,'S3・Glue・Athena の集計'],[48,'AWS Emulator の検証拡張'],[46,'Web Functions の比較・採用見送り'],[14,'実環境の統合']],
+    goal:'東京の一般公開版は Amplify に手動配備します。Cognito でログインし、Lambda Web Functions から分析データを取得します。',
+    issues:[[45,'S3・Glue・Athena の集計'],[48,'AWS Emulator の検証拡張'],[131,'DuckDB で比較し Web Functions を採用'],[14,'実環境の統合']],
     done:'合成データで再集計と切り戻しを確認しました。実測版では過年度の月移動を確認し、毎朝のデータ更新を設定しました。PR ごとの配備は見送りました。'
   },
   {
@@ -325,7 +325,7 @@ function select(i,move=false){
  if(move&&small.matches) $('#detail').scrollIntoView({block:'nearest'});
 }
 select(1);
-const names={75:'利用場面',76:'属性別比較',29:'人流',26:'特徴量',27:'モデル',35:'地図',30:'気象',31:'予定',45:'集計',48:'検証',46:'API',14:'統合',15:'展示',12:'AI',34:'SNOW',50:'Context'};
+const names={75:'利用場面',76:'属性別比較',29:'人流',26:'特徴量',27:'モデル',35:'地図',30:'気象',31:'予定',45:'集計',48:'検証',131:'API',14:'統合',15:'展示',12:'AI',34:'SNOW',50:'Context'};
 document.querySelectorAll('.stops').forEach(el=>{
  el.innerHTML=el.dataset.route.split(',').map(step=>step.split('+').map(n=>'<a href="'+base+n+'">#'+n+' '+names[n]+'</a>').join(' ＋ ')).join(' → ');
 });
