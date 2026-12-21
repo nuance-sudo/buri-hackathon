@@ -6,6 +6,7 @@ import { shiftDate } from "../../../../src/conversation/calendar.js";
 import { labels } from "./snapshot.js";
 import { firstObservationHour } from "../../../../src/conversation/time.js";
 import { ProportionCard, ClarificationCard, CompareControls, SeriesTable } from "./AnswerCards.js";
+import { FishingWait, FishingResult, landFish } from "./Fishing.js";
 import { presentationFor } from "./presentation.js";
 import { acceptsReply, initialSelection, selectDay, selectHour, selectSite } from "./selection-state.js";
 import { asksEvent, createConversation } from "./conversation.js";
@@ -200,7 +201,7 @@ export function ConversationPanel({
       version: committed.version, revision: committed.revision,
     };
     activeCtrl.current = job;
-    setBusy(phase);
+    setBusy({ phase });
     setError(null);
     const current = () => acceptsReply(selectionRef.current, requestId.current, job);
     try {
@@ -250,9 +251,14 @@ export function ConversationPanel({
       if (phase === "submit") changeFormat(last, format);
       return;
     }
+    let fishingSince;
     await runLatest(phase, async signal => {
       const req = await route(text, committed, signal);
       signal.throwIfAborted();
+      if (phase === "submit" && req.mode === "agent" && !req.issue) {
+        fishingSince = performance.now();
+        setBusy({ phase, fishingSince });
+      }
       let resolved = await resolveTurn({ auth, text,
         analysisData: import.meta.env.VITE_STRANDS_ANALYSIS === "fixed" ? data : undefined, base: committed, log, req, phase, signal });
       signal.throwIfAborted();
@@ -269,7 +275,7 @@ export function ConversationPanel({
     }, resolved => {
       setProvider(resolved.provider);
       if (phase === "preview") setRequest(resolved);
-      else commit(text, resolved);
+      else commit(text, resolved, { fishingSince });
     });
   }
   function viaText(text, isComposing = false) {
@@ -289,7 +295,7 @@ export function ConversationPanel({
         (model ? " ・ " + model.label + " ・ 発行 " + model.issuedAt : ""), ...(answer.refs ?? [])];
     }
   }
-  function commit(text, req, manual = false, replace = false) {
+  function commit(text, req, { manual = false, replace = false, fishingSince } = {}) {
     if (!text.trim()) return;
     const pl = req.task;
     // Only call the local analysis adapter on a submitted fallback, never on a keystroke.
@@ -319,6 +325,8 @@ export function ConversationPanel({
       request: req,
       result,
       answer,
+      catchResult: !issue && req.mode === "agent" && fishingSince != null
+        ? landFish(fishingSince, performance.now()) : undefined,
       comparison: req.comparison,
       mode: req.mode,
       issue,
@@ -358,7 +366,7 @@ export function ConversationPanel({
       if (hasAreas(task)) req.comparison = { kind: "hours", dates: [task.date], slots: task.slots };
     }
     try {
-      commit(query, req, !preview && !keepQuestion, replace);
+      commit(query, req, { manual: !preview && !keepQuestion, replace });
       if (notice) setProvider(notice);
     } catch (err) {
       setError(formatError(err));
@@ -379,7 +387,7 @@ export function ConversationPanel({
     abortPending();
     try {
       const baseline = pl.view === "event" ? "week" : undefined;
-      commit(text, { task: prepare({ ...pl, baseline, slots: undefined }), mode: "component", q: normalize(text) }, true);
+      commit(text, { task: prepare({ ...pl, baseline, slots: undefined }), mode: "component", q: normalize(text) }, { manual: true });
     } catch (err) {
       setError(formatError(err));
     }
@@ -528,7 +536,7 @@ export function ConversationPanel({
         await loadForAnswer(resolved, "submit", signal);
       }
       return resolved;
-    }, resolved => commit(item.query, resolved, false, true));
+    }, resolved => commit(item.query, resolved, { replace: true }));
   }
   function cancelChoice() {
     if (!last?.issue || last.result !== committed) return;
@@ -1150,6 +1158,7 @@ export function ConversationPanel({
             refs.map((r, i) => h("p", { key: i }, r)),
           ),
         current && !item.comparison && !area && (!agent || item.request?.operation === "rate") && component(false),
+        item.catchResult && h(FishingResult, { result: item.catchResult }),
       ),
     );
   }
@@ -1315,12 +1324,14 @@ export function ConversationPanel({
     h(
       "div",
       { className: "msg-caption" },
-      h("span", { className: "msg-provider" }, provider || "入力中に表示候補を選びます"),
+      busy?.fishingSince == null && h("span", { className: "msg-provider" }, provider || "入力中に表示候補を選びます"),
       busy
         ? h(
             React.Fragment,
             null,
-            h("span", { className: "msg-status", "aria-live": "polite" }, busy === "submit" ? "応答を取得中…" : "候補を確認中…"),
+            busy.fishingSince != null
+              ? h(FishingWait, { startedAt: busy.fishingSince })
+              : h("span", { className: "msg-status", "aria-live": "polite" }, busy.phase === "submit" ? "応答を取得中…" : "候補を確認中…"),
             btn("取り消し", cancelPending, "msg-cancel"),
           )
         : pending

@@ -661,15 +661,40 @@ test("only an analysis submission runs Strands and an invalid plan leaves the ma
   const draft = conversationResponse(page, "preview", question);
   await field.fill(question);
   expect((await draft).request().postDataJSON().sample).toBeUndefined();
+  const waiting = page.locator(".msg-fishing");
+  const catches = page.locator(".msg-catch");
+  await expect(waiting).toHaveCount(0);
+  await expect(catches).toHaveCount(0);
+  const release = Promise.withResolvers();
+  await page.route("**/conversation", async route => {
+    if (route.request().postDataJSON().phase === "submit") await release.promise;
+    await route.continue();
+  });
   const pending = conversationResponse(page, "submit", question);
   await field.press("Enter");
+  try {
+    await expect(waiting.locator("canvas")).toBeVisible();
+    await expect.poll(() => waiting.locator("canvas").evaluate(canvas =>
+      canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data.some(value => value > 0)
+    )).toBe(true);
+    await expect(catches).toHaveCount(0);
+    await page.locator(".messages").screenshot({ path: info.outputPath("fishing-wait.png") });
+  } finally {
+    release.resolve();
+  }
   const plan = (await (await pending).json()).analysis;
+  await page.unroute("**/conversation");
   expect(plan).toMatchObject({ version: "test", focus: "unknown" });
   expect(plan.reads).toEqual(expect.arrayContaining(["week", "usual"]));
   const answer = page.locator(".msg-turn").last().locator(".msg-answer");
   await expect(answer).toContainText("100件から6/13の120件");
   await expect(answer).toContainText("過去4週");
   await expect(answer).toContainText("要因は特定できません");
+  await expect(waiting).toHaveCount(0);
+  await expect(answer.locator(".msg-catch:last-child")).toHaveText(/釣果\s+\S+\s+\d+ cm/);
+  const firstCatch = await catches.innerText();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.locator(".messages").screenshot({ path: info.outputPath("fishing-answer.png") });
   await page.screenshot({ path: info.outputPath("strands-evidence.png") });
   const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
   await page.route("**/conversation", async route => {
@@ -681,10 +706,38 @@ test("only an analysis submission runs Strands and an invalid plan leaves the ma
   await field.fill("なぜ先週より多かった？");
   await field.press("Enter");
   await expect(page.getByText(/回答を確認できませんでした/)).toBeVisible();
+  await expect(waiting).toHaveCount(0);
+  await expect(catches).toHaveCount(1);
   await expect(clock).toHaveValue("13");
   await page.unroute("**/conversation");
   await send(page, "14時のグラフ");
   await expect(clock).toHaveValue("14");
+  await expect(catches).toHaveText([firstCatch]);
+});
+
+test("cancelling analysis on a narrow screen clears the boat without a catch", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await openChat(page);
+  await send(page, "中央通りの13時台");
+  await send(page, "前週と比較");
+  const field = page.getByRole("textbox", { name: "メッセージ" });
+  const held = Promise.withResolvers();
+  await page.route("**/conversation", async route => {
+    if (route.request().postDataJSON().phase !== "submit") return route.continue();
+    await held.promise;
+    await route.abort();
+  });
+  try {
+    await field.fill("なぜ増えた？");
+    await field.press("Enter");
+    await expect(page.locator(".msg-fishing")).toBeInViewport();
+    await page.getByRole("button", { name: "取り消し", exact: true }).click();
+    await expect(page.locator(".msg-fishing")).toHaveCount(0);
+  } finally {
+    held.resolve();
+    await page.unrouteAll({ behavior: "wait" });
+  }
+  await expect(page.locator(".msg-catch")).toHaveCount(0);
 });
 
 test("agent quota errors keep the map and ordinary questions usable", async ({ page }, info) => {
