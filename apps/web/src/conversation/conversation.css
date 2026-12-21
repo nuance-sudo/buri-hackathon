@@ -206,6 +206,10 @@ button.calendar-date[aria-pressed=true] .day-total{color:white}
 .messages .lp-input button[type=submit]{flex:none;width:34px;height:34px;display:grid;place-items:center}
 .messages .lp-input svg{color:inherit}
 .msg-caption{font-size:10.5px;text-align:center;color:#6a7790;margin-top:7px}
+.msg-fishing,.msg-catch{display:flex;align-items:center;gap:8px;font-size:12px;color:#49617c}
+.msg-fishing canvas{width:88px;height:44px}
+.msg-catch{margin-top:10px;padding-top:6px;border-top:1px solid #e5ebf3;font-variant-numeric:tabular-nums}
+.msg-catch canvas{width:68px;height:34px}
 @media(max-width:790px){
  .messages header{padding:6px 8px;gap:4px 6px}.messages h2{font-size:14px;letter-spacing:.01em}.messages .lp-body{padding:0 11px 8px}
  .messages .msg-header-actions{gap:2px}.messages header button{font-size:11.5px;padding:4px 4px}.messages header .lp-close{font-size:20px;padding:2px 4px}
