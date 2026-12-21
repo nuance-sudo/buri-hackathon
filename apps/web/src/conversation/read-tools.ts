@@ -1,3 +1,4 @@
+import { aggregateHours, compareValues } from "../../../../src/conversation/operations.js";
 import type { Location } from "../../../../src/contracts/models.js";
 import type { Selection as Conditions } from "../../../../src/conversation/contract.js";
 import { shiftDate } from "../../../../src/conversation/calendar.js";
@@ -11,15 +12,14 @@ export const rangeMode = (pl: Plan) => pl.metric === "sum" || pl.metric === "mea
 // No model supplies counts, site records, SQL, coordinates or a URL.
 export function readTools(data: DemoData) {
   const timeSeries = (pl: Plan, site: Location, hour: number) => reading(data, pl, site, hour);
-  function read(pl: Plan, site: Location, hour?: number) {
+  function exact(pl: Plan, site: Location, hour?: number) {
     if (hour != null || !rangeMode(pl)) return timeSeries(pl, site, hour ?? pl.hour);
-    let total = 0;
-    for (let t = pl.from; t <= pl.to; t++) {
-      const value = timeSeries(pl, site, t);
-      if (value == null) return null;
-      total += value;
-    }
-    return pl.metric === "mean" ? Math.round(total * 10 / (pl.to - pl.from + 1)) / 10 : total;
+    return aggregateHours(pl.from, pl.to, pl.metric === "mean" ? "mean" : "sum", t => timeSeries(pl, site, t));
+  }
+
+  const display = (n: number | null) => n === null ? null : Math.round(n * 10) / 10;
+  function read(pl: Plan, site: Location, hour?: number) {
+    return display(exact(pl, site, hour));
   }
 
   const pool = (pl: Plan) => data.sites.filter(p => !pl.area || p.areaId === pl.area);
@@ -37,15 +37,16 @@ export function readTools(data: DemoData) {
   }
   const comparePlaces = (pl: Plan) => pool(pl)
     .flatMap(site => {
-      const value = read(pl, site);
+      const value = exact(pl, site);
       return value == null ? [] : [{ site, value }];
     })
     .sort((a, b) => b.value - a.value).map(row => row.site);
 
   function compareDays(pl: Plan, site: Location) {
-    const now = read(pl, site);
-    const before = read({ ...pl, date: shiftDate(pl.date, -7), forecast: false }, site);
-    return { now, before, diff: now == null || before == null ? null : Math.round((now - before) * 10) / 10 };
+    const now = exact(pl, site);
+    const before = exact({ ...pl, date: shiftDate(pl.date, -7), forecast: false }, site);
+    const { difference, percent } = compareValues(before, now);
+    return { now: display(now), before: display(before), diff: display(difference), percent };
   }
 
   function peak(pl: Plan) {
@@ -62,5 +63,5 @@ export function readTools(data: DemoData) {
 
   const transitAccess = (pl: Plan) =>
     compareStops(pl.places, data.access, data.stops, data.days.get(pl.date)!.feed, pl.hour, "富山地方鉄道 市内電車 GTFS");
-  return { read, areaTotal, pool, comparePlaces, compareDays, peak, timeSeries, transitAccess };
+  return { read, exact, areaTotal, pool, comparePlaces, compareDays, peak, timeSeries, transitAccess };
 }

@@ -18,6 +18,10 @@ export function firstObservationHour(date: string): 0 | 5 {
   return date >= "2024-04-01" ? 5 : 0;
 }
 
+// A field-specific reset widens the time window to the observation day.
+// It must not also match the generic "絞り込みを解除" attribute command.
+export const clearTimeFilter = /(?:時間帯?|時刻)(?:の?(?:指定|絞り込み|条件))?(?:だけ|のみ)?を?(?:解除|クリア|リセット|なし|無し|外[しす])/;
+
 export function readTime(text: string, current: number, pending?: string, first: 0 | 5 = 0): Time {
   const q = text.normalize("NFKC")
     .replace(/(?:\d{4}[-/])?\d{1,2}\/\d{1,2}|\d{4}-\d{1,2}-\d{1,2}/g, "日")
@@ -38,7 +42,7 @@ export function readTime(text: string, current: number, pending?: string, first:
       if (hour < first) return outOfRange();
       return { kind: "hour", hour };
     }
-    if (/終日|一日|1日中/.test(q)) return { kind: "range", from: first, to: 23 };
+    if (/終日|一日|1日中|全時間帯/.test(q) || clearTimeFilter.test(q)) return { kind: "range", from: first, to: 23 };
     if (/夕方|夜|午前|朝|昼|午後/.test(q)) return ask("何時台から何時台までを見ますか？");
     return { kind: "inherit" };
   }

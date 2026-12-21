@@ -1,24 +1,131 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { decision, expectedTool, reconcile, toolCall, turn } from "./contract.js";
+import type { z } from "zod";
+import { decision, expectedTool, purposeForTurn, reconcile, resolvePurpose, toolCall, turn } from "./contract.js";
+import type { response, Turn } from "./contract.js";
 import { intent, interpret } from "./interpret.js";
-import type { Turn } from "./contract.js";
+import { decisionAnswers, parseReview, reviewFields, type Field, type Trace } from "./review.js";
+export type { Trace } from "./review.js";
 
 export interface Models {
   decide(input: Turn, signal: AbortSignal): Promise<unknown>;
+  review?(input: Turn, signal: AbortSignal, fields: readonly Field[]): Promise<unknown>;
   analyze(input: Turn, signal: AbortSignal): Promise<unknown>;
 }
 
-export async function routeTurn(t: Turn, signal: AbortSignal, models?: Models) {
-  const fixed = t.need === "direct" ? t.candidate.view : t.need === "clarify" ? "clarify" : "analysis";
-  const picked = models ? interpret(t, intent.parse(await models.decide(t, signal))) : { choice: decision.parse(fixed) };
+export interface RouteOptions {
+  threshold?: number;
+  review?: boolean;
+  trace?: (trace: Trace) => void;
+}
+
+// A reservation failure is not a provider attempt. Timeouts and bad replies are.
+export class CallLimit extends Error {}
+type Reply = z.infer<typeof response>;
+
+async function chooseV2(t: Turn, signal: AbortSignal, models: Models | undefined, options: RouteOptions, trace: Trace) {
+  const provider = models ? "decisions" : "fixed";
+  function ask(field: Field): Reply {
+    const purpose = t.need === "clarify" ? t.purpose ?? purposeForTurn(t) : "clarify";
+    return { version: 2, provider, choice: "clarify", purpose, need: "clarify",
+      clarifyField: field, ...(field === "time" && { clarifyTime: true }) };
+  }
+  if (!models) {
+    const selected = resolvePurpose(t, t.purpose ?? purposeForTurn(t));
+    trace.reason = "fixed";
+    return { version: 2, provider, choice: fixedChoice(selected), purpose: selected.purpose, need: selected.need } satisfies Reply;
+  }
+
+  // An uncalibrated deployment may still ask for confirmation, but must not
+  // start spending a second inference budget without an explicit setting.
+  const configured = process.env.CONVERSATION_REVIEW_THRESHOLD?.trim();
+  const threshold = options.threshold ?? (configured ? Number(configured) : 0.8);
+  if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1) throw new Error("Invalid threshold");
+  trace.calls.decide++;
+  trace.first = decisionAnswers.parse(await models.decide(t, signal));
   signal.throwIfAborted();
-  const result = { provider: models ? "decisions" : "fixed", ...picked };
-  if (t.phase === "preview" || reconcile(t, picked.choice) !== "analysis") return result;
-  const expected = expectedTool(t);
-  const tool = models ? toolCall.parse(await models.analyze(t, signal)) : expected;
-  signal.throwIfAborted();
-  if (tool.name !== expected.name || tool.operation !== expected.operation) throw new Error("Unexpected operation");
-  return { ...result, agent: models ? "bedrock" : "fixed", tool };
+  const { selected, requested, reason, conflicts, missing, time, canAggregate } = reviewFields(t, trace.first, threshold);
+  trace.reason = t.phase === "preview" ? "preview" : missing ? "missingSlot" : reason;
+  if (missing) return ask(time.kind === "ask" || t.need === "hours" ? "time" : "purpose");
+  if (t.phase === "submit" && requested.length) {
+    if (!(options.review ?? Boolean(configured)) || !models.review) return ask(requested[0]);
+    trace.reason = "reviewFailed";
+    trace.calls.review++;
+    const patch = await models.review(t, signal, requested);
+    signal.throwIfAborted();
+    trace.reason = "invalidReview";
+    Object.assign(selected, parseReview(patch, requested));
+    const unresolved = requested.find(k => conflicts(k, selected));
+    if (unresolved) {
+      trace.reason = "unresolved";
+      return ask(unresolved);
+    }
+    trace.reason = reason;
+  }
+  const plan = resolvePurpose(t, selected.purpose);
+  if (plan.need === "clarify") return ask("purpose");
+  const choice = plan.need === "direct" && selected.purpose === "read.series" ? "chart" : fixedChoice(plan);
+  const metric = canAggregate && time.kind === "range" && plan.need === "direct" &&
+    (selected.aggregation === "sum" || selected.aggregation === "mean")
+    ? selected.aggregation : undefined;
+  return { version: 2, provider, choice, purpose: selected.purpose, need: plan.need, ...(metric && { metric }) } satisfies Reply;
+}
+
+function fixedChoice(t: Turn) {
+  if (t.need === "clarify") return "clarify";
+  return t.need === "direct" ? decision.parse(t.candidate.view) : "analysis";
+}
+
+export async function routeTurn(t: Turn, signal: AbortSignal, models?: Models, options: RouteOptions = {}): Promise<Reply> {
+  const trace: Trace = { phase: t.phase, reason: "invalidResponse", calls: { decide: 0, review: 0, analyze: 0 } };
+  try {
+    signal.throwIfAborted();
+    let reply: Reply;
+    if (t.version === 2) {
+      reply = await chooseV2(t, signal, models, options, trace);
+      trace.finalPurpose = reply.purpose;
+      t = resolvePurpose(t, reply.purpose!);
+    } else if (models) {
+      trace.calls.decide++;
+      const picked = interpret(t, intent.parse(await models.decide(t, signal)));
+      trace.reason = "legacy";
+      reply = { provider: "decisions", ...picked };
+    } else {
+      trace.reason = "fixed";
+      reply = { provider: "fixed", choice: fixedChoice(t) };
+    }
+    signal.throwIfAborted();
+    const route = reconcile(t, reply.choice);
+    trace.finalView = route;
+    if (t.phase === "preview") return reply;
+    if (route !== "analysis") {
+      trace.finalOperation = route === "clarify" ? "clarify" : reply.purpose === "read.value"
+        ? reply.metric ?? (t.candidate.metric === "hour" ? "lookup" : t.candidate.metric)
+        : reply.purpose ?? route;
+      return reply;
+    }
+    const expected = expectedTool(t);
+    let tool = expected;
+    if (models) {
+      const reason = trace.reason;
+      trace.reason = "invalidTool";
+      trace.calls.analyze++;
+      tool = toolCall.parse(await models.analyze(t, signal));
+      signal.throwIfAborted();
+      if (tool.name !== expected.name || tool.operation !== expected.operation) throw new Error("Unexpected operation");
+      trace.reason = reason;
+    }
+    trace.finalOperation = tool.name + "." + tool.operation;
+    return { ...reply, agent: models ? "bedrock" : "fixed", tool };
+  } catch (error) {
+    if (error instanceof CallLimit) {
+      const stage = trace.calls.analyze ? "analyze" : trace.calls.review ? "review" : "decide";
+      trace.calls[stage] = 0;
+      trace.reason = "noBudget";
+    }
+    throw error;
+  } finally {
+    options.trace?.(trace);
+  }
 }
 
 // Only the local web server registers this handler. Do not expose a paid proxy via CORS.

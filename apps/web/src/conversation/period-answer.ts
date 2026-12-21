@@ -1,3 +1,4 @@
+import { compareValues } from "../../../../src/conversation/operations.js";
 import { readTools } from "./read-tools.js";
 import type { Location } from "../../../../src/contracts/models.js";
 import type { DemoData } from "./snapshot.js";
@@ -77,7 +78,7 @@ export function periodAnswer(
     }
     if (totals[0] == null || totals[1] == null) return [group.name, "—", "—", "—"];
     const a = round1(totals[0]), b = round1(totals[1]);
-    const diff = round1(b - a);
+    const diff = round1(compareValues(totals[0], totals[1]).difference!);
     return [group.name, num(a) + unit, num(b) + unit, (diff > 0 ? "+" : "") + num(diff) + unit];
   });
   if (weekday) return {

@@ -1,3 +1,4 @@
+import { shareRead } from "./shared-read.js";
 import { useEffect, useRef, useState } from "react";
 import type { AnalyticsResult, Event, Location, PedestrianCount, PedestrianDateSummary,
   TramAccess, TramNetwork, TransitHourResponse, WeatherHour } from "../../../../src/contracts/models.js";
@@ -84,7 +85,7 @@ export async function openSnapshot(request: ReturnType<typeof useApiRequest>, si
   // A baseline only needs counts. Cache them separately so a later map visit
   // can still load that day's weather and tram schedule.
   const measured = new Map<string, ReturnType<typeof observations>>();
-  async function loadCounts(date: string, abort: AbortSignal) {
+  const loadCounts = shareRead(async (date, abort) => {
     const cached = measured.get(date);
     if (cached) return cached;
     const counts = calendar.observed.has(date)
@@ -93,7 +94,7 @@ export async function openSnapshot(request: ReturnType<typeof useApiRequest>, si
     const result = observations(date, counts);
     measured.set(date, result);
     return result;
-  }
+  });
   function ensureUsual(date: string, abort: AbortSignal) {
     return ensureMeasurements(comparisonDates(date), abort);
   }
@@ -107,17 +108,22 @@ export async function openSnapshot(request: ReturnType<typeof useApiRequest>, si
 
   // Empty arrays are valid results. Only the absence of a cache entry means "not loaded".
   const weatherByDate = new Map<string, readonly WeatherHour[]>();
-  async function loadWeather(date: string, abort: AbortSignal) {
+  const loadWeather = shareRead(async (date, abort) => {
     const cached = weatherByDate.get(date);
     if (cached) return cached;
     const weather = await rows<WeatherHour>("weather-hourly", { dateFrom: date, dateTo: date }, abort);
+    abort.throwIfAborted();
     weatherByDate.set(date, weather);
     return weather;
-  }
+  });
   let access: readonly TramAccess[] | undefined;
-  async function ensureAccess(abort: AbortSignal) {
-    access ??= await rows<TramAccess>("location-tram-access", undefined, abort);
-  }
+  const readAccess = shareRead(async (_, abort) => {
+    if (access) return;
+    const items = await rows<TramAccess>("location-tram-access", undefined, abort);
+    abort.throwIfAborted();
+    access = items;
+  });
+  const ensureAccess = (abort: AbortSignal) => readAccess("access", abort);
   async function ensurePrior(date: string, withWeather: boolean, abort: AbortSignal) {
     const prior = shiftDate(date, -7);
     if (!calendar.observed.has(prior)) return;
@@ -142,17 +148,19 @@ export async function openSnapshot(request: ReturnType<typeof useApiRequest>, si
   }
   let events: readonly Event[] | undefined;
   let festival: ReturnType<typeof findFestival>;
-  async function ensure(date: string, abort: AbortSignal) {
+  const ensure = shareRead(async (date, abort) => {
     if (!calendar.observed.has(date) && !predictions.has(date)) return;
     if (date === festivalDate && !events) {
-      events = await rows<Event>("events", undefined, abort);
+      const items = await rows<Event>("events", undefined, abort);
+      abort.throwIfAborted();
+      events = items;
       festival = findFestival(events, venues);
     }
     if (days.has(date)) return;
     const day = await loadDay(date, abort);
     abort.throwIfAborted();
     days.set(date, day);
-  }
+  });
   await ensure(latest, signal);
   signal.throwIfAborted();
   return { version, calendar, available, predictions, days, ensure, ensureUsual, ensureMeasurements,

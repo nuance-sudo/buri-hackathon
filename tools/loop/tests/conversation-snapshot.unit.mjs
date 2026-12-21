@@ -64,7 +64,7 @@ describe("conversation map startup", () => {
     await map.ensure(today, signal);
     await map.ensurePrior(today, false, signal);
     expect(api.calls).toEqual(["pedestrian-counts"]);
-    expect(readTools(map).compareDays(plan, place)).toEqual({ before: 0, now: 120, diff: 120 });
+    expect(readTools(map).compareDays(plan, place)).toEqual({ before: 0, now: 120, diff: 120, percent: null });
     await map.ensurePrior(today, true, signal);
     await map.ensurePrior(today, true, signal);
     await map.ensureAccess(signal);

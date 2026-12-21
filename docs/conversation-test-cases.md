@@ -2,9 +2,20 @@
 
 Codex で `$toyama-decision-test` を呼ぶと、固定応答と合成データで **5ケース14問** を実行する。ケースごとに会話をクリアし、同じケースの質問は上から順に送る。例として `$toyama-decision-test saturday だけ` で「比較」までの3問を再現できる。
 
+## P0 の追加検証
+
+固定応答14問に加えて、以下のテストを実行する。画面の試験と意図判定の評価は分けて集計する。
+
+| 対象 | テスト |
+| --- | --- |
+| #125 目的・操作・条件の区別と再判定 | [意図](../tests/conversation-intent.test.ts) · [確信度と矛盾](../tests/conversation-routing.test.ts) · [API 応答の検証](../tools/loop/tests/conversation-decision.unit.mjs) |
+| #126 初回の意図正解率とタスク成功率 | [調整用50問と最終評価用100問](conversation-eval.md) |
+| #127 選択条件の引き継ぎとクリア | [状態](../tests/conversation-state.test.ts) · [画面と次の質問](../tools/loop/tests/conversation-selection.e2e.mjs) |
+| #128 試算・確認・比較・グラフ操作 | [計算](../tests/conversation-operations.test.ts) · [カード](../tests/conversation-cards.test.ts) · [タッチ・キーボード・通信](../tools/loop/tests/conversation-actions.e2e.mjs) |
+
 ## モデルを呼ぶ条件
 
-以下の回数は候補取得を有効にした試験の条件。一般公開版の通常日は入力中の候補取得を停止する。[公開版の利用上限](adr/0009-public-access.md)
+以下の回数は候補取得を有効にし、[追加の再判定](conversation-routing.md)を無効にした従来の14問の試験条件。一般公開版の通常日は入力中の候補取得を停止する。[公開版の利用上限](adr/0009-public-access.md)
 
 - **model** の4問では、入力中と送信時に各1回、会話 API を呼ぶ。実接続時は OpenAI Decisions が計8回、Bedrock は増減率と試食数の送信時に各1回、計2回。固定応答では外部モデルの呼び出しは0回。
 - 判定時は直近2問までの履歴を照合する。モデルの選択とアプリが採用した処理は別々に記録し、採用した処理、分析ツール、画面の回答で合否を決める。

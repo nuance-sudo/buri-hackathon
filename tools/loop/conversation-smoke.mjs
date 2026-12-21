@@ -23,10 +23,16 @@ async function providers() {
   const api = recovery ? limitCalls(remote, 2, 0) : replayPrefix ? limitCalls(remote, 4, 1) : remote;
   return {
     async decide(t, signal) {
-      if (!cases.some(([question]) => question === t.text)) throw new Error("Non-fixture prompt");
-      if (replayPrefix && t.text === cases[0][0]) return { view: "event", time: "hour", aggregation: "unspecified" };
-      if (replayPrefix && t.text === cases[1][0]) return { view: "analysis", time: "inherit", aggregation: "unspecified" };
-      if (recovery && t.text === cases[2][0]) return { view: "analysis", time: "inherit", aggregation: "unspecified" };
+      // The replayed prefix is synthetic and must satisfy the v2 decision contract.
+      const index = cases.findIndex(([question]) => question === t.text);
+      if (index < 0) throw new Error("Non-fixture prompt");
+      if (replayPrefix && (index < 2 || (recovery && index === 2))) {
+        return {
+          purpose: { choice: ["compare.difference", "compare.rate", "derive.proportion"][index], confidence: 1 },
+          time: { choice: index === 0 ? "hour" : "inherit", confidence: 1 },
+          aggregation: { choice: "unspecified", confidence: 1 },
+        };
+      }
       decisions++;
       try {
         const result = await api.decide(t, signal);

@@ -610,7 +610,7 @@ async function sendComparison(page, text) {
 test("compare two Saturdays at the station without introducing another location", { tag: "@fullDay" }, async ({ page }, info) => {
   await openChat(page);
   await send(page, "中央通りの30代");
-  const first = await sendComparison(page, "土曜日の富山駅の17時の人通り");
+  const first = await sendComparison(page, "土曜日の富山駅の17時の全年代の人通り");
   await expect(first).toContainText("17時台 ・ 全年代");
   await expect(first.locator("tbody")).toHaveText("富山駅周辺131,560件");
   await expect((await sendComparison(page, "先週の土曜日は？")).locator("tbody")).toHaveText("富山駅周辺131,300件");

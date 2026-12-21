@@ -39,7 +39,7 @@ export function conversationWebStack(app: App, env: NodeJS.ProcessEnv,
     defaultEndpoint: { maxEnvironments: 2, rateLimit: 100 },
     environment: {
       WEB_ORIGIN: origin, CLIENT_ID: client, USER_POOL_ID: pool, TRIAL_TABLE: counters.tableName,
-      MODEL_ID: model, SECRET_ARN: secret,
+      ...config.review, MODEL_ID: model, SECRET_ARN: secret,
       ...(eventCounters ? { PUBLIC_EVENT: "burikaigi2027", EVENT_TRIAL_TABLE: eventCounters.tableName } : { TRIAL_END_MS: end }),
     },
   });

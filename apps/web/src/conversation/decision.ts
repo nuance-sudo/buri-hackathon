@@ -1,12 +1,14 @@
 import type { Comparison } from "./period-answer.js";
 import { apiUrl } from "../api/url.js";
-import { expectedTool, reconcile, response, selection, turn } from "../../../../src/conversation/contract.js";
-import type { Selection, Turn } from "../../../../src/conversation/contract.js";
+import { expectedTool, purposeForTurn, reconcile, resolvePurpose, response, selection, turn } from "../../../../src/conversation/contract.js";
+import { evidence } from "../../../../src/conversation/review.js";
+import type { Purpose, Selection, Turn } from "../../../../src/conversation/contract.js";
 import type { Location } from "../../../../src/contracts/models.js";
 
 type Plan = Omit<Selection, "places" | "zoom" | "area"> & { places: Location[]; zoom?: number; area?: string | null };
 type Request = {
   mode: "agent" | "component"; task: Plan; issue?: string; operation?: string;
+  purpose?: Purpose; rate?: boolean;
   slots?: number[]; ratio?: number; comparison?: Comparison; fixedArea?: boolean;
 };
 type Entry = { query: string; manual?: boolean };
@@ -18,7 +20,8 @@ const teamOrigin = /^https:\/\/(?:[a-z0-9]+\.execute-api\.ap-northeast-1\.amazon
 function project(plan: Plan) {
   const { view, places, date, hour, from, to, age, metric, area, all, zoom } = plan;
   return selection.parse({ view, forecast: plan.forecast, places: places.map(p => p.locationId), date, hour, from, to,
-    age, metric, areaIds: plan.areaIds, area: area ?? null, all, zoom: zoom ?? 0 });
+    age, metric, baseline: plan.baseline ?? undefined, slots: plan.baseline === "pair" ? plan.slots : undefined,
+    areaIds: plan.areaIds, area: area ?? null, all, zoom: zoom ?? 0 });
 }
 
 export function assertPlan(plan: Plan, sites: Location[]) {
@@ -40,11 +43,12 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth }:
     if (!auth.guest) headers.authorization = `Bearer ${auth.token}`;
   }
   const input = turn.parse({
-    phase, text, base: project(base), candidate: project(req.task),
+    version: 2, purpose: req.purpose, phase, text, base: project(base), candidate: project(req.task),
     history: log.filter(item => !item.manual).slice(-2).map(item => item.query.slice(0, 600)),
     need: req.issue ? "clarify" : req.mode === "component" ? "direct" : req.operation ?? "explain",
     slots: req.slots, ratio: req.ratio,
   });
+  input.purpose ??= purposeForTurn(input);
   // Both operands have already been resolved locally from the validated selection and history.
   if (input.need === "direct" && (req.comparison || req.fixedArea)) return { ...req, provider: "集計条件を指定" };
   // A date-only command is equivalent to the calendar control. The app has already
@@ -69,23 +73,42 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth }:
     if (team && result.status === 410) error.name = "TrialEnded";
     throw error;
   }
-  const { provider, choice, agent, tool, clarifyTime, metric } = response.parse(await result.json());
+  const reply = response.parse(await result.json());
+  const { provider, choice, agent, tool, clarifyTime, metric, purpose, need, clarifyField } = reply;
   deadline.throwIfAborted();
-  const route = reconcile(input, choice);
+  // Select the operation again from the validated purpose and local operands.
+  // An API version mismatch must not trigger a second paid request.
+  if (reply.version !== 2 || !purpose || !need) throw new Error("Missing v2 decision");
+  const resolved = resolvePurpose(input, purpose);
+  if (need !== resolved.need || purpose !== resolved.purpose ||
+      (choice === "clarify") !== (need === "clarify") ||
+      (clarifyField && choice !== "clarify")) throw new Error("Inconsistent decision");
+  const route = reconcile(resolved, choice);
+  const { conflicts, time, canAggregate } = evidence(input);
+  const proposed = { purpose, time: time.kind, aggregation: metric ?? "sum" as const };
+  if (route !== "clarify" && (conflicts("purpose", proposed) ||
+      (choice !== (need === "direct" ? input.candidate.view : "analysis") &&
+        !(choice === "chart" && purpose === "read.series"))))
+    throw new Error("Inconsistent decision");
   const analyze = phase === "submit" && route === "analysis";
-  const expected = expectedTool(input);
-  if ((metric && (!["sum", "mean"].includes(input.candidate.metric) || route === "analysis" ||
-       (/合計|平均|総数|累計/.test(text) && metric !== input.candidate.metric))) ||
+  const expected = expectedTool(resolved);
+  if ((metric && (!canAggregate || time.kind !== "range" || route === "analysis" || route === "clarify" ||
+       conflicts("aggregation", proposed))) ||
       (clarifyTime && route !== "clarify") || analyze !== !!agent || analyze !== !!tool ||
       (tool && (tool.name !== expected.name || tool.operation !== expected.operation))) {
     throw new Error("Unexpected tool call");
   }
   const label = provider === "fixed" ? "固定応答" : "OpenAI Decisions";
-  const selected = { ...req, provider: label + (agent ? agent === "bedrock" ? " · Bedrock" : " · 固定分析" : "") };
+  const selected = { ...req, purpose, provider: label + (agent ? agent === "bedrock" ? " · Bedrock" : " · 固定分析" : "") };
   if (route === "clarify") return req.issue ? selected : {
     ...selected, mode: "agent", operation: "clarify", issue: "clarify",
-    question: clarifyTime ? "どの時刻を見ますか？ 例「12〜14時台の合計」「12時と14時の差」" : "どの地点や時間帯を、どのように比べますか？",
+    question: clarifyTime ? "どの時刻を見ますか？ 例「12〜14時台の合計」「12時と14時の差」" :
+      clarifyField === "aggregation" ? "時間帯の合計と1時間あたりの平均のどちらを見ますか？" :
+      "何を調べますか？ 例「通過数」「前週との差」「時間ごとの推移」",
   };
-  if (route === "analysis") return { ...selected, mode: "agent", tool };
-  return { ...selected, task: { ...req.task, metric: metric ?? req.task.metric, view: route } };
+  if (route === "analysis") return {
+    ...selected, mode: "agent", operation: need, tool,
+    ...(need === "hours" && { rate: purpose === "compare.rate" }),
+  };
+  return { ...selected, mode: "component", task: { ...req.task, metric: metric ?? req.task.metric, view: route } };
 }

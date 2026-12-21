@@ -2,7 +2,7 @@ const current = "2026-06-13",
   previous = "2026-06-06";
 const observed = ["2025-04-01", previous, current];
 
-export async function loadConversation(page, origin, { usual = false, fullDay = false } = {}) {
+export async function loadConversation(page, origin, { usual = false, fullDay = false, adjustCount } = {}) {
   // Synthetic coordinates, totals and classifications. No live data or external tiles.
   const sites = Array.from({ length: 27 }, (_, i) => ({
     locationType: "camera",
@@ -42,6 +42,7 @@ export async function loadConversation(page, origin, { usual = false, fullDay = 
         departures: responseFor("/transit-stop-hourly", new URLSearchParams({ date: current })),
       };
     }
+    const adjusted = items => pathname === "/pedestrian-counts" && adjustCount ? items.map(adjustCount) : items;
     if (usual && (pathname === "/pedestrian-dates" || pathname === "/pedestrian-counts")) {
       const date = searchParams.get("dateFrom");
       const items = pathname === "/pedestrian-dates"
@@ -51,7 +52,7 @@ export async function loadConversation(page, origin, { usual = false, fullDay = 
           age0Count: 0, age10Count: 0, age20Count: 0, age30Count: 6, age40Count: 0, age50Count,
           age60Count: 0, age70PlusCount: 0, maleCount: 10, femaleCount: 5,
         }));
-      return { items, dataClassification: "synthetic_fixture" };
+      return { items: adjusted(items), dataClassification: "synthetic_fixture" };
     }
     const from = searchParams.get("dateFrom"), to = searchParams.get("dateTo") ?? from;
     const dates = available.filter((day) => day >= from && day <= to);
@@ -102,7 +103,7 @@ export async function loadConversation(page, origin, { usual = false, fullDay = 
         "/pedestrian-counts": reads,
       }[pathname] ?? [];
     return {
-      items, dataClassification: "synthetic_fixture",
+      items: adjusted(items), dataClassification: "synthetic_fixture",
       provenance: [{ sourceName: "合成データ", datasetVersion: "fixture-1" }],
     };
   }

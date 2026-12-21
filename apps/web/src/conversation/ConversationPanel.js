@@ -4,7 +4,10 @@ import { usePreviewAuth, VERSION_CHANGED } from "../api/client.js";
 import { shiftDate } from "../../../../src/conversation/calendar.js";
 import { labels } from "./snapshot.js";
 import { firstObservationHour } from "../../../../src/conversation/time.js";
-import { createConversation, observationWindow } from "./conversation.js";
+import { ProportionCard, ClarificationCard, CompareControls, SeriesTable } from "./AnswerCards.js";
+import { presentationFor } from "./presentation.js";
+import { acceptsReply, initialSelection, selectDay, selectHour, selectSite } from "./selection-state.js";
+import { asksEvent, createConversation } from "./conversation.js";
 import { assertPlan, resolveTurn } from "./decision.js";
 
 const PREVIEW_DEBOUNCE_MS = 220;
@@ -12,11 +15,7 @@ const PREVIEW_DEBOUNCE_MS = 220;
 export function ConversationPanel({
   data,
   open,
-  pair,
-  date,
-  forecast = false,
-  hour,
-  age,
+  committed,
   move: dispatch,
   bridge,
   camera,
@@ -28,19 +27,9 @@ export function ConversationPanel({
   const h = React.createElement,
     { useRef, useState } = React;
   const { sites, festival: demoEvent, calendar: index, days } = data;
-  const [initialCommitted] = useState(() => ({
-    places: pair,
-    date,
-    forecast,
-    hour,
-    age,
-    view: "home",
-    all: false,
-    from: firstObservationHour(date),
-    to: 23,
-    metric: "hour",
-  }));
-  const [committed, set] = useState(initialCommitted);
+  const { places: pair, date } = committed;
+  const selectionRef = useRef(committed);
+  const requestId = useRef(0);
   const [draft, write] = useState(""),
     [log, logSet] = useState([]),
     [history, showHistory] = useState(false);
@@ -49,6 +38,12 @@ export function ConversationPanel({
   const [provider, setProvider] = useState("");
   const [error, setError] = useState(null);
   const pending = !!request;
+  const last = log.at(-1);
+  // Playback updates the map without creating a chat message. Do not revive
+  // the previous answer's pending choice, ratio or two-hour comparison.
+  const context = last && last.result !== committed
+    ? [...log, { manual: true, result: committed }]
+    : log;
   // A draft drives only the panel. Markers, camera and playback follow committed state.
   // An analysis preview has no actionable card or loaded comparison rows.
   // Operating the map during this preview must not commit the unfinished query.
@@ -113,12 +108,13 @@ export function ConversationPanel({
     siteNames,
     prepare,
     route,
+    resolveChoiceRequest,
     fallback,
     concise,
     areaAnswer,
     usualAnswer,
     tramData,
-  } = createConversation(data, pair, log);
+  } = createConversation(data, pair, context);
   function metricPicker() {
     return h(
       "div",
@@ -176,13 +172,48 @@ export function ConversationPanel({
     ? "応答に時間がかかっています。地図を保ったまま、もう一度お試しください。"
     : "回答を確認できませんでした。地図と会話はそのままです。";
   function abortPending() {
+    requestId.current++;
     clearTimeout(debounceTimer.current);
     debounceTimer.current = null;
-    activeCtrl.current?.abort();
+    activeCtrl.current?.controller.abort();
     activeCtrl.current = null;
     setBusy(null);
   }
-  const last = log.at(-1);
+  function activeItem(item) {
+    return item && item === last && item.result === committed && item.result.version === data.version &&
+      !pending && !draft && !busy;
+  }
+  // One gate for chat, confirmation and data-bearing manual actions. A stale
+  // response cannot be accepted even when an adapter ignores cancellation.
+  async function runLatest(phase, work, apply, key) {
+    if (key && activeCtrl.current?.key === key) return;
+    abortPending();
+    const controller = new AbortController();
+    const job = {
+      controller, key, signal: controller.signal, id: requestId.current,
+      version: committed.version, revision: committed.revision,
+    };
+    activeCtrl.current = job;
+    setBusy(phase);
+    setError(null);
+    const current = () => acceptsReply(selectionRef.current, requestId.current, job);
+    try {
+      const result = await work(job.signal);
+      if (current()) apply(result);
+    } catch (err) {
+      if (current()) {
+        // Stop sibling reads when a comparison can no longer complete.
+        controller.abort();
+        if (!open) onOpen();
+        setError(formatError(err));
+      }
+    } finally {
+      if (activeCtrl.current === job) {
+        activeCtrl.current = null;
+        setBusy(null);
+      }
+    }
+  }
   async function loadForAnswer(req, phase, signal) {
     const { task, comparison, tool } = req;
     if (comparison) {
@@ -208,31 +239,26 @@ export function ConversationPanel({
     ]);
   }
   async function resolve(text, phase) {
-    abortPending();
-    const ctrl = new AbortController();
-    activeCtrl.current = ctrl;
-    setBusy(phase);
-    try {
-      const req = await route(text, committed, ctrl.signal);
-      ctrl.signal.throwIfAborted();
-      const resolved = await resolveTurn({ auth, text, base: committed, log, req, phase, signal: ctrl.signal });
-      if (ctrl.signal.aborted) return;
+    const format = last?.result === committed && presentationFor(text, last);
+    if (format) {
+      if (phase === "submit") changeFormat(last, format);
+      return;
+    }
+    await runLatest(phase, async signal => {
+      const req = await route(text, committed, signal);
+      signal.throwIfAborted();
+      const resolved = await resolveTurn({ auth, text, base: committed, log, req, phase, signal });
+      signal.throwIfAborted();
       if (!resolved.issue) {
         assertPlan(resolved.task, sites);
-        await loadForAnswer(resolved, phase, ctrl.signal);
-        ctrl.signal.throwIfAborted();
+        await loadForAnswer(resolved, phase, signal);
       }
+      return resolved;
+    }, resolved => {
       setProvider(resolved.provider);
       if (phase === "preview") setRequest(resolved);
       else commit(text, resolved);
-    } catch (err) {
-      if (!ctrl.signal.aborted) setError(formatError(err));
-    } finally {
-      if (activeCtrl.current === ctrl) {
-        activeCtrl.current = null;
-        setBusy(null);
-      }
-    }
+    });
   }
   function viaText(text, isComposing = false) {
     abortPending();
@@ -243,7 +269,15 @@ export function ConversationPanel({
     if (dailyLimit || !text.trim() || composing.current || isComposing) return;
     debounceTimer.current = setTimeout(() => resolve(text, "preview"), auth ? 700 : PREVIEW_DEBOUNCE_MS);
   }
-  function commit(text, req, manual = false) {
+  function addForecastSource(req, answer) {
+    const pl = req.task;
+    if (pl.forecast && !req.issue && !req.comparison) {
+      const model = data.predictions.get(pl.date)?.models[0];
+      answer.refs = [pl.date + " の人流予測（実測ではありません）" +
+        (model ? " ・ " + model.label + " ・ 発行 " + model.issuedAt : ""), ...(answer.refs ?? [])];
+    }
+  }
+  function commit(text, req, manual = false, replace = false) {
     if (!text.trim()) return;
     const pl = req.task;
     // Only call the local analysis adapter on a submitted fallback, never on a keystroke.
@@ -254,17 +288,15 @@ export function ConversationPanel({
         : req.mode === "agent"
           ? fallback(req, committed)
           : { body: concise(pl) };
-    if (pl.forecast && !req.issue && !req.comparison) {
-      const model = data.predictions.get(pl.date)?.models[0];
-      answer.refs = [pl.date + " の人流予測（実測ではありません）" +
-        (model ? " ・ " + model.label + " ・ 発行 " + model.issuedAt : ""), ...(answer.refs ?? [])];
-    }
+    addForecastSource(req, answer);
     const issue = req.issue || answer.issue;
     const dest = answer.mapState || pl;
-    const result = issue ? committed : { ...dest, zoom: 0 };
+    const result = issue ? committed : {
+      ...dest, zoom: 0, version: data.version, revision: committed.revision + 1,
+    };
     if (!issue) {
-      if (!dest.zoom && frameKey(dest) === frameKey(committed) && dest.view !== "map") move(dest);
-      else mapTo(dest);
+      if (!dest.zoom && frameKey(dest) === frameKey(committed) && dest.view !== "map") move(result);
+      else mapTo(result, dest.zoom);
     }
     const resume =
       req.issue === "notice" || (req.issue === "limit" && ["path", "future"].includes(pl.blocked))
@@ -272,6 +304,7 @@ export function ConversationPanel({
         : null;
     const item = {
       query: text.trim(),
+      request: req,
       result,
       answer,
       comparison: req.comparison,
@@ -282,8 +315,7 @@ export function ConversationPanel({
       resumeForecast: req.resumeForecast,
       clarify: req.clarify,
     };
-    logSet((old) => (manual && old.at(-1)?.manual ? [...old.slice(0, -1), item] : [...old, item]));
-    set(result);
+    logSet(old => (replace || (manual && old.at(-1)?.manual) ? [...old.slice(0, -1), item] : [...old, item]));
     finish();
   }
   function submit(text = draft) {
@@ -297,35 +329,52 @@ export function ConversationPanel({
     if (window.matchMedia("(max-width:790px)").matches) field.current?.blur();
     else field.current?.focus({ preventScroll: true });
   }
-  function update(pl, notice = "") {
+  function update(pl, { preview = false, replace = false, notice = "" } = {}) {
     abortPending();
+    if (pl === committed) {
+      finish();
+      return;
+    }
     const task = prepare({ ...pl, blocked: null });
     const title = hasAreas(task) ? "エリア合計" : titles[task.view];
-    const query = selectable && draft ? draft : title + "　" + condition(task);
+    const keepQuestion = replace && last && !last.manual;
+    const query = keepQuestion ? last.query : preview && draft ? draft : title + "　" + condition(task);
+    const req = { task, mode: "component", q: normalize(query) };
+    if (task.slots && task.baseline === "pair") {
+      Object.assign(req, { mode: "agent", operation: "hours", slots: task.slots, rate: !!last?.request?.rate,
+        tool: { name: "timeSeries", operation: "hours" }, context: condition(task) });
+      if (hasAreas(task)) req.comparison = { kind: "hours", dates: [task.date], slots: task.slots };
+    }
     try {
-      commit(
-        query,
-        { task, issue: notice ? "notice" : null, notice, mode: notice ? "agent" : "component", q: normalize(query) },
-        !selectable,
-      );
+      commit(query, req, !preview && !keepQuestion, replace);
+      if (notice) setProvider(notice);
     } catch (err) {
       setError(formatError(err));
     }
   }
+  // Only explicit controls inside a preview can accept it. Map and playback
+  // events always start from the committed state, even with a draft on screen.
   function change(patch) {
-    update({ ...state, ...patch, view: patch.view ?? (state.view === "home" ? "chart" : state.view) });
+    const next = { ...state, ...patch, view: patch.view ?? (state.view === "home" ? "chart" : state.view) };
+    if (patch.metric && next.baseline === "pair") {
+      next.slots = undefined;
+      next.baseline = undefined;
+    }
+    const metricOnly = patch.metric && Object.keys(patch).length === 1;
+    update(next, { preview: selectable, replace: !selectable && !history && metricOnly && activeItem(last) && !last.issue });
   }
   function openPlan(text, pl) {
     abortPending();
     try {
-      commit(text, { task: prepare(pl), mode: "component", q: normalize(text) }, true);
+      const baseline = pl.view === "event" ? "week" : undefined;
+      commit(text, { task: prepare({ ...pl, baseline, slots: undefined }), mode: "component", q: normalize(text) }, true);
     } catch (err) {
       setError(formatError(err));
     }
   }
-  function mapTo(pl) {
-    const cam = pl.zoom ? camera() : null;
-    const zoom = cam ? { center: cam.center, zoom: cam.zoom + pl.zoom } : null;
+  function mapTo(pl, deltaZoom) {
+    const cam = deltaZoom ? camera() : null;
+    const zoom = cam ? { center: cam.center, zoom: cam.zoom + deltaZoom } : null;
     move(pl, previewFrame(pl), zoom);
   }
   React.useEffect(() => {
@@ -353,18 +402,16 @@ export function ConversationPanel({
   }, [open, committed]);
   React.useEffect(() => () => {
     clearTimeout(debounceTimer.current);
-    activeCtrl.current?.abort();
+    activeCtrl.current?.controller.abort();
   }, []);
-  React.useEffect(() => {
-    if (!open) {
+  React.useLayoutEffect(() => {
+    const changed = selectionRef.current !== committed;
+    selectionRef.current = committed;
+    if (!open || (changed && activeCtrl.current)) {
       abortPending();
-      if (pending || error) finish();
-    }
-    if (!open && (hour !== committed.hour || date !== committed.date || forecast !== committed.forecast || age !== committed.age)) {
-      set({ ...initialCommitted, places: pair, date, from: firstObservationHour(date), forecast, hour, age });
       finish();
     }
-  }, [open, hour, date, forecast, age]);
+  }, [open, committed]);
   function finish() {
     setRequest(null);
     setError(null);
@@ -385,12 +432,11 @@ export function ConversationPanel({
     abortPending();
     composing.current = false;
     try {
-      move(initialCommitted, sites);
+      move(initialSelection(sites, index.latest, data.version, committed.revision + 1), sites);
     } catch (err) {
       setError(formatError(err));
       return;
     }
-    set(initialCommitted);
     logSet([]);
     setProvider("");
     finish();
@@ -400,76 +446,114 @@ export function ConversationPanel({
       showHistory(false);
       return true;
     }
-    if (pending || activeCtrl.current || debounceTimer.current) {
+    if (pending || activeCtrl.current || debounceTimer.current || draft) {
       cancel();
+      return true;
+    }
+    if (last?.issue && last.clarify && activeItem(last)) {
+      cancelChoice();
       return true;
     }
     return false;
   }
   function seek(t) {
-    change({
-      hour: t,
-      metric: "hour",
-      ...(t < state.from || t > state.to ? { from: first, to: 23 } : {}),
-      view: view === "help" ? "when" : view,
-    });
+    update(selectHour(state, t), { preview: selectable });
   }
   function pick(p) {
-    if (p) change({ places: [p], view: "chart", all: false, areaIds: undefined, zoom: 0 });
+    if (p) update(selectSite(state, p), { preview: selectable });
+  }
+  function choosePoint(place, hour) {
+    const site = typeof place === "string" ? byId(place) : place;
+    if (site != null && !sites.includes(site)) return;
+    if (place != null && !site) return;
+    const selected = site ? selectSite(committed, site) : committed;
+    const next = selectHour(selected, hour);
+    if (next === committed && !committed.baseline) return;
+    update({ ...next, baseline: undefined, slots: undefined, view: next.areaIds ? "compare" : "chart" });
   }
   async function chooseDay(date, forecast = !index.observed.has(date)) {
-    abortPending();
-    setError(null);
-    setRequest(null);
     if (!(forecast ? index.predicted : index.observed).has(date)) {
+      abortPending();
+      setRequest(null);
       if (!open) onOpen();
       setError("この日のデータはありません。別の日を選んでください。");
       return;
     }
-    await loadForMap(async signal => {
+    if (date === committed.date && forecast === !!committed.forecast) return cancel();
+    setRequest(null);
+    await runLatest("submit", async signal => {
       await data.ensure(date, signal);
-      const age = forecast || !days.get(date).hasAttributes ? null : committed.age;
-      return { ...committed, ...observationWindow(committed, date), date, forecast, age, view: hasAreas(committed) ? "compare" : "when" };
-    });
+      signal.throwIfAborted();
+      const next = selectDay(committed, date, forecast, days.get(date).hasAttributes);
+      await loadForAnswer({ task: next }, "submit", signal);
+      return next;
+    }, next => update(next, {
+      notice: next.age == null && committed.age != null ? "このデータでは属性を選べないため全体に戻しました。" : "",
+    }), "day:" + date + ":" + forecast);
   }
-  async function loadForMap(load) {
-    const ctrl = new AbortController();
-    activeCtrl.current = ctrl;
-    setBusy("submit");
-    try {
-      const next = await load(ctrl.signal);
-      if (!ctrl.signal.aborted) update(next);
-    } catch (err) {
-      if (!ctrl.signal.aborted) {
-        if (!open) onOpen();
-        setError(formatError(err));
+  function changeFormat(item, format) {
+    if (item !== last || !item || item.result !== committed || !["table", "chart"].includes(format)) return;
+    abortPending();
+    logSet(old => [...old.slice(0, -1), { ...item, format }]);
+    finish();
+  }
+  function adjustRatio(item, ratio) {
+    if (!activeItem(item) || !item.answer.proportion || !Number.isFinite(ratio) || ratio < 0 || ratio > 100) return;
+    const req = { ...item.request, ratio, parameters: { ...item.answer.proportion.parameters, factor: ratio / 100 } };
+    // A coefficient belongs only to this answer. Do not move the map or
+    // change the condition revision for an already loaded calculation.
+    const answer = fallback(req, committed);
+    addForecastSource(req, answer);
+    logSet(old => [...old.slice(0, -1), { ...item, request: req, answer }]);
+  }
+  async function resolveChoice(item, choice) {
+    if (!activeItem(item) || !item.issue) return;
+    await runLatest("submit", async signal => {
+      const resolved = await resolveChoiceRequest(item.request, choice, committed, signal);
+      signal.throwIfAborted();
+      if (!resolved.issue) {
+        assertPlan(resolved.task, sites);
+        await loadForAnswer(resolved, "submit", signal);
       }
-    } finally {
-      if (activeCtrl.current === ctrl) abortPending();
-    }
+      return resolved;
+    }, resolved => commit(item.query, resolved, false, true));
+  }
+  function cancelChoice() {
+    if (!last?.issue || last.result !== committed) return;
+    abortPending();
+    logSet(old => old.slice(0, old.findLastIndex(item => !item.issue) + 1));
+    finish();
+    field.current?.focus({ preventScroll: true });
+  }
+  async function chooseBasis(view) {
+    if (!["event", "usual"].includes(view) || committed.forecast || hasAreas(committed) ||
+        committed.view === view || committed.metric === "peak" || last?.result !== committed || last?.issue) return;
+    const task = { ...committed, view, baseline: view === "usual" ? "usual" : "week", slots: undefined };
+    await runLatest("submit", signal => loadForAnswer({ task }, "submit", signal),
+      () => update(task, { replace: true }), "baseline:" + view);
   }
   bridge.current = {
-    pick: (id) => pick(byId(id)),
-    seek,
+    pick: id => {
+      const site = byId(id);
+      if (site) update(selectSite(committed, site));
+    },
+    seek: hour => update(selectHour(committed, hour)),
     day: chooseDay,
     escape,
   };
   async function tab(v) {
     if (v === "usual" && state.forecast) return;
-    const next = { ...state, view: v, zoom: 0, all: false, areaIds: undefined, blocked: null };
-    if (v === "compare") next.places = pairFor(places);
+    const next = { ...committed, view: v, zoom: 0, all: false, areaIds: undefined, blocked: null,
+      baseline: v === "usual" ? "usual" : v === "event" ? "week" : undefined, slots: undefined };
+    if (v === "compare") next.places = pairFor(committed.places);
     if (v === "tram" || (v === "usual" && next.metric === "peak")) next.metric = "hour";
     if (!["usual", "event", "tram"].includes(v)) {
       update(next);
       return;
     }
-    abortPending();
-    setError(null);
     setRequest(null);
-    await loadForMap(async signal => {
-      await loadForAnswer({ task: next }, "submit", signal);
-      return next;
-    });
+    await runLatest("submit", signal => loadForAnswer({ task: next }, "submit", signal),
+      () => update(next), "tab:" + v);
   }
   const btn = (text, fn, cls = "", on, props = {}) =>
     h("button", { type: "button", className: cls, onClick: fn, "aria-pressed": on, ...props }, text);
@@ -555,7 +639,7 @@ export function ConversationPanel({
     const max = Math.max(1, ...values.filter((n) => n !== null));
     return h(
       "div",
-      { className: "lp-values" },
+      { className: "lp-values", "aria-live": "polite", "aria-atomic": true },
       places.map((p, i) =>
         h(
           "div",
@@ -605,22 +689,31 @@ export function ConversationPanel({
       btn("＋", () => seek(t + 1), "", undefined, { disabled: t === 23, "aria-label": "1時間後" }),
     );
   }
-  function plot() {
-    const series = places.map((p) => hours.map((i) => read(state, p, i)));
+  // Both the chart and table project these same readings. Only changing a
+  // selection can invalidate them. A preview must not replace a saved answer.
+  const plotData = React.useMemo(() => {
+    if (hasAreas(state) || !["chart", "compare", "when", "filter"].includes(view)) return null;
+    return {
+      series: state.places.map((p) => hours.map((i) => read(state, p, i))),
+      maxTime: peak(state),
+    };
+  }, [data, state]);
+  function plot(live) {
+    if (!plotData) return null;
+    const { series, maxTime } = plotData;
     const max = Math.max(1, ...series.flat().filter((v) => v != null));
     const step = 338 / hours.length;
     const x = (i) => (i - first + 0.5) * step,
       y = (v) => 77 - (v * 65) / max;
     const options = hours.filter((i) => i >= state.from && i <= state.to);
-    const maxTime = peak(state);
-    return h(
-      "div",
-      { className: "lp-plot" },
-      row(
-        h("b", null, state.from === first && state.to === 23 ? "時間別推移" : state.from + "〜" + state.to + "時台"),
-        maxTime !== undefined &&
-          btn((places.length === 2 ? "合計" : "") + "ピーク " + maxTime + "時 ↗", () => seek(maxTime), "lp-peaktime"),
-      ),
+    const select = (i, hour) => {
+      if (activeItem(last)) choosePoint(places[i], hour);
+    };
+    const describeHour = i => series.map((a, j) => {
+      const value = a[i - first];
+      return name(places[j]) + " " + (value == null ? "欠測" : fmt(value) + "件");
+    }).join(" / ");
+    const graph = (target) =>
       h(
         "div",
         { className: "lp-graph" },
@@ -636,7 +729,7 @@ export function ConversationPanel({
           series.map((values, i) =>
             h(
               "g",
-              { key: i, fill: i ? "#e9701b" : "#175ef4" },
+              { key: i, fill: i ? "#e9701b" : "#175ef4", opacity: target == null || target === i ? 1 : 0.35 },
               h("path", {
                 fill: "none",
                 stroke: i ? "#e9701b" : "#175ef4",
@@ -658,14 +751,30 @@ export function ConversationPanel({
           "div",
           { className: "lp-hit" },
           hours.map((i) =>
-            btn("", () => seek(i), "", undefined, {
+            btn("", () => target == null ? seek(i) : select(target, i), "", undefined, {
               key: i,
-              title: i + "時  " + series.map((a) => fmt(a[i - first])).join(" / ") + " 件",
+              title: i + "時台  " + describeHour(i),
               "aria-label": i + "時台を表示",
+              "aria-description": describeHour(i),
             }),
           ),
         ),
+      );
+    return h(
+      "div",
+      { className: "lp-plot" },
+      row(
+        h("b", null, state.from === first && state.to === 23 ? "時間別推移" : state.from + "〜" + state.to + "時台"),
+        maxTime !== undefined &&
+          btn((places.length === 2 ? "合計" : "") + "ピーク " + maxTime + "時 ↗", () => seek(maxTime), "lp-peaktime"),
       ),
+      live ? graph(null) : h(SeriesTable, {
+        key: places.map(p => p.locationId).join(","),
+        labels: places.map(name), hours, series, graph,
+        format: last.format,
+        onPoint: select,
+        onFormat: format => changeFormat(last, format),
+      }),
       times(),
     );
   }
@@ -785,24 +894,31 @@ export function ConversationPanel({
   }
   function festival() {
     const nearby = places.some((p) => p.locationId === "17");
-    const showFestival = demoEvent?.session.dateJst === state.date;
+    const question = pending ? request?.q : last?.query;
+    const showFestival = demoEvent?.session.dateJst === state.date &&
+      (nearby || asksEvent(question ?? ""));
     const prior = shiftDate(state.date, -7);
     return h(
       "div",
       { className: "lp-fest" },
-      h("strong", null, showFestival ? demoEvent.event.eventName : state.date + " と前週の実測"),
+      h("strong", null, showFestival ? demoEvent.event.eventName :
+        state.date + (state.forecast ? " の予測と前週の実測" : " と前週の実測")),
       showFestival && hint(demoEvent.venue.displayName + " ・ 6/13 10:30–16:00"),
       hint("選択地点の前週比較 ・ " + timeLabel(state)),
       places.map((p) => {
-        const { before, now, diff } = compareDays(state, p);
+        const { before, now, diff, percent } = compareDays(state, p);
+        const rate = percent == null ? (diff == null ? "算出不可（欠測）" : "算出不可（基準0件）")
+          : signed(Math.round(percent * 10) / 10) + "%";
+        const count = n => n == null ? "欠測" : fmt(n) + units(state);
         return h(
           "div",
           { key: p.locationId },
-          label(name(p) + (diff == null ? "　比較不可" : "　当日 − 前週　" + signed(diff) + " " + units(state))),
+          label(name(p) + "　有効" + (before == null ? "0" : "1") + "/1日"),
+          h("div", null, "当日 − 前週　" + (diff == null ? "算出不可" : signed(diff) + units(state)) + " ・ 増減率 " + rate),
           pills(
             [
-              [prior, day(prior) + " 実測　" + fmt(before)],
-              [state.date, day(state.date) + (state.forecast ? " 予測　" : " 実測　") + fmt(now)],
+              [prior, day(prior) + " 実測　" + count(before)],
+              [state.date, day(state.date) + (state.forecast ? " 予測　" : " 実測　") + count(now)],
             ],
             (date) => chooseDay(date, date === state.date && state.forecast),
             state.date,
@@ -818,23 +934,28 @@ export function ConversationPanel({
   function pickVenue() {
     openPlan("会場最寄りを前週と比較", { ...state, view: "event", places: [byId("17")], all: false, areaIds: undefined });
   }
-  function usualControls() {
-    return h(
-      "div",
-      { className: "calc-picker" },
-      label(span(state) + "の表示"),
-      pills(
-        [
-          ["sum", "合計"],
-          ["mean", "1時間あたり"],
-        ],
-        (metric) => {
-          if (metric === state.metric) return;
-          change({ metric, hour: Math.min(state.to, Math.max(state.from, t)) });
-        },
-        state.metric,
-      ),
-    );
+  const focusAfterChange = useRef(null);
+  function controls(item) {
+    const pl = item.result;
+    if (item.mode === "agent" && item.request?.operation !== "rate") return null;
+    const compare = !pl.forecast && !hasAreas(pl) && pl.metric !== "peak" &&
+      (pl.view === "usual" || pl.view === "event");
+    const aggregate = rangeMode(pl) && (compare || ["compare", "filter", "chart", "when"].includes(pl.view));
+    if (!compare && !aggregate) return null;
+    return h(CompareControls, {
+      basis: compare ? pl.view : undefined,
+      metric: aggregate ? pl.metric : undefined,
+      onBasis: basis => {
+        if (!activeItem(item) || basis === pl.view) return;
+        focusAfterChange.current = basis;
+        chooseBasis(basis);
+      },
+      onMetric: metric => {
+        if (!activeItem(item) || metric === pl.metric) return;
+        focusAfterChange.current = metric;
+        change({ metric });
+      },
+    });
   }
   function train() {
     const info = tramData(state);
@@ -848,7 +969,8 @@ export function ConversationPanel({
   }
   const endRef = useRef(null);
   const initial = log.length === 0 && !pending;
-  const lastActive = last && !pending && !last.issue && last.result === state;
+  const lastActive = last && !last.issue && (activeItem(last) ||
+    (focusAfterChange.current && busy && !draft && !pending && last.result === committed));
   const preview = pending && request;
   const panelTitle = (pl) =>
     pl.view === "rank"
@@ -865,6 +987,8 @@ export function ConversationPanel({
   React.useLayoutEffect(() => {
     if (!open) return;
     const scroller = body.current;
+    // Do not scroll the editable value out of view on every keypress.
+    if (scroller.querySelector(".ratio-card input:focus")) return;
     if (history || initial) {
       scroller.scrollTop = 0;
       return;
@@ -873,7 +997,14 @@ export function ConversationPanel({
     if (node)
       scroller.scrollTop = Math.min(scroller.scrollHeight - scroller.clientHeight, Math.max(0, node.offsetTop - 12));
     else scroller.scrollTop = scroller.scrollHeight;
+    const focus = focusAfterChange.current;
+    focusAfterChange.current = null;
+    if (focus) node?.querySelector('[data-adjust="' + focus + '"]')?.focus();
+    node?.querySelector(".series-display .lp-options button:focus")?.scrollIntoView({ block: "nearest" });
   }, [open, log, !!pending, request?.mode, request?.issue, view, history]);
+  React.useEffect(() => {
+    if (error || !open || history || draft) focusAfterChange.current = null;
+  }, [error, open, history, draft]);
   React.useLayoutEffect(() => {
     if (!field.current) return;
     const f = field.current;
@@ -881,17 +1012,7 @@ export function ConversationPanel({
     f.style.height = Math.min(92, Math.max(34, f.scrollHeight)) + "px";
   }, [draft]);
   function setMapHour(item, hour) {
-    abortPending();
-    const result = { ...item.result, hour };
-    try {
-      move(result);
-    } catch (err) {
-      setError(formatError(err));
-      return;
-    }
-    set(result);
-    setError(null);
-    logSet((old) => [...old.slice(0, -1), { ...item, result }]);
+    if (activeItem(item)) choosePoint(undefined, hour);
   }
   function componentEvidence(pl) {
     const target = pl.view === "rank" ? order(pl).slice(0, 5) : pl.places;
@@ -902,7 +1023,8 @@ export function ConversationPanel({
       refs.push("富山市 AI カメラの延べ通過数です。同じ人の往復も数えるため、来店人数は分かりません。");
       if (rangeMode(pl)) refs.push("終了時台を含み、欠測のある地点は集計から除きます。");
       if (pl.view === "weather") refs.push("気象庁 富山地方気象台の時別観測値");
-      if (pl.view === "event") refs.push(pl.date + " と前週 " + shiftDate(pl.date, -7) + " の実測を比較。");
+      if (pl.view === "event") refs.push(pl.date + (pl.forecast ? " の予測" : " の実測") +
+        " と前週 " + shiftDate(pl.date, -7) + " の実測を比較。");
     }
     return { locations: target.map((p) => p.displayName), refs };
   }
@@ -942,6 +1064,7 @@ export function ConversationPanel({
     const answer = item.answer,
       agent = item.mode === "agent",
       area = hasAreas(pl);
+    const includeSites = !area && !item.comparison && ["chart", "compare", "filter", "when", "usual", "event"].includes(pl.view);
     const fallbackEvidence =
       !agent && !item.issue && !item.comparison && !area && pl.view !== "map" && pl.view !== "help" ? componentEvidence(pl) : null;
     const refs = answer.refs?.length > 0 ? answer.refs : fallbackEvidence?.refs || [];
@@ -965,9 +1088,18 @@ export function ConversationPanel({
           h("i", { "aria-hidden": "true" }),
           item.issue ? "確認" : answer.label || (agent ? "分析・提案" : panelTitle(pl)),
         ),
-        !item.issue && pl.view !== "map" && h("div", { className: "msg-condition" }, (answer.condition || condition(pl))),
+        !item.issue && pl.view !== "map" && h("div", { className: "msg-condition" },
+          answer.condition || condition(pl) + (includeSites ? " ・ " + siteNames(pl) : "")),
         answer.title && h("h3", null, answer.title),
-        h("p", null, answer.body),
+        current && answer.proportion
+          ? h(ProportionCard, { result: answer.proportion, onChange: ratio => adjustRatio(item, ratio) })
+          : h("p", null, answer.body),
+        item.issue && item.clarify && activeItem(item) && h(ClarificationCard, {
+          request: item.request,
+          onChoose: choice => resolveChoice(item, choice),
+          onCancel: cancelChoice,
+        }),
+        current && !item.comparison && controls(item),
         answer.table &&
           tableView(
             answer.table,
@@ -1004,24 +1136,23 @@ export function ConversationPanel({
             locations.length > 0 && h("p", null, locations.join(" / ")),
             refs.map((r, i) => h("p", { key: i }, r)),
           ),
-        current && !item.comparison && !agent && !area && component(false),
+        current && !item.comparison && !area && (!agent || item.request?.operation === "rate") && component(false),
       ),
     );
   }
   function component(live) {
     if (view === "home" || view === "map" || view === "help" || hasAreas(state)) return null;
-    if (view === "usual" && (live || !rangeMode(state))) return null;
+    if (view === "usual") return null;
     let card;
     if (view === "rank") card = ranking();
     else if (view === "tram") card = train();
     else if (view === "event") card = festival();
-    else if (view === "usual") card = usualControls();
     else if (view === "weather") card = h(React.Fragment, null, weather(), times());
     else if (view === "find") card = finder();
     else if (live && view === "filter") card = attrs();
     else if (live && view === "when") card = times();
     else if (live && view === "compare") card = summary();
-    else card = h(React.Fragment, null, summary(), plot());
+    else card = h(React.Fragment, null, summary(), plot(live));
     return h("div", { className: "msg-widget lp-card", "data-kind": view }, card);
   }
   function previewCard(req) {

@@ -63,3 +63,17 @@ test("public mode uses an independent stack with daily TTL and dedicated event b
   assert.throws(() => conversationWebStack(new App(), { ...publicEnv, TRIAL_TABLE: env.TRIAL_TABLE }, dir), /dedicated counters/);
   assert.throws(() => conversationWebStack(new App(), { ...publicEnv, PUBLIC_EVENT: "unexpected" }, dir), /Invalid public event mode/);
 });
+
+test("additional inference is opt-in with a validated review threshold", t => {
+  const dir = mkdtempSync(join(tmpdir(), "conversation-review-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "index.js"), "// fixture");
+  for (const value of ["", "NaN", "-0.1", "1.1"]) {
+    assert.throws(() => conversationWebStack(new App(), { ...env, CONVERSATION_REVIEW_THRESHOLD: value }, dir), /threshold/);
+  }
+  for (const value of [undefined, "0.82"]) {
+    const stack = conversationWebStack(new App(), { ...env, CONVERSATION_REVIEW_THRESHOLD: value }, dir);
+    const [revision] = Object.values(Template.fromStack(stack).findResources("AWS::Lambda::WebFunctionRevision"));
+    assert.equal(revision.Properties.ServiceConfig.EnvironmentVariables.CONVERSATION_REVIEW_THRESHOLD, value);
+  }
+});

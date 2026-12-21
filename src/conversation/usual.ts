@@ -1,3 +1,4 @@
+import { aggregateHours, compareValues } from "./operations.js";
 import { comparisonDates } from "../passages/attributes.js";
 
 export type UsualMetric = "sum" | "mean" | "hour";
@@ -15,23 +16,13 @@ export function compareUsual(
   date: string, from: number, to: number, metric: UsualMetric,
   read: (date: string, hour: number) => number | null,
 ): UsualComparison {
-  const hours = to - from + 1;
-  const valueOf = (day: string): number | null => {
-    if (!Number.isInteger(from) || !Number.isInteger(to) || hours < 1) return null;
-    let total = 0;
-    for (let hour = from; hour <= to; hour++) {
-      const count = read(day, hour);
-      if (count == null || !Number.isFinite(count)) return null;
-      total += count;
-    }
-    return metric === "mean" ? total / hours : total;
-  };
+  const valueOf = (day: string) => aggregateHours(from, to, metric, hour => read(day, hour));
 
   const now = valueOf(date);
   const days = comparisonDates(date).map(day => ({ date: day, value: valueOf(day) }));
   const valid = days.flatMap(day => day.value === null ? [] : [day.value]);
   const before = valid.length === 0 ? null : valid.reduce((a, b) => a + b, 0) / valid.length;
-  const percent = now === null || before === null || before === 0 ? null : (now - before) / before * 100;
+  const { percent } = compareValues(before, now);
   return { now, before, validDays: valid.length, percent, days };
 }
 

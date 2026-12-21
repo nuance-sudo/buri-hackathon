@@ -23,8 +23,12 @@ export function conversationConfig(env: NodeJS.ProcessEnv, allowPublicEvent = fa
       (!publicEvent && !validEnd)) {
     throw new Error("Check preview, trial window, Tokyo secret and approved model");
   }
+  const threshold = env.CONVERSATION_REVIEW_THRESHOLD;
+  if (threshold !== undefined && !/^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(threshold))
+    throw new Error("Invalid conversation review threshold");
+  const review: Record<string, string> = threshold === undefined ? {} : { CONVERSATION_REVIEW_THRESHOLD: threshold };
   const model = "jp.amazon.nova-2-lite-v1:0";
-  return { account, region, origin, pool, client, secret, end: end ?? "", model, publicEvent };
+  return { account, region, origin, pool, client, secret, end: end ?? "", model, publicEvent, review };
 }
 
 export function grantConversation(fn: Pick<Function, "addToRolePolicy">, tableArn: string,
@@ -53,7 +57,7 @@ export function conversationStack(app: App, env: NodeJS.ProcessEnv, asset = join
     runtime: Runtime.NODEJS_24_X, handler: "index.handler", logGroup, code: Code.fromAsset(asset),
     timeout: Duration.seconds(19), memorySize: 512,
     environment: { CLIENT_ID: client, WEB_ORIGIN: origin, TRIAL_TABLE: counters.tableName, TRIAL_END_MS: end,
-      MODEL_ID: model, SECRET_ARN: secret },
+      ...config.review, MODEL_ID: model, SECRET_ARN: secret },
   });
   grantConversation(fn, counters.tableArn, config);
   const api = new HttpApi(stack, "Chat", {
