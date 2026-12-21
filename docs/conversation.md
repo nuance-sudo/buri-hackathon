@@ -67,7 +67,7 @@
 
 ## 分析と表示
 
-入力が止まってからローカルは220ミリ秒後、チーム版は700ミリ秒後に候補を取得する。入力中に分析は実行しない。送信時は再判定し、増減率、割合の試算、2時刻の差、1時間の出店候補、最少の地点など、カードだけで答えられない問いを分析に渡す。モデルの判断が定型表示でも、必須の比較軸を省略しない。
+通常のローカル起動では入力が止まってから220ミリ秒後に候補を取得する。公開版では通常日の入力中に AI 候補を取得しない。開催当日の候補は全体枠を消費する。入力中に分析は実行しない。送信時は再判定し、増減率、割合の試算、2時刻の差、1時間の出店候補、最少の地点など、カードだけで答えられない問いを分析に渡す。モデルの判断が定型表示でも、必須の比較軸を省略しない。
 
 分析には質問、直近2件までの質問、確定条件、解釈した比較条件を渡す。Bedrock の [Converse](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html) で読み取り操作を1つ要求する。条件が決まった計算は [Nova の toolChoice](https://docs.aws.amazon.com/nova/latest/userguide/tool-choice.html) でツール名を指定し、必要な操作を引数の説明に書く。自由な解説では複数の候補から選ばせる。どちらも戻り値のツール名と操作が要求と一致するかを検証する。複数呼び出し、未知の操作、条件に合わない引数、モデルの自由文を結果として採用しない。
 
@@ -110,11 +110,20 @@ node tools/loop/conversation-smoke.mjs
 
 ### 初期表示の取得と検証
 
+公開版は `VITE_MAP_BOOTSTRAP=true` で一括取得する。以下は個別取得との比較。
+
 [初期取得](../apps/web/src/conversation/snapshot.ts)は全地点を 1 回で読み、カメラ・電停・会場に分ける。実測日一覧、路線、発行済み予測を並行して取得した後、最新の有効実測日の人流、気象、市電を取得する。通常日で合計 7 GET となる。[一括取得](api-contract.md#会話地図の初期表示)を有効にすると同じ内容が 1 GET で届く。いずれも 6 月 13 日の催事を表示する場合は追加で 1 GET。3D 背景を選んだ場合だけ街並みの静的 JSON を分析 API と並行して取得する。
 
 ブラウザーのネットワーク記録では認証と OPTIONS、再試行、静的ファイルを分析 GET と分ける。初回と再訪について、画面遷移から人流と背景がそろうまでの時間、転送量、前週比較を初めて選んだときの待ち時間を同じ端末とデータで比較する。街並みは二重取得がないことと配信時の圧縮・キャッシュを確認する。
 
 ローカルの Chromium と合成 API で、選択日・前週ともに実測がある通常日の初回が旧版 14 件、個別取得 7 件、一括取得 1 件になることを確認した。初期の 131 件、前週との差 20 件、17 時台の増減率 17.1% は 3 方式で一致した。6 月 13 日の初回は個別 8 件、一括 2 件。これは検証用の入力で、実際の通過数や AWS 上の表示速度は示さない。
+
+### 公開版の会話 API
+
+[公開版の配備手順](aws-preview.md#一般公開版の準備)に従う。通常日の質問は Cognito のアクセストークン付きで `POST /conversation` に送る。2027 年 1 月 9 日（日本時間）は `POST /event/conversation` でゲスト利用できる。[利用期間と上限](adr/0009-public-access.md)を参照。
+
+<details>
+<summary>撤収済みのチーム版の試験と配備手順</summary>
 
 ### チーム限定プレビュー
 
@@ -182,6 +191,8 @@ aws lambda-web update-web-function-endpoint --region ap-northeast-1 \
   --throttle-config rateLimit=0
 ```
 
+</details>
+
 ### Decisions と分析の回帰テスト
 
 [会話テスト一覧](conversation-test-cases.md) に、質問順、回答の期待値、モデルの呼び出し条件、チーム配信版との違いをまとめた。
@@ -192,7 +203,7 @@ Codex で [`$toyama-decision-test`](../.agents/skills/toyama-decision-test/SKILL
 
 ### 合成質問での実接続
 
-[実環境の手順](aws-preview.md#実環境での確認)に従い、対象アカウント、費用、送信内容、回数の承認を先に確認する。[専用スクリプト](../tools/loop/conversation-smoke.mjs)は固定した質問と[合成データ](../tools/loop/conversation-fixture.mjs)を使う。このローカル試験とチーム版の利用枠は別に管理する。
+[公開版の配備条件](aws-preview.md#一般公開版の準備)に従い、対象アカウント、費用、送信内容、回数の承認を先に確認する。[専用スクリプト](../tools/loop/conversation-smoke.mjs)は固定した質問と[合成データ](../tools/loop/conversation-fixture.mjs)を使う。このローカル試験とチーム版の利用枠は別に管理する。
 
 東京用の別プロファイル名を `CONVERSATION_PROFILE`、読み取りを承認された Secrets Manager の完全な ARN を `OPENAI_SECRET_ARN` に設定する。既定プロファイルは拒否する。アカウントとリージョンを照合し、サーバー側のメモリだけでキーを扱う。必要な権限は対象のシークレットの読み取りと対象モデルの呼び出し。既定モデルは `gpt-6-luna` と東京の `amazon.nova-lite-v1:0`。
 
