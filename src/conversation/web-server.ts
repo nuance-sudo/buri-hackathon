@@ -15,7 +15,7 @@ export interface ConversationEvent {
   isBase64Encoded: false;
 }
 export type ConversationHandler =
-  (event: ConversationEvent) => Promise<{ statusCode: number; body: string }>;
+  (event: ConversationEvent, disconnect?: AbortSignal) => Promise<{ statusCode: number; body: string }>;
 
 export interface ConversationServerOptions {
   allowedOrigin: string;
@@ -117,13 +117,15 @@ export function createConversationServer(options: ConversationServerOptions) {
       }
       if (!body) return send(response, 400, origin);
 
+      const controller = new AbortController();
+      response.once("close", () => controller.abort());
       const result = await run({
         routeKey: eventRoute ? "POST /event/conversation" : "POST /conversation",
         headers: { origin, "content-type": "application/json" },
         requestContext,
         body,
         isBase64Encoded: false,
-      });
+      }, controller.signal);
       send(response, result.statusCode, origin, {}, result.body);
     } catch {
       // Never log the token, body or error.

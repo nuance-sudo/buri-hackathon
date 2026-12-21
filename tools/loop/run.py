@@ -164,6 +164,7 @@ def verify(probe):
                     }
                     # Stage 1 always serves the frontend and API from the same loopback origin.
                     env["VITE_API_ORIGIN"] = ""
+                    env["VITE_STRANDS_ANALYSIS"] = "fixed"
                     fixture = Path(tmp) / "parquet"
                     commands = {
                         "pytest": (HERE, [str(ROOT / ".venv/bin/python"), "-m", "pytest", "-q",

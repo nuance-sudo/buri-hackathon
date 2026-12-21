@@ -1,3 +1,5 @@
+import { analysisKind } from "./analysis.js";
+import type { Trial } from "./harness.mjs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { z } from "zod";
 import { decision, expectedTool, maxTurnBytes, purposeForTurn, reconcile, resolution, resolvePurpose, toolCall, turn } from "./contract.js";
@@ -14,6 +16,8 @@ export interface Models {
 }
 
 export interface RouteOptions {
+  analysis?: "fixed" | Trial;
+  reserveAgentRun?: () => Promise<void>;
   threshold?: number;
   review?: boolean;
   trace?: (trace: Trace) => void;
@@ -21,6 +25,7 @@ export interface RouteOptions {
 
 // A reservation failure is not a provider attempt. Timeouts and bad replies are.
 export class CallLimit extends Error {}
+export class AgentLimit extends Error {}
 type Reply = z.infer<typeof response>;
 
 async function chooseV2(t: Turn, signal: AbortSignal, models: Models | undefined, options: RouteOptions, trace: Trace) {
@@ -80,6 +85,10 @@ export async function routeTurn(t: Turn, signal: AbortSignal, models?: Models, o
   const trace: Trace = { phase: t.phase, reason: "invalidResponse", calls: { decide: 0, review: 0, analyze: 0 } };
   try {
     signal.throwIfAborted();
+    // Never forward synthetic measurements to Decisions or the legacy model.
+    const { sample, ...request } = t;
+    t = request;
+    if (sample && (!options.analysis || !analysisKind(t))) throw Error("Unexpected analysis input");
     let reply: Reply;
     if (t.version === 2) {
       const resolve = models?.resolve;
@@ -122,6 +131,16 @@ export async function routeTurn(t: Turn, signal: AbortSignal, models?: Models, o
       return reply;
     }
     const expected = expectedTool(t);
+    if (sample && options.analysis && analysisKind(t)) {
+      const { runAnalysis } = await import("./harness.mjs");
+      const reason = trace.reason;
+      trace.reason = "invalidTool";
+      const analysis = await runAnalysis(t, sample, signal, () => trace.calls.analyze++,
+        options.analysis === "fixed" ? undefined : options.analysis, options.reserveAgentRun);
+      trace.reason = reason;
+      trace.finalOperation = "analysis." + analysis.focus;
+      return { ...reply, agent: options.analysis === "fixed" ? "fixed" : "bedrock", tool: expected, analysis };
+    }
     let tool = expected;
     if (models) {
       const reason = trace.reason;
@@ -135,9 +154,10 @@ export async function routeTurn(t: Turn, signal: AbortSignal, models?: Models, o
     trace.finalOperation = tool.name + "." + tool.operation;
     return { ...reply, agent: models ? "bedrock" : "fixed", tool };
   } catch (error) {
+    if (error instanceof AgentLimit) trace.reason = "noBudget";
     if (error instanceof CallLimit) {
       const stage = trace.calls.analyze ? "analyze" : trace.calls.review ? "review" : "decide";
-      trace.calls[stage]--;
+      if (trace.calls[stage]) trace.calls[stage]--;
       trace.reason = "noBudget";
     }
     throw error;
@@ -167,7 +187,7 @@ export async function conversationRequest(req: IncomingMessage, res: ServerRespo
     const parsed = turn.safeParse(JSON.parse(Buffer.concat(chunks).toString()));
     if (!parsed.success) return reply(400);
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(parsed.data.phase === "preview" ? 4000 : 15000)]);
-    const result = await routeTurn(parsed.data, signal, models);
+    const result = await routeTurn(parsed.data, signal, models, { analysis: models ? undefined : "fixed" });
     return reply(200, result);
   } catch (error) {
     if (!res.destroyed) return reply(error instanceof SyntaxError ? 400 : 503);

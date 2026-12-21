@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { DynamoDBClient, TransactWriteItemsCommand } from "@aws-sdk/client-dynamodb";
+import { DynamoDBClient, TransactWriteItemsCommand, UpdateItemCommand } from "@aws-sdk/client-dynamodb";
 import { EVENT_START_MS, EVENT_END_MS } from "../src/api/event-access.js";
+import * as router from "../src/conversation/router.js";
+import { turn } from "../src/conversation/contract.js";
 import { handler, reserve } from "../src/conversation/lambda.js";
 import { createModels } from "../src/conversation/models.js";
 
@@ -277,4 +279,90 @@ it("keeps the daily submission and Bedrock limits when a clarification skips Dec
   expect((await handler(request)).statusCode).toBe(410);
   expect(resolve).toHaveBeenCalledOnce();
   expect(decide).not.toHaveBeenCalled();
+});
+
+const synthetic = turn.parse({
+  version: 2, text: "なぜ増えた？", base, candidate: base, history: [], phase: "submit",
+  need: "explain", purpose: "explain.result", sample: { version: "demo", rain: null, priorRain: null,
+    festival: false, sites: [{ id: "17", current: 100, previous: [75, null, 65, 70], hourly: [], departures: null }] },
+});
+const request = { ...member, body: JSON.stringify(synthetic) };
+
+it("keeps the synthetic Harness private and requires a verified account for its daily quota", async () => {
+  vi.stubEnv("TRIAL_TABLE", "test");
+  expect((await handler(request)).statusCode).toBe(400);
+  vi.stubEnv("STRANDS_ANALYSIS", "fixed");
+  expect((await handler({ ...event, body: request.body })).statusCode).toBe(401);
+  expect(DynamoDBClient.prototype.send).not.toHaveBeenCalled();
+  const result = await handler(request);
+  expect(result.statusCode).toBe(200);
+  expect(JSON.parse(result.body).analysis).toMatchObject({ version: "demo", focus: "unknown" });
+  enablePublic();
+  vi.spyOn(Date, "now").mockReturnValue(EVENT_START_MS);
+  expect((await handler(request)).statusCode).toBe(400);
+  expect((await handler({ ...guest, body: request.body })).statusCode).toBe(400);
+  expect(createModels).not.toHaveBeenCalled();
+});
+
+// Apply the conditional increments for the single-item counters, including concurrent requests.
+function counters(initial: Record<string, number> = {}) {
+  const counts = new Map(Object.entries(initial));
+  vi.mocked(DynamoDBClient.prototype.send).mockImplementation(async command => {
+    if (!(command instanceof UpdateItemCommand)) throw Error("Unexpected command");
+    const { TableName, Key, ExpressionAttributeValues: values, ConditionExpression, UpdateExpression } = command.input;
+    const key = TableName + "/" + Key!.provider.S;
+    if (!ConditionExpression?.includes("attempts < :limit") || !UpdateExpression?.includes("ADD attempts :one") ||
+        values?.[":one"].N !== "1") throw Error("Missing atomic reservation");
+    const count = counts.get(key) ?? 0;
+    if (count >= Number(values[":limit"].N)) throw Object.assign(Error(), { name: "ConditionalCheckFailedException" });
+    counts.set(key, count + 1);
+    return {};
+  });
+  return counts;
+}
+
+it("charges once per Harness run, isolates accounts and resets at JST midnight", async () => {
+  const now = EVENT_START_MS - 60_000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  vi.stubEnv("STRANDS_ANALYSIS", "fixed").stubEnv("TRIAL_TABLE", "private")
+    .stubEnv("TRIAL_END_MS", String(now + 120_000));
+  const counts = counters();
+  const results = await Promise.all(Array.from({ length: 4 }, () => handler(request)));
+  expect(results.filter(r => r.statusCode === 200)).toHaveLength(3);
+  expect(results.find(r => r.statusCode === 429)?.body).toBe(JSON.stringify({ code: "AGENT_DAILY_LIMIT" }));
+  const hash = createHash("sha256").update("registered-user").digest("hex");
+  expect(Object.fromEntries(counts)).toEqual({ "private/decisions": 4, ["private/2027-01-08#agent#" + hash]: 3 });
+  expect((await handler(member)).statusCode).toBe(200);
+  const jwt = member.requestContext.authorizer.jwt;
+  expect((await handler({ ...request, requestContext: { authorizer: {
+    jwt: { ...jwt, claims: { ...jwt.claims, sub: "another-user" } },
+  } } })).statusCode).toBe(200);
+  clock.mockReturnValue(EVENT_START_MS);
+  expect((await handler(request)).statusCode).toBe(200);
+  expect(counts.get("private/2027-01-09#agent#" + hash)).toBe(1);
+  expect(counts.has("private/bedrock")).toBe(false);
+});
+
+it("shares 100 event runs across both routes independently of the 200 Bedrock calls", async () => {
+  enablePublic();
+  vi.spyOn(Date, "now").mockReturnValue(EVENT_START_MS);
+  const counts = counters({ "event-table/agent": 98, "event-table/bedrock": 199 });
+  // Simulate a trusted server-side sample. Public requests still cannot submit samples.
+  const route = router.routeTurn;
+  vi.spyOn(router, "routeTurn").mockImplementation((t, signal, models, options) =>
+    t.text === synthetic.text ? route(synthetic, signal, undefined, { ...options, analysis: "fixed" })
+      : route(t, signal, models, options));
+  const { sample: _sample, ...question } = synthetic;
+  const ask = (actor: typeof guest) => handler({ ...actor, body: JSON.stringify(question) });
+  expect((await ask(guest)).statusCode).toBe(200);
+  expect(counts.get("event-table/bedrock")).toBe(199);
+  expect((await handler(member)).statusCode).toBe(200);
+  expect((await handler(guest)).statusCode).toBe(410);
+  expect((await ask(member)).statusCode).toBe(200);
+  for (const actor of [guest, member]) {
+    expect(await ask(actor)).toMatchObject({ statusCode: 429, body: JSON.stringify({ code: "AGENT_EVENT_LIMIT" }) });
+  }
+  expect(Object.fromEntries(counts)).toEqual({
+    "event-table/decisions": 6, "event-table/agent": 100, "event-table/bedrock": 200,
+  });
 });

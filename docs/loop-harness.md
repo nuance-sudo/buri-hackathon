@@ -22,7 +22,7 @@ AWS 連携の変更は Stage 1、Stage 2 の順に確認し、実環境で確か
 
 `make up` の画面と `/__loop/fixture` はハーネス専用です。`make verify` は分析 API と PULSEも起動します。 [分析 API の手動起動](api-contract.md#ローカルで実行)
 
-Python 3.12（venv と pip を含む）、Node.js 20.19.6 または 24、npm、GNU Make を使います。CI は Node.js 24 を使います。Linux または macOS の POSIX シェルを想定しています。初回の依存取得にはネットワークが必要ですが、テスト実行には AWS/Fabric の認証、外部のデータ・タイルは不要です。Linux で Chromium の OS 依存が不足する場合は、セットアップ後に `tools/loop/node_modules/.bin/playwright install-deps chromium` を実行します。
+Python 3.12（venv と pip を含む）、Node.js 22.12 以降または 24（Strands Harness は 22 以上が必要）、npm、GNU Make を使います。CI は Node.js 24 を使います。Linux または macOS の POSIX シェルを想定しています。初回の依存取得にはネットワークが必要ですが、テスト実行には AWS/Fabric の認証、外部のデータ・タイルは不要です。Linux で Chromium の OS 依存が不足する場合は、セットアップ後に `tools/loop/node_modules/.bin/playwright install-deps chromium` を実行します。
 
 ```sh
 make setup

@@ -579,21 +579,31 @@ export function createConversation(data, pair, log) {
       };
     }
     if (op === "best") {
-      const choices = [];
-      for (const p of pl.places)
-        for (let hour = pl.from; hour <= pl.to; hour++) {
-          const n = read(pl, p, hour);
-          if (n != null) choices.push({ p, hour, n });
-        }
-      choices.sort((a, b) => b.n - a.n);
+      const choices = req.analysis?.hourly.map(({ id, hour, count }) => ({ p: byId(id), hour, n: count })) ?? [];
+      if (!req.analysis) {
+        for (const p of pl.places)
+          for (let hour = pl.from; hour <= pl.to; hour++) {
+            const n = read(pl, p, hour);
+            if (n != null) choices.push({ p, hour, n });
+          }
+        choices.sort((a, b) => b.n - a.n);
+      }
       if (!choices.length) return fail("指定時間内に有効な観測値がありません。");
       const top = choices[0],
         ties = choices.filter((x) => x.n === top.n);
       refs.push(span(pl) + "の地点ごとの1時間値を比較。欠測は除外。");
+      const facts = [];
+      const prior = req.analysis?.week[0];
+      const usual = req.analysis?.usual[0];
+      if (prior) facts.push("候補と同じ地点・時刻の前週は" +
+        (prior.before == null ? "欠測" : num(prior.before)) + "です。");
+      if (usual) facts.push("過去4週の同じ曜日・時刻の平均は" +
+        (usual.validDays ? num(Math.round(usual.average * 10) / 10) + "（有効" + usual.validDays + "日）" : "算出不可") + "です。");
       return {
         ...meta,
         focus: ties.length === 1 ? top.p : null,
         mapState: { ...pl, hour: top.hour },
+        ...(facts.length && { facts }),
         label: "出店候補の比較",
         title: name(top.p) + "の" + top.hour + "時台が最多の" + num(top.n),
         body:
@@ -923,6 +933,37 @@ export function createConversation(data, pair, log) {
       title: "この条件では集計できません", body: "対象を特定できないため、地図の条件は変更していません。",
     };
     if (!issue && !req.tool) throw new Error("Missing analysis tool");
+    if (req.analysis && req.operation === "explain") {
+      const { week, usual, context, focus } = req.analysis;
+      const amount = n => n == null ? "欠測" : fmt(Math.round(n * 10) / 10) + units(pl);
+      const facts = usual.map(({ id, average, validDays }) => name(byId(id)) +
+        "の過去4週の同曜日平均は" + (validDays ? amount(average) + "（有効" + validDays + "日）" : "算出不可") + "。");
+      const refs = ["富山市 AIカメラ人流データ ・ " + ageName(pl) + " ・ " + timeLabel(pl) + (usual.length ? " ・ 前週と過去4週の同曜日" : " ・ 前週")];
+      if (context?.rain != null && context.priorRain != null) {
+        facts.push("同時刻の降水量は前週" + context.priorRain + "mm、当日" + context.rain + "mm。");
+        refs.push("気象観測（時間別降水量）");
+      }
+      if (context?.festival) {
+        facts.push("近くで「" + data.festival.event.eventName + "」が開催予定の時間帯でした。");
+        refs.push("催しの開催予定");
+      }
+      for (const row of context?.scheduledDepartures ?? []) {
+        if (row.departures == null) continue;
+        facts.push(name(byId(row.id)) + "の最寄り電停は" + row.departures + "本の発車予定です。乗降実績は不明です。");
+        if (!refs.includes("市内電車 GTFS")) refs.push("市内電車 GTFS");
+      }
+      const hypothesis = focus === "festival" ? "催しが影響した可能性があります。開催のない同曜日も確認してください。"
+        : focus === "rain" ? "雨の違いが影響した可能性があります。降水量が近い同曜日も確認してください。"
+        : "要因は特定できません。周辺施設の営業状況や当日の行事を確認してください。";
+      return {
+        title: usual.length ? "前週と過去4週の同じ曜日で比較" : "前週との比較",
+        body: week.map(({ id, before, current, difference }) => name(byId(id)) + "は" +
+          (difference == null ? day(priorDate(pl)) + "が" + amount(before) + "、" + day(pl.date) + "が" + amount(current) + "で比較できません。"
+            : day(priorDate(pl)) + "の" + amount(before) + "から" + day(pl.date) + "の" + amount(current) +
+              "（差 " + signed(Math.round(difference * 10) / 10) + units(pl) + "）。")).join(""),
+        facts, refs, advice: hypothesis,
+      };
+    }
     if (req.tool && !["compare", "series", "access"].includes(req.tool.operation))
       return computeReply({ ...req, operation: req.tool.operation });
     if (req.operation === "clarify") return computeReply(req);

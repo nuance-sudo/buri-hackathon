@@ -159,3 +159,15 @@
 - [Amplify の料金](https://aws.amazon.com/amplify/pricing/) · [PR プレビュー](https://docs.aws.amazon.com/amplify/latest/userguide/pr-previews.html) · [Web Functions の設定](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-configuration.html)
 - [Athena のスキャン制限](https://docs.aws.amazon.com/athena/latest/ug/workgroups-setting-control-limits-cloudwatch.html) · [S3 の料金](https://aws.amazon.com/s3/pricing/) · [S3 Tables の保守](https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-tables-maintenance.html)
 - [Chronos-3 Small](https://huggingface.co/amazon/chronos-3-small) · [Chronos-3 Mini](https://huggingface.co/amazon/chronos-3-mini) · [AWS Context の提供範囲](https://aws.amazon.com/about-aws/whats-new/2026/12/aws-context-is-now-generally-available/) · [Context の料金](https://aws.amazon.com/data/context/pricing/)
+
+## 会話地図の増減理由と出店提案に Strands Harness を使う
+
+[#144](https://github.com/nuance-sudo/buri-hackathon/issues/144) では、送信された実測の増減理由と1時間の出店・下見の提案に限り、東京の会話 API（Lambda Web Functions）で [Strands Harness の TypeScript 版](https://github.com/strands-agents/harness-sdk/tree/main/harness-ts) を使う。入力中、単純な最多時刻の取得、グラフや比較、割合の試算は従来の経路を維持する。地図の確定状態と履歴はブラウザーにあり、セッション別の実行環境や長時間の再開処理を必要としないため、今回は AgentCore Runtime を採用しない。費用の優劣は未測定。
+
+- 画面は同じ配信版の合成観測値を既存の読み取り処理で絞る。対象は選択した最大2地点の当日・過去4週の同曜日、または指定区間の時刻別通過数。降水量、既知の催しとの重なり、最寄り電停の発車予定は取得できた範囲で参照する。欠測を実測0件に変換しない。
+- 1送信につき新しい [Harness](../../src/conversation/harness.mts) を作る。組み込みツール、ファイル、スキル、記憶の永続化、非同期の継続処理を無効にする。増減理由は前週比較を必須とし、過去4週の同曜日や周辺状況を必要に応じて調べる。出店提案は時刻別順位を必須とし、候補地点の同じ時刻について前週や過去4週も調べられる。同数の場合は元の地点順、時刻順で先頭の候補に比較を付ける。分析の上限は推論3回、読み取り10回。自動再試行を無効にし、会話処理全体で15秒の期限を使う。
+- モデルに渡すのは質問、直近最大3問、選択条件、呼び出したツールの結果。観測値は Decisions や既存の判定・再判定には渡さない。返却する分析情報は配信版、実行したツール名、追加確認する要因または時刻別順位の識別子に限る。[許可条件](../../src/conversation/analysis.ts) を双方で照合し、数値・単位・候補・地図操作は画面のデータから決める。原因不明、同数、全件欠測を区別し、失敗や古い応答で確定中の地図を変更しない。
+- 利用者が依頼した分析の回数を管理するため、[会話 API](../../src/conversation/lambda.ts) は入力と対象地点を検証し、Harness の起動直前に DynamoDB の条件付き更新で1回分を確保する。確保後の失敗や中断も1回とし、内部の推論やツール呼び出しで追加消費しない。通常の質問、入力中の候補、従来の単一操作は対象外。判定・再判定などに使う既存の Bedrock 200回はそのままにする。判定が必要ならその分だけ従来枠を使う。
+- [利用枠](0009-public-access.md#公開範囲)は通常日が1人1日3実行、2027年1月9日（日本時間）がゲストとログイン利用者を合わせて100実行。当日の分析は最大300推論相当となる。通常日は人数によって推論総数が変わるため、実モデルを有効にする前に費用を再評価する。認証のないローカル画面は日次枠の対象外。合成評価 CLI の費用・推論上限は引き続き独立して管理する。
+- ローカルの合成画面は `VITE_STRANDS_ANALYSIS=fixed` でビルドする。非公開 Web Function での固定試験には CDK の `STRANDS_ANALYSIS=fixed` も指定する。この設定では会話全体が固定応答になり、既存の送信回数制限を維持する。公開用スタックはこの指定を拒否する。切り戻すときは先に画面のフラグを外して再ビルドし、次に会話 API の設定を外す。
+- 実モデルとの接続は[承認後の合成評価](../conversation-eval.md#分析の比較試験)に限定する。東京からでも [global.amazon.ergo-1.0](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html) の処理先は日本国内に限定できない。公開版は国内の Nova 2 Lite を維持し、Ergo の実行権限は追加しない。公開前には送信範囲の承認、信頼できる配信版とのサーバー側の照合、実モデルの費用と応答時間の再評価が必要。

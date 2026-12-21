@@ -82,7 +82,12 @@ test("a draft leaves the map fixed, then time comparison and analysis use the sa
   await field.fill(best);
   await expectRoute(bestPreview);
   await expect(clock).toHaveValue("12");
-  await expect(await send(page, best, { name: "timeSeries", operation: "best" })).toContainText("13時台が最多の12件");
+  const recommendation = await send(page, best, { name: "timeSeries", operation: "best" });
+  await expect(recommendation).toContainText("13時台が最多の12件");
+  if (process.env.VITE_STRANDS_ANALYSIS === "fixed") {
+    await expect(recommendation).toContainText("候補と同じ地点・時刻の前週は12件");
+    await expect(recommendation).toContainText("過去4週の同じ曜日・時刻の平均は12件（有効1日）");
+  }
   const table = await send(page, "12時と13時を比較して", { name: "timeSeries", operation: "hours" });
   await expect(table).toContainText("+7件");
   const rate = await send(page, "何％増えた？", { name: "timeSeries", operation: "hours" });
@@ -644,4 +649,66 @@ test("station south weekday averages skip the Saturday on the map", { tag: "@ful
     await expect(page.getByLabel("表示日", { exact: true })).toHaveValue("2026-06-12");
   }
   await page.screenshot({ path: info.outputPath("station-weekdays.png") });
+});
+
+test("only an analysis submission runs Strands and an invalid plan leaves the map usable", async ({ page }, info) => {
+  test.skip(process.env.VITE_STRANDS_ANALYSIS !== "fixed", "Synthetic Harness build only");
+  await openChat(page);
+  await send(page, "中央通りの13時台");
+  await send(page, "前週と比較");
+  const field = page.getByRole("textbox", { name: "メッセージ" });
+  const question = "なぜ増えた？";
+  const draft = conversationResponse(page, "preview", question);
+  await field.fill(question);
+  expect((await draft).request().postDataJSON().sample).toBeUndefined();
+  const pending = conversationResponse(page, "submit", question);
+  await field.press("Enter");
+  const plan = (await (await pending).json()).analysis;
+  expect(plan).toMatchObject({ version: "test", focus: "unknown" });
+  expect(plan.reads).toEqual(expect.arrayContaining(["week", "usual"]));
+  const answer = page.locator(".msg-turn").last().locator(".msg-answer");
+  await expect(answer).toContainText("100件から6/13の120件");
+  await expect(answer).toContainText("過去4週");
+  await expect(answer).toContainText("要因は特定できません");
+  await page.screenshot({ path: info.outputPath("strands-evidence.png") });
+  const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
+  await page.route("**/conversation", async route => {
+    if (route.request().postDataJSON().phase === "preview") return route.continue();
+    await route.fulfill({ json: { provider: "fixed", version: 2, purpose: "explain.result", need: "explain",
+      choice: "analysis", agent: "fixed", tool: { name: "comparePlaces", operation: "compare" },
+      analysis: { ...plan, version: "stale" } } });
+  });
+  await field.fill("なぜ先週より多かった？");
+  await field.press("Enter");
+  await expect(page.getByText(/回答を確認できませんでした/)).toBeVisible();
+  await expect(clock).toHaveValue("13");
+  await page.unroute("**/conversation");
+  await send(page, "14時のグラフ");
+  await expect(clock).toHaveValue("14");
+});
+
+test("agent quota errors keep the map and ordinary questions usable", async ({ page }, info) => {
+  test.skip(process.env.VITE_STRANDS_ANALYSIS !== "fixed", "Synthetic Harness build only");
+  await openChat(page);
+  await send(page, "中央通りの13時台");
+  await send(page, "前週と比較");
+  const field = page.getByRole("textbox", { name: "メッセージ" });
+  const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
+  for (const [code, message] of [
+    ["AGENT_DAILY_LIMIT", "本日の詳しい分析は3回まで"],
+    ["AGENT_EVENT_LIMIT", "本日の詳しい分析は全体で100回"],
+  ]) {
+    await page.route("**/conversation", async route => {
+      if (!route.request().postDataJSON().sample) return route.continue();
+      await route.fulfill({ status: 429, json: { code } });
+    });
+    await field.fill("なぜ先週より多かった？");
+    await field.press("Enter");
+    await expect(page.getByText(message)).toBeVisible();
+    await expect(clock).toHaveValue("13");
+    await page.screenshot({ path: info.outputPath(code + ".png") });
+    await page.unroute("**/conversation");
+  }
+  await send(page, "14時のグラフ");
+  await expect(clock).toHaveValue("14");
 });

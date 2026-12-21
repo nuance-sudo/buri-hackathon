@@ -1,3 +1,6 @@
+import { verifyAnalysis } from "../../../../src/conversation/analysis.js";
+import { projectAnalysis } from "./analysis-sample.js";
+import type { DemoData } from "./snapshot.js";
 import type { Comparison } from "./period-answer.js";
 import { automaticOptions } from "./automatic.js";
 import { apiUrl } from "../api/url.js";
@@ -48,9 +51,9 @@ export function assertPlan(plan: Plan, sites: Location[]) {
   if (valid.view === "help" || plan.places.some(p => !sites.includes(p))) throw new Error("Invalid map selection");
 }
 
-export async function resolveTurn({ text, base, log, req, phase, signal, auth }: {
+export async function resolveTurn({ text, base, log, req, phase, signal, auth, analysisData }: {
   text: string; base: Plan; log: Entry[]; req: Request; phase: Turn["phase"]; signal: AbortSignal;
-  auth?: Auth;
+  auth?: Auth; analysisData?: DemoData;
 }) {
   const team = import.meta.env.VITE_TEAM_PREVIEW === "true" || import.meta.env.VITE_PUBLIC_SITE === "true";
   let url = apiUrl("conversation");
@@ -70,6 +73,10 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth }:
       : { hint: "candidate", options: ["candidate", "unavailable"] })),
   });
   input.purpose ??= purposeForTurn(input);
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(phase === "preview" ? 4500 : 16000)]);
+  if (analysisData && import.meta.env.VITE_PUBLIC_SITE !== "true") {
+    input.sample = await projectAnalysis(analysisData, input, req.task, deadline);
+  }
   input.history = sessionHistory(log, input);
   // Both operands have already been resolved locally from the validated selection and history.
   if (input.need === "direct" && (req.comparison || req.fixedArea)) return { ...req, provider: "集計条件を指定" };
@@ -80,7 +87,6 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth }:
       dateOnly.test(input.text.normalize("NFKC").replace(/\s/g, ""))) {
     return { ...req, provider: "日付指定" };
   }
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(phase === "preview" ? 4500 : 16000)]);
   const result = await fetch(url, {
     method: "POST", headers,
     body: JSON.stringify(input), signal: deadline, redirect: "error", credentials: "omit",
@@ -88,9 +94,11 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth }:
   if (!result.ok) {
     if (team && result.status === 401) auth?.onUnauthorized();
     const error = new Error("Conversation unavailable");
-    if (team && result.status === 429) {
+    if (result.status === 429) {
       const body = await result.json().catch(() => null);
-      if (body?.code === "DAILY_USER_LIMIT") error.name = "DailyLimit";
+      if (body?.code === "AGENT_DAILY_LIMIT") error.name = "AgentDailyLimit";
+      if (body?.code === "AGENT_EVENT_LIMIT") error.name = "AgentEventLimit";
+      if (team && body?.code === "DAILY_USER_LIMIT") error.name = "DailyLimit";
     }
     if (team && result.status === 410) error.name = "TrialEnded";
     throw error;
@@ -98,6 +106,7 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth }:
   const reply = response.parse(await result.json());
   const { provider, choice, agent, tool, clarifyTime, metric, purpose, need, clarifyField } = reply;
   deadline.throwIfAborted();
+  if (reply.analysis && (!input.sample || !agent || choice !== "analysis")) throw Error("Unexpected analysis");
   if (provider === "bedrock") {
     const action = reply.action;
     if (!action || !input.options?.includes(action)) throw new Error("Unexpected resolution");
@@ -135,6 +144,21 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth }:
     throw new Error("Unexpected tool call");
   }
   const label = provider === "fixed" ? "固定応答" : "OpenAI Decisions";
+  if (input.sample && analyze) {
+    if (!reply.analysis || reply.analysis.version !== (analysisData?.version ?? "local-synthetic"))
+      throw Error("Stale analysis");
+    const reads = verifyAnalysis(resolved, input.sample, reply.analysis);
+    // A follow-up explanation keeps the comparison visible even when the
+    // parser picked a generic chart for the same observations.
+    const task = need === "explain" && base.view === "event"
+      ? { ...req.task, view: "event" as const } : req.task;
+    return { ...req, task, purpose, mode: "agent", operation: need, tool,
+      provider: agent === "fixed" ? "Strands（固定応答）" : label + " · Strands",
+      analysis: { focus: reply.analysis.focus, hourly: reads.hourly(),
+        week: reply.analysis.reads.includes("week") ? reads.week() : [],
+        usual: reply.analysis.reads.includes("usual") ? reads.usual() : [],
+        context: reply.analysis.reads.includes("surroundings") ? reads.surroundings() : undefined } };
+  }
   const selected = { ...req, purpose, provider: label + (agent ? agent === "bedrock" ? " · Bedrock" : " · 固定分析" : "") };
   if (route === "clarify") return req.issue ? selected : {
     ...selected, mode: "agent", operation: "clarify", issue: "clarify",

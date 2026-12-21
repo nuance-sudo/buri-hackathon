@@ -1,3 +1,4 @@
+import { agentRuns } from "../../../../src/conversation/analysis.js";
 import { periodAnswer } from "./period-answer.js";
 import * as React from "react";
 import { usePreviewAuth, VERSION_CHANGED } from "../api/client.js";
@@ -165,7 +166,11 @@ export function ConversationPanel({
     "#" +
     (pl.zoom || 0);
   const hasAreas = (pl) => Boolean(pl?.areaIds?.length);
-  const formatError = (err) => err?.name === "DailyLimit"
+  const formatError = (err) => err?.name === "AgentDailyLimit"
+    ? `本日の詳しい分析は${agentRuns.dailyPerUser}回までです。日本時間の午前0時に再開します。通常の質問や地図操作は引き続き使えます。`
+    : err?.name === "AgentEventLimit"
+    ? `本日の詳しい分析は全体で${agentRuns.eventTotal}回に達しました。通常の質問や地図操作は引き続き使えます。`
+    : err?.name === "DailyLimit"
     ? "本日の質問は30回に達しました。日本時間の午前0時からまた質問できます。"
     : err?.message === VERSION_CHANGED ? VERSION_CHANGED : err?.name === "TrialEnded"
     ? "AIの利用期間または回数の上限に達しました。「条件」から地図を操作できます。"
@@ -248,7 +253,8 @@ export function ConversationPanel({
     await runLatest(phase, async signal => {
       const req = await route(text, committed, signal);
       signal.throwIfAborted();
-      let resolved = await resolveTurn({ auth, text, base: committed, log, req, phase, signal });
+      let resolved = await resolveTurn({ auth, text,
+        analysisData: import.meta.env.VITE_STRANDS_ANALYSIS === "fixed" ? data : undefined, base: committed, log, req, phase, signal });
       signal.throwIfAborted();
       if (resolved.action) {
         const next = await applyAutomatic(req, resolved.action, committed, signal, { route, resolveChoiceRequest });
