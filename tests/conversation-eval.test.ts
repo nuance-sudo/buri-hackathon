@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { examples, type Example } from "../tools/conversation-eval/cases.js";
+import { examples as currentExamples, version, type Example } from "../tools/conversation-eval/cases.js";
+import { examples } from "../tools/conversation-eval/cases-v1.js";
 import { budget, digest, matchingLock, score, validate, type Observation } from "../tools/conversation-eval/score.js";
 
 const holdout = examples.filter(row => row.split === "holdout");
@@ -11,6 +12,7 @@ const observation = (row: Example): Observation => ({
 describe("Japanese conversation evaluation (synthetic, no provider)", () => {
   it("keeps paraphrases and development questions out of the opposite split", () => {
     validate(examples);
+    expect(digest(examples)).toBe("d7f2f5b0ef3832ac187ae0b1b63b499dc6692ebbfb2828cd7fe100fae4b71c81");
     expect(examples).toHaveLength(150);
     expect(holdout).toHaveLength(100);
     expect(examples.every(x => x.history.length > 0 && x.text.length > 0)).toBe(true);
@@ -19,6 +21,73 @@ describe("Japanese conversation evaluation (synthetic, no provider)", () => {
     expect(() => validate(examples, [holdout[0].text + " ？"])).toThrow("duplicate");
     expect(() => validate([examples[0], { ...examples[1], split: "holdout" }])).toThrow("leakage");
     expect(() => validate([examples[0], { ...examples[1], text: examples[0].text }])).toThrow("duplicate");
+  });
+
+  it("uses a new dataset with balanced categories and isolated evaluation scenarios", () => {
+    expect(version).toBe("kanburi-ja-2");
+    validate(currentExamples, examples.map(row => row.text));
+    expect(currentExamples).toHaveLength(150);
+    const calibration = currentExamples.filter(row => row.split === "calibration");
+    const final = currentExamples.filter(row => row.split === "holdout");
+    expect(calibration).toHaveLength(50);
+    expect(final).toHaveLength(100);
+    const counts = (rows: Example[]) => {
+      const totals: Record<string, number> = {};
+      for (const row of rows) {
+        expect(row.category).toBeTruthy();
+        totals[row.category!] = (totals[row.category!] ?? 0) + 1;
+      }
+      return totals;
+    };
+    expect(counts(calibration)).toEqual({
+      place: 8, time: 7, context: 10, comparison: 8, forecast: 5, chart: 5, analysis: 5, proportion: 2,
+    });
+    expect(counts(final)).toEqual({
+      place: 15, time: 15, context: 20, comparison: 15, forecast: 10, chart: 10, analysis: 10, proportion: 5,
+    });
+    expect(new Set(final.map(row => row.intent))).toEqual(new Set(["read.value", "read.series", "compare.difference",
+      "compare.rate", "rank.order", "derive.proportion", "explain.result", "clarify"]));
+    expect(currentExamples.every(row => row.history.length > 0 && row.text.length > 0)).toBe(true);
+    expect(() => validate([calibration[0], { ...final[0], group: calibration[0].group }])).toThrow("leakage");
+    expect(() => validate([final[0], { ...final[1], text: final[0].text }])).toThrow("duplicate");
+  });
+
+  it("reports category-level accuracy and task success with the same denominators as the overall score", () => {
+    const rows: Example[] = [
+      ...holdout.slice(0, 3).map(row => ({ ...row, category: "proportion" as const })),
+      ...holdout.slice(3, 5).map(row => ({ ...row, category: "context" as const })),
+    ];
+    const records = rows.slice(0, 4).map(observation);
+    records[0].local = true;
+    records[0].calls.decide = 0;
+    delete records[0].first;
+    delete records[1].first;
+    delete records[1].answer;
+    records[3].local = true;
+    records[3].calls.decide = 0;
+    delete records[3].first;
+    delete records[3].answer;
+
+    for (const arm of ["B", "C"] as const) {
+      expect(score(arm, rows, records, .8, true)).toMatchObject({
+        skipped: 1,
+        initial: { correct: 1, total: 2, rate: .5 },
+        task: { correct: 2, total: 4, rate: .5 },
+        categoryScores: {
+          proportion: { initial: { correct: 1, total: 2, rate: .5 }, task: { correct: 2, total: 3, rate: 2 / 3 } },
+          context: { initial: { correct: 0, total: 0, rate: null }, task: { correct: 0, total: 1, rate: 0 } },
+        },
+      });
+    }
+    expect(score("A", rows, records, .8, true).categoryScores).toEqual({
+      proportion: { initial: null, task: { correct: 2, total: 3, rate: 2 / 3 } },
+      context: { initial: null, task: { correct: 0, total: 1, rate: 0 } },
+    });
+    expect(score("C", rows, [], .8, true).categoryScores).toEqual({
+      proportion: { initial: { correct: 0, total: 0, rate: null }, task: { correct: 0, total: 0, rate: null } },
+      context: { initial: { correct: 0, total: 0, rate: null }, task: { correct: 0, total: 0, rate: null } },
+    });
+    expect(score("C", holdout, holdout.map(observation), .8, true).categoryScores).toEqual({});
   });
 
   it("requires strictly more than 90%, preserving refusals and missing responses in the denominator", () => {
