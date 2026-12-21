@@ -93,6 +93,23 @@ test("a draft leaves the map fixed, then time comparison and analysis use the sa
   await expect(await send(page, "女性だけ")).toContainText("5 件");
 });
 
+test("using the map while a weekly analysis is pending does not commit an unloaded comparison", async ({ page }) => {
+  await openChat(page);
+  const text = "中央通りの13時は前週から何％増えた？";
+  const preview = conversationResponse(page, "preview", text);
+  await page.getByRole("textbox", { name: "メッセージ" }).fill(text);
+  await expectRoute(preview);
+  await expect(page.locator(".msg-preview")).toBeVisible();
+  const clock = page.locator(".simple-time input");
+  await expect(clock).toHaveValue("11");
+  await clock.press("ArrowRight");
+  await expect(clock).toHaveValue("12");
+  await expect(page.locator(".msg-preview")).toHaveCount(0);
+  await expect(page.locator(".msg-turn").last()).not.toContainText(text);
+  await expect(page.locator(".msg-answer").last()).not.toContainText("必要な値がそろいません");
+  await expect(await send(page, text, { name: "comparePlaces", operation: "rate" })).toContainText("20％増");
+});
+
 test("clarifications preserve the last committed time and the next turn can finish the task", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openChat(page);
@@ -406,12 +423,12 @@ test.describe("same-weekday baseline", { tag: "@usual" }, () => {
     await expect(answer.locator("table")).toContainText("55.25件");
     await expect(answer.locator("table")).toContainText("+44.8%");
     await expect(answer).not.toContainText("中央通り");
-    expect(reads.sort()).toEqual(["2026-05-16", "2026-05-23", "2026-05-30"]);
+    expect(reads.sort()).toEqual(["2026-05-16", "2026-05-23", "2026-05-30", "2026-06-06"]);
     await page.screenshot({ path: info.outputPath("usual-saturdays.png") });
     await expect(await send(page, period + "の1時間あたりの平均を見せて")).toContainText("16件/時");
     await expect((await send(page, period + "について、普段の土曜日の平均を教えて")).locator("table")).toContainText("11.1件/時");
     await expect((await send(page, "直近4回の土曜の合計の平均")).locator("table")).toContainText("55.25件");
-    expect(reads).toHaveLength(3);
+    expect(reads).toHaveLength(4);
   });
 
   test("usual comparison uses the end boundary and keeps previous week separate", async ({ page }) => {

@@ -24,8 +24,10 @@ export function parseWebEndpoint(value: string) {
   return { host: ipv6 ?? hostname, port };
 }
 
-export function createWebServer(service: AnalyticsService) {
+export function createWebServer(source: AnalyticsService | (() => AnalyticsService)) {
   return createServer(async (request, response) => {
+    // Pin the repository and forecast to the same generation before the first await.
+    const service = typeof source === "function" ? source() : source;
     const target = request.url ?? "/";
     const queryStart = target.indexOf("?");
     const result = await handleAnalyticsRequest({

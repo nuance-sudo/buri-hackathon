@@ -7,16 +7,23 @@ export function readings() {
   function capture(res) {
     const url = new URL(res.url());
     if (res.request().method() !== "GET" || !res.ok() ||
-        !["/locations", "/forecast", "/pedestrian-counts"].includes(url.pathname)) return;
+        !["/map-bootstrap", "/locations", "/forecast", "/pedestrian-counts"].includes(url.pathname)) return;
     pending.push(res.json().then(body => {
       const key = res.headers()["x-snapshot-version"];
       version ??= key;
       if (!key || key !== version) throw new Error();
-      if (url.pathname === "/locations" && url.searchParams.get("locationType") === "camera")
-        station = body.items.filter(s => s.areaId === "1").map(s => s.locationId);
-      if (url.pathname === "/forecast") forecast = body.days.find(d => d.day === "2026-12-19" && !d.recalculated);
-      if (url.pathname === "/pedestrian-counts") {
-        for (const row of body.items) {
+      const bundle = url.pathname === "/map-bootstrap";
+      const filter = url.searchParams.get("locationType");
+      if (bundle || (url.pathname === "/locations" && (!filter || filter === "camera"))) {
+        const locations = bundle ? body.locations.items : body.items;
+        station = locations.filter(s => s.areaId === "1" && (filter === "camera" || s.locationType === "camera"))
+          .map(s => s.locationId);
+      }
+      if (bundle || url.pathname === "/forecast") {
+        forecast = (bundle ? body.forecast : body).days.find(d => d.day === "2026-12-19" && !d.recalculated);
+      }
+      if (bundle || url.pathname === "/pedestrian-counts") {
+        for (const row of (bundle ? body.counts : body).items) {
           if (!days.has(row.observedDateJst)) days.set(row.observedDateJst, new Map());
           if (row.qualityFlag === "ok") days.get(row.observedDateJst).set(row.locationId + "/" + row.hourJst, row.passingCount);
         }

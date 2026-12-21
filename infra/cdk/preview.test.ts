@@ -111,7 +111,8 @@ test("the observed-data preview preserves existing resources and grants only the
     Resource: { "Fn::Join": ["", [{ "Fn::GetAtt": [bucket, "Arn"] }, `/snapshots/${version}/preview.zip`]] },
   }]);
 
-  template.resourceCountIs("AWS::ApiGatewayV2::Route", 13);
+  template.resourceCountIs("AWS::ApiGatewayV2::Route", 14);
+  template.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "GET /map-bootstrap", AuthorizationType: "JWT" });
   template.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "GET /forecast", AuthorizationType: "JWT" });
   const knownRoutes = synthetic.findResources("AWS::ApiGatewayV2::Route");
   const routes = template.findResources("AWS::ApiGatewayV2::Route");
@@ -239,6 +240,6 @@ test("the separate public site uses verified email and limits anonymous GETs to 
     }
   }
   assert.deepEqual(anonymous.sort(), ["status", "locations", "pedestrian-counts", "pedestrian-dates", "weather-hourly",
-    "events", "location-context", "transit-stop-hourly", "location-tram-access", "transit-network", "forecast"]
+    "events", "location-context", "transit-stop-hourly", "location-tram-access", "transit-network", "forecast", "map-bootstrap"]
     .map(name => "GET /event/" + name).sort());
 });

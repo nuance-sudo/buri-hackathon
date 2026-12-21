@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AnalyticsResult, Event, Location, PedestrianCount, PedestrianDateSummary,
   TramAccess, TramNetwork, TransitHourResponse, WeatherHour } from "../../../../src/contracts/models.js";
+import type { MapBootstrap } from "../../../../src/contracts/map-bootstrap.js";
 import type { ForecastResponse } from "../../../../src/contracts/forecast.js";
 import { ageLabels, comparisonDates } from "../../../../src/passages/attributes.js";
 import { shiftDate, type Calendar } from "../../../../src/conversation/calendar.js";
@@ -13,48 +14,58 @@ import { summarizeTramFeed } from "../tram/analysis.js";
 export const labels = [...ageLabels, "男性", "女性"];
 const team = import.meta.env.VITE_TEAM_PREVIEW === "true" || import.meta.env.VITE_PUBLIC_SITE === "true";
 
-async function openSnapshot(request: ReturnType<typeof useApiRequest>, signal: AbortSignal) {
-  const cameras = await request<AnalyticsResult<Location>>("locations", { locationType: "camera" }, signal);
-  const sites = cameras.result.items;
+const festivalDate = "2026-06-13";
+
+function findFestival(events: readonly Event[], venues: readonly Location[]) {
+  const event = events.find(e => e.eventName.includes("スゴ技") && e.sessions.some(s => s.dateJst === festivalDate));
+  const session = event?.sessions.find(s => s.dateJst === festivalDate);
+  const venue = venues.find(v => v.locationId === event?.venueLocationId);
+  return event && session && venue ? { event, session, venue } : undefined;
+}
+
+export async function openSnapshot(request: ReturnType<typeof useApiRequest>, signal: AbortSignal,
+  bundled = import.meta.env.VITE_MAP_BOOTSTRAP === "true") {
+  const initial = bundled ? await request<MapBootstrap>("map-bootstrap", undefined, signal) : undefined;
+  const { result: locations, version } = initial
+    ? { result: initial.result.locations, version: initial.version }
+    : await request<AnalyticsResult<Location>>("locations", undefined, signal);
+  if ((team || initial) && !version) throw new Error(VERSION_CHANGED);
+  const sites = locations.items.filter(site => site.locationType === "camera");
+  const stops = locations.items.filter(site => site.locationType === "tram_stop");
+  const venues = locations.items.filter(site => site.locationType === "event_venue");
   if (!["09", "17", "20"].every(id => sites.some(site => site.locationId === id))) {
     throw new Error("富山の観測地点が必要です。");
   }
   async function fetchVersion<T>(path: string, query?: Record<string, string>, abort = signal) {
-    const { result, version } = await request<T>(path, query, abort);
+    const response = await request<T>(path, query, abort);
+    abort.throwIfAborted();
     // Local CLI forecasts can come from an independent directory without a version.
-    if (!team && path === "forecast" && !version) return result;
-    if (version !== cameras.version || (team && !version)) throw new Error(VERSION_CHANGED);
-    return result;
+    if (!team && path === "forecast" && !response.version) return response.result;
+    if (response.version !== version) throw new Error(VERSION_CHANGED);
+    return response.result;
   }
   const rows = async <T,>(path: string, query?: Record<string, string>, abort = signal) =>
     (await fetchVersion<AnalyticsResult<T>>(path, query, abort)).items;
-  const [index, stops, network] = await Promise.all([
-    rows<PedestrianDateSummary>("pedestrian-dates"),
-    rows<Location>("locations", { locationType: "tram_stop" }),
-    rows<TramNetwork>("transit-network"),
-  ]);
-  const [venues, events, access] = await Promise.all([
-    rows<Location>("locations", { locationType: "event_venue" }),
-    rows<Event>("events"),
-    rows<TramAccess>("location-tram-access"),
-  ]);
+  const [index, network, forecast] = initial
+    ? [initial.result.dates.items, initial.result.network.items, initial.result.forecast] as const
+    : await Promise.all([
+        rows<PedestrianDateSummary>("pedestrian-dates"),
+        rows<TramNetwork>("transit-network"),
+        fetchVersion<ForecastResponse>("forecast").catch(error => {
+          if (!team && /^HTTP 404|^NOT_FOUND/.test(error.message)) return { days: [] };
+          throw error;
+        }),
+      ]);
   const available = index.filter(row => row.validLocationCount > 0).map(row => row.observedDateJst).sort();
   const latest = available.at(-1);
   if (!latest) throw new Error("有効な実測日がありません。");
-  const forecast = await fetchVersion<ForecastResponse>("forecast").catch(error => {
-    if (!team && /^HTTP 404|^NOT_FOUND/.test(error.message)) return { days: [] };
-    throw error;
-  });
+  if (initial && initial.result.date !== latest) throw new Error(VERSION_CHANGED);
   // Only published predictions. Historical re-runs must not appear as issued forecasts.
   const predictions = new Map(publishedCpuDays(forecast.days ?? []).map(day => [day.day, day]));
   const calendar: Calendar = {
     today: new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date()),
     latest, observed: new Set(available), predicted: new Set(predictions.keys()),
   };
-  const event = events.find(e => e.eventName.includes("スゴ技") && e.sessions.some(s => s.dateJst === "2026-06-13"));
-  const session = event?.sessions.find(s => s.dateJst === "2026-06-13");
-  const venue = venues.find(v => v.locationId === event?.venueLocationId);
-  const festival = event && session && venue ? { event, session, venue } : undefined;
 
   function observations(date: string, counts: readonly PedestrianCount[]) {
     const slots = measuredSlots(counts);
@@ -87,31 +98,67 @@ async function openSnapshot(request: ReturnType<typeof useApiRequest>, signal: A
     return ensureMeasurements(comparisonDates(date), abort);
   }
   async function ensureMeasurements(dates: string[], abort: AbortSignal) {
-    await Promise.all(dates.filter(key => calendar.observed.has(key)).map(key => loadCounts(key, abort)));
+    const missing = [...new Set(dates)].filter(key => calendar.observed.has(key) && !measured.has(key));
+    for (let i = 0; i < missing.length; i += 3) {
+      abort.throwIfAborted();
+      await Promise.all(missing.slice(i, i + 3).map(key => loadCounts(key, abort)));
+    }
+  }
+
+  // Empty arrays are valid results. Only the absence of a cache entry means "not loaded".
+  const weatherByDate = new Map<string, readonly WeatherHour[]>();
+  async function loadWeather(date: string, abort: AbortSignal) {
+    const cached = weatherByDate.get(date);
+    if (cached) return cached;
+    const weather = await rows<WeatherHour>("weather-hourly", { dateFrom: date, dateTo: date }, abort);
+    weatherByDate.set(date, weather);
+    return weather;
+  }
+  let access: readonly TramAccess[] | undefined;
+  async function ensureAccess(abort: AbortSignal) {
+    access ??= await rows<TramAccess>("location-tram-access", undefined, abort);
+  }
+  async function ensurePrior(date: string, withWeather: boolean, abort: AbortSignal) {
+    const prior = shiftDate(date, -7);
+    if (!calendar.observed.has(prior)) return;
+    await Promise.all([loadCounts(prior, abort), withWeather && loadWeather(prior, abort)]);
   }
   async function loadDay(date: string, abort: AbortSignal) {
-    const period = { dateFrom: date, dateTo: date };
     const [observed, weather, departures] = await Promise.all([
       loadCounts(date, abort),
-      rows<WeatherHour>("weather-hourly", period, abort),
+      loadWeather(date, abort),
       // The analytics snapshot materializes tram schedules only for observation dates.
       calendar.observed.has(date) ? rows<TransitHourResponse>("transit-stop-hourly", { date }, abort) : [],
     ]);
     return { ...observed, weather, feed: summarizeTramFeed(departures) };
   }
-  // Keep previously visited days for follow-up questions and ranked results.
   const days = new Map<string, Awaited<ReturnType<typeof loadDay>>>();
+  if (initial) {
+    const { counts, weather, departures } = initial.result;
+    const observed = observations(latest, counts.items);
+    measured.set(latest, observed);
+    weatherByDate.set(latest, weather.items);
+    days.set(latest, { ...observed, weather: weather.items, feed: summarizeTramFeed(departures.items) });
+  }
+  let events: readonly Event[] | undefined;
+  let festival: ReturnType<typeof findFestival>;
   async function ensure(date: string, abort: AbortSignal) {
-    for (const key of [date, shiftDate(date, -7)]) {
-      if (days.has(key) || !(calendar.observed.has(key) || predictions.has(key))) continue;
-      const day = await loadDay(key, abort);
-      abort.throwIfAborted();
-      days.set(key, day);
+    if (!calendar.observed.has(date) && !predictions.has(date)) return;
+    if (date === festivalDate && !events) {
+      events = await rows<Event>("events", undefined, abort);
+      festival = findFestival(events, venues);
     }
+    if (days.has(date)) return;
+    const day = await loadDay(date, abort);
+    abort.throwIfAborted();
+    days.set(date, day);
   }
   await ensure(latest, signal);
-  return { version: cameras.version, calendar, available, predictions, days, ensure, ensureUsual, ensureMeasurements, measured, festival, sites, stops, network: network[0], access,
-    synthetic: cameras.result.dataClassification === "synthetic_fixture" };
+  signal.throwIfAborted();
+  return { version, calendar, available, predictions, days, ensure, ensureUsual, ensureMeasurements,
+    measured, ensurePrior, weatherByDate, ensureAccess, sites, stops, network: network[0],
+    get festival() { return festival; }, get access() { return access ?? []; },
+    synthetic: locations.dataClassification === "synthetic_fixture" };
 }
 
 export type DemoData = Awaited<ReturnType<typeof openSnapshot>>;

@@ -2,6 +2,8 @@
 
 2026-12-15 に [#46](https://github.com/nuance-sudo/buri-hackathon/issues/46) の比較を終了し、[チーム限定プレビュー](aws-preview.md)は API Gateway HTTP API と通常の Lambda を継続することにしました。ここでは合成データ専用の検証手順と結果を記録します。Web Functions の前段に API Gateway を配置する案と Hono の導入は試験の対象外です。今回の構成ではいずれも採用しません。[判断の記録](adr/0008-aws-hackathon.md#基本構成と移行順)
 
+2026-12-21 に [DuckDB と合成 Parquet のローカル比較](duckdb-web-test.md) を追加しました。以下は以前の JSON 版を東京で測った記録です。
+
 ## 比較対象
 
 | 項目 | 現行 | Web Functions 候補 |

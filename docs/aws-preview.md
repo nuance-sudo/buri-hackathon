@@ -104,7 +104,7 @@ aws sts get-caller-identity --region ap-northeast-1
 
 [認可コードと PKCE](https://docs.aws.amazon.com/cognito/latest/developerguide/using-pkce-in-authorization-code.html) を使い、ブラウザにクライアントシークレットを渡さない。リダイレクトをまたぐ認可リクエストの状態は sessionStorage、取得したトークンはメモリに保持する。戻り先はプレビューのルート URL のみ。更新トークンは 1 時間有効。認証情報や認可コードを含む URL はログや Git に残さない。 [ログイン画面](images/aws-preview-access.png)
 
-API Gateway の [JWT オーソライザー](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html) は 合成版の GET 全 12 経路と実測版で追加する `/forecast` で発行元、署名、有効期限、アプリクライアントと `toyama-preview/read` スコープを検証する。Lambda も認証済みのクレームからアクセストークンの種別、クライアント、スコープを確認し、許可 Origin 以外を拒否する。拒否したリクエストにも料金が発生し得る。ステージで秒間 15・バースト 40 を目安に制限する。実測版 API の S3 権限は専用バケットの固定 ZIP と、自動更新有効時の `daily/preview.zip` の読み取りに限る。合成版は専用バケットの一覧と `snapshots/synthetic-v1/` の読み取りを許可する。ログ保持は 7 日。
+API Gateway の [JWT オーソライザー](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html) は合成版の GET 全 12 経路と実測版で追加する `/forecast`、`/map-bootstrap` で発行元、署名、有効期限、アプリクライアントと `toyama-preview/read` スコープを検証する。Lambda も認証済みのクレームからアクセストークンの種別、クライアント、スコープを確認し、許可 Origin 以外を拒否する。拒否したリクエストにも料金が発生し得る。ステージで秒間 15・バースト 40 を目安に制限する。実測版 API の S3 権限は専用バケットの固定 ZIP と、自動更新有効時の `daily/preview.zip` の読み取りに限る。合成版は専用バケットの一覧と `snapshots/synthetic-v1/` の読み取りを許可する。ログ保持は 7 日。
 
 ## 合成版の初回投入と共通の画面配備
 
@@ -196,7 +196,9 @@ npm --prefix infra/cdk run synth -- -c deployMode=preview -c toyamaSha256="$sha"
 
 同じ版が存在する場合は上書きせず、読み戻しと照合から再開する。API を更新後、上記の画面ビルドと Amplify 配備を行う。配備する静的 ZIP は `index.html` と `assets/` のみ。データ ZIP や端末の設定を含めない。
 
-ログイン直後は[会話地図](conversation.md#チーム限定プレビュー)を開き、選択日と前週の明細を日付指定で取得する。明細の取得範囲は従来どおり、開始日と終了日を指定して全地点で 7 日、1 地点で 180 日まで。地点と時間を両方指定した場合は全期間を参照できる。`/weather-hourly` は 90 日まで。初期画面は計測値がある最新日を選ぶ。発行済みの予測は表示日とデータの種類から選択する。地理院タイルはブラウザから直接読み込み、取得失敗時はグリッドに戻る。[月別取得の API 契約](api-contract.md#地図の人流を月単位で読む)
+ログイン直後は[会話地図](conversation.md#チーム限定プレビュー)を開き、最新の有効実測日の明細を取得する。前週の比較や電停までの距離は使うときに読み込む。明細の取得範囲は従来どおり、開始日と終了日を指定して全地点で 7 日、1 地点で 180 日まで。地点と時間を両方指定した場合は全期間を参照できる。`/weather-hourly` は 90 日まで。初期画面は計測値がある最新日を選ぶ。発行済みの予測は表示日とデータの種類から選択する。地理院タイルはブラウザから直接読み込み、取得失敗時はグリッドに戻る。[月別取得の API 契約](api-contract.md#地図の人流を月単位で読む)
+
+会話地図は既定で通常日 7 GET。初期取得をまとめる場合は、既存の環境変数を保ったまま Web ビルドに `VITE_MAP_BOOTSTRAP=true` を追加する。先に[一括 API](api-contract.md#会話地図の初期表示)を配備し、通常経路と公開版の当日制限、レスポンスサイズ、表示値を確認する。切り戻しはこの変数を外して再ビルドした画面を配る。認証失敗や通信エラーを別経路に切り替えて再送する処理は入れていない。
 
 API と画面を更新する場合は、先に API を配備し、認証済みの `/health`、月指定の応答、配信版と実測値、明細の期間制限を確認してから画面を配備する。切り戻しは画面を先に戻し、その後に API を戻す。固定 ZIP の切り戻しが必要な場合は前の SHA-256 で再度 synth と deploy を行う。合成版に戻す場合は `npm run build:lambda` を実行し、配備前の手順に従って SHA-256 を省略して配備する。初回投入済みの合成ファイルは再登録しない。
 

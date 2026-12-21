@@ -1,7 +1,7 @@
 import { firstObservationHour } from "../../../../src/conversation/time.js";
 import { useEffect, useRef, useState } from "react";
-import { PulseMap, type MapControls } from "../pulse/PulseMap.js";
-import { initialBasemap } from "../pulse/basemaps.js";
+import { PulseMap, useCityPreload, type MapControls } from "../pulse/PulseMap.js";
+import { initialBasemap, type Basemap } from "../pulse/basemaps.js";
 import { Playback, PlaybackControls, usePlayback } from "../pulse/Playback.js";
 import { cityWeather } from "../pulse/weather.js";
 import { difference } from "../pulse/analysis.js";
@@ -15,23 +15,25 @@ import styles from "./conversation.css?inline";
 export function ConversationMap() {
   const logout = usePreviewLogout();
   const { data, error } = useDemoData();
+  const [initial] = useState(() => initialBasemap(new URLSearchParams(location.search).get("basemap"), undefined, false));
+  const cityPreload = useCityPreload(initial === "city-3d" && !error);
   const controls = logout && <button type="button" className="preview-logout" onClick={logout}>ログアウト</button>;
   return <>
     <style>{styles}</style>
-    {data ? <Demo data={data} actions={controls} /> :
+    {data ? <Demo data={data} actions={controls} initial={initial} cityPreload={cityPreload} /> :
       <main role="status">{error ?? "実測と予測のデータを読み込んでいます…"}{controls}</main>}
   </>;
 }
 
-function Demo({ data, actions }: { data: DemoData; actions?: React.ReactNode }) {
+function Demo({ data, actions, initial, cityPreload }: {
+  data: DemoData; actions?: React.ReactNode; initial: Basemap; cityPreload: ReturnType<typeof useCityPreload>;
+}) {
   const [panel, setPanel] = useState<"chat" | ProfileTab | null>(null);
   const profile = panel === "attributes" || panel === "context";
   const [radius, setRadius] = useState<250 | 500>(250);
   const controls = useRef<MapControls>(undefined);
   const bridge = useRef<PanelActions>(null);
-  const [basemap, setBasemap] = useState(() =>
-    initialBasemap(new URLSearchParams(location.search).get("basemap"), undefined, false),
-  );
+  const [basemap, setBasemap] = useState(initial);
   const [plan, setPlan] = useState<Selection>(() => ({
     date: data.calendar.latest,
     forecast: false,
@@ -108,6 +110,7 @@ function Demo({ data, actions }: { data: DemoData; actions?: React.ReactNode }) 
         <div className="observation-map">
           <PulseMap
             lightTheme
+            cityPreload={cityPreload}
             controls={controls}
             sites={data.sites}
             samples={samples}

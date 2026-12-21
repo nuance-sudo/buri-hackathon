@@ -20,9 +20,9 @@ export function createConversation(data, pair, log) {
   const last = log.at(-1);
   const bareCompare = /^(?:比較|比較して|比べて|比べる|差は|違いは)[?。]*$/;
   const otherSubject = /天気|気象|気温|降水|雨|電停|電車|トラム|市電|イベント|催し|ランキング|順位|上位/;
-  const { sites, festival, days, calendar } = data;
+  const { sites, days, calendar } = data;
   const priorDate = (pl) => shiftDate(pl.date, -7);
-  const hasFestival = (pl) => festival?.session.dateJst === pl.date;
+  const hasFestival = (pl) => data.festival?.session.dateJst === pl.date;
   const attr = (a) => (a === null ? "全体" : labels[a]);
   const short = [
     "親水広場",
@@ -70,7 +70,7 @@ export function createConversation(data, pair, log) {
     return { label: timeLabel(pl), unit: units(pl), values: new Map(sites.map((p) => [p.locationId, read(pl, p)])) };
   }
   function currentWeather(pl) {
-    const rows = (days.get(pl.date)?.weather ?? []).filter((x) => x.hourJst === pl.hour);
+    const rows = (data.weatherByDate.get(pl.date) ?? []).filter((x) => x.hourJst === pl.hour);
     return {
       temp: rows.find((x) => x.metricKey === "air_temperature_c")?.value ?? "—",
       rain: rows.find((x) => x.metricKey === "precipitation_mm")?.value ?? "—",
@@ -846,7 +846,7 @@ export function createConversation(data, pair, log) {
         reply.advice = during
           ? "6/13は近くのグランドプラザで催しがあり、影響した可能性があります。催しのない別の土曜とも比べると、普段の傾向を確かめられます。"
           : "通過数だけでは原因は分かりません。曜日をそろえた別の日のデータや、周辺施設・電停の利用状況も必要です。";
-        if (during) reply.refs = [...new Set([...(reply.refs || []), festival.event.eventName + " ・ 6/13 10:30〜16:00"])];
+        if (during) reply.refs = [...new Set([...(reply.refs || []), data.festival.event.eventName + " ・ 6/13 10:30〜16:00"])];
       }
     }
     if (/まとめ|要約|一言で/.test(q)) return { ...reply, facts: [], advice: "" };
@@ -971,7 +971,7 @@ export function createConversation(data, pair, log) {
           "℃でした。";
       if (hasFestival(pl)) {
         advice = "6/13はグランドプラザで催しがありました。差のすべてを催しの影響とは判断できません。";
-        refs.push(festival.event.eventName + "（6/13 10:30〜16:00）");
+        refs.push(data.festival.event.eventName + "（6/13 10:30〜16:00）");
       }
       if (pl.goal === "sales") advice += "試食の反応は、同じ時間帯の配布数と購入数を記録して比べましょう。";
       refs.push("前週 " + priorDate(pl) + " の同じ時間帯の実測と比較");
@@ -1035,7 +1035,7 @@ export function createConversation(data, pair, log) {
         (totalMode ? pl.from <= 15 && pl.to >= 10 : pl.hour >= 10 && pl.hour <= 15)
       ) {
         advice = "この時間帯には総曲輪の近くで催しがありました。前週とも比べてみましょう。";
-        refs.push(festival.event.eventName + "（グランドプラザ）");
+        refs.push(data.festival.event.eventName + "（グランドプラザ）");
       } else advice = pl.forecast ? "観測地点での延べ通過数の予測です。" : "観測地点を通った延べ件数です。来店人数や売上は分かりません。";
       if (pl.goal === "shop" && b && diff) {
         title = "下見するなら、まず" + name(winner) + "へ";
