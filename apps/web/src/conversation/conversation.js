@@ -1,20 +1,19 @@
 // Local, read-only interpretation of a message. Previewing a route never commits map state.
 import { asksUsual, compareUsual, usualMetric, weekday } from "../../../../src/conversation/usual.js";
-import { firstObservationHour, readTime } from "../../../../src/conversation/time.js";
+import { clearTimeFilter, firstObservationHour, readTime } from "../../../../src/conversation/time.js";
 import { readTools, rangeMode } from "./read-tools.js";
 import { recentWeekdays, resolveDate, shiftDate } from "../../../../src/conversation/calendar.js";
 import { comparisonLabels } from "./period-answer.js";
 import { labels } from "./snapshot.js";
+import { computeProportion, isChangeRate, parseProportion } from "../../../../src/conversation/proportion.js";
+import { clarificationChoices } from "./answer-controls.js";
+import { purposeForTurn } from "../../../../src/conversation/contract.js";
+import { compareValues } from "../../../../src/conversation/operations.js";
+import { observationWindow } from "./selection-state.js";
 
-export function observationWindow(plan, date) {
-  const first = firstObservationHour(date);
-  const fullDay = plan.from === firstObservationHour(plan.date) && plan.to === 23;
-  return {
-    from: fullDay ? first : Math.max(first, plan.from),
-    to: Math.max(first, plan.to),
-    hour: Math.max(first, plan.hour),
-  };
-}
+export { observationWindow };
+
+export const asksEvent = q => /イベント|いべんと|催し|スゴ技|何かあった|グランドプラザ/.test(q);
 
 export function createConversation(data, pair, log) {
   const last = log.at(-1);
@@ -57,7 +56,7 @@ export function createConversation(data, pair, log) {
   const fmt = (n) => (n == null ? "—" : n.toLocaleString("ja-JP"));
   const day = (d) => d.slice(5).split("-").map(Number).join("/");
   const byId = (id) => sites.find((p) => p.locationId === id);
-  const { read, areaTotal, pool, comparePlaces: order, compareDays, peak, transitAccess: tramData } = readTools(data);
+  const { read, exact, areaTotal, pool, comparePlaces: order, compareDays, peak, transitAccess: tramData } = readTools(data);
   const metricName = { hour: "時刻別", sum: "合計", mean: "平均", peak: "ピーク" };
   const span = (pl) => pl.from + "〜" + pl.to + "時台";
   const timeLabel = (pl) => (rangeMode(pl) ? span(pl) + " " + metricName[pl.metric] : pl.hour + "時台");
@@ -117,7 +116,7 @@ export function createConversation(data, pair, log) {
     "構内南|駅構内・南|駅構内(南側)|富山駅南側|富山駅の南側|駅構内南側",
     "自由通路|駅構内",
     "地下道",
-    "マルート|富山駅|南口",
+    "マルート|富山駅|南口|駅前",
     "ロータリー横",
     "マリエ",
     "cic",
@@ -195,7 +194,7 @@ export function createConversation(data, pair, log) {
         .replaceAll("いべんと", "イベント"),
       found = findPlaces(q),
       options = candidates(q);
-    const state = { ...base, areaIds: undefined, zoom: 0, all: false, blocked: null, answer: null },
+    const state = { ...base, areaIds: undefined, zoom: 0, all: false, blocked: null, answer: null, baseline: null, slots: undefined },
       note = [];
     const shop = /出店|ポップアップ|カフェ/.test(q);
     const selling = /試食|品ぞろえ|品揃え|仕込み|販売|売上|販促|試す商品/.test(q);
@@ -207,9 +206,8 @@ export function createConversation(data, pair, log) {
       !/マルート|南側|南口|北口|自由通路|構内|地下道|ロータリー/.test(q) &&
       found.every(p => p.locationId === "09");
     const weekdayMean = !!period.weekdays;
-    const standalone = (station || found.length || /人通り|通過数|人流/.test(q)) &&
-      (period.explicit || weekdayMean) && !/同じ条件|そのまま|先週|前週|翌週|来週/.test(q);
-    if (standalone && !pending) state.age = null;
+    // A new location or date only replaces the specified axis. In particular,
+    // "土曜日の富山駅" must keep an already selected time, unit and age.
     const continuing = base.view === "usual" && pending && !/当日|前週|先週|グラフ|予測/.test(q);
     const usual = asksUsual(q, base.view === "usual") || continuing;
     state.date = period.date;
@@ -231,13 +229,15 @@ export function createConversation(data, pair, log) {
     const band = q.match(/(\d+)代/),
       sex = /女性|女子/.test(q) ? 9 : /男性|男子/.test(q) ? 8 : null;
     const a = band ? +band[1] / 10 : /70歳以上/.test(q) ? 7 : /0~9歳|子供|子ども/.test(q) ? 0 : null;
-    const group = /全体|全年代|全属性|解除|年齢を問わず/.test(q) && !q.includes("地図全体");
+    const attrQuery = q.replace(clearTimeFilter, "");
+    const group = /全体|全年代|全属性|年齢を問わず|(?:絞り込み|年代|年齢|性別|属性)(?:の?(?:指定|絞り込み|条件))?(?:だけ|のみ)?を?(?:解除|クリア|リセット|なし|無し|外[しす])/.test(attrQuery) &&
+      !/地図全体|市内全体|エリア全体/.test(q);
     const changeDate = period.explicit || /日付|カレンダー/.test(q);
     if (found.length > 2) note.push("比較は2地点までです。");
-    if (found.length) state.places = found.slice(0, 2);
+    if (found.length) Object.assign(state, { places: found.slice(0, 2), area: null });
     else if (options.length) state.places = [options[0]];
     const compare =
-      !weekCompare && !usual && !period.pairedForecast && timeInput.kind !== "pair" &&
+      !isChangeRate(q) && !weekCompare && !usual && !period.pairedForecast && timeInput.kind !== "pair" &&
       (/比較|比べ|どっち|となら|違い|も追加|対比|^vs|差/.test(q) ||
         found.length === 2 ||
         (found.length === 1 && /と$/.test(q)));
@@ -261,20 +261,23 @@ export function createConversation(data, pair, log) {
     const trend = /推移|変化|グラフ|時系列|時間別|時間帯別/.test(q);
     const high = /ピーク|ぴーく|いつ|何時|最大|一番|最も|混雑|混む/.test(q);
     const ranking =
-      (!/同じ場所/.test(q) && /ランキング|ランク|上位|多い順|順位|トップ|どこ|場所/.test(q)) ||
+      (!/同じ場所|この場所|その場所|場所だけ|場所を変更/.test(q) && /ランキング|ランク|上位|多い順|順位|トップ|どこ|場所/.test(q)) ||
       (!high && /人が多い|人通りが多い/.test(q));
-    const transit = /電停|電車|トラム|市電/.test(q);
+    const transit = /電停|電車|トラム|市電|発車予定/.test(q);
     const weather = /天気|気象|気温|雨|降水|日照|晴れ/.test(q);
-    const eventQuery = /イベント|催し|スゴ技|何かあった|グランドプラザ/.test(q);
+    const eventQuery = asksEvent(q);
     const zoom = /ズームアウト|縮小|引いて|遠く/.test(q) ? -1 : /ズームイン|拡大|寄って|近づ/.test(q) ? 1 : 0;
     const all = /全域|全地点を表示|地図全体|全体を見渡/.test(q);
     const aggregate = /合計|総数|平均|累計/.test(q);
     const hourlyOnly = /時刻別|時間別|1時間ごと/.test(q);
-    const wholeDay = timeInput.kind === "inherit" && !hourlyOnly &&
-      (weekdayMean || (period.explicit && base.view === "home" && !/予測|実測|実績/.test(q) && !otherSubject.test(q) && !usual && !trend && !high) ||
-       (standalone && !weather && !transit && !usual && !ranking && !eventQuery && !trend && !high));
+    // At startup, a question about a date + place without a selected hour
+    // refers to the observation day. An active investigation keeps its window.
+    const wholeDay = timeInput.kind === "inherit" && !hourlyOnly && base.view === "home" &&
+      (weekdayMean || (period.explicit && !otherSubject.test(q) && !usual && !ranking && !trend && !high &&
+        (!/予測|実測|実績/.test(q) || station || found.length || /人通り|通過数|人流/.test(q))));
     if (wholeDay) Object.assign(state, { from: first, to: 23, hour: first, metric: "sum" });
-    if (range || aggregate) state.metric = /平均/.test(q) ? "mean" : "sum";
+    if (aggregate) state.metric = /平均/.test(q) ? "mean" : "sum";
+    else if (range) state.metric = rangeMode(base) ? base.metric : "sum";
     if (weekdayMean && !/時間あたり|時間当たり|時間平均|毎時/.test(q)) state.metric = "sum";
     if (hourlyOnly || clock) state.metric = "hour";
     if (usual) {
@@ -335,22 +338,40 @@ export function createConversation(data, pair, log) {
     else if (/通過|人数|人流|人通り|何人|試食|品ぞろえ|品揃え|仕込み|販売|売上|販促/.test(q)) state.view = "chart";
     else state.view = "help";
     if (high && state.view === "chart" && !aggregate) state.metric = "peak";
+    // A bare district correction keeps the current granularity. Naming a
+    // camera explicitly always switches back to that camera.
+    const district = /富山駅|駅前|総曲輪|西町/.test(q) && !/フェリオ|マルート/.test(q) &&
+      found.every(p => ["09", "17"].includes(p.locationId));
+    const stationCorrection = base.places.length === 1 && !base.areaIds && !period.explicit &&
+      !/周辺|駅前|エリア|人通り|人流|通過数/.test(q);
     const areaQuery = /エリア|地域別|地区別/.test(q) ||
-      (station && !ranking && !shop && !selling && !survey && !high && !trend);
+      (base.areaIds && district && found.length <= 1 && !ranking && !trend && !high) ||
+      (station && !stationCorrection && !ranking && !shop && !selling && !survey && !high && !trend);
     const ids = areaQuery
       ? [...new Set([...q.matchAll(/富山駅|駅前|駅周辺|駅エリア|総曲輪|西町/g)].map(([word]) => word.includes("駅") ? "1" : "2"))]
       : [];
     if (ids.length === 1 && compare && base.areaIds?.length === 1 && ids[0] !== base.areaIds[0])
       ids.unshift(base.areaIds[0]);
-    const follow = !found.length && base.areaIds && (time || filter || aggregate || compare || /どちら/.test(q));
+    const follow = !found.length && base.areaIds &&
+      (time || filter || aggregate || compare || /どちら|通過数|人流|人通り|[%割]|パーセント/.test(q));
     if (!usual && (ids.length || follow) && !/ランキング|上位|順位|地点別|多い順|トップ/.test(q) &&
         !["weather", "tram", "map"].includes(state.view) && (!eventQuery && (state.view !== "event" || weekCompare))) {
       const areaIds = ids.length ? ids : base.areaIds;
       Object.assign(state, { areaIds, area: null, view: "compare", all: true, places: base.places });
       // 合計 alone refers to adding sites at the selected time, not the whole observation day.
       if (!wholeDay && !range && !clock && !/平均/.test(q)) state.metric = base.metric === "peak" ? "hour" : base.metric;
-      if (/ピーク|何時|推移|グラフ|時間別|試食|%/.test(q))
+      if (/ピーク|何時|推移|グラフ|時間別/.test(q))
         note.push("エリア合計は時刻を1つ、または連続する時間帯で指定してください。");
+    }
+    const correction = (found.length === 1 || filter || clock || range || aggregate || changeDate || ids.length === 1) &&
+      !timeInput.slots && !usual && !weekCompare && !otherSubject.test(q) &&
+      !/何件|通過数|人通り|人流|比較|比べ|差|率|%|パーセント|グラフ|推移|当日だけ|前週|先週|昨週|来週|翌週/.test(q);
+    if (correction && state.areaIds && base.baseline === "week" && !state.forecast)
+      state.baseline = "week";
+    if (correction && !state.areaIds && ["find", "when", "filter"].includes(state.view)) {
+      if (!state.forecast && (base.baseline === "usual" || base.view === "usual")) state.view = "usual";
+      else if (!state.forecast && (base.baseline === "week" || base.view === "event")) state.view = "event";
+      else if (base.view === "chart" && !changeDate) state.view = "chart";
     }
     if (state.metric === "peak") state.hour = peak(state) ?? state.hour;
     state.blocked = limitations(q);
@@ -363,7 +384,8 @@ export function createConversation(data, pair, log) {
   const external =
     /店舗の営業時間|営業時間|駐車料金|家賃|賃料|出店料|空き店舗|空き物件|飲食店を|店名|口コミ|予約|ホテル|観光スポット|おすすめの店|おすすめのカフェ|ランチ|レストラン|運賃|乗り換え|乗換|バス停|ルート案内|道順|何分で|トイレ|駐車場の空き|リアルタイムの運行|予算|地価|競合店|人口|通行人の住所|経路案内|最短経路|徒歩何分|混雑の理由を断定/;
   const reason = /なぜ|なんで|何故|原因|理由|要因|背景|どうして|影響|相関|根拠/;
-  const condition = (pl) => pl.date + (pl.forecast ? " 予測" : " 実測") + " ・ " + timeLabel(pl) + " ・ " + ageName(pl) +
+  const condition = (pl) => pl.date + (pl.forecast ? " 予測" : " 実測") + " ・ " +
+    (pl.baseline === "pair" && pl.slots ? pl.slots.join("時台と") + "時台" : timeLabel(pl)) + " ・ " + ageName(pl) +
     (pl.view === "usual" ? " ・ 直前4回の" + weekday(pl.date) : "");
   function usualAnswer(pl) {
     const from = rangeMode(pl) ? pl.from : pl.hour;
@@ -378,15 +400,17 @@ export function createConversation(data, pair, log) {
       const { now, before, validDays, percent, days } = compareUsual(pl.date, from, to, pl.metric,
         (date, hour) => data.measured.get(date)?.observe(site, hour, pl.age) ?? null);
       refs.push(name(site) + "　" + days.map(d => day(d.date) + " " + count(d.value)).join("、"));
+      const gap = compareValues(before, now).difference;
       return [name(site) + "（有効" + validDays + "/4日）", count(before), count(now),
-        percent == null ? "—" : signed(Math.round(percent * 10) / 10) + "%"];
+        gap == null ? "欠測" : (gap > 0 ? "+" : "") + count(gap),
+        percent == null ? (gap == null ? "算出不可（欠測）" : "算出不可（基準0件）") : signed(Math.round(percent * 10) / 10) + "%"];
     });
     const unit = pl.metric === "mean" ? "1時間あたりの通過数" :
       pl.metric === "sum" ? (to - from + 1) + "時間の合計" : pl.hour + "時台の通過数";
     return {
       label: "普段との比較",
       body: unit + "を直前4回の" + weekday(pl.date) + "の平均と比べました。地図は当日の値です。",
-      table: { head: ["地点", "普段の平均", "当日", "増減率"], rows },
+      table: { head: ["地点", "普段の平均", "当日", "差", "増減率"], rows },
       refs, locations: pl.places.map(p => p.displayName),
     };
   }
@@ -402,10 +426,11 @@ export function createConversation(data, pair, log) {
   }
   // The standard comparison card has a single time axis and ranks descending.
   // Check the requested dimensions before accepting that card as a complete answer.
-  function resolveRequest(q, base, plan, period) {
+  function resolveRequest(q, base, plan, period, share) {
     const answer = (task, operation, preview, extra = {}) => ({ task, operation, q, mode: "agent", preview, ...extra });
     const show = (task) => ({ task: prepare(task), mode: "component", q });
-    const ask = (question, clarify) => answer(base, "clarify", "条件を確認", { issue: "clarify", question, clarify });
+    const ask = (question, clarify, extra) => answer(base, "clarify", "条件を確認",
+      { issue: "clarify", question, clarify, ...extra });
     const ordinal = q.match(/(\d+)(番目|位)/);
     const located = findPlaces(q).length > 0;
     const prevRank = base.view === "rank" ? base : log.findLast((x) => !x.issue && x.result.view === "rank")?.result;
@@ -451,7 +476,7 @@ export function createConversation(data, pair, log) {
       const [a, b] = base.places,
         x = read(base, a),
         y = read(base, b);
-      const suggested = last?.answer.focus;
+      const suggested = last?.answer?.focus;
       if (suggested && /そっち|そちら/.test(q) && base.places.includes(suggested)) {
         plan.places = [suggested];
       } else {
@@ -469,12 +494,28 @@ export function createConversation(data, pair, log) {
       view: "chart",
       metric: hasPeriod ? plan.metric : base.metric,
     };
-    const rate = /(何%|何パーセント|増加率|増減率|減少率|伸び率|変化率|何割|%で|パーセントで)/.test(q);
-    const share = q.match(/(\d+(?:\.\d+)?)(%|パーセント|割)/);
+    const rate = isChangeRate(q);
+    const previousSlots = base.slots;
+    if (share) {
+      const purpose = "derive.proportion";
+      if (share.kind === "invalid")
+        return ask("試算する割合を0〜100％の範囲で1つ指定してください。", "factor", { purpose });
+      if (plan.areaIds)
+        return ask("割合を掛ける観測地点を1つ指定してください。", "place", { purpose });
+      const slots = timeInput.kind === "pair" ? timeInput.slots : hasPeriod ? undefined : previousSlots;
+      if (share.kind === "ambiguous" || rate)
+        return ask("通過数に割合を掛けますか？ それとも実測の増減率を調べますか？", "intent",
+          { pendingRatio: share.ratio, pendingTask: source, pendingSlots: slots });
+      if (slots)
+        return ask(slots.join("時台と") + "時台のどちらで試算しますか？", "hour",
+          { purpose, pendingSlots: slots, pendingRatio: share.ratio, pendingTask: source, parameters: share.parameters });
+      return answer({ ...source, baseline: null, slots: undefined, goal: null }, "share",
+        "指定の割合で試算", { ratio: share.ratio, parameters: share.parameters });
+    }
     const best =
       /(?:1|一)時間(?:だけ|のみ|に|なら|を|限定)|どこで何時|何時にどこ|ベストな1時間/.test(q) &&
       !/時間後|時間前|1時間平均/.test(q);
-    const followHours = rate && !hasPeriod && !/前週|先週|日|\d\//.test(q) && last?.answer.slots;
+    const followHours = inheritedSlots(q, base, plan, period, timeInput);
     if (timeInput.kind === "pair" || followHours) {
       const slots = timeInput.slots ?? followHours;
       return answer(
@@ -483,13 +524,6 @@ export function createConversation(data, pair, log) {
         "時刻を比較",
         { slots, rate, context: source.date + (source.forecast ? " 予測" : " 実測") + " ・ " + slots.join("時台と") + "時台 ・ " + ageName(source) },
       );
-    }
-    if (share && !rate) {
-      if (!/試食|準備|用意|個|配布|配る|仕込|サンプル/.test(q) && base.goal !== "sales")
-        return ask("この割合で何を試算しますか？　例「通過数の5％分の試食を用意したい」");
-      const ratio = +share[1] * (share[2] === "割" ? 10 : 1);
-      if (ratio > 100) return ask("試算する割合を0〜100％で指定してください。");
-      return answer({ ...source, goal: "sales" }, "share", "指定の割合で試算", { ratio });
     }
     if (rate) {
       if (base.view !== "event" && !/先週|前週/.test(q) && plan.view !== "event")
@@ -514,12 +548,9 @@ export function createConversation(data, pair, log) {
     const meta = { refs, locations: pl.places.map((p) => p.displayName) };
     const fail = (body) => ({ issue: "missing", title: "この条件では計算できません", body });
     const num = (n) => fmt(n) + units(pl);
-    const pct = (a, b) =>
-      a === 0
-        ? "基準が0件のため算出不可"
-        : a === b
-          ? "変化なし"
-          : fmt(Math.round(Math.abs((b - a) / a) * 1000) / 10) + "％" + (b > a ? "増" : "減");
+    const pct = (percent) => percent == null ? "基準が0件のため算出不可"
+      : percent === 0 ? "変化なし"
+      : fmt(Math.round(Math.abs(percent) * 10) / 10) + "％" + (percent > 0 ? "増" : "減");
     if (op === "minimum") {
       const sorted = req.subset
         ? pl.places.filter((p) => read(pl, p) != null).sort((a, b) => read(pl, b) - read(pl, a))
@@ -581,13 +612,15 @@ export function createConversation(data, pair, log) {
         [t, u] = req.slots || [];
       const headings = week ? [day(priorDate(pl)), day(pl.date)] : [t + "時台", u + "時台"];
       const rows = pl.places.map((p) => {
-        const { before: a, now: b } = week ? compareDays(pl, p) : { before: read(pl, p, t), now: read(pl, p, u) };
+        const counts = week ? compareDays(pl, p) : { before: read(pl, p, t), now: read(pl, p, u) };
+        const { before: a, now: b } = counts;
+        const percent = week ? counts.percent : compareValues(a, b).percent;
         const valid = a != null && b != null;
         return [
           name(p),
           a == null ? "—" : num(a),
           b == null ? "—" : num(b),
-          valid ? (week || req.rate ? pct(a, b) : signed(delta(b, a)) + units(pl)) : "欠測",
+          valid ? (week || req.rate ? pct(percent) : signed(delta(b, a)) + units(pl)) : "欠測",
         ];
       });
       if (rows.every((r) => r[3] === "欠測")) return fail("比較には両方の観測値が必要です。");
@@ -609,37 +642,52 @@ export function createConversation(data, pair, log) {
       };
     }
     if (op === "share") {
-      const rows = pl.places.map((p) => {
-        const n = read(pl, p),
-          v = (n * req.ratio) / 100;
-        return [
-          name(p),
-          n == null ? "—" : num(n),
-          n == null ? "欠測" : fmt(Math.round(v * 100) / 100),
-          n == null ? "—" : fmt(Math.ceil(v)) + "個",
-        ];
+      const ratio = req.ratio;
+      const parameters = { ...req.parameters, factor: ratio / 100 };
+      const { outputUnit, rounding } = parameters;
+      const label = outputUnit === "枚" ? "必要枚数" : outputUnit === "個" ? "必要個数" : "割合";
+      const calculated = pl.places.map(p => {
+        const base = exact(pl, p);
+        return { name: name(p), base, value: computeProportion(base, ratio, parameters) };
       });
-      if (rows.every((r) => r[2] === "欠測")) return fail("試算に必要な通過数がありません。");
-      refs.push("通過数 × " + req.ratio + "％。準備数は端数を切り上げ。");
+      if (calculated.every(r => r.base == null))
+        return fail("試算に必要な通過数が欠測です。別の時間帯や地点を選んでください。");
+      const rows = calculated.map(r => [r.name, r.base == null ? "欠測" : num(r.base),
+        r.base == null ? "—" : fmt(r.base * ratio / 100), r.value == null ? "—" : fmt(r.value) + (outputUnit === "件" ? units(pl) : outputUnit)]);
+      const policy = rounding === "ceil" ? "端数は切り上げます。" : "小数部分も含めて計算します。";
+      const formula = "延べ通過数 × " + fmt(ratio) + "％";
+      refs.push(formula + "。 " + policy);
       return {
         ...meta,
-        label: "試食数の試算",
-        title: rows.length === 1 ? "試食の目安は" + rows[0][3] : "地点ごとの試食数の目安",
-        body: "通過数の" + req.ratio + "％に1個ずつ配る仮定で、端数を切り上げました。",
-        table: { head: ["地点", "通過数", "× " + req.ratio + "％", "準備数"], rows },
-        advice: "指定した割合による試算です。実際の需要は配布実績で確かめてください。",
+        proportion: { ratio, parameters, unit: units(pl), rows: calculated },
+        label: label + "の試算",
+        title: rows.length === 1 ? (outputUnit === "件" ? "試算結果は" : label + "の目安は") + rows[0][3] : "地点ごとの試算",
+        body: formula + "。 " + policy,
+        table: { head: ["地点", "延べ通過数", "× " + fmt(ratio) + "％", "試算結果"], rows },
+        advice: "割合は利用者の仮定です。延べ通過数は実人数や来店人数を表しません。",
       };
     }
+  }
+
+  function inheritedSlots(q, base, plan, period, time) {
+    if (!base.slots || time.kind !== "inherit" || period.week || period.pairedForecast ||
+        period.weekdays || otherSubject.test(q) || /期間|合計|平均|時間別|グラフ|時系列|ピーク|最も|何時/.test(q)) return;
+    if (base.slots.every(hour => hour >= firstObservationHour(plan.date)) &&
+        (isChangeRate(q) || findPlaces(q).length || period.explicit || /代|全体|比較|差|女性|男性|属性|性別/.test(q)))
+      return base.slots;
   }
 
   function resolveComparison(q, plan, base, period) {
     if (otherSubject.test(q) || plan.view === "usual") return;
     const time = readTime(q, base.hour, undefined, firstObservationHour(plan.date));
-    if (plan.areaIds && time.kind === "pair") return { kind: "hours", dates: [plan.date], slots: time.slots };
+    if (plan.areaIds) {
+      const slots = time.slots ?? inheritedSlots(q, base, plan, period, time);
+      if (slots) return { kind: "hours", dates: [plan.date], slots };
+    }
     if (period.pairedForecast) return { kind: "forecast", dates: [plan.date] };
     if (period.weekdays) return { kind: "weekday", dates: period.weekdays };
     if (/増減率|何%|なぜ|理由/.test(q)) return;
-    if (!plan.forecast && period.week && (plan.areaIds || /翌週|来週/.test(q)))
+    if (!plan.forecast && (period.week || plan.baseline === "week") && (plan.areaIds || /翌週|来週/.test(q)))
       return { kind: "dates", dates: [priorDate(plan), plan.date] };
     if (!bareCompare.test(q)) return;
     const recent = log.slice(-2).filter(item => !item.issue && !item.manual && !item.comparison);
@@ -656,24 +704,25 @@ export function createConversation(data, pair, log) {
     return { kind: "dates", dates: [a.date, b.date].sort() };
   }
 
-  async function route(text, base, signal) {
+  async function readRequest(text, base, signal) {
     let q = normalize(text);
-    if (last?.clarify === "rate" && /前週|先週|時/.test(q)) {
-      text += "の増減率";
+    if (last?.clarify === "rate" && /^(?:前週|先週|昨週|\d+時台?と\d+時台?)(?:で|と比較|と比べて)?[。?]?$/.test(q)) {
+      text += "と比較した増減率";
       q = normalize(text);
     }
-    // Keep valid parts of an unresolved request without moving the map until the user clarifies.
-    if (
-      last?.resume &&
-      last.result === base &&
-      !findPlaces(q).length &&
-      /合計|代|女性|男性|全体|時|日|\d\/\d|通過数|比較|比べ|同じ条件/.test(q)
-    )
+    // Only an answer to the outstanding question may consume uncommitted
+    // conditions. A new request such as "14時のグラフ" starts from base.
+    const quickTime = /^(?:午前|午後)?(?:[\d〇一二三四五六七八九十]+時台?|正午|\d+:00)(?:まで|から)?(?:です|で)?[。!?]?$/;
+    const quickCondition = /^(?:合計|平均|総数|時間平均|1時間あたり|[0-7]0代|男性|女性|全体|全年代|全属性)(?:だけ|で|にして|です)?[。!?]?$/;
+    if (last?.resume && last.result === base && (quickTime.test(q) || quickCondition.test(q)))
       base = last.resume;
     const pending = base === last?.resume ? last.query : undefined;
     const period = resolveDate(text, { date: base.date, forecast: !!base.forecast }, calendar);
     if (pending && last.resumeForecast && /全体|全年代|全属性/.test(q) && !period.explicit)
       period.pairedForecast = true;
+    if (period.explicit && !period.issue && base.forecast && !period.week &&
+        !/実測|実績|予測|予想|予報|直近|最新|前週|先週|昨週/.test(q) && calendar.predicted.has(period.date))
+      period.forecast = true;
     const weekdays = !otherSubject.test(q) && /平日/.test(q) && /平均/.test(q) ? recentWeekdays(period.date) : null;
     period.weekdays = weekdays;
     if (weekdays && !period.issue) {
@@ -686,6 +735,8 @@ export function createConversation(data, pair, log) {
     const first = firstObservationHour(period.date);
     base = { ...base, ...observationWindow(base, period.date) };
     const [plan, notice] = decide(text, base, pending, period);
+    if (pending && last.clarify === "attribute" && base.view === "tram" && plan.age == null)
+      plan.view = "tram";
     if (pending && readTime(q, base.hour, pending, first).kind === "range" && readTime(q, base.hour, undefined, first).kind !== "range") {
       if (base.metric === "mean" && plan.view !== "usual") plan.metric = "mean";
       if (["compare", "chart", "rank", "event"].includes(base.view)) plan.view = base.view;
@@ -724,17 +775,25 @@ export function createConversation(data, pair, log) {
     if (plan.view === "help" && explain && base.view !== "home") plan.view = base.view;
     if (plan.view === "help" && /どっち|どちら/.test(q)) plan.view = base.places.length === 2 ? "compare" : "chart";
     if (multi && /イベント|催し/.test(q)) plan.view = "event";
+    if (!plan.blocked && !notice && plan.age != null && plan.view === "tram" &&
+        /\d+代|\d+歳|女性|男性|女子|男子|子供|子ども/.test(q))
+      return { task: plan, mode: "agent", issue: "notice", clarify: "attribute", q,
+        notice: "路面電車の発車予定は年代・性別で絞り込めません。属性を外して同じ地点・時刻の発車予定を見ますか？" };
     if (!plan.blocked && !notice && plan.age != null && (period.pairedForecast || plan.forecast || !days.get(plan.date).hasAttributes)) {
       return {
         task: plan,
         mode: "agent",
-        issue: "notice",
+        issue: "notice", clarify: "attribute",
         resumeForecast: period.pairedForecast,
         notice: "この日付・種別では年代・性別がありません。「全体で」と続けると同じ地点・時間帯で集計します。",
         q,
       };
     }
     if (!plan.blocked && !notice && !noSource) {
+      // Resolve an explicit factor before a component or a comparison can
+      // select the wrong operation, including on a previous area or pair.
+      const share = parseProportion(q, last?.issue ? undefined : last?.answer?.proportion?.parameters);
+      if (share) return resolveRequest(q, base, plan, period, share);
       const comparison = resolveComparison(q, plan, base, period);
       if (comparison) {
         plan.view = plan.areaIds ? "compare" : "when";
@@ -763,7 +822,83 @@ export function createConversation(data, pair, log) {
             ? "unknown"
             : null;
     const mode = issue || explain ? "agent" : "component";
-    return { task, mode, issue, notice, q, multi };
+    const request = { task, mode, issue, notice, q, multi };
+    if (pending && task.view === "chart" && /グラフ|推移|時系列|時間別/.test(pending))
+      request.purpose = "read.series";
+    if (issue === "notice" && !period.issue) {
+      const time = readTime(q, base.hour, undefined, first);
+      if (time.kind === "ask" && time.question === notice) {
+        if (time.from != null) {
+          request.clarify = "end";
+          Object.assign(task, { from: time.from, to: 23, hour: time.from });
+        } else if (time.to != null) {
+          request.clarify = "start";
+          Object.assign(task, { from: first, to: time.to, hour: first });
+        }
+      } else if (plan.view === "usual" && notice.includes("合計と1時間あたり")) request.clarify = "aggregation";
+    }
+    return request;
+  }
+
+  function describe(req) {
+    const { task, comparison, operation, issue } = req;
+    const slots = req.slots ?? comparison?.slots;
+    const previousWeek = comparison?.kind === "dates" && comparison.dates[0] === priorDate(task);
+    const baseline = slots ? "pair" : task.view === "usual" ? "usual"
+      : task.view === "event" || operation === "rate" || previousWeek ? "week" : null;
+    const need = issue ? "clarify" : req.mode === "component" ? "direct" : operation ?? "explain";
+    const purpose = req.purpose ?? (req.rate || (baseline === "usual" && isChangeRate(req.q)) ? "compare.rate"
+      : comparison && comparison.kind !== "weekday" ? "compare.difference"
+      : baseline && !issue && need === "direct" ? "compare.difference"
+      : purposeForTurn({ text: req.q, need, candidate: task }));
+    return { ...req, purpose, task: issue ? task : { ...task, baseline, slots } };
+  }
+
+  async function route(text, base, signal) {
+    return describe(await readRequest(text, base, signal));
+  }
+
+  // All button values are local tokens. Never accept a component, plan, or
+  // numeric result from the model. Reconstruct the request, then revalidate.
+  async function resolveChoiceRequest(req, choice, committed, signal) {
+    signal.throwIfAborted();
+    if (!req.issue || !clarificationChoices(req).some(([token]) => token === choice))
+      throw new Error("Unexpected clarification choice");
+    const task = req.pendingTask ?? req.task;
+    const inputs = {
+      end: choice + "時台まで", start: choice + "時台から",
+      aggregation: choice === "sum" ? "合計で" : "1時間あたりで",
+      attribute: "全体で", least: choice === "top" ? "表示中の上位5地点" : "全地点",
+    };
+    let next;
+    if (req.clarify === "hour" || (req.clarify === "intent" && choice === "share")) {
+      const ratio = req.pendingRatio;
+      if (!Number.isFinite(ratio) || ratio < 0 || ratio > 100) throw new Error("Invalid factor");
+      const parameters = req.parameters ?? { factor: ratio / 100, outputUnit: "件", rounding: "none" };
+      if (req.clarify === "intent" && req.pendingSlots)
+        return { ...req, clarify: "hour", parameters, purpose: "derive.proportion",
+          question: req.pendingSlots.join("時台と") + "時台のどちらで試算しますか？" };
+      const hour = req.clarify === "hour" ? { hour: choice, metric: "hour" } : {};
+      next = describe({ task: { ...task, ...hour, view: "chart", goal: null }, operation: "share",
+        mode: "agent", q: req.q, ratio, parameters });
+    } else if (choice === "rate" || choice === "week") {
+      const baseline = committed.baseline ?? (committed.view === "event" ? "week" : committed.view === "usual" ? "usual" : null);
+      const question = choice === "week" || baseline === "week" ? "前週との増減率" :
+        baseline === "usual" ? "普段との増減率" : "増減率";
+      next = await route(question, { ...task, slots: req.pendingSlots ?? committed.slots }, signal);
+    } else {
+      const answer = inputs[req.clarify];
+      if (!answer) throw new Error("Invalid clarification");
+      // Build the continuation from this specific request only, so no stale
+      // draft or previous card can contribute its pending conditions.
+      const entry = { query: req.q, result: committed, resume: task, issue: req.issue,
+        clarify: req.clarify, resumeForecast: req.resumeForecast };
+      next = await createConversation(data, pair, [entry]).route(answer, committed, signal);
+    }
+    if (next.issue || next.mode === "component") return next;
+    const tool = { share: "comparePlaces", rate: "comparePlaces", minimum: "comparePlaces", hours: "timeSeries" }[next.operation];
+    if (!tool) throw new Error("Invalid clarification operation");
+    return { ...next, tool: { name: tool, operation: next.operation } };
   }
   function fallback(req, base) {
     const { task: pl, issue, q, notice, multi } = req;
@@ -1130,6 +1265,8 @@ export function createConversation(data, pair, log) {
     siteNames,
     prepare,
     route,
+    resolveChoiceRequest,
+    computeReply,
     fallback,
     concise,
     usualAnswer,

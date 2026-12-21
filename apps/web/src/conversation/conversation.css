@@ -306,3 +306,26 @@ button.calendar-date[aria-pressed=true] .day-total{color:white}
   .simple-top .conversation-date input { width:100%; min-width:0 }
   .simple-top .conversation-actions .preview-logout { padding-inline:4px }
 }
+
+/* Answer controls share the same dimensions on the map sheet and in chat. */
+.compare-controls,.series-display,[data-kind=clarification] {display:grid;gap:7px;margin:10px 0}
+.compare-controls button,.series-display .lp-options button,[data-kind=clarification] button {min-height:38px}
+.compare-controls + .reply-grid tr > :not(:first-child) {white-space:nowrap;padding-inline:4px}
+.compare-controls + .reply-grid td:first-child {text-wrap:balance}
+.series-display .lp-hint {margin:2px 0 0}
+.series-display .series-table {max-height:230px;margin:0;overscroll-behavior:contain}
+.series-table thead th {position:sticky;top:0;z-index:1}
+.series-table tbody th {white-space:nowrap;background:white;font-weight:500}
+.series-table td {padding:3px}
+.series-table td button {width:100%;min-height:38px;text-align:right;background:#fff;color:#1454bc}
+.ratio-card label {display:flex;align-items:center;justify-content:space-between;gap:8px;color:#415270;font-weight:600}
+.ratio-card input {width:6.5em;padding:7px 10px;background:white;border:1px solid #b5c8e2;border-radius:8px;font-size:16px;text-align:right}
+.ratio-card input[aria-invalid=true] {border-color:#aa3214}
+.ratio-card [role=alert] {color:#973116;font-size:12px;margin-top:6px}
+.ratio-card output span {display:block;font-weight:600;margin-top:8px;color:#144dad}
+.messages [data-kind=clarification] .msg-cancel {justify-self:start;padding-inline:6px}
+@media (max-width:790px) {
+  .messages .lp-body {padding-inline:11px}
+  .compare-controls button,.series-display .lp-options button,[data-kind=clarification] button,.series-table td button {min-height:44px}
+  [data-kind=clarification] select {font-size:16px;min-height:44px}
+}

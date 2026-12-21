@@ -1,7 +1,8 @@
 import type { ReactElement, RefObject } from "react";
 import type { Location } from "../../../../src/contracts/models.js";
 import type { CameraView } from "../pulse/PulseMap.js";
-import type { Aggregate, DemoData, Selection } from "./snapshot.js";
+import type { SharedSelection } from "./selection-state.js";
+import type { Aggregate, DemoData } from "./snapshot.js";
 
 export interface PanelActions {
   pick(id: string): void;
@@ -11,14 +12,14 @@ export interface PanelActions {
 }
 
 export function ConversationPanel(
-  props: Omit<Selection, "places"> & {
+  props: {
     data: DemoData;
     open: boolean;
-    pair: Location[];
+    committed: SharedSelection;
     bridge: RefObject<PanelActions | null>;
     camera(): CameraView | undefined;
     onOpen(): void;
     onClose(): void;
-    move(plan: Selection, frame?: Location[], view?: CameraView, aggregate?: Aggregate | null): void;
+    move(plan: SharedSelection, frame?: Location[], view?: CameraView, aggregate?: Aggregate | null): void;
   },
 ): ReactElement;

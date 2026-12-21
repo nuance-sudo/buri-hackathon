@@ -23,10 +23,10 @@ const ask = (text, state = base, log = []) =>
 const rows = req => periodAnswer(data, req.task, req.comparison, "", site => site.locationId).table.rows;
 
 test("date comparisons keep the station scope, skip one-sided cameras and include a measured zero", async () => {
-  const a = (await ask("土曜日の富山駅の17時の人通り", { ...base, age: 3 })).task;
+  const a = (await ask("土曜日の富山駅の17時の人通り", { ...base, view: "filter", age: 3 })).task;
   const b = (await ask("先週の土曜日は？", a)).task;
   const result = await ask("比較", b, [{ result: a }, { result: b }]);
-  expect(result.task).toMatchObject({ areaIds: ["1"], age: null, hour: 17 });
+  expect(result.task).toMatchObject({ areaIds: ["1"], age: 3, hour: 17 });
   expect(rows(result)).toEqual([["富山駅周辺", "0件", "10件", "+10件"]]);
   const january = await ask("2026/1/9の富山駅の人通り");
   const next = await ask("翌週と比較", january.task);

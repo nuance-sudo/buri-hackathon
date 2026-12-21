@@ -111,7 +111,13 @@ export function recentWeekdays(date: string) {
 }
 
 export function resolveDate(text: string, base: Period, calendar: Calendar): Resolution {
-  const cleaned = text.normalize("NFKC").replace(/[−‐–—]/g, "-").replace(/あした|あす/g, "明日");
+  const normalized = text.normalize("NFKC").replace(/[−‐–—]/g, "-").replace(/あした|あす/g, "明日");
+  const comparison = /比較|比べ|対比|差|違い|乖離|ズレ|誤差/.test(normalized);
+  // In a source switch the first source is being replaced. A comparison
+  // actually needs both, and "実測と予測" alone still needs clarification.
+  const cleaned = comparison ? normalized : normalized
+    .replace(/(?:実測|実績)\s*から\s*(?=予測|予想|予報)/, "")
+    .replace(/(?:予測|予想|予報)\s*から\s*(?=実測|実績)/, "");
 
   const forecastW = /予測|予想|予報/.test(cleaned);
   const actualW = /実測|実績/.test(cleaned);
@@ -126,7 +132,7 @@ export function resolveDate(text: string, base: Period, calendar: Calendar): Res
   }
   const latestW = /最新|直近(?!\s*[4四]\s*(?:回|週))/.test(cleaned) && spec !== true;
 
-  const pairedW = forecastW && actualW && /比較|比べ|対比|差|違い|乖離|ズレ|誤差/.test(cleaned);
+  const pairedW = forecastW && actualW && comparison;
   const fail = (issue: string, explicit = true): Resolution => ({
     ...base, explicit, week: compare, issue,
   });
@@ -172,7 +178,7 @@ export function resolveDate(text: string, base: Period, calendar: Calendar): Res
       return r.period ? ok(r.period, true) : fail(r.issue!);
     }
     if (forecastW && !actualW) {
-      const r = availability(calendar.today, true, calendar);
+      const r = availability(cleaned !== normalized ? base.date : calendar.today, true, calendar);
       return r.period ? ok(r.period, true) : fail(r.issue!);
     }
     if (actualW && !forecastW) {

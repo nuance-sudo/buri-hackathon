@@ -4,7 +4,7 @@ import { checkPreviewAccess, type PreviewJwt } from "../api/preview-auth.js";
 import { EVENT_END_MS, isEventOpen } from "../api/event-access.js";
 import { turn } from "./contract.js";
 import { createModels } from "./models.js";
-import { routeTurn, type Models } from "./router.js";
+import { routeTurn, CallLimit, type Models } from "./router.js";
 
 interface Event {
   routeKey: string;
@@ -19,7 +19,7 @@ const store = new DynamoDBClient(config);
 const limits = { decisions: 1000, bedrock: 200 } as const;
 type Provider = keyof typeof limits;
 
-class TrialEnded extends Error {}
+class TrialEnded extends CallLimit {}
 class DailyLimit extends Error {}
 
 const dayMs = 86_400_000;
@@ -157,19 +157,29 @@ export async function handler(event: Event) {
       await reserve("decisions", end, signal, table);
     }
     const models = await createModels(config, process.env.SECRET_ARN!, process.env.MODEL_ID!, signal);
+    async function reserveBedrock(signal: AbortSignal) {
+      if (publicDaily) await reserveDailyAnalysis(table!, window.day, end, signal);
+      else await reserve("bedrock", end, signal, table);
+    }
     const metered: Models = {
       async decide(t, signal) {
         if (Date.now() >= end) throw new TrialEnded();
         signal.throwIfAborted();
         return models.decide(t, signal);
       },
+      review: models.review && (async (t, signal, fields) => {
+        await reserveBedrock(signal);
+        return models.review!(t, signal, fields);
+      }),
       async analyze(t, signal) {
-        if (publicDaily) await reserveDailyAnalysis(table!, window.day, end, signal);
-        else await reserve("bedrock", end, signal, table);
+        await reserveBedrock(signal);
         return models.analyze(t, signal);
       },
     };
-    return reply(200, await routeTurn(parsed.data, signal, metered));
+    return reply(200, await routeTurn(parsed.data, signal, metered, {
+      // Trace contains only validated choices, confidence, routing and call counts.
+      trace: parsed.data.version === 2 ? trace => console.info("Conversation route", trace) : undefined,
+    }));
   } catch (error) {
     if (error instanceof DailyLimit) return reply(429, { code: "DAILY_USER_LIMIT" });
     if (error instanceof TrialEnded) return reply(410);

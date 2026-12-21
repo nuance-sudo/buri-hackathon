@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isChangeRate, parseProportion } from "./proportion.js";
 
 const hour = z.int().min(0).max(23);
 const place = z.string().regex(/^(0[1-9]|1[0-9]|2[0-7])$/);
@@ -18,9 +19,12 @@ export const selection = z.strictObject({
   metric: z.enum(["hour", "sum", "mean", "peak"]),
   areaIds: z.array(z.enum(["1", "2"])).min(1).max(2).refine(ids => new Set(ids).size === ids.length).optional(),
   area: z.enum(["1", "2"]).nullable(),
+  baseline: z.enum(["pair", "week", "usual"]).optional(),
+  slots: z.tuple([hour, hour]).refine(([a, b]) => a !== b).optional(),
   all: z.boolean(),
   zoom: z.int().min(-1).max(1),
-}).refine(p => p.view !== "usual" || (!p.forecast && p.metric !== "peak"))
+}).refine(p => (p.baseline === "pair") === !!p.slots)
+  .refine(p => p.view !== "usual" || (!p.forecast && p.metric !== "peak"))
   .refine(p => p.from <= p.to && (p.metric === "hour" || (p.hour >= p.from && p.hour <= p.to)));
 
 export type Selection = z.infer<typeof selection>;
@@ -36,25 +40,91 @@ export const toolCall = z.discriminatedUnion("name", [
 ]);
 export type ToolCall = z.infer<typeof toolCall>;
 
+export const purpose = z.enum(["read.value", "read.series", "compare.difference", "compare.rate",
+  "rank.order", "derive.proportion", "explain.result", "clarify"]);
+export type Purpose = z.infer<typeof purpose>;
+const need = z.enum(["direct", "clarify", "minimum", "rate", "share", "hours", "best", "explain"]);
 export const turn = z.strictObject({
+  version: z.literal(2).optional(),
+  purpose: purpose.optional(),
   phase: z.enum(["preview", "submit"]),
   text: z.string().trim().min(1).max(600),
   base: selection,
   candidate: selection,
   history: z.array(z.string().max(600)).max(2),
-  need: z.enum(["direct", "clarify", "minimum", "rate", "share", "hours", "best", "explain"]),
+  need,
   slots: z.tuple([hour, hour]).optional(),
   ratio: z.number().min(0).max(100).optional(),
-}).refine(t => (t.need === "hours") === !!t.slots && (t.need === "share") === (t.ratio !== undefined));
+}).refine(t => t.version === 2 || !t.purpose)
+  .refine(t => (t.need === "hours") === !!t.slots && (t.need === "share") === (t.ratio !== undefined));
 export type Turn = z.infer<typeof turn>;
 export const response = z.strictObject({
   provider: z.enum(["fixed", "decisions"]),
+  version: z.literal(2).optional(),
+  purpose: purpose.optional(),
+  need: need.optional(),
+  clarifyField: z.enum(["purpose", "time", "aggregation"]).optional(),
   choice: decision,
   clarifyTime: z.literal(true).optional(),
   metric: z.enum(["sum", "mean"]).optional(),
   agent: z.enum(["fixed", "bedrock"]).optional(),
   tool: toolCall.optional(),
 });
+
+// Purpose describes the result, independently of the component rendering it.
+// Do not infer a percentage change from a numeric factor such as "5%で".
+export function purposeForTurn(t: Turn): Purpose {
+  const q = t.text.normalize("NFKC").replace(/\s/g, "");
+  const proportion = parseProportion(q);
+  if (t.need === "share" || proportion?.kind === "valid") return "derive.proportion";
+  if (t.need === "rate" || isChangeRate(q)) return "compare.rate";
+  if (t.need === "hours") return "compare.difference";
+  if (t.need === "minimum" || t.need === "best") return "rank.order";
+  if (t.need === "explain") return "explain.result";
+  if (t.need === "clarify") {
+    if (proportion?.kind === "invalid") return "derive.proportion";
+    if (/合計|平均|累計|総数/.test(q)) return "read.value";
+    if (/グラフ|推移|時系列/.test(q)) return "read.series";
+    if (/比較|比べ|差/.test(q)) return "compare.difference";
+    return "clarify";
+  }
+  if (t.candidate.view === "rank" || t.candidate.metric === "peak") return "rank.order";
+  if (/推移|時系列|時間別|時刻別|グラフ/.test(q)) return "read.series";
+  if (t.candidate.view === "usual" || /前週比|先週比|比較|比べ|差|違い/.test(q)) return "compare.difference";
+  return "read.value";
+}
+
+// Both peers derive the operation from the selected purpose and available operands.
+// A model cannot invent slots or factors, or bypass a missing local prerequisite.
+export function resolvePurpose(t: Turn, selected: Purpose): Turn {
+  const { slots, ratio, ...input } = t;
+  const ask: Turn = { ...input, need: "clarify", purpose: "clarify" };
+  if (t.need === "clarify") return { ...ask, purpose: selected };
+  if (selected === "clarify") return ask;
+  if (t.need === "direct" && (t.candidate.view === "home" || t.candidate.view === "help")) return ask;
+  if (selected === "derive.proportion") {
+    const factor = parseProportion(t.text);
+    return ratio === undefined || !factor || factor.kind === "invalid" || factor.ratio !== ratio
+      ? ask : { ...t, purpose: selected, need: "share" };
+  }
+  if (selected === "compare.rate" || selected === "compare.difference") {
+    if (slots) return { ...t, purpose: selected, need: "hours" };
+    if (selected === "compare.rate") {
+      if (t.candidate.view === "usual") return { ...input, purpose: selected, need: "direct" };
+      return t.need === "rate" || t.candidate.view === "event"
+        ? { ...input, purpose: selected, need: "rate" } : ask;
+    }
+    if (!["compare", "event", "usual"].includes(t.candidate.view) && t.need !== "direct") return ask;
+  }
+  if (selected === "rank.order") {
+    if (t.need === "minimum" || t.need === "best") return { ...t, purpose: selected };
+    if (t.candidate.view !== "rank" && t.candidate.metric !== "peak") return ask;
+  }
+  if (selected === "explain.result" && (t.need === "direct" || t.need === "explain"))
+    return { ...input, purpose: selected, need: "explain" };
+  if (t.need !== "direct" && t.need !== "explain") return ask;
+  return { ...input, purpose: selected, need: "direct" };
+}
 
 export function expectedTool(t: Turn): ToolCall {
   switch (t.need) {

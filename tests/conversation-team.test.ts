@@ -149,3 +149,40 @@ it("distinguishes user and global quota exhaustion before any model call", async
   expect((await handler(member)).statusCode).toBe(410);
   expect(createModels).not.toHaveBeenCalled();
 });
+
+it("v2 counts a review and analysis separately but charges one daily submission", async () => {
+  enablePublic();
+  vi.spyOn(Date, "now").mockReturnValue(EVENT_START_MS - 1);
+  vi.stubEnv("CONVERSATION_REVIEW_THRESHOLD", "0.8");
+  const trace = vi.spyOn(console, "info").mockImplementation(() => {});
+  const review = vi.fn(async () => ({ purpose: "derive.proportion" }));
+  vi.mocked(createModels).mockResolvedValue({
+    decide: async () => ({
+      purpose: { choice: "compare.rate", confidence: 0.99 },
+      time: { choice: "inherit", confidence: 0.99 },
+      aggregation: { choice: "unspecified", confidence: 0.99 },
+    }),
+    review, analyze,
+  });
+  const request = { ...member, body: JSON.stringify({ ...input, version: 2, phase: "submit" }) };
+  expect((await handler(request)).statusCode).toBe(200);
+  const send = vi.mocked(DynamoDBClient.prototype.send);
+  expect(send).toHaveBeenCalledTimes(3);
+  expect(send.mock.calls[0][0]).toMatchObject({ input: { TransactItems: expect.any(Array) } });
+  for (const n of [1, 2]) expect(send.mock.calls[n][0]).toMatchObject({ input: {
+    Key: { provider: { S: "2027-01-08#bedrock" } },
+  } });
+  expect(trace).toHaveBeenCalledWith("Conversation route", expect.objectContaining({
+    reason: "conflict", calls: { decide: 1, review: 1, analyze: 1 }, finalPurpose: "derive.proportion",
+  }));
+  expect(JSON.stringify(trace.mock.calls)).not.toContain(input.text);
+
+  send.mockImplementationOnce(async () => ({})).mockImplementationOnce(async () => ({}))
+    .mockRejectedValueOnce(Object.assign(new Error(), { name: "ConditionalCheckFailedException" }));
+  expect((await handler(request)).statusCode).toBe(410);
+  expect(trace).toHaveBeenLastCalledWith("Conversation route", expect.objectContaining({
+    reason: "noBudget", calls: { decide: 1, review: 1, analyze: 0 },
+  }));
+  expect(review).toHaveBeenCalledTimes(2);
+  expect(analyze).toHaveBeenCalledTimes(1);
+});

@@ -1,5 +1,5 @@
 import { firstObservationHour } from "../../../../src/conversation/time.js";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PulseMap, useCityPreload, type MapControls } from "../pulse/PulseMap.js";
 import { initialBasemap, type Basemap } from "../pulse/basemaps.js";
 import { Playback, PlaybackControls, usePlayback } from "../pulse/Playback.js";
@@ -9,7 +9,9 @@ import { Icon } from "../pulse/ui.js";
 import { usePreviewLogout } from "../api/client.js";
 import { CityProfile, type ProfileTab } from "./CityProfile.js";
 import { ConversationPanel, type PanelActions } from "./ConversationPanel.js";
-import { labels, reading, useDemoData, type Aggregate, type DemoData, type Selection } from "./snapshot.js";
+import { initialSelection, selectHour } from "./selection-state.js";
+import { readTools } from "./read-tools.js";
+import { labels, reading, useDemoData, type Aggregate, type DemoData } from "./snapshot.js";
 import styles from "./conversation.css?inline";
 
 export function ConversationMap() {
@@ -34,13 +36,7 @@ function Demo({ data, actions, initial, cityPreload }: {
   const controls = useRef<MapControls>(undefined);
   const bridge = useRef<PanelActions>(null);
   const [basemap, setBasemap] = useState(initial);
-  const [plan, setPlan] = useState<Selection>(() => ({
-    date: data.calendar.latest,
-    forecast: false,
-    age: null,
-    hour: 11,
-    places: ["17", "20"].map((id) => data.sites.find((site) => site.locationId === id)!),
-  }));
+  const [plan, setPlan] = useState(() => initialSelection(data.sites, data.calendar.latest, data.version));
   const [aggregate, setAggregate] = useState<Aggregate | null>(null);
   const { date, places, age } = plan;
   const first = firstObservationHour(date);
@@ -57,12 +53,22 @@ function Demo({ data, actions, initial, cityPreload }: {
     value: aggregate ? (aggregate.values.get(site.locationId) ?? null) : reading(data, plan, site, hour),
   }));
 
-  useEffect(() => {
-    if (mode === "playing") {
-      setPanel(null);
-      setAggregate(null);
-    }
-  }, [mode]);
+  // Playback is another time selection. Synchronize at slot boundaries only,
+  // without seeking the clock again, requesting a model or writing chat history.
+  useLayoutEffect(() => {
+    if (mode !== "playing") return;
+    setPanel(null);
+    setAggregate(null);
+    setPlan(current => {
+      const next = selectHour(current, hour);
+      if (next === current) return current;
+      if (next.view === "rank") {
+        const ranked = readTools(data).comparePlaces(next).slice(0, 2);
+        if (ranked.length) next.places = ranked;
+      }
+      return { ...next, revision: current.revision + 1 };
+    });
+  }, [mode, hour, data]);
   useEffect(() => {
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.isComposing) return;
@@ -148,11 +154,7 @@ function Demo({ data, actions, initial, cityPreload }: {
           <ConversationPanel
             data={data}
             open={panel === "chat"}
-            pair={places}
-            date={date}
-            forecast={plan.forecast}
-            hour={hour}
-            age={age}
+            committed={plan}
             bridge={bridge}
             camera={() => controls.current?.capture()}
             onOpen={() => showPanel("chat")}
@@ -193,7 +195,10 @@ function Demo({ data, actions, initial, cityPreload }: {
             max={23}
             value={hour}
             aria-label="地図の時刻"
-            onChange={(e) => bridge.current?.seek(Number(e.target.value))}
+            onChange={e => {
+              setMode("paused");
+              bridge.current?.seek(Number(e.target.value));
+            }}
           />
         </section>
       </main>
