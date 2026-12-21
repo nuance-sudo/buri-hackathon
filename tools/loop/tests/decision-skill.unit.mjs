@@ -20,16 +20,24 @@ function send(data, path, body, version = "synthetic") {
   });
 }
 
-test("team checks round each hourly forecast, include a measured zero and reject a changed snapshot", async () => {
+test.each(["filtered", "all", "bundle"])("team checks (%s) round each hourly forecast, include a measured zero and reject a changed snapshot", async mode => {
   const data = readings();
-  send(data, "locations?locationType=camera", { items: [{ locationId: "01", areaId: "1" }] });
-  send(data, "forecast", { days: [{ day: "2026-12-19", sites: [
+  const locations = { items: [{ locationId: "01", areaId: "1", locationType: "camera" },
+    { locationId: "02", areaId: "1", locationType: "tram_stop" }] };
+  const forecast = { days: [{ day: "2026-12-19", sites: [
     { locationId: "01", predictions: { latest: Array(24).fill(1.6) } },
-  ] }] });
+  ] }] };
   const items = Array.from({ length: 19 }, (_, i) => ({
     locationId: "01", observedDateJst: "2026-12-19", hourJst: i + 5, qualityFlag: "ok", passingCount: i ? 3 : 0,
   }));
-  send(data, "pedestrian-counts", { items: items.slice(1) });
+  const counts = { items: items.slice(1) };
+  if (mode === "bundle") send(data, "map-bootstrap", { locations, forecast, counts });
+  else {
+    if (mode === "filtered") send(data, "locations?locationType=camera", { items: [locations.items[0]] });
+    else send(data, "locations", locations);
+    send(data, "forecast", forecast);
+    send(data, "pedestrian-counts", counts);
+  }
   await expect(data.expected("forecast", 0)).rejects.toThrow();
   send(data, "pedestrian-counts", { items });
   expect(await data.expected("forecast", 0)).toEqual(["38件", "54件", "+16件"]);

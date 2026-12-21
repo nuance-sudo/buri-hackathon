@@ -2,7 +2,7 @@ import { noWeather, type CityWeather } from "./weather.js";
 import { weatherLighting, updateLighting } from "./lighting.js";
 import type { Crowd } from "./motion.js";
 import { CityMotion } from "./CityMotion.js";
-import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import * as maplibre from "maplibre-gl";
 import type { ExpressionSpecification, GeoJSONSource, LayerSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -21,6 +21,36 @@ import { TRAM_SOURCES, tramFeatures, tramLayers } from "../tram/map-layers.js";
 import { tramStopPopup } from "../tram/stop-popup.js";
 
 declare const __CITY_ASSET__: string;
+
+const cityUrl = () => new URL(__CITY_ASSET__, document.baseURI).href;
+
+// Start alongside the API. MapLibre's worker cannot reliably reuse a document preload.
+export function useCityPreload(enabled: boolean) {
+  const pending = useRef<Promise<string | null> | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    const request = fetch(cityUrl(), { signal: controller.signal })
+      .then(response => response.ok ? response.blob() : null)
+      .then(blob => blob ? URL.createObjectURL(blob) : null)
+      .catch(() => null);
+    pending.current = request;
+    return () => {
+      controller.abort();
+      pending.current = null;
+      void request.then(url => { if (url) URL.revokeObjectURL(url); });
+    };
+  }, [enabled]);
+  return useCallback<maplibre.RequestTransformFunction>((url, type) => {
+    if (type !== "Source" || !pending.current || url !== cityUrl()) return;
+    const request = pending.current;
+    pending.current = null; // A manual retry should make a fresh request after a failed load.
+    return request.then(local => {
+      if (!local) throw new Error("City asset unavailable");
+      return { url: local };
+    });
+  }, []);
+}
 
 export type Mode = "pulse" | "difference";
 export type Sample = { ageLabel?: string; quality?: string; site: Location; value: number | null; change: { delta: number | null; rate: number | null } };
@@ -136,6 +166,7 @@ export type MapControls = {
 
 interface Props {
   lightTheme?: boolean;
+  cityPreload?: maplibre.RequestTransformFunction;
   controls?: React.Ref<MapControls | undefined>;
   crowd?: Crowd;
   weather: CityWeather;
@@ -348,6 +379,7 @@ export function PulseMap(props: Props) {
     try {
       instance = new maplibre.Map({
         container: host.current, ...initial, pitch: 48, minPitch: 48, maxPitch: 48, touchPitch: false, pitchWithRotate: false,
+        transformRequest: props.cityPreload,
         attributionControl: false, fadeDuration: 0, renderWorldCopies: false,
         canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true, failIfMajorPerformanceCaveat: false },
       });
@@ -408,7 +440,7 @@ export function PulseMap(props: Props) {
     setReady(false);
     if (basemap !== "offline-grid") { setMapError(""); setFallback(false); }
     map.on("style.load", install);
-    map.setStyle(mapStyle(basemap, camera.center, true, new URL(__CITY_ASSET__, document.baseURI).href, styleHour.current), { diff: false });
+    map.setStyle(mapStyle(basemap, camera.center, true, cityUrl(), styleHour.current), { diff: false });
     return () => { map.off("style.load", install); map.off("idle", markReady); };
   }, [map, basemap, camera]);
 

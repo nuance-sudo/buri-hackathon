@@ -50,7 +50,10 @@ export function ConversationPanel({
   const [error, setError] = useState(null);
   const pending = !!request;
   // A draft drives only the panel. Markers, camera and playback follow committed state.
-  const state = request && !request.issue ? request.task : committed;
+  // An analysis preview has no actionable card or loaded comparison rows.
+  // Operating the map during this preview must not commit the unfinished query.
+  const selectable = request?.mode === "component" && !request.issue;
+  const state = selectable ? request.task : committed;
   const first = firstObservationHour(state.date);
   const hours = Array.from({ length: 24 - first }, (_, i) => first + i);
   const field = useRef(null),
@@ -155,8 +158,8 @@ export function ConversationPanel({
       ? sites
       : pl.view === "rank"
         ? order(pl).slice(0, 5)
-        : pl.view === "event" && pl.date === demoEvent?.session.dateJst && pl.places.some((p) => p.locationId === "17")
-          ? [...pl.places, demoEvent.venue]
+        : pl.view === "event" && pl.date === data.festival?.session.dateJst && pl.places.some((p) => p.locationId === "17")
+          ? [...pl.places, data.festival.venue]
           : pl.places;
   const frameKey = (pl) =>
     previewFrame(pl)
@@ -180,6 +183,30 @@ export function ConversationPanel({
     setBusy(null);
   }
   const last = log.at(-1);
+  async function loadForAnswer(req, phase, signal) {
+    const { task, comparison, tool } = req;
+    if (comparison) {
+      if (phase === "submit") await data.ensureMeasurements(comparison.dates, signal);
+      return;
+    }
+    if (hasAreas(task)) return;
+    if (task.view === "usual") {
+      if (phase === "submit") await data.ensureUsual(task.date, signal);
+      return;
+    }
+    // Only component previews render detail rows. Explanations use the previous
+    // week's counts (and sometimes temperature) after the tool is selected.
+    if (phase === "preview" && req.mode !== "component") return;
+    const explain = tool?.operation === "compare" || tool?.operation === "series";
+    const prior = task.view === "event" || tool?.operation === "rate" ||
+      (explain && !["map", "tram", "rank"].includes(task.view));
+    const temperature = explain && (task.view === "weather" || (task.view === "event" && !rangeMode(task)));
+    const transit = task.view === "tram" || (req.multi && task.view === "event" && /電停/.test(req.q));
+    await Promise.all([
+      prior && data.ensurePrior(task.date, temperature, signal),
+      transit && data.ensureAccess(signal),
+    ]);
+  }
   async function resolve(text, phase) {
     abortPending();
     const ctrl = new AbortController();
@@ -192,14 +219,8 @@ export function ConversationPanel({
       if (ctrl.signal.aborted) return;
       if (!resolved.issue) {
         assertPlan(resolved.task, sites);
-        if (phase === "submit" && resolved.comparison?.kind === "weekday") {
-          await data.ensureMeasurements(resolved.comparison.dates, ctrl.signal);
-          ctrl.signal.throwIfAborted();
-        }
-        if (phase === "submit" && resolved.task.view === "usual") {
-          await data.ensureUsual(resolved.task.date, ctrl.signal);
-          ctrl.signal.throwIfAborted();
-        }
+        await loadForAnswer(resolved, phase, ctrl.signal);
+        ctrl.signal.throwIfAborted();
       }
       setProvider(resolved.provider);
       if (phase === "preview") setRequest(resolved);
@@ -280,12 +301,12 @@ export function ConversationPanel({
     abortPending();
     const task = prepare({ ...pl, blocked: null });
     const title = hasAreas(task) ? "エリア合計" : titles[task.view];
-    const query = pending && draft ? draft : title + "　" + condition(task);
+    const query = selectable && draft ? draft : title + "　" + condition(task);
     try {
       commit(
         query,
         { task, issue: notice ? "notice" : null, notice, mode: notice ? "agent" : "component", q: normalize(query) },
-        !pending,
+        !selectable,
       );
     } catch (err) {
       setError(formatError(err));
@@ -438,7 +459,7 @@ export function ConversationPanel({
     const next = { ...state, view: v, zoom: 0, all: false, areaIds: undefined, blocked: null };
     if (v === "compare") next.places = pairFor(places);
     if (v === "tram" || (v === "usual" && next.metric === "peak")) next.metric = "hour";
-    if (v !== "usual") {
+    if (!["usual", "event", "tram"].includes(v)) {
       update(next);
       return;
     }
@@ -446,7 +467,7 @@ export function ConversationPanel({
     setError(null);
     setRequest(null);
     await loadForMap(async signal => {
-      await data.ensureUsual(state.date, signal);
+      await loadForAnswer({ task: next }, "submit", signal);
       return next;
     });
   }
@@ -1019,7 +1040,7 @@ export function ConversationPanel({
         h(
           "div",
           { className: "msg-condition" },
-          req.context || (hasAreas(state) ? condition(state) : condition(state) + "　" + siteNames(state)),
+          req.context || (hasAreas(req.task) ? condition(req.task) : condition(req.task) + "　" + siteNames(req.task)),
         ),
       !req.comparison && req.mode === "component" && (area ? area.table && tableView(area.table) : component(true)),
     );

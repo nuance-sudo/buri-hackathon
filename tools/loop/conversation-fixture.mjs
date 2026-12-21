@@ -5,6 +5,7 @@ const observed = ["2025-04-01", previous, current];
 export async function loadConversation(page, origin, { usual = false, fullDay = false } = {}) {
   // Synthetic coordinates, totals and classifications. No live data or external tiles.
   const sites = Array.from({ length: 27 }, (_, i) => ({
+    locationType: "camera",
     locationId: String(i + 1).padStart(2, "0"),
     displayName: "Synthetic " + (i + 1),
     latitude: 36.69 + i * 0.0004,
@@ -22,7 +23,7 @@ export async function loadConversation(page, origin, { usual = false, fullDay = 
   };
   const available = fullDay ? [...observed, "2026-06-08", "2026-06-09", "2026-06-10", "2026-06-11", "2026-06-12"] : observed;
   const hours = fullDay ? Array.from({ length: 19 }, (_, i) => i + 5) : [11, 12, 13, 14];
-  const venue = { ...sites[16], locationId: "event", displayName: "Synthetic venue" };
+  const venue = { ...sites[16], locationId: "event", locationType: "event_venue", displayName: "Synthetic venue" };
   const events = [
     {
       eventId: "demo",
@@ -31,9 +32,16 @@ export async function loadConversation(page, origin, { usual = false, fullDay = 
       sessions: [{ dateJst: current, startTimeJst: "10:30:00", endTimeJst: "16:00:00" }],
     },
   ];
-  await page.route("**/*", async (route) => {
-    const { origin: host, pathname, searchParams } = new URL(route.request().url());
-    if (host !== origin) return route.abort();
+  function responseFor(pathname, searchParams = new URLSearchParams()) {
+    if (pathname === "/map-bootstrap") {
+      const period = new URLSearchParams({ dateFrom: current, dateTo: current });
+      return {
+        date: current, locations: responseFor("/locations"), dates: responseFor("/pedestrian-dates"),
+        network: responseFor("/transit-network"), forecast: responseFor("/forecast"),
+        counts: responseFor("/pedestrian-counts", period), weather: responseFor("/weather-hourly", period),
+        departures: responseFor("/transit-stop-hourly", new URLSearchParams({ date: current })),
+      };
+    }
     if (usual && (pathname === "/pedestrian-dates" || pathname === "/pedestrian-counts")) {
       const date = searchParams.get("dateFrom");
       const items = pathname === "/pedestrian-dates"
@@ -43,12 +51,8 @@ export async function loadConversation(page, origin, { usual = false, fullDay = 
           age0Count: 0, age10Count: 0, age20Count: 0, age30Count: 6, age40Count: 0, age50Count,
           age60Count: 0, age70PlusCount: 0, maleCount: 10, femaleCount: 5,
         }));
-      return route.fulfill({
-        json: { items, dataClassification: "synthetic_fixture" }, headers: { "x-snapshot-version": "test" },
-      });
+      return { items, dataClassification: "synthetic_fixture" };
     }
-    if (pathname === "/" || pathname.startsWith("/assets/") ||
-        (pathname === "/conversation" && route.request().method() === "POST")) return route.continue();
     const from = searchParams.get("dateFrom"), to = searchParams.get("dateTo") ?? from;
     const dates = available.filter((day) => day >= from && day <= to);
     const place = searchParams.get("locationId");
@@ -82,7 +86,7 @@ export async function loadConversation(page, origin, { usual = false, fullDay = 
         models: [{ id: "latest", label: "Synthetic forecast", issuedAt: "2026-06-12T17:00:00+09:00" }],
         sites: sites.map(({ locationId }) => ({ locationId, predictions: { latest: Array(24).fill(233.86) } })),
       }));
-      return route.fulfill({ json: { days } });
+      return { days };
     }
     const items =
       {
@@ -93,15 +97,23 @@ export async function loadConversation(page, origin, { usual = false, fullDay = 
           urban: { poiTotalCount: Number(searchParams.get("radiusM")), poiFoodDrinkCount: 40, poiRetailCount: 60,
             poiPublicCultureCount: 20, roadPedestrianRatio: 0.2, roadTotalLengthM: 1400, overtureRelease: "合成" },
         })),
-        "/locations": { camera: sites, event_venue: [venue], tram_stop: [] }[searchParams.get("locationType")],
+        "/locations": [...sites, venue].filter(site =>
+          !searchParams.has("locationType") || site.locationType === searchParams.get("locationType")),
         "/pedestrian-counts": reads,
       }[pathname] ?? [];
+    return {
+      items, dataClassification: "synthetic_fixture",
+      provenance: [{ sourceName: "合成データ", datasetVersion: "fixture-1" }],
+    };
+  }
+  await page.route("**/*", async (route) => {
+    const { origin: host, pathname, searchParams } = new URL(route.request().url());
+    if (host !== origin) return route.abort();
+    if (pathname === "/" || pathname.startsWith("/assets/") ||
+        (pathname === "/conversation" && route.request().method() === "POST")) return route.continue();
     return route.fulfill({
-      json: {
-        items, dataClassification: "synthetic_fixture",
-        provenance: [{ sourceName: "合成データ", datasetVersion: "fixture-1" }],
-      },
-      headers: { "x-snapshot-version": "test" },
+      json: responseFor(pathname, searchParams),
+      headers: pathname === "/forecast" ? {} : { "x-snapshot-version": "test" },
     });
   });
   await page.goto(origin + "/?copilot=chat&basemap=offline-grid&motion=reduce");
