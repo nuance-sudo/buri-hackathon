@@ -48,21 +48,26 @@ const server = `
 async function run(dir, output) {
   const { values: args } = parseArgs({ options: {
     split: { type: "string", default: "calibration" }, live: { type: "boolean" },
-    threshold: { type: "string" }, freeze: { type: "boolean" }, lock: { type: "string" },
+    regression: { type: "boolean" }, threshold: { type: "string" }, freeze: { type: "boolean" }, lock: { type: "string" },
   } });
   const { split, live = false, freeze = false } = args;
+  if (args.regression && (live || freeze || args.lock)) throw Error("The v1 regression set is offline only");
   const threshold = Number(args.threshold ?? (live || freeze ? NaN : .8));
   if ((live && freeze) || !["calibration", "holdout"].includes(split) || !(threshold >= 0 && threshold <= 1))
     throw Error("Specify --split calibration|holdout and an explicit --threshold 0..1 for live or freeze");
   const current = await bundle(dir, "current", server + `
-    export * from "./tools/conversation-eval/cases.ts";
+    export * as dataset from "./tools/conversation-eval/cases.ts";
+    export * as previous from "./tools/conversation-eval/cases-v1.ts";
     export * from "./tools/conversation-eval/score.ts";
     export { liveModels, decisionRequest } from "./src/conversation/models.ts";
     export { evidence } from "./src/conversation/review.ts";
     export { purposeForTurn } from "./src/conversation/contract.ts";
   `);
-  const { version, examples, validate, score, digest, budget } = current;
-  validate(examples, scenarios.flatMap(item => item.steps.map(step => step.text)));
+  const { validate, score, digest, budget } = current;
+  const { version, examples } = args.regression ? current.previous : current.dataset;
+  const excluded = scenarios.flatMap(item => item.steps.map(step => step.text));
+  if (!args.regression) excluded.push(...current.previous.examples.map(row => row.text));
+  validate(examples, excluded);
   const rows = examples.filter(row => row.split === split);
   if (rows.length !== (split === "calibration" ? 50 : 100)) throw Error("dataset size mismatch");
   const old = await bundle(dir, "original", server, true);
@@ -95,6 +100,10 @@ async function run(dir, output) {
   const models = live ? await current.liveModels(env.CONVERSATION_PROFILE, env.OPENAI_SECRET_ARN, nova,
     { decisionLimit: 3 * rows.length, agentLimit: 4 * rows.length }) : null;
 
+  // v1 used every fifth paraphrase. v2 groups are shorter, so use their last question.
+  const lowConfidence = new Set(rows.flatMap((row, i) =>
+    (args.regression ? row.id.endsWith("-5") : rows[i - 1]?.group === row.group && rows[i + 1]?.group !== row.group)
+      ? [row.id] : []));
   const observations = { A: [], B: [], C: [] };
   let exhausted = false;
   for (const row of rows) {
@@ -117,7 +126,7 @@ async function run(dir, output) {
               ? { view: t.need === "direct" ? t.candidate.view : t.need === "clarify" ? "clarify" : "analysis",
                   time: choices.time, aggregation: choices.aggregation }
               : Object.fromEntries(Object.entries(choices).map(([key, choice]) =>
-                  [key, { choice, confidence: key === "purpose" && row.id.endsWith("-5") ? .6 : .99 }])),
+                  [key, { choice, confidence: key === "purpose" && lowConfidence.has(row.id) ? .6 : .99 }])),
             review: (_t, _signal, fields) => Object.fromEntries(fields.map(k => [k, choices[k]])),
             analyze: input => backend.expectedTool(input),
           };
@@ -168,5 +177,9 @@ const output = mkdtempSync(join(root, "run-"));
 console.log("Artifacts:", relative(process.cwd(), output));
 const dir = join(output, "build");
 try { await run(dir, output); }
-catch { console.error("Evaluation stopped. Check arguments, baseline commit, dependencies, budget, lock and profile."); process.exitCode = 1; }
+catch (error) {
+  if (!process.argv.includes("--live")) console.error(error.message);
+  console.error("Evaluation stopped. Check arguments, baseline commit, dependencies, budget, lock and profile.");
+  process.exitCode = 1;
+}
 finally { rmSync(dir, { recursive: true, force: true }); }

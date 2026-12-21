@@ -63,16 +63,23 @@ export function score(arm: Arm, cases: Example[], results: Observation[], thresh
   const initial: Record<string, Record<string, number>> = {};
   const groups: Record<string, { correct: number; total: number }> = {};
   const bands: Record<string, { correct: number; total: number; wrongMap: number }> = {};
+  const categories = new Map<string, { correct: number; eligible: number; success: number; total: number }>();
+  for (const { category } of cases) {
+    if (category && !categories.has(category)) {
+      categories.set(category, { correct: 0, eligible: 0, success: 0, total: 0 });
+    }
+  }
   const failureIds: Record<string, string[]> = {};
   const coarse: Record<string, Record<string, number>> = {};
   const calls = { decide: 0, review: 0, analyze: 0 };
   let correct = 0, eligible = 0, success = 0, corrected = 0, degraded = 0, highConfidenceErrors = 0;
   let reviewed = 0, remote = 0;
   const fail = (k: string, id: string) => (failureIds[k] ??= []).push(id);
-  const category = (x: Answer) => x.clarify ? "clarify" : ["rate", "multiply", "explain"].includes(x.operation ?? "") ||
+  const category = (x: Answer) => x.clarify ? "clarify" : ["rate", "multiply", "explain", "best"].includes(x.operation ?? "") ||
     x.conditions.pair ? "analysis" : "direct";
   for (const [i, r] of results.entries()) {
-    const { id, expected, group, intent } = cases[i];
+    const { id, expected, group, intent, category: topic } = cases[i];
+    const topicCounts = topic ? categories.get(topic) : undefined;
     const a = r.answer;
     for (const key of ["decide", "review", "analyze"] as const) calls[key] += r.calls[key];
     const wrongMap = Boolean(a && !isDeepStrictEqual(a.conditions, expected.conditions) &&
@@ -83,12 +90,20 @@ export function score(arm: Arm, cases: Example[], results: Observation[], thresh
     const passed = rightIntent && isDeepStrictEqual(expected, a);
     if (passed) success++;
     else fail("task", id);
+    if (topicCounts) {
+      topicCounts.total++;
+      if (passed) topicCounts.success++;
+    }
     increment(coarse[category(expected)] ??= {}, a ? category(a) : "failure");
     if (r.local) continue;
     remote++;
     if (arm === "A") continue; // The old, broad component choice has no purpose label.
     eligible++;
     const hit = r.first === intent;
+    if (topicCounts) {
+      topicCounts.eligible++;
+      if (hit) topicCounts.correct++;
+    }
     const g = groups[group] ??= { correct: 0, total: 0 };
     g.total++;
     const band = r.confidence == null ? "missing" : (Math.min(9, Math.floor(10 * r.confidence)) / 10).toFixed(1);
@@ -114,13 +129,17 @@ export function score(arm: Arm, cases: Example[], results: Observation[], thresh
   const groupScores = Object.values(groups).map(g => g.correct / g.total);
   const intentScores = Object.fromEntries(Object.entries(initial).map(([intent, counts]) =>
     [intent, fraction(counts[intent] ?? 0, Object.values(counts).reduce((sum, n) => sum + n, 0))]));
+  const categoryScores = Object.fromEntries([...categories].map(([name, counts]) => [name, {
+    initial: arm === "A" ? null : fraction(counts.correct, counts.eligible),
+    task: fraction(counts.success, counts.total),
+  }]));
   return {
     complete, skipped: cases.length - n,
     initial: arm === "A" ? null : fraction(correct, eligible),
     goalAchieved: live && complete && cases.every(c => c.split === "holdout") && eligible === 100 ? correct / eligible > .9 : null,
     groupMean: groupScores.length ? groupScores.reduce((a, b) => a + b) / groupScores.length : null,
     task: fraction(success, n), reviewed: fraction(reviewed, remote), corrected, degraded, highConfidenceErrors,
-    confusion: initial, intentScores, taskCategories: coarse, confidenceBands: bands, failureIds, calls,
+    confusion: initial, intentScores, categoryScores, taskCategories: coarse, confidenceBands: bands, failureIds, calls,
     medianMs: n ? (durations[Math.floor((n - 1) / 2)] + durations[Math.floor(n / 2)]) / 2 : null,
     p95Ms: n ? durations[Math.ceil(n * .95) - 1] : null,
     reservedJPY, ceilingPer1000JPY: n ? reservedJPY * 1000 / n : null,

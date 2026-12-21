@@ -5,6 +5,8 @@ function fixture() {
   const sites = Array.from({ length: 27 }, (_, i) => ({
     locationId: String(i + 1).padStart(2, "0"), areaId: i < 13 ? "1" : "2", displayName: "Synthetic " + (i + 1),
   }));
+  // Use the display name where the generic "南口" alias would match another camera.
+  sites[9].displayName = "南口ロータリー";
   const days = new Map(dates.map((date, i) => [date, {
     hasAttributes: true,
     observe({ locationId: id }, hour, age) {
@@ -21,7 +23,7 @@ function fixture() {
     ...site, predictions: { latest: Array(24).fill(233.86) },
   })) }]]);
   return {
-    sites, days, measured: days, predictions, version: "synthetic-ja-1",
+    sites, days, measured: days, predictions, weatherByDate: new Map(), version: "synthetic-ja-1",
     calendar: { today: latest, latest, observed: new Set(dates), predicted: new Set(predictions.keys()) },
     async ensure() {}, async ensureMeasurements() {}, async ensureUsual() {},
   };
@@ -34,6 +36,7 @@ function project(task, pair) {
     site, day: date, hour, age, forecast: !!forecast, metric,
     ...(["sum", "mean", "peak"].includes(metric) && { range: [from, to] }),
     ...(view === "event" && { baseline: "week" }), ...(view === "usual" && { baseline: "usual" }),
+    ...(view === "rank" && { rankingArea: task.area ?? null }),
     ...(pair && { pair }),
   };
 }
@@ -49,6 +52,7 @@ function number(cell) {
 
 function clarification(req) {
   if (req.clarify) return ({ rate: "baseline", end: "endHour", place: "point" })[req.clarify] ?? req.clarify;
+  if (req.issue === "unknown") return "intent";
   const message = req.question ?? req.notice ?? "";
   if (/何時台まで/.test(message)) return "endHour";
   if (/年代・性別/.test(message)) return "attribute";
@@ -68,6 +72,12 @@ function answer(engine, base, req) {
   if (req.mode === "agent") {
     const output = engine.fallback(req, base);
     const cell = output.table?.rows[0]?.at(-1);
+    if (req.tool?.operation === "best" && output.mapState && output.focus && output.table) {
+      const row = output.table.rows.find(([name]) => name === engine.name(output.focus));
+      if (!row || row[1] !== output.mapState.hour + "時台") throw Error("Inconsistent recommendation");
+      return { ...result("best", "recommendation", number(row[2]), engine.units(p)),
+        conditions: project(output.mapState) };
+    }
     if (req.tool?.operation === "share")
       return result("multiply", "parameterCard", number(cell), cell.slice(-1));
     if (["rate", "hours"].includes(req.tool?.operation)) {
@@ -86,6 +96,14 @@ function answer(engine, base, req) {
     const { head, rows } = engine.usualAnswer(p).table;
     return head.includes("差") ? result("difference", "comparisonCard", number(rows[0][head.indexOf("差")]), engine.units(p))
       : result("rate", "comparisonCard", number(rows[0].at(-1)), "%");
+  }
+  if (p.view === "rank") {
+    const top = engine.order(p)[0];
+    return { ...result("rank", "ranking", engine.read(p, top), engine.units(p)), leader: top.locationId };
+  }
+  if (p.view === "compare" && p.places.length === 2) {
+    const [a, b] = p.places.map(site => engine.read(p, site));
+    return result("difference", "comparisonCard", a == null || b == null ? null : Math.abs(a - b), engine.units(p));
   }
   const value = engine.read(p, p.places[0]);
   if (p.view === "chart" && p.metric === "hour") return result("series", "chart", value, engine.units(p));
