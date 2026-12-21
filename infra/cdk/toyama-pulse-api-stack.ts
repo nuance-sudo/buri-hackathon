@@ -1,9 +1,9 @@
 import { join } from "node:path";
 import { CfnOutput, CfnParameter, Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
 import type { StackProps } from "aws-cdk-lib";
-import { CfnStage, CorsHttpMethod, HttpApi, HttpMethod, HttpNoneAuthorizer } from "aws-cdk-lib/aws-apigatewayv2";
+import { CfnStage, CorsHttpMethod, HttpApi, HttpMethod } from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
-import { Architecture, Code, Function, Runtime } from "aws-cdk-lib/aws-lambda";
+import { Architecture, Code, Function, Runtime, WebFunction, WebFunctionAuthType, WebFunctionCode, WebFunctionRuntime } from "aws-cdk-lib/aws-lambda";
 import { BlockPublicAccess, Bucket, BucketEncryption } from "aws-cdk-lib/aws-s3";
 import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
 import { PolicyStatement, Role, ServicePrincipal } from "aws-cdk-lib/aws-iam";
@@ -67,6 +67,87 @@ export class ToyamaPulseApiStack extends Stack {
       code = Code.fromAsset(join(assetRoot, toyamaSha256 ? "lambda-toyama" : "lambda", "code"));
     }
 
+    if (dailyBucket && toyamaSha256) {
+      const refreshFn = new Function(this, "RefreshFunction", {
+        runtime: Runtime.NODEJS_24_X,
+        architecture: Architecture.X86_64,
+        handler: "refresh.handler",
+        code,
+        memorySize: 2048,
+        timeout: Duration.seconds(180),
+        logGroup: new LogGroup(this, "RefreshLogs", {
+          retention: RetentionDays.ONE_WEEK, removalPolicy: RemovalPolicy.DESTROY,
+        }),
+        environment: {
+          DAILY_BUCKET: dailyBucket,
+          SNAPSHOT_BUCKET: snapshotBucket.bucketName,
+          DAILY_KEY: dailyKey,
+          TOYAMA_SHA256: toyamaSha256,
+        },
+      });
+      const dailyArn = (key: string) => `arn:${this.partition}:s3:::${dailyBucket}/${key}`;
+      refreshFn.addToRolePolicy(new PolicyStatement({
+        actions: ["s3:GetObject"], resources: [dailyArn("forecast/state.zip")],
+      }));
+      refreshFn.addToRolePolicy(new PolicyStatement({
+        actions: ["s3:GetObject"],
+        resources: [snapshotBucket.arnForObjects(`snapshots/${snapshotVersion}/preview.zip`)],
+      }));
+      refreshFn.addToRolePolicy(new PolicyStatement({
+        actions: ["s3:GetObject", "s3:PutObject"], resources: [snapshotBucket.arnForObjects(dailyKey)],
+      }));
+      const schedulerRole = new Role(this, "RefreshSchedulerRole", {
+        assumedBy: new ServicePrincipal("scheduler.amazonaws.com"),
+      });
+      refreshFn.grantInvoke(schedulerRole);
+      new CfnSchedule(this, "RefreshSchedule", {
+        flexibleTimeWindow: { mode: "OFF" },
+        scheduleExpression: "cron(40 8 * * ? *)",
+        scheduleExpressionTimezone: "Asia/Tokyo",
+        endDate: "2027-01-12T01:00:00.000Z",
+        state: "ENABLED",
+        target: {
+          arn: refreshFn.functionArn,
+          roleArn: schedulerRole.roleArn,
+          retryPolicy: { maximumRetryAttempts: 1, maximumEventAgeInSeconds: 3600 },
+        },
+      });
+      new CfnOutput(this, "RefreshFunctionName", { value: refreshFn.functionName });
+    }
+
+    new CfnOutput(this, "SnapshotBucketName", { value: snapshotBucket.bucketName });
+
+    if (publicSite && team && toyamaSha256) {
+      const map = new WebFunction(this, "PublicMap", {
+        runtime: WebFunctionRuntime.NODEJS_24_X,
+        code: WebFunctionCode.fromAssetToManagedBucket(join(assetRoot, "map-web", "code")),
+        logGroup: new LogGroup(this, "MapLogs", {
+          retention: RetentionDays.ONE_WEEK, removalPolicy: RemovalPolicy.DESTROY,
+        }),
+        timeout: Duration.seconds(30),
+        maxConcurrencyPerEnvironment: 4,
+        defaultEndpointAuth: WebFunctionAuthType.APPLICATION_MANAGED,
+        defaultEndpoint: { maxEnvironments: 2, rateLimit: 100 },
+        environment: {
+          ALLOWED_ORIGIN: team.origin, USER_POOL_ID: team.pool.userPoolId,
+          PREVIEW_CLIENT_ID: team.client.userPoolClientId, PUBLIC_EVENT: "burikaigi2027",
+          SNAPSHOT_BUCKET: snapshotBucket.bucketName,
+          SNAPSHOT_VERSION: snapshotVersion, TOYAMA_SHA256: toyamaSha256,
+          ...(dailyBucket ? { DAILY_KEY: dailyKey } : {}),
+        },
+      });
+      map.addToRolePolicy(new PolicyStatement({
+        actions: ["s3:GetObject"],
+        resources: [
+          snapshotBucket.arnForObjects(`snapshots/${snapshotVersion}/preview.zip`),
+          ...(dailyBucket ? [snapshotBucket.arnForObjects(dailyKey)] : []),
+        ],
+      }));
+      new CfnOutput(this, "ApiEndpoint", { value: "https://" + map.endpoint.domainName });
+      new CfnOutput(this, "MapRevision", { value: map.revisionId });
+      return;
+    }
+
     const apiFn = new Function(this, "AnalyticsApiFunction", {
       runtime: Runtime.NODEJS_24_X,
       handler: "index.handler",
@@ -84,7 +165,6 @@ export class ToyamaPulseApiStack extends Stack {
         SNAPSHOT_POINTER_KEY: "snapshots/current.json",
         ...(team ? {
           ALLOWED_ORIGIN: team.origin,
-          ...(publicSite ? { PUBLIC_EVENT: "burikaigi2027" } : {}),
           PREVIEW_CLIENT_ID: team.client.userPoolClientId,
           SNAPSHOT_VERSION: snapshotVersion,
           ...(toyamaSha256 ? { TOYAMA_SHA256: toyamaSha256 } : {}),
@@ -141,63 +221,6 @@ export class ToyamaPulseApiStack extends Stack {
       api.addRoutes({ path, methods: [HttpMethod.GET], integration });
     }
 
-    if (publicSite) {
-      for (const path of ["status", "locations", "pedestrian-counts", "pedestrian-dates", "weather-hourly",
-        "events", "location-context", "transit-stop-hourly", "location-tram-access", "transit-network", "forecast", "map-bootstrap"]) {
-        api.addRoutes({ path: "/event/" + path, methods: [HttpMethod.GET], integration,
-          authorizer: new HttpNoneAuthorizer(), authorizationScopes: [] });
-      }
-    }
-
-    if (dailyBucket && toyamaSha256) {
-      const refreshFn = new Function(this, "RefreshFunction", {
-        runtime: Runtime.NODEJS_24_X,
-        architecture: Architecture.X86_64,
-        handler: "refresh.handler",
-        code,
-        memorySize: 2048,
-        timeout: Duration.seconds(180),
-        logGroup: new LogGroup(this, "RefreshLogs", {
-          retention: RetentionDays.ONE_WEEK, removalPolicy: RemovalPolicy.DESTROY,
-        }),
-        environment: {
-          DAILY_BUCKET: dailyBucket,
-          SNAPSHOT_BUCKET: snapshotBucket.bucketName,
-          DAILY_KEY: dailyKey,
-          TOYAMA_SHA256: toyamaSha256,
-        },
-      });
-      const dailyArn = (key: string) => `arn:${this.partition}:s3:::${dailyBucket}/${key}`;
-      refreshFn.addToRolePolicy(new PolicyStatement({
-        actions: ["s3:GetObject"], resources: [dailyArn("forecast/state.zip")],
-      }));
-      refreshFn.addToRolePolicy(new PolicyStatement({
-        actions: ["s3:GetObject"],
-        resources: [snapshotBucket.arnForObjects(`snapshots/${snapshotVersion}/preview.zip`)],
-      }));
-      refreshFn.addToRolePolicy(new PolicyStatement({
-        actions: ["s3:GetObject", "s3:PutObject"], resources: [snapshotBucket.arnForObjects(dailyKey)],
-      }));
-      const schedulerRole = new Role(this, "RefreshSchedulerRole", {
-        assumedBy: new ServicePrincipal("scheduler.amazonaws.com"),
-      });
-      refreshFn.grantInvoke(schedulerRole);
-      new CfnSchedule(this, "RefreshSchedule", {
-        flexibleTimeWindow: { mode: "OFF" },
-        scheduleExpression: "cron(40 8 * * ? *)",
-        scheduleExpressionTimezone: "Asia/Tokyo",
-        endDate: "2027-01-12T01:00:00.000Z",
-        state: "ENABLED",
-        target: {
-          arn: refreshFn.functionArn,
-          roleArn: schedulerRole.roleArn,
-          retryPolicy: { maximumRetryAttempts: 1, maximumEventAgeInSeconds: 3600 },
-        },
-      });
-      new CfnOutput(this, "RefreshFunctionName", { value: refreshFn.functionName });
-    }
-
-    new CfnOutput(this, "SnapshotBucketName", { value: snapshotBucket.bucketName });
     new CfnOutput(this, "ApiFunctionName", { value: apiFn.functionName });
     new CfnOutput(this, "ApiId", { value: api.apiId });
     new CfnOutput(this, "ApiEndpoint", { value: api.apiEndpoint });

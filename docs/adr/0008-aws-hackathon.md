@@ -15,12 +15,18 @@
 | 境界 | 方針と検証 |
 | --- | --- |
 | 画面 | Amplify の一般公開版に React / Vite のビルドを手動配備する。マージ時の自動配備は行わない。Gen 3 Basic の適用は未確認。 |
-| 認証と API | Cognito と API Gateway HTTP API の JWT 認証を実測版の通常経路で維持する。一括取得の追加後は全 14 経路になる。通常の Node.js 24 Lambda が TypeScript の共通ルーターで読み取りを処理する。 |
+| 認証と API | 一般公開版の分析 API は Node.js 24 の Lambda Web Functions で配信する。通常の 14 経路では Cognito のアクセストークンと読み取りスコープを関数内で検証する。 |
 | 予測 | EventBridge Scheduler が予測用の CPU Lambda を 1 日 6 回起動し、実測・予測・照合結果を非公開 S3 の日次台帳に保存する。 |
 | 配信 | 毎朝 08:40（日本時間）に別の Lambda が日次台帳と固定 ZIP を検証し、配信用 S3 の日次 ZIP を更新する。分析 API は固定版と日次版だけを読み、DuckDB で Parquet を検索する。 |
 | 分析 | 過年度の時別表と出典表は通常の S3 に保管する。[#45](https://github.com/nuance-sudo/buri-hackathon/issues/45) の [Glue・Athena 集計](../aws-analytics.md)と `snapshots/current.json` による版切替を、[12 月の実データ](../aws-analytics-real-data.md#東京での実行記録)でも確認した。実測地図のリクエストは Athena を呼ばない。 |
 
-### 2026-12-21 の会話地図の初期取得
+### 2026-12-21 の公開版の分析 API
+
+[#131 の東京計測](https://github.com/nuance-sudo/buri-hackathon/pull/134)では、3 件同時に一括取得したときの全件受信までの中央値が、Web Functions で毎回集計すると 430 ms、同じ配信版の gzip 本文を再利用すると 15 ms だった。IAM 署名付きの試験で、ブラウザーの描画は含まない。
+
+この結果から、公開版では Web Functions と実行環境ごとの DuckDB 1 接続を採用した。以下の旧判断を更新し、計測用環境と公開版の旧 HTTP API・分析 Lambda は撤収する。認証と開催期間を毎回確認したうえで、配信版ごとに引数なしの一括取得の成功応答だけを再利用する。毎朝の更新用 Lambda は従来どおり独立して動作する。[公開版の運用](../aws-preview.md#自動更新を維持した再配備)
+
+### 2026-12-21 の会話地図の初期取得（移行前）
 
 [#129](https://github.com/nuance-sudo/buri-hackathon/issues/129) では地図で最初に見る 1 日分と、比較や提案で必要になる情報を分けた。通常日は 14 件から 7 件に減り、3D 街並みは並行取得する。[#130](https://github.com/nuance-sudo/buri-hackathon/issues/130) は同じ 7 件を 1 つの [API](../api-contract.md#会話地図の初期表示) で返す。切り戻せるよう、画面は 7 件取得を既定とし、[ビルド時に切り替える](../aws-preview.md)。一般公開版で一括取得を有効にし、認証後の初回 1 件と個別 7 件の内容の一致を確認した。実機での速度比較は未実施。
 

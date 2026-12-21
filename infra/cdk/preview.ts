@@ -94,5 +94,5 @@ export function createPreview(stack: Stack, snapshotVersion: string, publicSite 
   new CfnOutput(stack, "WebOrigin", { value: origin });
   new CfnOutput(stack, "WebAppId", { value: app.attrAppId });
   new CfnOutput(stack, "SnapshotVersion", { value: snapshotVersion });
-  return { origin, client, authorizer, scope: scope.scopeName };
+  return { origin, pool, client, authorizer, scope: scope.scopeName };
 }

@@ -9,7 +9,8 @@ const domain = import.meta.env.VITE_LOGIN_ORIGIN;
 const clientId = import.meta.env.VITE_COGNITO_CLIENT_ID;
 const pool = import.meta.env.VITE_COGNITO_POOL_ID;
 const redirect = `${location.origin}/`;
-const configured = /^https:\/\/[a-z0-9]+\.execute-api\.ap-northeast-1\.amazonaws\.com$/.test(apiOrigin)
+const configured = (/^https:\/\/[a-z0-9]+\.execute-api\.ap-northeast-1\.amazonaws\.com$/.test(apiOrigin)
+  || (publicSite && /^https:\/\/[a-z0-9]+\.[a-z0-9]+\.lambda-web\.ap-northeast-1\.on\.aws$/.test(apiOrigin)))
   && /^https:\/\/toyama-preview-[a-z0-9]+\.auth\.ap-northeast-1\.amazoncognito\.com$/.test(domain)
   && /^ap-northeast-1_[A-Za-z0-9]+$/.test(pool) && !!clientId;
 const authority = `https://cognito-idp.ap-northeast-1.amazonaws.com/${pool}`;

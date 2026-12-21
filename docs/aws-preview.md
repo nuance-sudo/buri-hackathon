@@ -50,12 +50,19 @@ CloudFormation の出力 `RefreshFunctionName` から更新 Lambda を特定す�
 ```bash
 npm run build
 npm run build:lambda -- --toyama
+npm run map:web
 npm --prefix infra/cdk run build
 node --test infra/cdk/dist/preview.test.js
 npm --prefix infra/cdk run synth -- -c deployMode=public \
   -c toyamaSha256="${sha:?}" -c dailyBucket="${daily_bucket:?}"
 (cd infra/cdk && ./node_modules/.bin/cdk deploy --app cdk.out KanburiPublic)
 ```
+
+公開版の `ApiEndpoint` は東京の分析用 Web Function、`MapRevision` はそのリビジョン。画面の `VITE_API_ORIGIN` にはこのエンドポイントを使う。会話用の `VITE_CONVERSATION_ORIGIN` は別のまま維持する。配備後は許可 Origin からの OPTIONS とログイン後の一括応答、未認証と開催期間外ゲストの拒否を確認する。
+
+- `npm run map:web` は lockfile に従って Linux Arm64 用 DuckDB を一時ディレクトリに用意し、[HTTP サーバー](../src/api/map-web.ts)を含む配備用コードを生成する。更新関数は Linux x64 のまま。
+- 認証方式は ApplicationManaged。関数で Origin と Cognito の署名・発行元・クライアント・トークン種別・スコープを確認する。[ゲスト制限](adr/0009-public-access.md)はサーバー時刻で判定する。認証に失敗する要求でも実行費が発生しうる。最大 2 環境、各 4 件同時、エンドポイント上限は毎秒 100 件。緊急停止は分析用 Web Function のエンドポイントの上限を 0 にする。
+- [配信版ごとのキャッシュ](../src/api/map-cache.ts)は、gzip 対応の `GET /map-bootstrap` でクエリなしの成功応答を再利用する。ブラウザーには no-store を返す。各環境では 60 秒ごとに次の要求で日次 ZIP を確認し、新しい版を開けたら交換する。処理中の旧版は最後の読み取りが終わってから閉じる。日次版の読込に失敗した場合は検証済みの版を維持し、初回に限り固定版を読み込む。
 
 `dailyBucket` を省いた再配備ではスケジュールと更新関数を撤収し、API を固定版に戻す。以下の合成版・固定版単独の配備手順を稼働中の自動更新環境にそのまま適用しない。
 
@@ -260,7 +267,7 @@ node dist/api/replay-weather.js --base "$BASE" --inputs "$INPUTS" \
 
 [公開期間と利用上限](adr/0009-public-access.md)に従う。以下は独立した公開版用。新規リソースと継続費用の承認、実測データの加工・公開条件と掲載範囲の確認を済ませてから配備する。旧チーム版は再作成しない。
 
-1. 以下は初回構築専用。稼働中は [自動更新を維持した再配備](#自動更新を維持した再配備) を使う。公開可能な固定 ZIP を[実測版の手順](#実測版への切り替え)でローカルに作成する。東京で `npm run build:lambda -- --toyama` と `npm --prefix infra/cdk run build` を済ませ、`npm --prefix infra/cdk run synth -- -c deployMode=public -c toyamaSha256="$sha"` を実行する。`KanburiPublic` を配備し、このスタックの `SnapshotBucketName` のみに固定 ZIP を同じキーで登録・照合する。固定 ZIP の照合後に日次 ZIP を初期化し、上記の手順で `dailyBucket` を指定して更新関数を配備する。初回は手動で起動し、[更新結果を確認](#更新確認と復旧)する。通常経路の JWT と当日専用 GET の一覧を確認する。
+1. 以下は初回構築専用。稼働中は [自動更新を維持した再配備](#自動更新を維持した再配備) を使う。公開可能な固定 ZIP を[実測版の手順](#実測版への切り替え)でローカルに作成する。東京で `npm run build`、`npm run build:lambda -- --toyama`、`npm run map:web` と `npm --prefix infra/cdk run build` を済ませ、`npm --prefix infra/cdk run synth -- -c deployMode=public -c toyamaSha256="$sha"` を実行する。`KanburiPublic` を配備し、このスタックの `SnapshotBucketName` のみに固定 ZIP を同じキーで登録・照合する。固定 ZIP の照合後に日次 ZIP を初期化し、上記の手順で `dailyBucket` を指定して更新関数を配備する。初回は手動で起動し、[更新結果を確認](#更新確認と復旧)する。通常経路の JWT と当日専用 GET の一覧を確認する。
 2. `KanburiPublic` の出力 `WebOrigin`、`UserPoolId`、`ClientId` を順に `WEB_ORIGIN`、`VITE_COGNITO_POOL_ID`、`VITE_COGNITO_CLIENT_ID` に設定する。公開版は CDK で Essentials のマネージドログインにロゴと配色を設定する。従来の CSS 適用手順は不要。配信後はトップページから認可リクエストに `lang=ja` が付き、ログイン・新規登録・パスワード再設定が日本語で表示されることを確認する。チーム版の `preview_output` の値を流用しない。
 3. [会話 API](conversation.md#会話-api-の配備と切り戻し)の承認済み `OPENAI_SECRET_ARN` を使う。`TRIAL_TABLE` と `TRIAL_END_MS` を解除し、`PUBLIC_EVENT=burikaigi2027` を設定して `npm run conversation:web` と `(cd infra/cdk && ./node_modules/.bin/cdk synth --app 'node dist/conversation-web.js' ToyamaPulseEventConversationWeb)` を実行する。このスタックを配備し、`ConversationOrigin` を `VITE_CONVERSATION_ORIGIN` に設定する。日次用と当日用のカウンターを新設する。緊急停止時はこの Web Function のリクエスト上限を 0 にする。
 4. `KanburiPublic` の `ApiEndpoint` と `LoginOrigin` を `VITE_API_ORIGIN` と `VITE_LOGIN_ORIGIN` に設定し、上の `VITE_*` をエクスポートしたシェルで `VITE_PUBLIC_SITE=true VITE_MAP_BOOTSTRAP=true npm --prefix apps/web run build` を実行する。`apps/web/dist` の `index.html` と `assets/` を ZIP にし、同スタックの `WebAppId` の `preview` ブランチに手動配備する。

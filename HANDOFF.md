@@ -4,7 +4,7 @@
 
 ## 2026-12-21 の運用変更
 
-東京の配信先は一般公開版 KanburiPublic と ToyamaPulseEventConversationWeb のみ。チーム環境は撤収した。以下のチーム版の記述は当時の記録。日次予測は toyama-daily で継続する。[公開版の再配備](docs/aws-preview.md#自動更新を維持した再配備) では公開版の固定 SHA と日次バケットを必ず指定する。会話地図は VITE_MAP_BOOTSTRAP=true で配信する。
+東京の配信先は一般公開版 KanburiPublic と ToyamaPulseEventConversationWeb のみ。分析 API と会話 API は別々の Lambda Web Functions で配信する。分析用の接続先は KanburiPublic の ApiEndpoint。チーム環境と計測専用環境は撤収した。以下のチーム版の記述は当時の記録。日次予測は toyama-daily で継続する。[公開版の再配備](docs/aws-preview.md#自動更新を維持した再配備) では公開版の固定 SHA と日次バケットを必ず指定する。会話地図は VITE_MAP_BOOTSTRAP=true で配信する。
 
 ## まず画面を確認する
 
