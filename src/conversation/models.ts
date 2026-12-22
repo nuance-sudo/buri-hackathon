@@ -8,7 +8,8 @@ import { z } from "zod";
 import { expectedTool, operations, resolution, toolCall, turn } from "./contract.js";
 import type { Decision, Purpose, Turn } from "./contract.js";
 import { CallLimit, type Models } from "./router.js";
-import { decisionAnswers, choices, type Field } from "./review.js";
+import { decisionAnswers, choices } from "./review.js";
+import { conditionQuestions, domains, InvalidConditionAnswer, parseConditionAnswers } from "./condition-decision.js";
 
 const labels: Record<Decision, string> = {
   find: "観測地点を探す", compare: "同じ時間帯の地点比較、またはareaIdsで指定されたエリアごとの通過数合計",
@@ -46,7 +47,7 @@ export function decisionRequest(t: Turn) {
       type: "choice", name: "view",
       instructions: "富山市の通行量地図。履歴と確定条件を踏まえ、最後の text に最適な表示を選ぶ。入力中は途中までの意図を使う。",
       choices: Object.entries(labels).map(([value, description]) => ({ value, description })),
-    }, {
+    }, ...(t.conditions ? conditionQuestions(t, resolutionLabels) : [{
       type: "choice", name: "time",
       instructions: "text に今回指定された時刻の関係。日付、年代、順位、出店の長さ（1時間だけ等）は時刻に含めない。",
       choices: [
@@ -66,40 +67,48 @@ export function decisionRequest(t: Turn) {
         { value: "peak", description: "最多の時間帯" },
         { value: "hour", description: "時間ごとの値" },
       ],
-    }],
+    }])],
   };
 }
 
-export function parseDecision(body: unknown, version?: 2) {
+export function parseDecision(body: unknown, version?: 2, t?: Turn) {
   const answers = (body as {answers?: {type: string; name: string; choice: unknown; confidence?: unknown}[]})?.answers;
-  if (!Array.isArray(answers) || answers.length !== 3 || answers.some(a => a?.type !== "choice" || typeof a.name !== "string") ||
-      new Set(answers.map(a => a.name)).size !== 3) {
+  const count = t?.conditions ? Object.keys(domains(t)).length : 3;
+  if (!Array.isArray(answers) || answers.length !== count || answers.some(a => a?.type !== "choice" || typeof a.name !== "string") ||
+      new Set(answers.map(a => a.name)).size !== count) {
+    if (t?.conditions) throw new InvalidConditionAnswer();
     throw new Error("Decision unavailable");
   }
   if (version === 2) {
-    return decisionAnswers.parse(Object.fromEntries(answers.map(a => [a.name, {
+    const selected = Object.fromEntries(answers.map(a => [a.name, {
       choice: a.choice, confidence: a.confidence,
-    }])));
+    }]));
+    return t?.conditions ? parseConditionAnswers(t, selected) : decisionAnswers.parse(selected);
   }
   return intent.parse(Object.fromEntries(answers.map(a => [a.name, a.choice])));
 }
 
 // Review a closed set of labels, never an operation, row, number or coordinate.
 // Reuse the same choice definitions as the first pass.
-export function reviewRequest(t: Turn, modelId: string, fields: readonly Field[]): ConverseCommandInput {
-  const questions = decisionRequest(t).questions.filter(q => fields.some(k => k === q.name));
+export function reviewRequest(t: Turn, modelId: string, fields: readonly string[]): ConverseCommandInput {
+  const questions = decisionRequest(t).questions.filter(q => fields.includes(q.name));
+  if (!fields.length || new Set(fields).size !== fields.length || questions.length !== fields.length)
+    throw Error("Invalid review fields");
+  const allowed = t.conditions ? domains(t) : undefined;
   return {
     modelId,
-    system: [{ text: contextRule + "指定された設問だけを再判定し、各設問の value を一つ選ぶ。最後の発言の明示条件を優先する。回答文や操作は生成しない。判断できないときは目的は clarify、時刻は ask、集計は unspecified。" }],
+    system: [{ text: contextRule + "指定された設問だけを再判定し、各設問の value を一つ選ぶ。最後の発言の明示条件を優先する。回答文や操作は生成しない。" +
+      (t.conditions ? "判断できない場合、目的は clarify、操作は UNKNOWN、値と補完は unavailable。" :
+        "判断できないときは目的は clarify、時刻は ask、集計は unspecified。") }],
     messages: [{ role: "user", content: [{ text: JSON.stringify({ text: t.text, history: t.history, base: t.base, questions }) }] }],
-    inferenceConfig: { maxTokens: 160, temperature: 0 },
+    inferenceConfig: { maxTokens: t.conditions ? 512 : 160, temperature: 0 },
     toolConfig: {
       toolChoice: { tool: { name: "review" } },
       tools: [{ toolSpec: {
         name: "review", description: "再判定した設問だけを返す",
         inputSchema: { json: {
           type: "object", additionalProperties: false, required: [...fields],
-          properties: Object.fromEntries(fields.map(k => [k, { type: "string", enum: choices.shape[k].options }])),
+          properties: Object.fromEntries(fields.map(k => [k, { type: "string", enum: allowed ? [...allowed[k]] : choices.shape[k as keyof typeof choices.shape].options }])),
         } },
       } }],
     },
@@ -208,7 +217,7 @@ export function parseResolution(output: Pick<ConverseCommandOutput, "stopReason"
   return action;
 }
 
-// Charge attempts, including failed requests. No retries, no cross-region inference profiles.
+// Charge attempts, including failed requests. No retries. Evaluation allows only the explicit Japan model IDs below.
 export function limitCalls(models: Models, decisionLimit = 10, agentLimit = 3): Models {
   if (![decisionLimit, agentLimit].every(n => Number.isSafeInteger(n) && n >= 0)) throw new Error("Invalid limits");
   function reserveAgent(signal: AbortSignal) {
@@ -237,21 +246,21 @@ export function limitCalls(models: Models, decisionLimit = 10, agentLimit = 3): 
 }
 
 export async function liveModels(profile: string, arn: string, modelId: string,
-  limits?: { decisionLimit: number; agentLimit: number }): Promise<Models> {
+  limits?: { decisionLimit: number; agentLimit: number; preflight?: boolean }): Promise<Models> {
   const account = /^arn:aws:secretsmanager:ap-northeast-1:(\d{12}):secret:[\w/+=.@-]+$/.exec(arn)?.[1];
-  if (!account || !profile || profile === "default" || !/^amazon\.nova-(micro|lite)-v1:0$/.test(modelId)) {
-    throw new Error("Specify a dedicated profile, Tokyo secret ARN and local Nova model");
+  if (!account || !profile || profile === "default" || !["amazon.nova-micro-v1:0", "amazon.nova-lite-v1:0", "jp.amazon.nova-2-lite-v1:0"].includes(modelId)) {
+    throw new Error("Specify a dedicated profile, Tokyo secret ARN and approved Japan Nova model");
   }
   const region = "ap-northeast-1";
   const config = { credentials: fromIni({ profile }), region, maxAttempts: 1, ignoreConfiguredEndpointUrls: true };
   const identity = await new STSClient(config).send(new GetCallerIdentityCommand({}));
   if (identity.Account !== account || account === "000000000000") throw new Error("Wrong account");
-  return limitCalls(await createModels(config, arn, modelId), limits?.decisionLimit, limits?.agentLimit);
+  return limitCalls(await createModels(config, arn, modelId, undefined, limits?.preflight), limits?.decisionLimit, limits?.agentLimit);
 }
 
 export async function createModels(
   config: { region: string; maxAttempts: number; ignoreConfiguredEndpointUrls: boolean; credentials?: ReturnType<typeof fromIni> },
-  arn: string, modelId: string, signal?: AbortSignal,
+  arn: string, modelId: string, signal?: AbortSignal, preflight = false,
 ): Promise<Models> {
   // A clarification can go directly to Bedrock without accessing the Decisions secret.
   async function readKey(signal?: AbortSignal) {
@@ -261,7 +270,7 @@ export async function createModels(
     if (typeof key !== "string" || !/^[!-~]+$/.test(key)) throw new Error("Invalid key format");
     return key;
   }
-  let cachedKey: string | undefined;
+  let cachedKey = preflight ? await readKey(AbortSignal.timeout(10000)) : undefined;
   const runtime = new BedrockRuntimeClient(config);
   return {
     async decide(t, requestSignal) {
@@ -272,11 +281,17 @@ export async function createModels(
         body: JSON.stringify(decisionRequest(t)),
       });
       if (!res.ok) throw new Error("Decision HTTP " + res.status);
-      return parseDecision(await res.json(), t.version);
+      return parseDecision(await res.json(), t.version, t);
     },
     async review(t, signal, fields) {
       const command = new ConverseCommand(reviewRequest(t, modelId, fields));
-      return parseReviewCall(await runtime.send(command, { abortSignal: signal }));
+      const output = await runtime.send(command, { abortSignal: signal });
+      try {
+        return parseReviewCall(output);
+      } catch (error) {
+        if (t.conditions) throw new InvalidConditionAnswer();
+        throw error;
+      }
     },
     async resolve(t, signal) {
       const command = new ConverseCommand(resolveRequest(t, modelId));

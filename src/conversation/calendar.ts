@@ -1,4 +1,5 @@
 import { isIsoDate } from "../contracts/dates.js";
+import { smallNumber, wholeDayFilter } from "./time.js";
 
 export type Period = { date: string; forecast: boolean };
 
@@ -25,28 +26,30 @@ export function shiftDate(date: string, days: number): string {
 
 type Entry = { y?: number; m?: number; d: number; rel?: number };
 
-const TOKEN = new RegExp(
+const monthOrDay = /(?:\d{1,2}|[〇一二三四五六七八九十]{1,3})/.source;
+export const TOKEN = new RegExp(
   [
     "(?<![\\d-])(?<iy>\\d{4})-(?<im>\\d{1,2})-(?<id>\\d{1,2})(?!\\d)",
-    "(?<jy>\\d{4})年\\s*(?<jm>\\d{1,2})月\\s*(?<jd>\\d{1,2})日",
+    `(?<jy>\\d{4})年\\s*(?<jm>${monthOrDay})月\\s*(?<jd>${monthOrDay})日`,
     "(?<![\\d/])(?<sy>\\d{4})/(?<sm>\\d{1,2})/(?<sd>\\d{1,2})(?![\\d/])",
-    "(?<km>\\d{1,2})月\\s*(?<kd>\\d{1,2})日",
+    `(?<km>${monthOrDay})月\\s*(?<kd>${monthOrDay})日`,
     "(?<![\\d/.])(?<mm>\\d{1,2})/(?<md>\\d{1,2})(?![\\d/])",
-    "(?<![\\d月])(?<dd>\\d{1,2})日(?!中|あたり|当たり|間|分|ぶん|平均|前|後|ごと|毎|以上|以内|以下)",
-    "(?<rel>一昨日|おととい|昨日|今日|本日|明後日|あさって|明日)",
+    `(?<![\\d月])(?!${wholeDayFilter.source})(?<dd>\\d{1,2})日(?!中|あたり|当たり|間|分|ぶん|平均|前|後|ごと|毎|以上|以内|以下)`,
+    "(?<rel>一昨日|おととい|昨日|今日|本日|今朝|明後日|あさって|明日|あした|あす)",
   ].join("|"),
   "g",
 );
 
 const REL: Record<string, number> = {
-  一昨日: -2, おととい: -2, 昨日: -1, 今日: 0, 本日: 0, 明日: 1, 明後日: 2, あさって: 2,
+  一昨日: -2, おととい: -2, 昨日: -1, 今日: 0, 本日: 0, 今朝: 0,
+  明日: 1, あした: 1, あす: 1, 明後日: 2, あさって: 2,
 };
 
 function extract(text: string): Entry[] {
   const out: Entry[] = [];
   for (const m of text.matchAll(TOKEN)) {
     const g = m.groups ?? {};
-    const n = (v: string | undefined) => Number(v);
+    const n = smallNumber;
     if (g.rel) out.push({ d: 0, rel: REL[g.rel] });
     else if (g.iy) out.push({ y: n(g.iy), m: n(g.im), d: n(g.id) });
     else if (g.jy) out.push({ y: n(g.jy), m: n(g.jm), d: n(g.jd) });
@@ -111,11 +114,14 @@ export function recentWeekdays(date: string) {
 }
 
 export function resolveDate(text: string, base: Period, calendar: Calendar): Resolution {
-  const normalized = text.normalize("NFKC").replace(/[−‐–—]/g, "-").replace(/あした|あす/g, "明日");
+  const normalized = text.normalize("NFKC").replace(/[−‐–—]/g, "-")
+    .replace(/前の週|(?<![\d一二三四五六七八九十])[一1]週間前/g, "前週");
   const comparison = /比較|比べ|対比|差|違い|乖離|ズレ|誤差/.test(normalized);
   // In a source switch the first source is being replaced. A comparison
   // actually needs both, and "実測と予測" alone still needs clarification.
   const cleaned = comparison ? normalized : normalized
+    .replace(/(?:実測|実績)を見ている(?:けど|が)(?=[^。]*(?:予測|予想|予報))/, "")
+    .replace(/(?:予測|予想|予報)を見ている(?:けど|が)(?=[^。]*(?:実測|実績))/, "")
     .replace(/(?:実測|実績)\s*から\s*(?=予測|予想|予報)/, "")
     .replace(/(?:予測|予想|予報)\s*から\s*(?=実測|実績)/, "");
 
@@ -124,7 +130,7 @@ export function resolveDate(text: string, base: Period, calendar: Calendar): Res
   const spec: Spec = forecastW === actualW ? undefined : forecastW;
   const kindGiven = forecastW || actualW;
 
-  const compare = /前週|先週|昨週/.test(cleaned) && /比較|比べ|対比|週比|から|より|差|増減|増え|減っ|違い/.test(cleaned);
+  const compare = /前週|先週|昨週/.test(cleaned) && /比較|比べ|対比|週比|から|より|に対して|差|増減|増え|減っ|違い/.test(cleaned);
   let shift = 0;
   if (!compare) {
     if (/翌週|来週/.test(cleaned)) shift = 7;

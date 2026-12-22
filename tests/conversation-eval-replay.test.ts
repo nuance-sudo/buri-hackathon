@@ -30,3 +30,31 @@ it("sends every v2 question through the model route and scores synthetic evidenc
     vi.unstubAllGlobals();
   }
 });
+
+it("applies legacy resolve before scoring and keeps the new local clarification uncommitted", async () => {
+  const browser = await vi.importActual("../apps/web/src/conversation/decision.ts");
+  const { applyAutomatic } = await import("../apps/web/src/conversation/automatic.js");
+  const app = { ...browser, createConversation, applyAutomatic,
+    setTransport: (handler: typeof fetch) => vi.stubGlobal("fetch", handler) };
+  const row = examples.find(x => x.id === "unsupported-band-1")!;
+  const resolve = vi.fn(async () => "all");
+  const fail = vi.fn(async () => { throw Error("unexpected call"); });
+  const send = (body: unknown, signal: AbortSignal) =>
+    routeTurn(turn.parse(body), signal, { resolve, decide: fail, analyze: fail });
+  try {
+    const old = await replay(app, row, send, false, { enabled: false });
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(old).toMatchObject({ filled: true, local: false,
+      answer: { conditions: { forecast: true, age: null }, clarify: null } });
+
+    const input = vi.fn();
+    const next = await replay(app, row, send, false, { enabled: true, input });
+    expect(input).toHaveBeenCalledOnce();
+    expect(turn.parse(input.mock.calls[0][0])).toMatchObject({ text: row.text, history: row.history });
+    expect(next).toMatchObject({ filled: false, local: true, answer: row.expected });
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(fail).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

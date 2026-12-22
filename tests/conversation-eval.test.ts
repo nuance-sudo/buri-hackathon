@@ -156,3 +156,58 @@ describe("Japanese conversation evaluation (synthetic, no provider)", () => {
     expect(matchingLock({ ...lock, manifest: {} }, manifest)).toBe(false);
   });
 });
+
+describe("paired condition scoring", () => {
+  it("compares the map independently of requested operations and values", () => {
+    const rows = ["cal-cic-3", "revoke-age-1", "unfinished-window-1"].map(id =>
+      currentExamples.find(row => row.id === id)!);
+    const records = rows.map(observation);
+    // The same current time is explicitly repeated. The committed map alone
+    // cannot reveal that the time operand was incorrectly classified as KEEP.
+    records[0].choices = [{ field: "place", op: "SET", value: "13" }];
+    records[1].choices = [{ field: "age", op: "CLEAR" }];
+    records[2].choices = [{ field: "time", op: "UNKNOWN" }, { field: "metric", op: "SET", value: "sum" }];
+    const result = score("conditions", rows, records, .8, false);
+    expect(result).toMatchObject({
+      operation: { place: { correct: 3, total: 3 }, time: { correct: 2, total: 3 } },
+      value: { time: { correct: 0, total: 1 }, place: { correct: 0, total: 1 }, age: { total: 0 } },
+      extraction: { correct: 2, total: 3 }, exact: { correct: 3, total: 3 },
+      unchangedOnAsk: { correct: 1, total: 1 }, clarifications: { count: 1, total: 3 },
+      failureIds: { op_time: [rows[0].id], value_place: [rows[0].id] },
+    });
+    records[2].answer = { ...rows[2].expected, clarify: null, conditions: { ...rows[2].base, hour: 22 } };
+    records[2].filled = true;
+    records[2].calls = { decide: 0, resolve: 1, review: 0, analyze: 0 };
+    records[2].probe = { calls: 1, simulated: 0, reservedJPY: .2 };
+    expect(score("baseline", rows, records, .8, true)).toMatchObject({
+      operation: null, value: null, extraction: null,
+      exact: { correct: 2, total: 3 }, wrongFill: { count: 1, total: 1 },
+      unchangedOnAsk: { correct: 0, total: 1 }, failureIds: { wrongFill: [rows[2].id] },
+      calls: { decide: 2, resolve: 1, review: 0, analyze: 0 }, probe: records[2].probe, reservedJPY: .75,
+    });
+  });
+
+  it("counts skipped initial choices once in a separate probe and never rewards a correction", () => {
+    const rows = currentExamples.filter(row => row.split === "holdout");
+    const records = rows.map(observation);
+    const local = records[0];
+    local.local = true;
+    local.calls.decide = 0;
+    delete local.first;
+    expect(score("conditions", rows, records, .8, true).goalAchieved).toBeNull();
+    local.probe = { calls: 1, simulated: 0, reservedJPY: .1 };
+    for (const r of records.slice(1, 9)) {
+      r.first = "clarify";
+      r.calls.review++;
+      r.calls.analyze++;
+    }
+    expect(score("conditions", rows, records, .8, true)).toMatchObject({
+      initial: { correct: 91, total: 100 }, goalAchieved: true,
+      calls: { decide: 99, review: 8, resolve: 0, analyze: 8 }, probe: { calls: 1 },
+      corrected: 8, task: { correct: 100, total: 100 },
+    });
+    expect(score("conditions", rows, records, .8, false).goalAchieved).toBeNull();
+    delete records[9].first;
+    expect(score("conditions", rows, records, .8, true).goalAchieved).toBe(false);
+  });
+});

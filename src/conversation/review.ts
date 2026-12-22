@@ -22,7 +22,7 @@ export type Answers = z.infer<typeof decisionAnswers>;
 type Reason = "accept" | "boundary" | "low" | "missingConfidence" | "conflict";
 export type Trace = {
   phase: Turn["phase"];
-  first?: Answers;
+  first?: Pick<Answers, "purpose"> & Partial<Omit<Answers, "purpose">>;
   reason: Reason | "preview" | "missingSlot" | "unresolved" | "invalidReview" | "reviewFailed" |
     "resolve" | "invalidResolution" | "invalidResponse" | "invalidTool" | "noBudget" | "fixed" | "legacy";
   finalPurpose?: Purpose;

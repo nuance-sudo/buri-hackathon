@@ -62,6 +62,10 @@ function clarification(req) {
 }
 
 function answer(engine, base, req) {
+  if (req.issue === "unavailable") return {
+    conditions: project(base, base.slots), operation: null, view: "unavailable",
+    clarify: null, value: null, unit: null,
+  };
   if (req.issue) return {
     conditions: project(base, base.slots), operation: null, view: "clarificationCard",
     clarify: clarification(req), value: null, unit: null,
@@ -113,7 +117,7 @@ function answer(engine, base, req) {
   return result(p.metric === "hour" ? "lookup" : p.metric, "summary", value, engine.units(p));
 }
 
-export async function replay(app, example, transport, analysis = false) {
+export async function replay(app, example, transport, analysis = false, trial = {}) {
   const { history, base: c, text } = example;
   const data = fixture();
   const place = id => data.sites.find(site => site.locationId === id);
@@ -134,7 +138,12 @@ export async function replay(app, example, transport, analysis = false) {
     sent = true;
     return Response.json(await transport(JSON.parse(init.body), init.signal));
   });
-  const resolved = await app.resolveTurn({ base, log, text, req, signal, phase: "submit", analysisData: analysis ? data : undefined });
+  let resolved = await app.resolveTurn({ base, log, text, req, signal, phase: "submit",
+    analysisData: analysis ? data : undefined, conditionsEnabled: trial.enabled, onConditionInput: trial.input });
+  // Match ConversationPanel.resolve: resolveTurn returns an action, not the
+  // map state. Re-run the local operation before checking the committed plan.
+  if (resolved.action) resolved = await app.applyAutomatic(req, resolved.action, base, signal, engine);
   if (!resolved.issue) app.assertPlan(resolved.task, data.sites);
-  return { answer: answer(engine, base, resolved), local: !sent, localPurpose: resolved.purpose };
+  return { answer: answer(engine, base, resolved), local: !sent, localPurpose: resolved.purpose,
+    filled: !resolved.issue && !!resolved.assumption };
 }
