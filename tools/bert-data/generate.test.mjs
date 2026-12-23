@@ -82,3 +82,25 @@ test("paired pilot sizes and both directions of repair", () => {
     }
   }
 });
+
+test("revised training replaces 195 rows, balances position, leaves evaluation untouched", () => {
+  const revised = rows(true);
+  const evaluation = rows => rows.filter(r => r.split !== "train");
+  assert.deepEqual(evaluation(revised),evaluation(data));
+  assert.equal(revised.filter(r => r.split === "probe").length,60);
+  const train = revised.filter(r => r.split === "train");
+  assert.equal(train.length,500);
+  assert.equal(train.filter(r => r.id.startsWith("revised-")).length,195);
+  const held = new Set(evaluation(data).map(r => r.input.masked));
+  for (const r of train) {
+    assert(!held.has(r.input.masked));
+    if (r.target.selected.age)
+      assert(ageGroups(r.audit.candidates,r.target.selected.age,r.target.ageMode));
+  }
+  for (const field of ["age","sex","time"]) {
+    const choices = train.filter(r => r.input.masked.includes("["+field.toUpperCase()+"_2]"))
+      .map(r => r.target.selected[field]?.join(","));
+    const n = field === "age" ? 18 : 15;
+    for (const id of ["1","2"]) assert.equal(choices.filter(x => x === id).length,n);
+  }
+});
