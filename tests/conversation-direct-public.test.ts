@@ -185,3 +185,17 @@ it("preserves a weather question when the extracted phrase would display ordinar
   });
   expect(trial.send).toHaveBeenCalledOnce();
 });
+
+it("keeps the previous-week comparison when the event card is used without an event query", async () => {
+  const { result, send } = await browser("先週土曜に対して今日は何件のプラスですか？", {
+    purpose: "compare.difference", picks: [
+      { field: "date", op: "SET", span: "T0_4" },
+      { field: "time", op: "KEEP", span: "T0_4", meaning: "hour" },
+      { field: "baseline", op: "SET", span: "T0_2", meaning: "week" },
+    ],
+  });
+  const answer = await result;
+  expect(answer.issue).toBeFalsy();
+  expect(answer.task).toMatchObject({ view: "event", baseline: "week", hour: 8, date: "2026-06-13" });
+  expect(send).toHaveBeenCalledOnce();
+});

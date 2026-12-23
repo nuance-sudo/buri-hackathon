@@ -6,5 +6,6 @@
     "declaration": false,
     "noEmit": true
   },
+  "files": [],
   "include": ["src/**/*.ts", "tests/**/*.ts", "vitest.config.ts"]
 }

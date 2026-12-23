@@ -17,7 +17,7 @@ type Plan = Omit<Selection, "places" | "zoom" | "area"> & { places: Location[]; 
 type Request = {
   mode: "agent" | "component"; task: Plan; issue?: string; operation?: string;
   purpose?: Purpose; rate?: boolean; pending?: string;
-  slots?: number[]; ratio?: number; comparison?: Comparison; fixedArea?: boolean; multi?: boolean;
+  slots?: number[]; ratio?: number; comparison?: Comparison; fixedArea?: boolean; multi?: boolean; eventQuery?: boolean;
 };
 type Entry = { query: string; manual?: boolean; issue?: string };
 
@@ -130,7 +130,7 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
       // Non-passage subjects (tram, weather, map and events) are conveyed
       // outside the eight extraction fields. Preserve their original wording
       // and verify the extracted conditions against the original projection.
-      if (direct && (req.multi || ["tram", "weather", "map", "event"].includes(req.task.view))) {
+      if (direct && (req.multi || req.eventQuery || ["tram", "weather", "map"].includes(req.task.view))) {
         if (selected.issue) return ask();
         // Retain the original subject only when both parses agree on every
         // specified condition. Never restore a withdrawn operand or location.

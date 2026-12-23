@@ -864,7 +864,9 @@ export function createConversation(data, pair, log) {
       : comparison && comparison.kind !== "weekday" ? "compare.difference"
       : baseline && !issue && need === "direct" ? "compare.difference"
       : purposeForTurn({ text: req.q, need, candidate: task }));
-    return { ...req, purpose, task: issue ? task : { ...task, baseline, slots } };
+    // The event card also shows ordinary week-over-week comparisons.
+    const eventQuery = task.view === "event" && asksEvent(req.q);
+    return { ...req, purpose, ...(eventQuery && { eventQuery }), task: issue ? task : { ...task, baseline, slots } };
   }
 
   async function route(text, base, signal) {
