@@ -1,3 +1,5 @@
+import { revise } from "./revised.mjs";
+import { probe } from "./probe.mjs";
 import { expand } from "./expand.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -51,7 +53,7 @@ function render(template) {
   return {raw, ...mask(raw, spans)};
 }
 
-export function rows() {
+export function rows(revised=false) {
   const data = [];
   const seen = new Set();
   function add(split, family, template, changes, intent = "read.value", context = "current", check = null, ageMode = null) {
@@ -163,15 +165,17 @@ export function rows() {
     add(split, family, phrase, {age:ids}, intent, "age-active", null, mode);
   }
   expand(add);
+  probe(add);
+  if (revised) revise(data, add);
   return data;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const out = process.argv[2];
   assert(out, "Specify an output directory");
-  const data = rows();
+  const data = rows(process.argv.includes("--revised"));
   mkdirSync(out, {recursive:true});
-  for (const split of ["train","dev"]) {
+  for (const split of ["train","dev","probe"]) {
     const records = data.filter(r => r.split === split);
     writeFileSync(join(out, split+".jsonl"), records.map(r => JSON.stringify(r)).join("\n")+"\n");
     console.log(split, records.length);
