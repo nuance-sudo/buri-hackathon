@@ -25,7 +25,8 @@ if (!["all", "regression", "generated"].includes(family) || !["rotate", "all", .
   !/^\d+$/.test(values.seed) || seed > 0xffffffff || !["live", "mock"].includes(actor) || !["free", "fixed", "all"].includes(suite) ||
   ![trials, limit, width].every(n => Number.isSafeInteger(n) && n > 0)) throw Error("Invalid scenario options");
 const generated = generate(seed);
-const selected = scenario => (family === "all" || family === (scenario.family ?? "regression")) &&
+const familyOf = scenario => scenario.family ?? "regression";
+const selected = scenario => (family === "all" || family === familyOf(scenario)) &&
   (!purpose || purpose === (scenario.purpose ?? scenario.id));
 if (extraction && (style === "all" || suite === "all"))
   throw Error("Use --suite fixed or --suite free and --style rotate or a single style for extraction");
@@ -35,6 +36,10 @@ const comparisonCases = extraction ? extractionCases(seed) : null;
 const fixedCases = suite === "free" ? [] : (comparisonCases?.fixed ?? [...fixed, ...generated.fixed]).filter(selected);
 const freeCases = suite === "fixed" ? [] : (comparisonCases?.free ?? [...generated.free, ...tasks]).filter(selected);
 if (!fixedCases.length && !freeCases.length) throw Error("No matching scenarios");
+if (!extraction && [...fixedCases, ...freeCases].some(s => familyOf(s) === "regression")) {
+  console.warn("[deprecated] regression は試食・下見などの回帰専用です。一般操作の評価には generated を使ってください。\n" +
+    "npm run conversation:scenarios -- --family generated --trials 1");
+}
 const config = { actor, suite, family, purpose, style, seed, trials, limit, width, height: 800,
   fixture: { regression: "fixture-1", generated: "generated-1" },
   time: "2026-06-13T12:00:00+09:00", analysis: "fixed", model: actor === "live" ? "jp.amazon.nova-2-lite-v1:0" : null,
@@ -184,7 +189,7 @@ async function trial(browser, scenario, index, selectedStyle, arm) {
   const pair = [scenario.id, selectedStyle, index + 1].filter(Boolean).join("-");
   const row = { ratioTask: scenario.ratioTask, id: arm ? pair + "-" + arm : pair,
     ...(arm && { arm, pair }),
-    type, family: scenario.family ?? "regression", purpose: scenario.purpose ?? scenario.id,
+    type, family: familyOf(scenario), purpose: scenario.purpose ?? scenario.id,
     style: selectedStyle, role: selectedStyle && selectedStyle !== "scripted" ? persona + "\n" + styles[selectedStyle] : persona,
     steps: [], scores: [], events: [] };
   const startUsage = execution?.usage();

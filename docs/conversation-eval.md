@@ -1,5 +1,7 @@
 # 会話地図の意図判定を評価する
 
+> **地図・会話・グラフの一般操作を試すときは [`generated`](#会話地図で目的を達成できるか) を使う。** 地点や時刻を変える、条件を引き継ぐ、言い直すといった操作を対象にする。以下の v2・v3 は意図判定や条件抽出の比較に使う質問セット。
+
 [Issue #126](https://github.com/nuance-sudo/buri-hackathon/issues/126) の初回正解率は、実モデルが最終評価用の自由文100問中91問以上で正しい目的を選ぶと達成。再判定による訂正は初回の点数に足さない。固定応答の成功は接続先や実モデルの精度を保証しない。
 
 ## 何を評価するか
@@ -142,12 +144,14 @@ C の失敗は両方とも回答時に前週比較の表示が外れたもの。
 
 ## 会話地図で目的を達成できるか
 
+**一般操作には `--family generated` を指定する。** 省略すると旧シナリオも一緒に走る。両方を実行した場合は `summary.json` の `byFamily.generated` で一般操作だけの成績を確認できる。
+
 [#153](https://github.com/nuance-sudo/buri-hackathon/issues/153) では、固定発話で条件の解釈や振り分けを、自由操作で利用者役が画面から判断できたかを測る。通常の単体・E2E テスト、調整用50問と最終100問による評価は従来どおり別に実行する。この実行系は両評価セットを読み込まず、公開版にも接続しない。
 
 | シナリオ | 固定発話 | 自由操作 |
 | --- | --- | --- |
-| [生成例](../tools/conversation-scenarios/generated.mjs) `generated` | 10場面27問。条件の指定、引き継ぎ、追加・解除、訂正、複数地点、曖昧な質問と確認後の応答、比較基準、理由、実測から予測への切替、回答できない依頼など | 8目的。単一地点の値、グラフでの時刻変更、地点比較、時間帯の合計、途中での条件変更、最多時刻、予測値、割合からの必要枚数 |
-| [回帰例](../tools/conversation-scenarios/cases.mjs) `regression` | 8場面14問。「10%なら？」の文脈3通り、売上と再質問、下見時刻の変更など | 2目的。試食数の再計算、下見先の決定後の予定変更 |
+| [一般操作](../tools/conversation-scenarios/generated.mjs) `generated`（推奨） | 10場面27問。条件の指定、引き継ぎ、追加・解除、訂正、複数地点、曖昧な質問と確認後の応答、比較基準、理由、実測から予測への切替、回答できない依頼など | 8目的。単一地点の値、グラフでの時刻変更、地点比較、時間帯の合計、途中での条件変更、最多時刻、予測値、割合からの必要枚数 |
+| [旧シナリオ](../tools/conversation-scenarios/cases.mjs) `regression`（一般操作の評価には非推奨） | 8場面14問。「10%なら？」の文脈3通り、売上と再質問、下見時刻の変更など | 2目的。試食数の再計算、下見先の決定後の予定変更 |
 
 生成例は `--seed`（0〜4294967295、既定153）で合成の通過数と地点・日付・時刻・年代などの条件を再現する。8地点、7日分、5〜23時台の表から、アプリの集計処理を使わずに期待値を計算する。同じシードで目的を絞っても条件は変わらない。発話と目的はテンプレートで、シードを替えても新しい言い回しが増えるわけではない。
 
@@ -156,13 +160,15 @@ C の失敗は両方とも回答時に前週比較の表示が外れたもの。
 初回は [Stage 1 の準備](loop-harness.md) と同じく `make setup` を実行する。以下のコマンドは Web とルーターをビルドし、Chromium の通信を合成データとローカルの固定応答に限定する。外部モデルの利用はない。
 
 ```sh
-npm run conversation:scenarios -- --trials 1
-npm run conversation:scenarios -- --family generated --suite fixed --seed 42
+# 一般操作の固定発話27問と自由操作の台本8本を各1回
+npm run conversation:scenarios -- --family generated --trials 1
+# 固定発話だけを同じ条件で再現
+npm run conversation:scenarios -- --family generated --suite fixed --seed 153
 npm run conversation:scenarios -- --family generated --purpose compare --trials 1
-npm run conversation:scenarios -- --family regression --suite free --trials 2
 npm test -- tests/conversation-{scenarios,generated,metrics,styles,harness}.test.ts
 ```
 
+- 試食・下見の再現に限り `--family regression` を使う。旧シナリオを含む通常実行では、開始時に `[deprecated]` と一般操作のコマンドを表示する。採点はそのまま続ける。
 - `--family all` で生成例と回帰例を、`--suite all` で固定発話と自由操作を実行する（ともに既定）。固定発話は各1回。自由操作は既定で台本を再生する。台本の成功率から利用者の見つけやすさは判断できない。
 - 生成例の自由操作は `--purpose` で `lookup`、`chart`、`compare`、`total`、`revise`、`peak`、`forecast`、`estimate` のいずれかに絞れる。固定発話だけの目的に `clarify`、`trend`、`limits` がある。
 - 試行ごとに新しいブラウザーコンテキストを使う。固定時刻は2026年6月13日正午（日本時間）。既定値は画面幅 `--width 1280`、高さ800px、自由操作の各目的の試行数 `--trials 3`、終了宣言を含む1試行の上限 `--limit 15`。

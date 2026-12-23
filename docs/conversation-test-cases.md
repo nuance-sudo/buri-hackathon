@@ -1,5 +1,9 @@
 # 会話テスト一覧
 
+地図・会話・グラフの一般操作は [`generated` の実行手順](conversation-eval.md#会話地図で目的を達成できるか) を参照する。試食・下見の `--family regression` は旧シナリオの再現用。
+
+## モデル呼び出しの回帰テスト
+
 Codex で `$toyama-decision-test` を呼ぶと、固定応答と合成データで **5ケース14問** を実行する。ケースごとに会話をクリアし、同じケースの質問は上から順に送る。例として `$toyama-decision-test saturday だけ` で「比較」までの3問を再現できる。
 
 ## P0 の追加検証

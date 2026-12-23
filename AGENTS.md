@@ -27,6 +27,8 @@ Git に含めないユーザー向け成果物（調査メモ、HTML レポー�
 
 ## 検証コマンド
 
+会話地図の一般操作は [`generated`](docs/conversation-eval.md#会話地図で目的を達成できるか) を使う。まず `npm run conversation:scenarios -- --family generated --trials 1` で固定発話と画面操作を確認する。試食・下見の `regression` は旧ケースの再現用。意図判定・条件抽出用の `kanburi-ja-2` / `kanburi-ja-3` とは別に扱う。
+
 文書の変更は、リポジトリのルートで以下を実行する。直近のベースブランチを取得し、コミット済みの差分と作業ツリーの差分をそれぞれ確認する。新規ファイルの空白検査はコミット前にステージして `git diff --cached --check` を実行する。追加・変更した相対リンクの参照先を確認し、Issue の受入条件と文書の該当箇所を照合する。
 
 ```sh

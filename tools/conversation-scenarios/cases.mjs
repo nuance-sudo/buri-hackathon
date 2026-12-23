@@ -1,6 +1,7 @@
 import { mapMatches } from "./score.mjs";
 
 // No calibration or holdout imports. Only role, goals and public screens go to Python.
+/** @deprecated 試験出店の回帰専用。一般操作は --family generated で検証する。 */
 export const role = "富山市で試験出店を計画している担当者";
 const weekly = "中央通りの13時を前週と比較";
 const sample = "通過数の5%で試食を用意";
@@ -10,6 +11,7 @@ const change = "12時台しか行けなくなった";
 const ask = value => ({ action: "ask", value });
 const finish = decision => ({ action: "finish", decision });
 
+/** @deprecated 試食・下見の回帰専用。一般操作は ./generated.mjs の generate(seed).free を使う。 */
 export const tasks = [
   {
     id: "samples", weekly: true, ratioTask: true,
@@ -43,6 +45,7 @@ const unavailable = { intent: "unavailable", display: /売上.*(求められ|分
 const best = { text: advice, intent: "rank.order", display: /マルート前の13時台が最多の12件/,
   state: first, delegate: { ...period, metric: "hour" } };
 
+/** @deprecated 旧シナリオの回帰専用。一般操作は ./generated.mjs の generate(seed).fixed を使う。 */
 export const fixed = [
   { id: "ratio-context", weekly: true, setup: [weekly], steps: [
     { text: sample, intent: "derive.proportion", display: /298件.*5%.*15個/s, state: central },
