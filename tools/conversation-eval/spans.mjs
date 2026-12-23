@@ -118,7 +118,7 @@ function mock(text, words, pending) {
   return out;
 }
 
-export async function extract(input, event, { purpose, decide, review, threshold }) {
+export async function extract(input, event, { purpose, decide, review, threshold, decisionsOnly = false }) {
   const { text } = input;
   const { sentences, words } = await candidates(text);
   event.candidates = words.map(w => w.id);
@@ -145,6 +145,9 @@ export async function extract(input, event, { purpose, decide, review, threshold
       (parsed[name].confidence == null || parsed[name].confidence <= threshold || contradictory(name)));
     event.conflict ||= qs.some(({name}) => contradictory(name));
     event.required.push(...qs.map(q => q.name).filter(required));
+    // Decisions-only calibration observes confidence without gating on it.
+    // Required unavailable/UNKNOWN choices still fail closed.
+    if (decisionsOnly) return !qs.some(({name}) => contradictory(name));
     if (!uncertain.length) return true;
     if (!review || reviewed) return false;
     reviewed = true;

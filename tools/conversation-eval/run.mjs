@@ -85,9 +85,13 @@ async function run(dir, output) {
   const { values: args } = parseArgs({ options: {
     split: { type: "string", default: "calibration" }, live: { type: "boolean" },
     extraction: { type: "boolean" }, ergo: { type: "boolean" }, analysis: { type: "boolean" }, conditions: { type: "boolean" },
+    "decisions-only": { type: "boolean" },
     regression: { type: "boolean" }, threshold: { type: "string" }, freeze: { type: "boolean" }, lock: { type: "string" },
   } });
   const { split, live = false, freeze = false, conditions: paired = false } = args;
+  const decisionsOnly = !!args["decisions-only"];
+  if (decisionsOnly && (!args.extraction || split !== "calibration" || args.ergo))
+    throw Error("Use --extraction --decisions-only for calibration only");
   if (args.extraction) {
     if (paired || args.analysis || args.regression || !["calibration","holdout"].includes(split) ||
         (args.ergo && split !== "calibration") || (live && freeze)) throw Error("Select one extraction stage");
@@ -99,7 +103,7 @@ async function run(dir, output) {
     `);
     const app = await bundle(dir, "client-pair", client + 'export { applyAutomatic } from "./apps/web/src/conversation/automatic.ts";');
     const { compare } = await import("./compare.mjs");
-    return compare(args, dataset, app, output);
+    return compare({ ...args, decisionsOnly }, dataset, app, output);
   }
   if (args.ergo) throw Error("Use --extraction --ergo");
   if (paired && (args.analysis || args.regression)) throw Error("Select only one evaluation mode");

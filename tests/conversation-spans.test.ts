@@ -66,6 +66,42 @@ describe("原文の位置と有効な指定", () => {
     expect(reviews).toBe(2);
     expect(await extract(input, {}, { ...fixed, decide })).toEqual({ ask: true });
   });
+  it("observes low and missing confidence in all three batches without requesting review", async () => {
+    type Answer = { choice: string; confidence: number | null };
+    const baseline: Record<string, unknown> = {};
+    await extract(input, baseline, fixed);
+    const first = baseline.first as Record<string, Answer>;
+    first.purpose.confidence = .1;
+    first.sentence_time.confidence = null;
+    first.span_time.confidence = .8;
+    const event: Record<string, unknown> = {};
+    const decide = (_: unknown, qs: { name: string }[]) =>
+      Object.fromEntries(qs.map(({name}) => [name, first[name]]));
+    const review = () => { throw Error("Decisions-only must not review"); };
+    const selected = await extract(input, event, { ...fixed, decisionsOnly: true, decide, review });
+    expect(selected.picks).toContainEqual({ field: "time", op: "SET", meaning: "hour", span: "T8_12" });
+    expect(event.first).toEqual(first);
+    expect(event.reviewed).toBeUndefined();
+    expect(await extract(input, {}, { ...fixed, decide })).toEqual({ ask: true });
+  });
+
+  it("stops on contradictory choices and rejects invalid answers in Decisions-only mode", async () => {
+    const baseline: Record<string, unknown> = {};
+    await extract(input, baseline, fixed);
+    const first = baseline.first as Record<string, { choice: string; confidence: number }>;
+    const run = (key: string, choice: string) => extract(input, {}, {
+      ...fixed, decisionsOnly: true,
+      decide: (_: unknown, qs: { name: string }[]) => Object.fromEntries(qs.map(({name}) =>
+        [name, name === key ? { choice, confidence: .99 } : first[name]])),
+    });
+    for (const [key, choice] of [
+      ["sentence_time", "unavailable"], ["op_time", "UNKNOWN"],
+      ["span_time", "unavailable"], ["meaning_time", "unavailable"],
+    ]) {
+      expect(await run(key, choice)).toEqual({ ask: true });
+    }
+    await expect(run("span_time", "T0_3")).rejects.toThrow("Out of domain");
+  });
 });
 
 it("reserves failed attempts and refuses a second claim across worktrees", async () => {

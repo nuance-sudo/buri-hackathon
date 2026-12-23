@@ -58,10 +58,12 @@ async function providers(profile, arn, caps, reserve) {
   };
 }
 
-export async function createTrial({ stage, live = false, freeze = false, lock, config, output,
+export async function createTrial({ stage, live = false, freeze = false, lock, config, output, decisionsOnly = false,
   threshold = Number(process.env.EXTRACTION_THRESHOLD ?? (live || freeze ? NaN : .8)),
   review = process.env.EXTRACTION_REVIEW !== "off" }) {
   const env = process.env;
+  if (decisionsOnly && stage !== "calibration") throw Error("Decisions-only trial requires calibration");
+  if (decisionsOnly) review = false;
   if (!["on","off"].includes(env.EXTRACTION_REVIEW ?? "on")) throw Error("Invalid review option");
   if (!(threshold >= 0 && threshold <= 1) || (live && !freeze && !lock) || (lock && (!live || freeze)))
     throw Error("Explicit threshold and approved lock required for live evaluation");
@@ -71,7 +73,7 @@ export async function createTrial({ stage, live = false, freeze = false, lock, c
   const actor = stage === "actor", ergo = stage === "ergo";
   const n = actor ? config.freeIds.length * config.trials * (config.limit + 3) :
     stage === "regression" ? config.fixedIds.length * 12 : config.ids.length;
-  const caps = { decide: n * 4, review: review ? n * 2 : 0, analyze: ergo ? n * 6 : 0,
+  const caps = { decide: n * (decisionsOnly ? 3 : 4), review: review ? n * 2 : 0, analyze: ergo ? n * 6 : 0,
     actor: actor ? config.freeIds.length * config.trials * config.limit * 6 : 0 };
   if (Object.values(caps).some(n => !Number.isSafeInteger(n) || n < 0)) throw Error("Invalid request cap");
   const prices = Object.fromEntries(Object.keys(caps).map(k => [k, caps[k] ? Number(env[k.toUpperCase() + "_MAX_JPY"]) : 0]));
@@ -85,7 +87,8 @@ export async function createTrial({ stage, live = false, freeze = false, lock, c
   for (const path of paths) code.update(path).update(readFileSync(path));
   const profile = env.CONVERSATION_PROFILE, arn = env.OPENAI_SECRET_ARN;
   const manifest = { version: "kanburi-ja-3", stage, config, threshold, review, code: code.digest("hex"),
-    models: ["gpt-6-luna", nova, ...(ergo ? ["global.amazon.ergo-1.0"] : [])], caps,
+    ...(decisionsOnly && { decisionsOnly }),
+    models: ["gpt-6-luna", ...(!decisionsOnly ? [nova] : []), ...(ergo ? ["global.amazon.ergo-1.0"] : [])], caps,
     ...(charged && { prices, limit, credentials: hashOf([profile, arn]) }) };
   const hash = hashOf(manifest);
   const path = join(output, "manifest.json");
@@ -108,7 +111,7 @@ export async function createTrial({ stage, live = false, freeze = false, lock, c
       ...(charged?.usage() ?? {}), ...(!charged && { calls: { resolve: 0, decide: 0, review: 0, actor: 0, analyze: 0 }, reservedJPY: 0, exhausted: false }) }),
     async extract(body, event) {
       const input = request.parse(body);
-      return extract(input, event, { purpose, threshold,
+      return extract(input, event, { purpose, threshold, decisionsOnly,
         decide: provider?.decide ?? undefined,
         review: review && (provider?.review ?? ((_, qs) => {
           reserve("review");

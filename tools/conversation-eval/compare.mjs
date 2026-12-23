@@ -82,10 +82,11 @@ export async function compare(args, data, app, output) {
   const trial = await createTrial({ ...args, stage, output, threshold: args.threshold === undefined ? undefined : Number(args.threshold),
     config: { ids: rows.map(r => r.id) } });
   if (!trial) return;
-  const records = { A: [], B: [] };
+  const records = args.decisionsOnly ? { B: [] } : { A: [], B: [] };
   const failures = { A: 0, B: 0 };
   paired: for (const [index, row] of rows.entries()) {
-    for (const arm of index % 2 ? ["B","A"] : ["A","B"]) {
+    const arms = args.decisionsOnly ? ["B"] : index % 2 ? ["B","A"] : ["A","B"];
+    for (const arm of arms) {
       if (trial.usage().exhausted) break;
       const event = {}, routed = arm === "A" ? event : {};
       const start = performance.now(), before = trial.usage();
@@ -167,7 +168,7 @@ export async function compare(args, data, app, output) {
     summaries[arm] = summary;
     console.log(arm, "task", summary.task, "initial", summary.initial, "spans", summary.spans);
   }
-  const changed = rows.filter((row,i) => records.A[i] && records.B[i] &&
+  const changed = args.decisionsOnly ? undefined : rows.filter((row,i) => records.A[i] && records.B[i] &&
     !!summaries.A.failureIds.task?.includes(row.id) !== !!summaries.B.failureIds.task?.includes(row.id)).map(row => row.id);
   writeFileSync(join(output, "summary.json"), JSON.stringify({ stage, mode: args.live ? "live" : "offline",
     ...trial.usage(), changed, summaries }, null, 2));
