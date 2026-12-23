@@ -31,6 +31,33 @@ function indexText(text: string) {
   return { q, original };
 }
 
+// The selector can return part of a longer location alias. Resolving only
+// that fragment must not silently select the camera for the shorter name.
+export function originalPlaceEvidence(text: string, span: Span | undefined, ids: readonly string[]) {
+  const { q, original } = indexText(text);
+  const hits: { id: string; span: Span }[] = [];
+  for (const [i, entry] of aliases.entries()) {
+    const id = String(i + 1).padStart(2, "0");
+    for (const alias of entry.split("|")) {
+      const key = indexText(alias).q;
+      for (let at = q.indexOf(key); key && at !== -1; at = q.indexOf(key, at + key.length))
+        hits.push({ id, span: original([at, at + key.length]) });
+    }
+  }
+  const contains = (outer: Span, inner: Span) => outer[0] <= inner[0] && outer[1] >= inner[1];
+  const longer = (match: Span, inner: Span) => contains(match, inner) &&
+    (match[0] < inner[0] || match[1] > inner[1]);
+  if (!span) {
+    // Omitted place evidence cannot silently leave an explicit other camera
+    // on the old map. A shorter alias covered by a longer one is ignored.
+    return hits.every(hit => ids.includes(hit.id) ||
+      hits.some(other => longer(other.span, hit.span)));
+  }
+  return !hits.some(hit => ids.includes(hit.id) && contains(span, hit.span) &&
+    hits.some(other => other.id !== hit.id && longer(other.span, hit.span) &&
+      !contains(span, other.span)));
+}
+
 // A range, pair or comparison is one value. Keep both endpoints and the
 // connecting words in its evidence, including the inclusive 台 marker.
 function extent(q: string, pattern: RegExp): Span | undefined {

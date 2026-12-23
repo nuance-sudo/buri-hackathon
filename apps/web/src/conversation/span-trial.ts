@@ -1,10 +1,41 @@
-// Only the local paired evaluation enables this adapter. No proposed condition
-// or display plan is sent to the selector. Reparse after resolving corrections.
+// The selector returns evidence, never a proposed map or display plan.
+// Reparse after resolving corrections.
+import { z } from "zod";
+import { purpose as purposeSchema } from "../../../../src/conversation/contract.js";
+import { originalPlaceEvidence } from "./candidates.js";
 import { readTime, firstObservationHour } from "../../../../src/conversation/time.js";
 import type { Turn, Purpose } from "../../../../src/conversation/contract.js";
 import type { ConditionField } from "../../../../src/conversation/conditions.js";
 
 export type Picked = { field: ConditionField; op: string; meaning?: string; span: string };
+const picked = z.strictObject({
+  field: z.enum(["place", "date", "forecast", "time", "age", "metric", "baseline", "ratio"]),
+  op: z.enum(["SET", "KEEP", "CLEAR"]),
+  meaning: z.enum(["hour", "range", "pair", "sum", "mean", "peak", "week", "usual", "forecast", "observed", "unavailable"]).optional(),
+  span: z.string().regex(/^T\d{1,3}_\d{1,3}$/),
+});
+export const extractedSelection = z.union([z.strictObject({ ask: z.literal(true) }),
+  z.strictObject({ purpose: purposeSchema, picks: z.array(picked).max(8)
+    .refine(picks => new Set(picks.map(p => p.field)).size === picks.length) })]);
+
+export function validExtraction(text: string, picks: Picked[]) {
+  return picks.every(p => {
+    const match = /^T(\d+)_(\d+)$/.exec(p.span);
+    return !!match && Number(match[1]) < Number(match[2]) &&
+      Number(match[2]) <= text.length && !!text.slice(Number(match[1]), Number(match[2])).trim();
+  });
+}
+
+// Validate the selected location in context before reading data from a map
+// resolved using the fragment alone.
+export function verifiedPlace(text: string, picks: Picked[], t: Turn) {
+  const place = picks.find(p => p.field === "place");
+  if (t.candidate.areaIds || t.candidate.view === "rank") return true;
+  if (!place || place.op === "KEEP") return originalPlaceEvidence(text, undefined, t.base.places);
+  if (place.op !== "SET") return false;
+  const match = /^T(\d+)_(\d+)$/.exec(place.span);
+  return !!match && originalPlaceEvidence(text, [Number(match[1]), Number(match[2])], t.candidate.places);
+}
 // Compile just the chosen operands. Old mentions must not be visible to
 // the calendar, location and clock normalizers, even in a mixed correction.
 export function selectedText(text: string, picks: Picked[], purpose: Purpose) {

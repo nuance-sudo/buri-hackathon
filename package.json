@@ -20,7 +20,7 @@
     "conversation:eval": "node tools/conversation-eval/run.mjs",
     "conversation:scenarios": "npm run build && VITE_API_ORIGIN= VITE_STRANDS_ANALYSIS=fixed VITE_CONVERSATION_CONDITIONS=false VITE_PUBLIC_SITE=false npm --prefix apps/web run build && node tools/conversation-scenarios/run.mjs",
     "conversation:web": "node tools/build-conversation-web.mjs",
-    "conversation:lambda": "esbuild src/conversation/lambda.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/conversation-lambda/index.js --external:./harness.mjs",
+    "conversation:lambda": "esbuild src/conversation/lambda.ts --bundle --platform=node --target=node24 --format=cjs --define:import.meta.url=undefined --outfile=dist/conversation-lambda/index.js --external:./harness.mjs",
     "analytics:lambda": "esbuild src/analytics/lambda.ts --bundle --platform=node --target=node24 --external:@aws-sdk/client-s3 --outfile=dist/collector/index.js",
     "build:lambda": "node dist/api/build-lambda.js",
     "snapshot:export": "node dist/adapters/delivery-snapshot-cli.js",
@@ -54,12 +54,12 @@
     "aws-jwt-verify": "5.2.1",
     "fflate": "0.8.3",
     "iconv-lite": "0.7.2",
+    "kuromoji": "0.1.2",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "20.19.37",
     "esbuild": "0.28.2",
-    "kuromoji": "0.1.2",
     "typescript": "5.9.3",
     "vitest": "4.1.12"
   }

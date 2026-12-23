@@ -4,7 +4,8 @@ import { checkPreviewAccess, type PreviewJwt } from "../api/preview-auth.js";
 import { EVENT_END_MS, isEventOpen } from "../api/event-access.js";
 import { agentRuns } from "./analysis.js";
 import { maxTurnBytes, turn } from "./contract.js";
-import { createModels } from "./models.js";
+import { createModels, createDirectDecider, purposeQuestion } from "./models.js";
+import { directRequest, directReply } from "./direct-request.js";
 import { routeTurn, AgentLimit, CallLimit, type Models } from "./router.js";
 
 interface Event {
@@ -171,15 +172,17 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
   if ((eventBudget || publicDaily) && !table) return reply(503);
   let body: unknown;
   try { body = JSON.parse(event.body); } catch { return reply(400); }
+  const direct = directRequest.safeParse(body);
   const parsed = turn.safeParse(body);
-  if (!parsed.success) return reply(400);
+  if (!parsed.success && !direct.success) return reply(400);
+  if (direct.success && process.env.PUBLIC_EVENT !== "burikaigi2027") return reply(400);
   const sub = event.requestContext.authorizer?.jwt?.claims?.sub;
   const subject = typeof sub === "string" && sub.length <= 128 ? sub : undefined;
   const fixed = !process.env.PUBLIC_EVENT && process.env.STRANDS_ANALYSIS === "fixed";
-  if (parsed.data.sample && !fixed) return reply(400);
-  if ((publicDaily || (fixed && parsed.data.sample)) && !subject) return reply(401);
-  if (publicDaily && parsed.data.phase !== "submit") return reply(403);
-  const deadline = AbortSignal.timeout(parsed.data.phase === "preview" ? 4000 : 15000);
+  if (parsed.success && parsed.data.sample && !fixed) return reply(400);
+  if ((publicDaily || (fixed && parsed.success && parsed.data.sample)) && !subject) return reply(401);
+  if (publicDaily && parsed.success && parsed.data.phase !== "submit") return reply(403);
+  const deadline = AbortSignal.timeout(parsed.success && parsed.data.phase === "preview" ? 4000 : 15000);
   const signal = disconnect instanceof AbortSignal ? AbortSignal.any([deadline, disconnect]) : deadline;
 
   // Only the server selects the pool. A run covers the entire Harness loop.
@@ -195,6 +198,21 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
     await reserveCounter(dailyUpdate(table, key, limit, until), until, signal, new AgentLimit());
   }
   try {
+    if (direct.success) {
+      let submitted = false;
+      const decide = createDirectDecider(config, process.env.SECRET_ARN!, signal, async () => {
+        if (publicDaily && subject) {
+          if (!submitted) await reserveDailySubmit(table!, window.day, subject, end, signal);
+          else await reserveCounter(dailyUpdate(table!, window.day + "#decisions", limits.decisions, end),
+            end, signal, new TrialEnded());
+        } else {
+          await reserve("decisions", end, signal, table);
+        }
+        submitted = true;
+      }, () => checkDeadline(end, signal));
+      return reply(200, await directReply(direct.data, signal, purposeQuestion(), decide));
+    }
+    if (!parsed.success) return reply(400);
     if (publicDaily && subject) {
       await reserveDailySubmit(table!, window.day, subject, end, signal);
     } else {

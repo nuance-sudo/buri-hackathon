@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { z } from "zod";
 import { decision, expectedTool, maxTurnBytes, purpose, purposeForTurn, reconcile, resolution, resolvePurpose, toolCall, turn } from "./contract.js";
 import type { response, Turn } from "./contract.js";
-import { fixedConditionAnswers, inspectConditions, InvalidConditionAnswer, parseConditionAnswers, verifiedPatch } from "./condition-decision.js";
+import { conditionAsk, conditionReply, fixedConditionAnswers, inspectConditions, InvalidConditionAnswer, missingCondition, parseConditionAnswers, verifiedPatch } from "./condition-decision.js";
 import { intent, interpret } from "./interpret.js";
 import { decisionAnswers, parseReview, reviewFields, type Field, type Trace } from "./review.js";
 export type { Trace } from "./review.js";
@@ -42,12 +42,8 @@ async function chooseConditions(t: Turn, signal: AbortSignal, models: Models | u
   options: RouteOptions, trace: Trace): Promise<Reply> {
   const provider = models ? "decisions" : "fixed";
   const { threshold, enabled } = reviewSettings(options);
-  function ask(key?: string): Reply {
-    const field = key?.endsWith("_time") ? "time" : key?.endsWith("_metric") ? "aggregation" : "purpose";
-    return { version: 2, provider, choice: "clarify", need: "clarify", clarifyField: field,
-      purpose: t.need === "clarify" ? t.purpose ?? purposeForTurn(t) : "clarify" };
-  }
-  if ((t.need === "clarify" && !t.options) || t.conditions!.some(s => s.op === "UNKNOWN")) {
+  const ask = (key?: string) => conditionAsk(t, provider, key);
+  if (missingCondition(t)) {
     trace.reason = "missingSlot";
     return ask();
   }
@@ -73,21 +69,7 @@ async function chooseConditions(t: Turn, signal: AbortSignal, models: Models | u
     trace.reason = check.reason;
     check = inspectConditions(t, first, threshold, patch);
   }
-  if (check.requested.length || !check.applied || check.completion === "unavailable") {
-    trace.reason = "unresolved";
-    return ask(check.requested[0]);
-  }
-  const conditions = check.changes;
-  if (check.completion) {
-    return { version: 2, provider, choice: "clarify", purpose: check.selected, need: "clarify",
-      completion: check.completion, conditions };
-  }
-  const selected = resolvePurpose(t, check.selected);
-  if (selected.need === "clarify") return ask();
-  if (selected.need === "direct" && check.selected === "read.value")
-    trace.finalOperation = check.applied.metric === "hour" ? "lookup" : check.applied.metric;
-  const choice = selected.need === "direct" && selected.purpose === "read.series" ? "chart" : fixedChoice(selected);
-  return { version: 2, provider, choice, purpose: check.selected, need: selected.need, conditions };
+  return conditionReply(t, provider, check, trace);
 }
 
 async function chooseV2(t: Turn, signal: AbortSignal, models: Models | undefined, options: RouteOptions, trace: Trace) {
