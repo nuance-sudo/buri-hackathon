@@ -134,12 +134,13 @@ export async function replay(app, example, transport, analysis = false, trial = 
   const req = await engine.route(text, base, signal);
   let sent = false;
   app.setTransport(async (url, init) => {
+    if (trial.extract && url === "./extraction") return Response.json(await trial.extract(JSON.parse(init.body)));
     if (sent || url !== "./conversation" || init.method !== "POST") throw Error("unexpected request");
     sent = true;
     return Response.json(await transport(JSON.parse(init.body), init.signal));
   });
   let resolved = await app.resolveTurn({ base, log, text, req, signal, phase: "submit",
-    analysisData: analysis ? data : undefined, conditionsEnabled: trial.enabled, onConditionInput: trial.input });
+    analysisData: analysis ? data : undefined, conditionsEnabled: trial.enabled, spanTrial: !!trial.extract, reroute: engine.route, onConditionInput: trial.input });
   // Match ConversationPanel.resolve: resolveTurn returns an action, not the
   // map state. Re-run the local operation before checking the committed plan.
   if (resolved.action) resolved = await app.applyAutomatic(req, resolved.action, base, signal, engine);

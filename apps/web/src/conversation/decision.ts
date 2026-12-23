@@ -1,3 +1,4 @@
+import { confirmed, selectedText, type Picked } from "./span-trial.js";
 import { verifyAnalysis } from "../../../../src/conversation/analysis.js";
 import { projectAnalysis } from "./analysis-sample.js";
 import type { DemoData } from "./snapshot.js";
@@ -54,7 +55,8 @@ export function assertPlan(plan: Plan, sites: Location[]) {
 }
 
 export async function resolveTurn({ text, base, log, req, phase, signal, auth, analysisData,
-  conditionsEnabled = import.meta.env.VITE_CONVERSATION_CONDITIONS === "true", onConditionInput }: {
+  conditionsEnabled = import.meta.env.VITE_CONVERSATION_CONDITIONS === "true", onConditionInput, reroute, spanTrial }: {
+  reroute?: (text: string, base: Plan, signal: AbortSignal) => Promise<Request>; spanTrial?: boolean;
   text: string; base: Plan; log: Entry[]; req: Request; phase: Turn["phase"]; signal: AbortSignal;
   auth?: Auth; analysisData?: DemoData; conditionsEnabled?: boolean; onConditionInput?: (input: Turn) => void;
 }) {
@@ -68,6 +70,29 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
     if (!auth.guest) headers.authorization = `Bearer ${auth.token}`;
   }
   const useConditions = conditionsEnabled && phase === "submit";
+  const original = text;
+  let picks: Picked[] | undefined;
+  const b = spanTrial ?? (import.meta.env.VITE_EXTRACTION_TRIAL === "true" &&
+    (globalThis as { __spanTrial?: boolean }).__spanTrial);
+  if (!team && useConditions && b) {
+    const ask = () => ({ task: base, mode: "agent", issue: "clarify", operation: "clarify",
+      provider: "条件を確認", question: "条件を確定できませんでした。どの条件で集計しますか？" });
+    const body = JSON.stringify({ phase, text, base: project(base), pending: req.pending,
+      history: log.filter((e, i) => !e.manual && (!e.issue || i === log.length - 1)).map(e => e.query).slice(-3) });
+    if (new TextEncoder().encode(body).length > maxTurnBytes) return ask();
+    const result = await fetch("./extraction", { method: "POST", headers, body, signal, credentials: "omit", redirect: "error" });
+    if (!result.ok) throw Error("Extraction unavailable");
+    const selection = await result.json();
+    if (selection.ask || !Array.isArray(selection.picks)) return ask();
+    picks = selection.picks as Picked[];
+    text = selectedText(original, picks, selection.purpose);
+    if (text !== original) {
+      if (!reroute || !text) return ask();
+      req = await reroute(text, base, signal);
+    }
+    if (req.issue) return { ...req, provider: "条件を確認" };
+    req = { ...req, purpose: selection.purpose };
+  }
   const input = turn.parse({
     version: 2, purpose: req.purpose, phase, text, base: project(base), candidate: project(req.task),
     history: [],
@@ -88,6 +113,8 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
       question: "一度に指定する条件を減らして、もう一度聞いてください。", provider: "条件を確認" };
     if ((req.pending && req.pending !== input.history.at(-1)) ||
         new TextEncoder().encode(JSON.stringify(input)).length > maxTurnBytes) return ask;
+    if (picks && !confirmed(input, picks, original, req.pending))
+      return { ...ask, comparison: undefined, question: "指定された条件を確認してください。" };
     onConditionInput?.(input);
     // Keep the original question and pending plan intact for a short follow-up.
     if (req.issue && !input.options) return { ...req, provider: "条件を確認" };

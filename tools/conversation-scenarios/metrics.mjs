@@ -57,7 +57,7 @@ function styleMetrics(rows) {
 }
 
 export function dimensions(rows) {
-  const valid = rows.filter(row => row.status !== "environment");
+  const valid = rows.filter(row => row.status !== "environment" && row.status !== "budget");
   const fixed = valid.filter(row => row.type === "fixed").flatMap(row => row.scores);
   const free = valid.filter(row => row.type === "free").map(freeTrial);
   return {

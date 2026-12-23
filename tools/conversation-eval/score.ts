@@ -64,7 +64,8 @@ export function budget(limit: number, prices: Omit<Observation["calls"], "resolv
 const fraction = (correct: number, total: number) => ({ correct, total, rate: total ? correct / total : null });
 function increment(table: Record<string, number>, key: string) { table[key] = (table[key] || 0) + 1; }
 
-export function score(arm: Arm, cases: Example[], results: Observation[], threshold: number, live: boolean) {
+export function score(arm: Arm, cases: Example[], results: Observation[], threshold: number, live: boolean,
+  labels = { conditionLabel, conditionValues }) {
   if (results.some((r, i) => r.id !== cases[i]?.id)) throw Error("case mismatch");
   const initial: Record<string, Record<string, number>> = {};
   const groups: Record<string, { correct: number; total: number }> = {};
@@ -153,7 +154,7 @@ export function score(arm: Arm, cases: Example[], results: Observation[], thresh
     confusion: initial, intentScores, categoryScores, taskCategories: coarse, confidenceBands: bands, failureIds, calls,
     medianMs: n ? (durations[Math.floor((n - 1) / 2)] + durations[Math.floor(n / 2)]) / 2 : null,
     p95Ms: n ? durations[Math.ceil(n * .95) - 1] : null,
-    ...(comparison && conditionScores(arm, cases, results, fail)),
+    ...(comparison && conditionScores(arm, cases, results, fail, labels)),
     reservedJPY, ceilingPer1000JPY: n ? reservedJPY * 1000 / n : null,
   };
 }
@@ -161,7 +162,7 @@ export function score(arm: Arm, cases: Example[], results: Observation[], thresh
 // Score the committed map in both arms. Only the new protocol emits explicit
 // operations. Inferring them from a state diff would confuse KEEP and SET.
 function conditionScores(arm: "baseline" | "conditions", rows: Example[], records: Observation[],
-  fail: (key: string, id: string) => void) {
+  fail: (key: string, id: string) => void, labels: { conditionLabel: typeof conditionLabel; conditionValues: typeof conditionValues }) {
   const occurrence = (count: number, total: number) => ({ count, total, rate: total ? count / total : null });
   const fields = () => Object.fromEntries(conditionFields.map(k => [k, { hits: 0, total: 0 }]));
   const counts = (table: ReturnType<typeof fields>) =>
@@ -197,7 +198,7 @@ function conditionScores(arm: "baseline" | "conditions", rows: Example[], record
       probe.reservedJPY += r.probe.reservedJPY;
     }
     if (arm !== "conditions") continue;
-    const ops = conditionLabel(id), values = conditionValues(id);
+    const ops = labels.conditionLabel(id), values = labels.conditionValues(id);
     let all = true;
     for (const field of conditionFields) {
       const selected = r.choices?.find(x => x.field === field);

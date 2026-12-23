@@ -84,10 +84,24 @@ function fixedAdapter(current, backend, t, arm, low, paired) {
 async function run(dir, output) {
   const { values: args } = parseArgs({ options: {
     split: { type: "string", default: "calibration" }, live: { type: "boolean" },
-    analysis: { type: "boolean" }, conditions: { type: "boolean" },
+    extraction: { type: "boolean" }, ergo: { type: "boolean" }, analysis: { type: "boolean" }, conditions: { type: "boolean" },
     regression: { type: "boolean" }, threshold: { type: "string" }, freeze: { type: "boolean" }, lock: { type: "string" },
   } });
   const { split, live = false, freeze = false, conditions: paired = false } = args;
+  if (args.extraction) {
+    if (paired || args.analysis || args.regression || !["calibration","holdout"].includes(split) ||
+        (args.ergo && split !== "calibration") || (live && freeze)) throw Error("Select one extraction stage");
+    execFileSync("npm", ["run", "build"], { stdio: "inherit" });
+    const dataset = await bundle(dir, "evaluation", `
+      export * from "./tools/conversation-eval/v3.ts";
+      export { score } from "./tools/conversation-eval/score.ts";
+      export { analysisHoldout } from "./tools/conversation-eval/analysis.ts";
+    `);
+    const app = await bundle(dir, "client-pair", client + 'export { applyAutomatic } from "./apps/web/src/conversation/automatic.ts";');
+    const { compare } = await import("./compare.mjs");
+    return compare(args, dataset, app, output);
+  }
+  if (args.ergo) throw Error("Use --extraction --ergo");
   if (paired && (args.analysis || args.regression)) throw Error("Select only one evaluation mode");
   if (args.regression && (args.analysis || live || freeze || args.lock)) throw Error("The v1 regression set is offline only");
   const threshold = Number(args.threshold ?? (live || freeze ? NaN : .8));
