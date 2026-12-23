@@ -70,3 +70,15 @@ test("unsupported and inverted endpoints fail closed", () => {
   assert.equal(ageGroups(cs,[1,3],"range"),null);
   assert.deepEqual(ageGroups(cs,[1,4],"range"),[60,70]);
 });
+
+test("paired pilot sizes and both directions of repair", () => {
+  for (const [split,n] of [["train",500],["dev",102]]) {
+    const part = data.filter(r => r.split === split);
+    assert.equal(part.length,n);
+    for (const field of ["sex","time","age"]) {
+      const choices = part.filter(r => r.input.masked.includes("["+field.toUpperCase()+"_2]"))
+        .map(r => r.target.selected[field]?.join(","));
+      assert(choices.includes("1") && choices.includes("2"));
+    }
+  }
+});
