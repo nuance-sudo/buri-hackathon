@@ -2,7 +2,7 @@ const current = "2026-06-13",
   previous = "2026-06-06";
 const observed = ["2025-04-01", previous, current];
 
-export async function loadConversation(page, origin, { usual = false, fullDay = false, adjustCount } = {}) {
+export async function loadConversation(page, origin, { usual = false, fullDay = false, adjustCount, passthrough } = {}) {
   // Synthetic coordinates, totals and classifications. No live data or external tiles.
   const sites = Array.from({ length: 27 }, (_, i) => ({
     locationType: "camera",
@@ -111,7 +111,7 @@ export async function loadConversation(page, origin, { usual = false, fullDay = 
     const { origin: host, pathname, searchParams } = new URL(route.request().url());
     if (host !== origin) return route.abort();
     if (pathname === "/" || pathname.startsWith("/assets/") ||
-        (pathname === "/conversation" && route.request().method() === "POST")) return route.continue();
+        (pathname === "/conversation" && route.request().method() === "POST")) return passthrough ? passthrough(route) : route.continue();
     return route.fulfill({
       json: responseFor(pathname, searchParams),
       headers: pathname === "/forecast" ? {} : { "x-snapshot-version": "test" },

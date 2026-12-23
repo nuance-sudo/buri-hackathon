@@ -139,3 +139,52 @@ npm run conversation:eval -- --analysis --split holdout
 | 別シナリオ | Ergo 用 Harness | 8/8 | 0 | 16 / 24 | 6.3 / 10.4 |
 
 C の失敗は両方とも回答時に前週比較の表示が外れたもの。Harness 経路では説明の後も比較を維持した。この差は画面側の条件引き継ぎによる。実モデルの成功率、費用、期限内に完了するかは未測定。
+
+## 会話地図で試食数と下見先を決める
+
+[#153](https://github.com/nuance-sudo/buri-hackathon/issues/153) では、固定発話でアプリの振り分けを測り、自由操作で利用者役が画面から判断できたかを測る。両者の結果を別々に読む。[シナリオ](../tools/conversation-scenarios/cases.mjs) は独立した合成例で、調整用50問と最終100問は読み込まない。公開版には接続しない。
+
+### ローカルで再現する
+
+初回は [Stage 1 の準備](loop-harness.md) と同じく `make setup` を実行する。以下のコマンドは Web とルーターをビルドし、Chromium の通信を合成データとローカルの固定応答に限定する。外部モデルの利用はない。
+
+```sh
+npm run conversation:scenarios
+npm run conversation:scenarios -- --suite fixed
+npm test -- tests/conversation-scenarios.test.ts tests/conversation-harness.test.ts
+```
+
+- 固定発話は8場面14問を各1回実行する。「10%なら？」の文脈3通り、ピーク表示、売上とその再質問、下見時刻の変更、グラフからの計算、前週比較からの理由説明を含む。入力中・取消後の地図、グラフで選んだ時刻、次の送信条件も調べる。
+- 自由操作の実行系は既定で模擬操作を使う。試食数のカード変更と再質問、下見先の決定後に予定変更を伝える2段階の操作を再生する。模擬操作の成功率から利用者の見つけやすさは判断できない。
+- 試行ごとに新しいブラウザーコンテキストを使う。固定時刻は2026年6月13日正午（日本時間）。`--width 1280` で画面幅、`--trials 3` で自由操作の各場面の試行数、`--limit 15` で終了宣言を含む1試行の上限を指定する。高さは800px。
+
+### 利用者役だけを実モデルで動かす
+
+**Bedrock の料金が発生する。** 送信範囲と回数を確認してから実行する。東京の Nova 2 Lite（`jp.amazon.nova-2-lite-v1:0`）に、日本語の利用者設定、現在の目的、合成画面の表示と選択肢、残り回数を渡す。利用者役の履歴は試行内で保持する。終了時に判断と理由を申告させる。正解や模擬操作の手順、地図の内部状態、採点結果、通信ログは渡さない。会話の条件抽出と分析は固定応答を維持する。
+
+[ActorSimulator](https://strandsagents.com/docs/user-guide/evals-sdk/simulators/customize_user_simulation/) 用に Python の仮想環境を分ける。Python 3.13 で確認した。Studio のコンテナ認証を使い、コンテナ認証がない環境では Bedrock の呼び出しを許可したプロファイル名を `SCENARIO_PROFILE` に指定する。既定の AWS プロファイルへの自動切り替えは行わない。
+
+```sh
+python3 -m venv .actor-venv
+.actor-venv/bin/python -m pip install -r tools/conversation-scenarios/requirements.txt
+npm run conversation:scenarios -- --suite free --actor live --trials 1 --limit 15
+```
+
+この例は2場面を各1回。構造化出力の再試行を含めて1操作最大3リクエスト、全体で最大90リクエストとなる。利用者役の接続に失敗した場合は環境障害を記録して以降の試行を止める。既定の `make verify` や CI は実モデルを呼び出さない。
+
+### 結果の読み方
+
+起動時に表示される `.artifacts/conversation/scenarios-*/` に `summary.json` と試行ごとの JSON を保存する。未達時には画面画像と Playwright のトレースも保存する。試行 JSON で順番に操作対象、実行結果、表示の変化、送信した条件、委譲内容をたどれる。最後の送信条件を調べる質問は、採点対象の画面を記録した後に送信直前のリクエストを取得して遮断する。利用者役の操作数に含めない。
+
+| 集計 | 分子と分母 |
+| --- | --- |
+| `fixed.intent / conditions / display` | 意図、地図と次の送信条件、表示が正しい設問数をそれぞれ固定設問数で割る |
+| `fixed.delegation / missed / extra` | 回数と条件が正しい設問の割合。委譲漏れの分母は委譲が必要な問、不要な委譲の分母はそれ以外の問。実際の `runAnalysis` 呼び出しを観測し、`calls.analyze` は使わない |
+| `fixed.wrongUpdate / unnecessaryClarification` | 条件不一致は検証した問、不要な確認は確認が不要な問が分母 |
+| `free.goal / card / ratioCard` | 達成は全試行、カード操作は操作可能なカードが出た試行、割合欄での再計算は試食数の試行が分母。質問だけの成功も達成に含める |
+| `free.operation / actions` | 実行できた操作数と試みた操作数、総操作数と試行数。終了・断念の宣言を除く。割合欄の操作では追加通信がないことも確認する |
+| `environment / actorUsage` | 環境障害数と実行した試行数、利用者役から応答を取得できた操作のリクエスト数と入出力トークン数。請求額は含まない |
+
+`uncheckedCard` と `uncheckedSubmit` は未確認の経路を示す。断念、上限到達、アプリエラーは未達に含め、環境障害は分母から外す。実行系の障害、アプリエラー、模擬操作の未達で終了コードを非ゼロにする。固定発話の誤答と実モデルの目的未達は測定結果に記録するため、終了コードだけで合否を判断しない。
+
+[採点処理](../tools/conversation-scenarios/score.mjs) は画面の数値・単位、選択地点、時刻、年代、次に送信する条件と、利用者役の判断を照合する。日本語の理由は語句と数値の規則で判定するため、自由な言い換えや矛盾を含む回答には誤判定があり得る。[方式比較 #152](https://github.com/nuance-sudo/buri-hackathon/issues/152) で採否を決める前に記録を確認する。
