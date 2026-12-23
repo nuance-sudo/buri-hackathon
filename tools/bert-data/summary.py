@@ -5,7 +5,7 @@ from collections import Counter
 from pathlib import Path
 
 root = Path(sys.argv[1])
-runs = [[json.loads(s) for s in (root / f"paired-{seed}.jsonl").read_text().splitlines()]
+runs = [[json.loads(s) for s in (root / f"paired-{seed}.jsonl").read_text().splitlines() if json.loads(s)["id"].startswith("dev-")]
         for seed in [17,42,73]]
 counts = Counter()
 for rows in zip(*runs, strict=True):
