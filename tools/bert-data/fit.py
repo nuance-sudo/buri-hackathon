@@ -143,7 +143,7 @@ def fit(seed, plus, states, ids, gold):
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
-    torch.save(model.state_dict(), root / f"head-{seed}-{plus if plus else B}.pt")
+    torch.save(model.state_dict(), root / f"head-{seed}-{'plus' if plus else 'B'}.pt")
     with torch.no_grad():
         pred = model.eval()(states[len(train):],ids[len(train):])
         indices = torch.stack([head.argmax(1) for head in pred],1)
