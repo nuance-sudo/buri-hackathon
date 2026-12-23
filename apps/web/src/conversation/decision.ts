@@ -2,7 +2,9 @@ import { verifyAnalysis } from "../../../../src/conversation/analysis.js";
 import { projectAnalysis } from "./analysis-sample.js";
 import type { DemoData } from "./snapshot.js";
 import type { Comparison } from "./period-answer.js";
-import { automaticOptions } from "./automatic.js";
+import { automaticOptions, groundedOptions } from "./automatic.js";
+import { groundedCandidates } from "./candidates.js";
+import { applyConditions } from "../../../../src/conversation/conditions.js";
 import { apiUrl } from "../api/url.js";
 import { expectedTool, maxTurnBytes, purposeForTurn, reconcile, resolvePurpose, response, selection, turn } from "../../../../src/conversation/contract.js";
 import { evidence } from "../../../../src/conversation/review.js";
@@ -12,7 +14,7 @@ import type { Location } from "../../../../src/contracts/models.js";
 type Plan = Omit<Selection, "places" | "zoom" | "area"> & { places: Location[]; zoom?: number; area?: string | null };
 type Request = {
   mode: "agent" | "component"; task: Plan; issue?: string; operation?: string;
-  purpose?: Purpose; rate?: boolean;
+  purpose?: Purpose; rate?: boolean; pending?: string;
   slots?: number[]; ratio?: number; comparison?: Comparison; fixedArea?: boolean;
 };
 type Entry = { query: string; manual?: boolean; issue?: string };
@@ -51,9 +53,10 @@ export function assertPlan(plan: Plan, sites: Location[]) {
   if (valid.view === "help" || plan.places.some(p => !sites.includes(p))) throw new Error("Invalid map selection");
 }
 
-export async function resolveTurn({ text, base, log, req, phase, signal, auth, analysisData }: {
+export async function resolveTurn({ text, base, log, req, phase, signal, auth, analysisData,
+  conditionsEnabled = import.meta.env.VITE_CONVERSATION_CONDITIONS === "true", onConditionInput }: {
   text: string; base: Plan; log: Entry[]; req: Request; phase: Turn["phase"]; signal: AbortSignal;
-  auth?: Auth; analysisData?: DemoData;
+  auth?: Auth; analysisData?: DemoData; conditionsEnabled?: boolean; onConditionInput?: (input: Turn) => void;
 }) {
   const team = import.meta.env.VITE_TEAM_PREVIEW === "true" || import.meta.env.VITE_PUBLIC_SITE === "true";
   let url = apiUrl("conversation");
@@ -64,12 +67,13 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
     url = apiUrl(auth.guest ? "event/conversation" : "conversation", {}, origin);
     if (!auth.guest) headers.authorization = `Bearer ${auth.token}`;
   }
+  const useConditions = conditionsEnabled && phase === "submit";
   const input = turn.parse({
     version: 2, purpose: req.purpose, phase, text, base: project(base), candidate: project(req.task),
     history: [],
     need: req.issue ? "clarify" : req.mode === "component" ? "direct" : req.operation ?? "explain",
     slots: req.slots, ratio: req.ratio,
-    ...(phase === "submit" && (req.issue ? automaticOptions(req)
+    ...(useConditions ? groundedOptions(req) : phase === "submit" && (req.issue ? automaticOptions(req)
       : { hint: "candidate", options: ["candidate", "unavailable"] })),
   });
   input.purpose ??= purposeForTurn(input);
@@ -77,7 +81,19 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
   if (analysisData && import.meta.env.VITE_PUBLIC_SITE !== "true") {
     input.sample = await projectAnalysis(analysisData, input, req.task, deadline);
   }
+  if (useConditions) input.conditions = groundedCandidates(input, req.pending);
   input.history = sessionHistory(log, input);
+  if (useConditions) {
+    const ask = { ...req, issue: "clarify", mode: "agent", operation: "clarify", task: base,
+      question: "一度に指定する条件を減らして、もう一度聞いてください。", provider: "条件を確認" };
+    if ((req.pending && req.pending !== input.history.at(-1)) ||
+        new TextEncoder().encode(JSON.stringify(input)).length > maxTurnBytes) return ask;
+    onConditionInput?.(input);
+    // Keep the original question and pending plan intact for a short follow-up.
+    if (req.issue && !input.options) return { ...req, provider: "条件を確認" };
+    if (input.conditions?.some(s => s.op === "UNKNOWN"))
+      return { ...ask, question: "条件が読み取れませんでした。どの条件で集計しますか？" };
+  }
   // Both operands have already been resolved locally from the validated selection and history.
   if (input.need === "direct" && (req.comparison || req.fixedArea)) return { ...req, provider: "集計条件を指定" };
   // A date-only command is equivalent to the calendar control. The app has already
@@ -107,6 +123,25 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
   const { provider, choice, agent, tool, clarifyTime, metric, purpose, need, clarifyField } = reply;
   deadline.throwIfAborted();
   if (reply.analysis && (!input.sample || !agent || choice !== "analysis")) throw Error("Unexpected analysis");
+  const conditionLabel = provider === "fixed" ? "固定応答" : "OpenAI Decisions";
+  if (useConditions) {
+    const ask = () => req.issue ? { ...req, provider: conditionLabel } : {
+      ...req, mode: "agent", operation: "clarify", issue: "clarify", provider: conditionLabel, task: base,
+      question: clarifyField === "time" ? "どの時間帯で集計しますか？" :
+        clarifyField === "aggregation" ? "合計と1時間あたりの平均のどちらですか？" :
+        "条件を確定できませんでした。どの条件で集計しますか？",
+    };
+    if (provider === "bedrock" || reply.metric || !reply.conditions) return ask();
+    const applied = applyConditions(input, reply.conditions);
+    if (!applied) return ask();
+    req = { ...req, task: { ...req.task, metric: applied.metric } };
+    if (reply.completion) {
+      if (!req.issue || !input.options?.includes(reply.completion) || reply.purpose !== input.purpose ||
+          reply.need !== "clarify" || reply.tool || reply.agent || reply.analysis) return ask();
+      return { ...req, provider: conditionLabel, action: reply.completion };
+    }
+    if (req.issue || choice === "clarify") return ask();
+  } else if (reply.conditions || reply.completion) throw Error("Unexpected conditions");
   if (provider === "bedrock") {
     const action = reply.action;
     if (!action || !input.options?.includes(action)) throw new Error("Unexpected resolution");
@@ -143,7 +178,7 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
       (tool && (tool.name !== expected.name || tool.operation !== expected.operation))) {
     throw new Error("Unexpected tool call");
   }
-  const label = provider === "fixed" ? "固定応答" : "OpenAI Decisions";
+  const label = conditionLabel;
   if (input.sample && analyze) {
     if (!reply.analysis || reply.analysis.version !== (analysisData?.version ?? "local-synthetic"))
       throw Error("Stale analysis");

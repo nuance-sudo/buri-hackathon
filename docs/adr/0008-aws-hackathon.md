@@ -2,7 +2,7 @@
 
 一般公開版のメール登録、イベント当日のゲスト利用、AI の日次上限は [ADR 0009](0009-public-access.md) に記録した。
 
-2026-12-11 採用、2026-12-21 更新。東京での統合検証は [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で完了した。展示端末での確認は [#15](https://github.com/nuance-sudo/buri-hackathon/issues/15) で扱う。[引き継ぎ](../../HANDOFF.md)
+2026-12-11 採用、2026-12-22 更新。東京での統合検証は [#14](https://github.com/nuance-sudo/buri-hackathon/issues/14) で完了した。展示端末での確認は [#15](https://github.com/nuance-sudo/buri-hackathon/issues/15) で扱う。[引き継ぎ](../../HANDOFF.md)
 
 ## 判断の背景
 
@@ -159,6 +159,14 @@
 - [Amplify の料金](https://aws.amazon.com/amplify/pricing/) · [PR プレビュー](https://docs.aws.amazon.com/amplify/latest/userguide/pr-previews.html) · [Web Functions の設定](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-configuration.html)
 - [Athena のスキャン制限](https://docs.aws.amazon.com/athena/latest/ug/workgroups-setting-control-limits-cloudwatch.html) · [S3 の料金](https://aws.amazon.com/s3/pricing/) · [S3 Tables の保守](https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-tables-maintenance.html)
 - [Chronos-3 Small](https://huggingface.co/amazon/chronos-3-small) · [Chronos-3 Mini](https://huggingface.co/amazon/chronos-3-mini) · [AWS Context の提供範囲](https://aws.amazon.com/about-aws/whats-new/2026/12/aws-context-is-now-generally-available/) · [Context の料金](https://aws.amazon.com/data/context/pricing/)
+
+## 会話地図の条件操作と候補を分ける
+
+[#149](https://github.com/nuance-sudo/buri-hackathon/issues/149) では、地点を変更したときに過去の時刻や画面の初期値が復活することを防ぐ。従来は条件の補完だけで Nova の呼び出しが必要になり、再判定の後にも補完を試みる場合があった。そこで API v2 の任意項目 `conditions` で、今回の発話に関係する操作と、選択できる値の候補を渡す。旧画面との互換性を保ち、比較試験後に画面側から切り替えられるようにする。
+
+画面が原文と確定条件から候補を用意する。Decisions v2 は目的・操作・候補 ID をまとめて選び、曖昧な判定だけを Nova 2 Lite で最大1回見直す。必要な値がなければ質問し、検査を通った変更だけを一括で適用する。手動変更、クリア、入力中の判定、既存の分析用ツールと利用枠は維持する。
+
+[固定応答での比較](../conversation-eval.md#操作と候補の新旧比較)では100問のタスク成功が91件から97件、補完と再判定の模擬呼び出しが40回から35回に変化した。実モデルでの正解率・費用・遅延と採用条件は未確認。`VITE_CONVERSATION_CONDITIONS` は既定で無効にする。配備は API を先に、[切り戻し](../conversation-routing.md#操作と候補を選ぶ経路)は画面を先に行う。
 
 ## 会話地図の増減理由と出店提案に Strands Harness を使う
 

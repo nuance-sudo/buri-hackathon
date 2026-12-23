@@ -43,7 +43,7 @@ const labels: Record<string, string> = {
 };
 
 function timeOptions(req: Request): string[] {
-  const q = req.q ?? "";
+  const q = (req.q ?? "").normalize("NFKC").replace(/\s/g, "");
   const first = firstObservationHour(req.task.date);
   const time = readTime(q, req.task.hour, undefined, first);
   // The time question must be the only notice. A calendar, source or
@@ -98,6 +98,31 @@ export function automaticOptions(req: Request): { hint: string; options: string[
   return { hint, options: [...new Set(options), "unavailable"] };
 }
 
+// UI choices can solicit a new fact. The model can only disambiguate
+// evidence already present in the message, never pick a missing bound.
+export function groundedOptions(req: Request) {
+  const proposal = automaticOptions(req);
+  if (!proposal) return;
+  const q = (req.q ?? "").normalize("NFKC").replace(/\s/g, "");
+  const { hint } = proposal;
+  if (hint === "time") return proposal; // timeOptions checks the sole notice and literal clock.
+  const options = proposal.options.filter(action => {
+    switch (hint) {
+      case "aggregation": return action === "sum" ? /合計|総数|累計/.test(q)
+        : action === "mean" && /(?:1|一)?時間(?:あたり|当たり|平均)|毎時/.test(q);
+      case "rate": case "compare": return action === "week" && /先週|前週/.test(q);
+      case "intent": return action === "share" ? /試算|割合を掛け|見込み/.test(q)
+        : action === "rate" && /増減率|増加率|変化率/.test(q);
+      case "least": return action === "top" ? /上位|表示中/.test(q)
+        : action === "all" && /全地点|全域/.test(q);
+      case "unknown": return action === "series" ? /推移|時間別|グラフ/.test(q)
+        : action === "compare" ? /比較|比べ/.test(q) : action === "selected" && /通過数|人流|人通り/.test(q);
+      default: return false;
+    }
+  });
+  if (options.length) return { hint, options: [...options, "unavailable"] };
+}
+
 // The conversation engine is JavaScript. These typed request fields are the
 // subset used at its boundary; the engine retains its full local map state.
 type Engine = {
@@ -133,6 +158,12 @@ export async function applyAutomatic(req: Request, action: string, committed: Pl
       : q.replace(approximateClock, explicit);
     assumption = explicit + "として集計しました。";
     next = await engine.route(corrected, committed, signal);
+    const matchesTime = hour != null ? next.task.hour === hour && next.task.metric === "hour"
+      : next.task.from === Math.max(range.from, firstObservationHour(task.date)) && next.task.to === range.to &&
+        next.task.metric !== "hour";
+    const sameSite = next.task.places.map(site => site.locationId).join() === task.places.map(site => site.locationId).join();
+    if (!matchesTime || next.task.age !== task.age || !sameSite || next.task.areaIds?.join() !== task.areaIds?.join())
+      return unavailable;
   } else {
     const queries: Record<string, string> = {
       selected: "通過数", series: "時間別の推移", compare: "2地点の通過数を比較", week: "前週と比較",

@@ -6,7 +6,10 @@ export type Time =
   | { kind: "pair"; slots: [number, number] }
   | { kind: "ask"; question: string; from?: number; to?: number };
 
-function japaneseHour(s: string) {
+// Japanese clocks and month/day components both use small decimal numbers.
+export function smallNumber(s: string) {
+  if (/^\d+$/.test(s)) return Number(s);
+  if (!/^(?:[〇一二三四五六七八九]|[一二三四五六七八九]?十[一二三四五六七八九]?)$/.test(s)) return NaN;
   const digits = "〇一二三四五六七八九";
   const [tens, ones] = s.split("十");
   if (ones === undefined) return digits.indexOf(tens);
@@ -20,36 +23,61 @@ export function firstObservationHour(date: string): 0 | 5 {
 
 // A field-specific reset widens the time window to the observation day.
 // It must not also match the generic "絞り込みを解除" attribute command.
-export const clearTimeFilter = /(?:時間帯?|時刻)(?:の?(?:指定|絞り込み|条件))?(?:だけ|のみ)?を?(?:解除|クリア|リセット|なし|無し|外[しす])/;
+const reset = /(?:だけ|のみ)?(?:(?:の|という)?(?:指定|絞り込み|条件))?(?:だけ|のみ)?(?:を|は)?(?:もう)?(?:解除|クリア|リセット|なし|無し|外[しす])/;
+export const clearTimeFilter = new RegExp(/(?:時間帯?|時刻)/.source + reset.source);
+
+// 「女性だけという指定をリセット」 names the old label as part of the removal.
+export const attributeReset = new RegExp(/(?:絞り込み|年代|年齢|性別|属性|女性|男性|女子|男子|\d+代)/.source + reset.source);
+export function clearsAttribute(q: string) {
+  return attributeReset.test(q.replace(clearTimeFilter, "")) ||
+    /(?:年齢|年代|性別)(?:を問わず|に?関係なく)|男女(?:を)?合わせ|全年代|全属性/.test(q) ||
+    (q.includes("全体") && !/地図全体|市内全体|エリア全体/.test(q));
+}
+
+// 「1日の合計」 spans the selected observation day. In 「6月1日の合計」
+// and 「11日の合計」 the 1 belongs to a date, not a time window.
+export const wholeDayFilter = /終日|全時間帯|(?<![\d月〇一二三四五六七八九十])(?:一日|1日(?:中|(?=\s*の?\s*(?:合計|総数|累計))))/;
+
+const clock = /(?:(午前|午後|朝|夕方|夜)の?)?([\d〇一二三四五六七八九十]+)(時(?!間)|:00)(台)?/g;
+const shiftClock = /([\d〇一二三四五六七八九十]+)時間(後|前|遅らせ|早め)/;
+// Locate the same clocks before replacing 正午 or expanding 12〜14時.
+export const clocks = new RegExp(
+  "(?:" + clock.source + "|正午|\\d+(?=[~〜−-]\\d+(?:時|:00)))(?:まで)?|" + shiftClock.source + "|[次前]の時間", "g",
+);
 
 export function readTime(text: string, current: number, pending?: string, first: 0 | 5 = 0): Time {
   const q = text.normalize("NFKC")
     .replace(/(?:\d{4}[-/])?\d{1,2}\/\d{1,2}|\d{4}-\d{1,2}-\d{1,2}/g, "日")
     .replace(/\s/g, "")
-    .replace(/[〇一二三四五六七八九十]+(?=時(?!間))/g, n => String(japaneseHour(n)))
     .replaceAll("正午", "12時")
     .replace(/(?<![\d:])(\d+)(?=[~〜−-]\d+(?:時|:00))/g, "$1時");
   const ask = (question: string): Time => ({ kind: "ask", question });
   const outOfRange = () => ask(`観測時間は${first}時〜24時です。24時は終了時刻にのみ指定できます。`);
   if (/時半|時\d+分|\d+:(?!00(?!\d))\d+|時過ぎ|時前後|昼過ぎ|昼を.*過ぎ|昼すぎ|頃|ごろ|少し前|少し後/.test(q))
     return ask("1時間単位で集計します。何時台を見ますか？");
-  const shift = q.match(/(\d+)時間(後|前)/);
-  const matches = [...q.matchAll(/(午前|午後)?(\d+)(時(?!間)|:00)(台)?/g)];
+  const shift = q.match(shiftClock);
+  const matches = [...q.matchAll(clock)];
   if (!matches.length) {
     if (shift || /次の時間|前の時間/.test(q)) {
-      const hour = current + (shift ? Number(shift[1]) * (shift[2] === "後" ? 1 : -1) : q.includes("次") ? 1 : -1);
+      const hour = current + (shift ? smallNumber(shift[1]) * (/後|遅らせ/.test(shift[2]) ? 1 : -1) : q.includes("次") ? 1 : -1);
+      if (!Number.isInteger(hour)) return outOfRange();
       if (hour < 0 || hour > 23) return ask("日付をまたぐため、収録日と時刻を指定してください。");
       if (hour < first) return outOfRange();
       return { kind: "hour", hour };
     }
-    if (/終日|一日|1日中|全時間帯/.test(q) || clearTimeFilter.test(q)) return { kind: "range", from: first, to: 23 };
+    if (wholeDayFilter.test(q) || clearTimeFilter.test(q)) return { kind: "range", from: first, to: 23 };
     if (/夕方|夜|午前|朝|昼|午後/.test(q)) return ask("何時台から何時台までを見ますか？");
     return { kind: "inherit" };
   }
   const values = matches.map((m, index) => {
-    const n = Number(m[2]);
+    const n = smallNumber(m[2]);
     const prefix = m[1] || (index && n < 12 && matches[0][1]);
     if (!prefix) return n;
+    if (prefix === "夕方" || prefix === "夜") {
+      // Avoid interpreting e.g. 夜1時 as 13:00 or silently crossing midnight.
+      const h = n < 12 ? n + 12 : n;
+      return h < (prefix === "夜" ? 18 : 15) ? NaN : h;
+    }
     return n > 12 ? NaN : n % 12 + (prefix === "午後" ? 12 : 0);
   });
   const [from, to] = values;

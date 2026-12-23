@@ -1,5 +1,6 @@
 import { sample, analysisPlan } from "./analysis.js";
 import { z } from "zod";
+import { conditionChanges, conditionSpecs, validConditions } from "./conditions.js";
 import { isChangeRate, parseProportion } from "./proportion.js";
 
 export const maxTurnBytes = 16 * 1024;
@@ -61,12 +62,16 @@ export const turn = z.strictObject({
   candidate: selection,
   history: z.array(z.string().max(600)),
   need,
+  conditions: conditionSpecs.optional(),
   hint: hint.optional(),
   options: z.array(resolution).min(2).max(26)
     .refine(values => new Set(values).size === values.length && values.includes("unavailable")).optional(),
   slots: z.tuple([hour, hour]).optional(),
   ratio: z.number().min(0).max(100).optional(),
 }).refine(t => t.version === 2 || !t.purpose)
+  .refine(t => !t.conditions || (t.version === 2 && t.phase === "submit" &&
+    !t.options?.includes("candidate") && !["start", "end", "hour", "attribute"].includes(t.hint ?? "") &&
+    validConditions(t)))
   .refine(t => {
     if (!t.options && !t.hint) return true;
     if (t.version !== 2 || t.phase !== "submit" || !t.options || !t.hint) return false;
@@ -78,6 +83,8 @@ export type Turn = z.infer<typeof turn>;
 export const response = z.strictObject({
   provider: z.enum(["fixed", "decisions", "bedrock"]),
   action: resolution.optional(),
+  conditions: conditionChanges.optional(),
+  completion: resolution.optional(),
   version: z.literal(2).optional(),
   purpose: purpose.optional(),
   need: need.optional(),
@@ -90,7 +97,9 @@ export const response = z.strictObject({
   analysis: analysisPlan.optional(),
 }).refine(r => r.provider === "bedrock"
   ? r.version === 2 && r.choice === "analysis" && !!r.action && Object.keys(r).length === 4
-  : r.action === undefined);
+  : r.action === undefined)
+  .refine(r => (!r.conditions || r.version === 2) && (!r.completion ||
+    (!!r.conditions && r.choice === "clarify" && r.completion !== "candidate" && r.completion !== "unavailable")));
 
 // Purpose describes the result, independently of the component rendering it.
 // Do not infer a percentage change from a numeric factor such as "5%で".
