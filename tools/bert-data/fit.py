@@ -13,7 +13,9 @@ root, model_dir = map(Path, sys.argv[1:3])
 train, dev = [[json.loads(line) for line in (root / f"{split}.jsonl").read_text().splitlines()]
               for split in ("train", "dev")]
 assert len(train) == 500 and len(dev) == 102
-data = train + dev
+probe = [json.loads(line) for line in (root / "probe.jsonl").read_text().splitlines()]
+assert len(probe) == 60
+data = train + dev + probe
 fields = list(train[0]["target"]["operations"])
 intents = sorted({row["target"]["intent"] for row in train})
 ops = ["KEEP", "SET", "CLEAR", "UNKNOWN"]
@@ -147,12 +149,12 @@ def fit(seed, plus, states, ids, gold):
     with torch.no_grad():
         pred = model.eval()(states[len(train):],ids[len(train):])
         indices = torch.stack([head.argmax(1) for head in pred],1)
-    return [decode(r,p,plus) for r,p in zip(dev,indices.tolist())]
+    return [decode(r,p,plus) for r,p in zip(dev + probe,indices.tolist(),strict=True)]
 
 
-def metrics(predictions):
+def metrics(predictions, split):
     out = {}
-    for r,p in zip(dev,predictions):
+    for r,p in zip(split,predictions,strict=True):
         t = r["target"]
         flags = dict(intent=t["intent"]==p["intent"], operations=t["operations"]==p["operations"],
                      exact=t==p, sex=t["operations"]["sex"]==p["operations"]["sex"])
@@ -176,9 +178,9 @@ for seed in (17,42,73):
     reports = []
     for plus in (False,True):
         pred = fit(seed,plus,states,ids,gold)
-        print(seed,"B+" if plus else "B",metrics(pred),flush=True)
+        print(seed,"B+" if plus else "B","dev",metrics(pred[:len(dev)],dev),"probe",metrics(pred[len(dev):],probe),flush=True)
         reports.append(pred)
     with (root/f"paired-{seed}.jsonl").open("w") as f:
-        for r,b,p in zip(dev,*reports):
+        for r,b,p in zip(dev + probe,*reports,strict=True):
             print(json.dumps(dict(id=r["id"],input=r["input"],gold=r["target"],B=b,plus=p),
                              ensure_ascii=False),file=f)
