@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { purpose, purposeForTurn, type Turn } from "./contract.js";
+import { decision, expectedTool, purpose, purposeForTurn, reconcile, resolvePurpose, type Turn, type response } from "./contract.js";
 import { applyConditions, metricAlternatives, type ConditionChange, type ConditionField } from "./conditions.js";
 import { evidence, type Trace } from "./review.js";
 
@@ -126,4 +126,53 @@ export function inspectConditions(t: Turn, first: ConditionAnswers, threshold: n
   const incomplete = (!t.options && missing) || t.conditions!.some(s => s.op === "UNKNOWN");
   return { changes, selected, requested, reason, applied, incomplete,
     completion: t.options?.find(v => v === values.completion) };
+}
+
+// Model-assisted and local routing share this closed decision contract.
+type Reply = z.infer<typeof response>;
+type Provider = "fixed" | "decisions";
+export function conditionAsk(t: Turn, provider: Provider, key?: string): Reply {
+  const field = key?.endsWith("_time") ? "time" : key?.endsWith("_metric") ? "aggregation" : "purpose";
+  return { version: 2, provider, choice: "clarify", need: "clarify", clarifyField: field,
+    purpose: t.need === "clarify" ? t.purpose ?? purposeForTurn(t) : "clarify" };
+}
+
+export function missingCondition(t: Turn) {
+  return (t.need === "clarify" && !t.options) || t.conditions!.some(s => s.op === "UNKNOWN");
+}
+
+export function conditionReply(t: Turn, provider: Provider, check: ReturnType<typeof inspectConditions>,
+  trace?: Trace): Reply {
+  if (check.requested.length || !check.applied || check.completion === "unavailable") {
+    if (trace) trace.reason = "unresolved";
+    return conditionAsk(t, provider, check.requested[0]);
+  }
+  const conditions = check.changes;
+  if (check.completion) {
+    return { version: 2, provider, choice: "clarify", purpose: check.selected, need: "clarify",
+      completion: check.completion, conditions };
+  }
+  const selected = resolvePurpose(t, check.selected);
+  if (selected.need === "clarify") return conditionAsk(t, provider);
+  if (trace && selected.need === "direct" && check.selected === "read.value")
+    trace.finalOperation = check.applied.metric === "hour" ? "lookup" : check.applied.metric;
+  const choice = selected.need === "direct" ? selected.purpose === "read.series"
+    ? "chart" : decision.parse(selected.candidate.view) : "analysis";
+  return { version: 2, provider, choice, purpose: selected.purpose, need: selected.need, conditions };
+}
+
+// The extraction model has already chosen the user's purpose and evidence.
+// Only locally validated choices and the deterministic tool remain.
+export function localConditionReply(t: Turn): Reply {
+  if (!t.conditions) throw Error("Missing condition extraction");
+  const finish = (reply: Reply): Reply => {
+    if (reply.completion) return reply;
+    const selected = resolvePurpose(t, reply.purpose!);
+    return reconcile(selected, reply.choice) === "analysis"
+      ? { ...reply, agent: "fixed", tool: expectedTool(selected) } : reply;
+  };
+  if (missingCondition(t)) return finish(conditionAsk(t, "decisions"));
+  const check = inspectConditions(t, parseConditionAnswers(t, fixedConditionAnswers(t, 1)), 0);
+  if (check.incomplete) return finish(conditionAsk(t, "decisions", "op_time"));
+  return finish(conditionReply(t, "decisions", check));
 }

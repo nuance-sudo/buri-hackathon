@@ -259,7 +259,7 @@ export function ConversationPanel({
         fishingSince = performance.now();
         setBusy({ phase, fishingSince });
       }
-      let resolved = await resolveTurn({ auth, text,
+      let resolved = await resolveTurn({ auth, text, reroute: route,
         analysisData: import.meta.env.VITE_STRANDS_ANALYSIS === "fixed" ? data : undefined, base: committed, log, req, phase, signal });
       signal.throwIfAborted();
       if (resolved.action) {

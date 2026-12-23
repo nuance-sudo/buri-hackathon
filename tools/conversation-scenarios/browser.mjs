@@ -10,9 +10,10 @@ export const launch = () => chromium.launch({
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 
-export async function open(context, scenario, events) {
+export async function open(context, scenario, events, comparison) {
   const page = await context.newPage();
-  page.setDefaultTimeout(20000);
+  page.setDefaultTimeout(comparison ? 90000 : 20000);
+  if (comparison?.arm === "B") await page.addInitScript(() => { globalThis.__spanTrial = true; });
   await page.clock.setFixedTime(new Date("2026-06-13T12:00:00+09:00"));
   page.on("pageerror", error => events.push({ error: error.message }));
   // The fixture handles all data and blocks other origins. No listening socket.
@@ -21,33 +22,52 @@ export async function open(context, scenario, events) {
     const request = route.request();
     const { pathname } = new URL(request.url());
     if (pathname === "/" || /^\/assets\/[\w.-]+$/.test(pathname))
-      return route.fulfill({ path: resolve("apps/web/dist", pathname === "/" ? "index.html" : pathname.slice(1)) });
+      return route.fulfill({ path: resolve(comparison ? ".artifacts/extraction-web" : "apps/web/dist", pathname === "/" ? "index.html" : pathname.slice(1)) });
     if (pathname !== "/conversation") return route.abort();
     try {
       const t = turn.parse(request.postDataJSON());
       const { sample, ...input } = t;
       const event = { input, delegated: [] };
+      if (comparison) Object.assign(event, { arm: comparison.arm, path: "conversation" });
       events.push(event);
-      const json = await routeTurn(t, AbortSignal.timeout(5000), undefined, {
+      const started = performance.now();
+      const json = comparison ? await comparison.trial.route(t, event, comparison.arm) : await routeTurn(t, AbortSignal.timeout(5000), undefined, {
         analysis: "fixed", trace: trace => event.trace = trace,
         onAnalysis: value => event.delegated.push(value),
       });
+      event.elapsedMs = performance.now() - started;
       event.reply = json;
       await route.fulfill({ json });
     } catch (error) {
-      events.push({ error: error.message });
+      events.push({ error: error.message, budget: /budget/i.test(error.message) });
       await route.fulfill({ status: 500, json: {} });
     }
   }
   page.on("request", request => {
     const { pathname, search } = new URL(request.url());
-    if (request.resourceType() === "fetch" && pathname !== "/conversation" && !pathname.startsWith("/assets/"))
+    if (request.resourceType() === "fetch" && pathname !== "/conversation" && pathname !== "/extraction" && !pathname.startsWith("/assets/"))
       events.push({ fetch: pathname + search });
   });
   await loadConversation(page, origin, {
     fullDay: true, passthrough, siteNames: scenario.siteNames, forecastValue: scenario.forecastValue,
     adjustCount: scenario.adjustCount ?? (row => scenario.weekly && row.locationId === "20" && row.hourJst === 13
       ? { ...row, passingCount: row.observedDateJst === "2026-06-13" ? 298 : 253 } : row),
+  });
+  if (comparison?.arm === "B") await page.route(origin + "/extraction", async route => {
+    const request = route.request();
+    if (request.method() !== "POST") return route.abort();
+    const input = request.postDataJSON();
+    const event = { input: { ...input, phase: "submit" }, delegated: [], arm: "B", path: "extraction" };
+    events.push(event);
+    const started = performance.now();
+    try {
+      const json = await comparison.trial.extract(input, event);
+      event.reply = json;
+      await route.fulfill({ json });
+    } catch (error) {
+      events.push({ error: error.message, budget: /budget/i.test(error.message) });
+      await route.fulfill({ status: 500, json: {} });
+    } finally { event.elapsedMs = performance.now() - started; }
   });
   await page.getByRole("button", { name: "まちの動き", exact: true }).click();
   await field(page).waitFor();
@@ -160,9 +180,11 @@ export async function nextBase(page) {
     if (!await open.isVisible()) return null;
     await open.click();
   }
-  const submitted = page.waitForRequest(request => request.url().endsWith("/conversation") &&
-    request.postDataJSON()?.phase === "submit", { timeout: 8000 }).catch(() => null);
+  const submitted = page.waitForRequest(request => request.method() === "POST" &&
+    (request.url().endsWith("/extraction") ||
+      (request.url().endsWith("/conversation") && request.postDataJSON()?.phase === "submit")), { timeout: 8000 }).catch(() => null);
   await page.route("**/conversation", route => route.abort());
+  await page.route("**/extraction", route => route.abort());
   await field(page).fill("14時のグラフを見せて");
   await field(page).press("Enter");
   return (await submitted)?.postDataJSON().base ?? null;

@@ -10,6 +10,8 @@ import type { Decision, Purpose, Turn } from "./contract.js";
 import { CallLimit, type Models } from "./router.js";
 import { decisionAnswers, choices } from "./review.js";
 import { conditionQuestions, domains, InvalidConditionAnswer, parseConditionAnswers } from "./condition-decision.js";
+import { InvalidDirectAnswer } from "./direct/direct-spans.mjs";
+import { decisionBody } from "./direct/request-size.mjs";
 
 const labels: Record<Decision, string> = {
   find: "観測地点を探す", compare: "同じ時間帯の地点比較、またはareaIdsで指定されたエリアごとの通過数合計",
@@ -34,16 +36,20 @@ const purposes: Record<Purpose, string> = {
 const contextRule = "history は古い順の参考情報。今回の text で指定・解除された条件だけを上書きし、" +
   "省略された条件は最新の確定状態 base を優先する。履歴から上書き前の条件を復活させない。";
 
+export function purposeQuestion() {
+  return {
+    type: "choice", name: "purpose",
+    instructions: "富山市の通行量地図。最後の text で求める結果を選ぶ。表示形式とは分ける。" + contextRule,
+    choices: Object.entries(purposes).map(([value, description]) => ({ value, description })),
+  };
+}
+
 export function decisionRequest(t: Turn) {
   const { text, history, base } = t;
   return {
     model: "gpt-6-luna",
     input: JSON.stringify({ history, base, text }),
-    questions: [t.version === 2 ? {
-      type: "choice", name: "purpose",
-      instructions: "富山市の通行量地図。最後の text で求める結果を選ぶ。表示形式とは分ける。" + contextRule,
-      choices: Object.entries(purposes).map(([value, description]) => ({ value, description })),
-    } : {
+    questions: [t.version === 2 ? purposeQuestion() : {
       type: "choice", name: "view",
       instructions: "富山市の通行量地図。履歴と確定条件を踏まえ、最後の text に最適な表示を選ぶ。入力中は途中までの意図を使う。",
       choices: Object.entries(labels).map(([value, description]) => ({ value, description })),
@@ -258,23 +264,61 @@ export async function liveModels(profile: string, arn: string, modelId: string,
   return limitCalls(await createModels(config, arn, modelId, undefined, limits?.preflight), limits?.decisionLimit, limits?.agentLimit);
 }
 
+type ModelConfig = { region: string; maxAttempts: number; ignoreConfiguredEndpointUrls: boolean;
+  credentials?: ReturnType<typeof fromIni> };
+
+async function readDecisionKey(config: ModelConfig, arn: string, signal?: AbortSignal) {
+  const secret = await new SecretsManagerClient(config).send(new GetSecretValueCommand({ SecretId: arn }), { abortSignal: signal });
+  const raw = secret.SecretString?.trim() ?? "";
+  const key = raw.startsWith("{") ? JSON.parse(raw).OPENAI_API_KEY : raw;
+  if (typeof key !== "string" || !/^[!-~]+$/.test(key)) throw new Error("Invalid key format");
+  return key;
+}
+
+// Direct selection uses only the Decisions API, with the same request body as
+// the evaluation. A reservation is made before each attempted provider call.
+export function createDirectDecider(config: ModelConfig, arn: string, signal: AbortSignal,
+  reserve: () => Promise<void>, checkWindow: () => void) {
+  let key: string | undefined;
+  let attempts = 0;
+  return async (input: unknown, questions: ReturnType<typeof purposeQuestion>[]) => {
+    signal.throwIfAborted();
+    if (attempts >= 2) throw new CallLimit("Decision limit");
+    attempts++;
+    await reserve();
+    key ??= await readDecisionKey(config, arn, signal);
+    checkWindow();
+    const res = await fetch("https://api.openai.com/v1/decisions", {
+      method: "POST", redirect: "error", signal,
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+      body: decisionBody(input, questions),
+    });
+    if (!res.ok) throw Error("Decision HTTP " + res.status);
+    let raw: unknown;
+    try { raw = await res.json(); } catch (error) {
+      signal.throwIfAborted();
+      if (error instanceof SyntaxError) throw new InvalidDirectAnswer("Invalid decision");
+      throw error;
+    }
+    const responses = (raw as { answers?: { type: string; name: string; choice: unknown; confidence?: unknown }[] })?.answers;
+    if (!Array.isArray(responses) || responses.length !== questions.length ||
+        responses.some(a => a?.type !== "choice" || typeof a.name !== "string") ||
+        new Set(responses.map(a => a.name)).size !== questions.length)
+      throw new InvalidDirectAnswer("Invalid decision");
+    return Object.fromEntries(responses.map(a => [a.name, { choice: a.choice, confidence: a.confidence }]));
+  };
+}
+
 export async function createModels(
-  config: { region: string; maxAttempts: number; ignoreConfiguredEndpointUrls: boolean; credentials?: ReturnType<typeof fromIni> },
+  config: ModelConfig,
   arn: string, modelId: string, signal?: AbortSignal, preflight = false,
 ): Promise<Models> {
   // A clarification can go directly to Bedrock without accessing the Decisions secret.
-  async function readKey(signal?: AbortSignal) {
-    const secret = await new SecretsManagerClient(config).send(new GetSecretValueCommand({ SecretId: arn }), { abortSignal: signal });
-    const raw = secret.SecretString?.trim() ?? "";
-    const key = raw.startsWith("{") ? JSON.parse(raw).OPENAI_API_KEY : raw;
-    if (typeof key !== "string" || !/^[!-~]+$/.test(key)) throw new Error("Invalid key format");
-    return key;
-  }
-  let cachedKey = preflight ? await readKey(AbortSignal.timeout(10000)) : undefined;
+  let cachedKey = preflight ? await readDecisionKey(config, arn, AbortSignal.timeout(10000)) : undefined;
   const runtime = new BedrockRuntimeClient(config);
   return {
     async decide(t, requestSignal) {
-      const key = cachedKey ??= await readKey(signal ?? requestSignal);
+      const key = cachedKey ??= await readDecisionKey(config, arn, signal ?? requestSignal);
       const res = await fetch("https://api.openai.com/v1/decisions", {
         method: "POST", redirect: "error", signal: requestSignal,
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },

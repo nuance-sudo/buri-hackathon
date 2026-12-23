@@ -2,6 +2,16 @@
 
 [Issue #125](https://github.com/nuance-sudo/buri-hackathon/issues/125) の会話 API v2 は、自由文で知りたいことと、画面に出す部品を分ける。前週との比較後の「何％増えた？」は実績の増減率を求める。「通過数の5％は何件相当？」は利用者が指定した割合を掛ける。同じ％表記でも、引き継ぐ条件と計算が違う。
 
+## 公開版で原文の語句を選ぶ経路
+
+[#152](https://github.com/nuance-sudo/buri-hackathon/issues/152) の B を使う。公開画面のビルドで `VITE_PUBLIC_SITE=true` と `VITE_DIRECT_SPANS=true` を指定する。追加の URL パラメーターは不要。日付だけの確定操作は端末で処理する。通常日は入力中の質問を送らない。イベント当日の入力候補と旧画面は従来経路を使う。
+
+1. [画面](../apps/web/src/conversation/decision.ts)は送信確定時に認証済みの会話 API（当日ゲストは当日用 API）に1回だけ送信する。`directSpans: true`、`phase: "submit"`、原文、確定条件、直近最大3問、必要なら補足元の質問を渡す。本文は16 KiB以内。観測値、正解、表示候補や任意の設問は受け付けない。
+2. [API](../src/conversation/direct-request.ts) は同梱の kuromoji 辞書で原文位置付きの語句を作る。[直接選択](../src/conversation/direct/direct-spans.mjs)は目的と8項目の語句を OpenAI Decisions に問い、選ばれた項目だけ操作・意味を問う。全項目省略なら1回で終了する。1設問255択、1送信128 KiBの上限超過、候補外の回答や必須項目の不明は確認に戻す。確信度による再判定、Bedrock による補完・分析、失敗時の再試行は行わない。
+3. [画面で検査](../apps/web/src/conversation/span-trial.ts)してから、同じ条件と集計操作を端末で確定する。「南口のロータリー」の「南口」だけを選ぶなど、原文の長い別名が異なる地点を示す場合や、別地点の明示を見落とした場合は地図を維持して確認する。電停や天気など対象が8項目に含まれない場合は原文の対象を残し、条件が合わなければ確認に戻す。
+
+[利用枠](adr/0009-public-access.md)は通常日が1人30送信、全体が Decisions 1,000回。1回目に個人と全体を同時に確保し、2回目は全体だけを確保する。当日は各回とも全体枠のみ。モデル呼び出し前に候補数超過等で止めた場合は予約しない。
+
 ## 操作と候補を選ぶ経路
 
 [#149](https://github.com/nuance-sudo/buri-hackathon/issues/149) の試験用。会話 API v2 は送信時に任意の `conditions` を受け取る。画面のビルド時に `VITE_CONVERSATION_CONDITIONS=true` とした場合に限り、この項目を付ける。既定は無効。地名・日付・時間帯の読み取りと保留中の条件の扱いは両経路で共通に改善した。

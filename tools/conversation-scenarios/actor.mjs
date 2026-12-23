@@ -14,9 +14,10 @@ export function observation(role, goal, { text, controls }, remaining, feedback)
     ...(feedback === undefined ? {} : { feedback }) };
 }
 
-export function liveActor() {
+export function liveActor(approvedProfile) {
   const env = { PATH: process.env.PATH, PYTHONUTF8: "1", AWS_EC2_METADATA_DISABLED: "true" };
-  if (process.env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI) {
+  if (approvedProfile) env.AWS_PROFILE = approvedProfile;
+  else if (process.env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI) {
     env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI = process.env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI;
     env.AWS_CONFIG_FILE = env.AWS_SHARED_CREDENTIALS_FILE = "/dev/null";
   }

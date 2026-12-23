@@ -141,6 +141,8 @@ node tools/loop/conversation-smoke.mjs
 
 [公開版の配備手順](aws-preview.md#一般公開版の準備)に従う。通常日の質問は Cognito のアクセストークン付きで `POST /conversation` に送る。2027 年 1 月 9 日（日本時間）は `POST /event/conversation` でゲスト利用できる。[利用期間と上限](adr/0009-public-access.md)を参照。
 
+公開画面は[原文の語句を直接選ぶ方式](conversation-routing.md#公開版で原文の語句を選ぶ経路)を使う。質問、直近最大3問、確定した地図条件、必要なら補足元の質問と語句候補を OpenAI Decisions に送る。自由入力に個人情報や実測値を含めない。1送信で最大2回判定し、再判定は行わない。
+
 <details>
 <summary>撤収済みのチーム版の試験と配備手順</summary>
 

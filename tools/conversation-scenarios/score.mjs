@@ -79,13 +79,15 @@ export function fixedScore(expected, before, after, events, cancelled) {
   const delegated = events.flatMap(e => e.delegated ?? []);
   const unavailable = after.meta === "集計対象外" ||
     (after.meta === "確認" && /通過数から.+求められません/.test(after.text));
-  const purpose = unavailable ? "unavailable" : submit?.reply?.purpose ??
+  const initialPurpose = submit?.reply?.purpose;
+  const purpose = unavailable ? "unavailable" :
+    expected.keepMap && after.meta === "確認" ? "clarify" : initialPurpose ??
     (!submit && after.mode === "component" && after.map.forecast ? "read.value" : undefined);
   const state = expected.state;
-  const unchanged = expected.cancel || expected.intent === "unavailable";
+  const unchanged = expected.keepMap || expected.cancel || expected.intent === "unavailable";
   return {
     skill: expected.skill ?? expected.intent, readings: expected.readings,
-    text: expected.text, expectedIntent: expected.intent, purpose, state,
+    text: expected.text, expectedIntent: expected.intent, purpose, initialPurpose, state,
     intent: purpose === expected.intent,
     display: (!expected.display || expected.display.test(after.text)) &&
       (!expected.readings?.length || (describes(after.text, state) && hasReadings(after.text, expected.readings))) &&
@@ -102,7 +104,7 @@ export function fixedScore(expected, before, after, events, cancelled) {
 
 const rate = (rows, test) => ({ count: rows.filter(test).length, total: rows.length });
 export function summarize(rows) {
-  const valid = rows.filter(r => r.status !== "environment");
+  const valid = rows.filter(r => r.status !== "environment" && r.status !== "budget");
   const fixed = valid.filter(r => r.type === "fixed").flatMap(r => r.scores);
   const free = valid.filter(r => r.type === "free");
   const ops = free.flatMap(r => r.steps.filter(s => s.operation));
