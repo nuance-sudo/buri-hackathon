@@ -10,7 +10,7 @@ export const launch = () => chromium.launch({
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 
-export async function open(context, weekly, events) {
+export async function open(context, scenario, events) {
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   await page.clock.setFixedTime(new Date("2026-06-13T12:00:00+09:00"));
@@ -45,9 +45,9 @@ export async function open(context, weekly, events) {
       events.push({ fetch: pathname + search });
   });
   await loadConversation(page, origin, {
-    fullDay: true, passthrough,
-    adjustCount: row => weekly && row.locationId === "20" && row.hourJst === 13
-      ? { ...row, passingCount: row.observedDateJst === "2026-06-13" ? 298 : 253 } : row,
+    fullDay: true, passthrough, siteNames: scenario.siteNames, forecastValue: scenario.forecastValue,
+    adjustCount: scenario.adjustCount ?? (row => scenario.weekly && row.locationId === "20" && row.hourJst === 13
+      ? { ...row, passingCount: row.observedDateJst === "2026-06-13" ? 298 : 253 } : row),
   });
   await page.getByRole("button", { name: "まちの動き", exact: true }).click();
   await field(page).waitFor();
@@ -74,6 +74,7 @@ export async function observe(page) {
     const visible = last?.checkVisibility({ visibilityProperty: true });
     const answer = visible ? last.querySelector(".msg-answer") : null;
     const map = {
+      forecast: document.querySelector('[aria-label="データの種類"]')?.value === "forecast",
       date: document.querySelector('[aria-label="表示日"]')?.value,
       hour: document.querySelector(".simple-time input")?.value,
       pins: [...document.querySelectorAll("[data-location][data-lp]")].map(pin =>
@@ -123,7 +124,9 @@ export async function perform(page, input, controls) {
     return { ok: true };
   }
   const control = controls.find(c => c.id === input.id);
-  if (!control || control.kind !== input.action) return { ok: false };
+  if (!control) return { ok: false, feedback: "指定された操作対象は現在の画面にありません。" };
+  if (control.kind !== input.action)
+    return { ok: false, feedback: "操作できませんでした。「" + control.label + "」の種類は " + control.kind + " です。" };
   const target = page.locator('[data-actor-id="' + control.id + '"]');
   if (!await target.isVisible() || !await target.isEnabled()) return { ok: false };
   const card = await target.evaluate(el => !!el.closest(".msg-answer [data-kind], .msg-answer .series-display, .msg-answer .compare-controls"));
@@ -139,7 +142,7 @@ export async function perform(page, input, controls) {
       await target.fill(input.value, { timeout: 3000 });
     }
     if (input.action === "select") {
-      if (!control.options.includes(input.value)) return { ok: false, card };
+      if (!control.options.includes(input.value)) return { ok: false, card, feedback: "指定された値は現在の選択肢にありません。" };
       await target.selectOption({ label: input.value }, { timeout: 3000 });
     }
     return { ok: true, card };

@@ -140,37 +140,50 @@ npm run conversation:eval -- --analysis --split holdout
 
 C の失敗は両方とも回答時に前週比較の表示が外れたもの。Harness 経路では説明の後も比較を維持した。この差は画面側の条件引き継ぎによる。実モデルの成功率、費用、期限内に完了するかは未測定。
 
-## 会話地図で試食数と下見先を決める
+## 会話地図で目的を達成できるか
 
-[#153](https://github.com/nuance-sudo/buri-hackathon/issues/153) では、固定発話でアプリの振り分けを測り、自由操作で利用者役が画面から判断できたかを測る。両者の結果を別々に読む。[シナリオ](../tools/conversation-scenarios/cases.mjs) は独立した合成例で、調整用50問と最終100問は読み込まない。公開版には接続しない。
+[#153](https://github.com/nuance-sudo/buri-hackathon/issues/153) では、固定発話で条件の解釈や振り分けを、自由操作で利用者役が画面から判断できたかを測る。通常の単体・E2E テスト、調整用50問と最終100問による評価は従来どおり別に実行する。この実行系は両評価セットを読み込まず、公開版にも接続しない。
+
+| シナリオ | 固定発話 | 自由操作 |
+| --- | --- | --- |
+| [生成例](../tools/conversation-scenarios/generated.mjs) `generated` | 10場面27問。条件の指定、引き継ぎ、追加・解除、訂正、複数地点、曖昧な質問と確認後の応答、比較基準、理由、実測から予測への切替、回答できない依頼など | 8目的。単一地点の値、グラフでの時刻変更、地点比較、時間帯の合計、途中での条件変更、最多時刻、予測値、割合からの必要枚数 |
+| [回帰例](../tools/conversation-scenarios/cases.mjs) `regression` | 8場面14問。「10%なら？」の文脈3通り、売上と再質問、下見時刻の変更など | 2目的。試食数の再計算、下見先の決定後の予定変更 |
+
+生成例は `--seed`（0〜4294967295、既定153）で合成の通過数と地点・日付・時刻・年代などの条件を再現する。8地点、7日分、5〜23時台の表から、アプリの集計処理を使わずに期待値を計算する。同じシードで目的を絞っても条件は変わらない。発話と目的はテンプレートで、シードを替えても新しい言い回しが増えるわけではない。
 
 ### ローカルで再現する
 
 初回は [Stage 1 の準備](loop-harness.md) と同じく `make setup` を実行する。以下のコマンドは Web とルーターをビルドし、Chromium の通信を合成データとローカルの固定応答に限定する。外部モデルの利用はない。
 
 ```sh
-npm run conversation:scenarios
-npm run conversation:scenarios -- --suite fixed
-npm test -- tests/conversation-scenarios.test.ts tests/conversation-harness.test.ts
+npm run conversation:scenarios -- --trials 1
+npm run conversation:scenarios -- --family generated --suite fixed --seed 42
+npm run conversation:scenarios -- --family generated --purpose compare --trials 1
+npm run conversation:scenarios -- --family regression --suite free --trials 2
+npm test -- tests/conversation-{scenarios,generated,metrics,styles,harness}.test.ts
 ```
 
-- 固定発話は8場面14問を各1回実行する。「10%なら？」の文脈3通り、ピーク表示、売上とその再質問、下見時刻の変更、グラフからの計算、前週比較からの理由説明を含む。入力中・取消後の地図、グラフで選んだ時刻、次の送信条件も調べる。
-- 自由操作の実行系は既定で模擬操作を使う。試食数のカード変更と再質問、下見先の決定後に予定変更を伝える2段階の操作を再生する。模擬操作の成功率から利用者の見つけやすさは判断できない。
-- 試行ごとに新しいブラウザーコンテキストを使う。固定時刻は2026年6月13日正午（日本時間）。`--width 1280` で画面幅、`--trials 3` で自由操作の各場面の試行数、`--limit 15` で終了宣言を含む1試行の上限を指定する。高さは800px。
+- `--family all` で生成例と回帰例を、`--suite all` で固定発話と自由操作を実行する（ともに既定）。固定発話は各1回。自由操作は既定で台本を再生する。台本の成功率から利用者の見つけやすさは判断できない。
+- 生成例の自由操作は `--purpose` で `lookup`、`chart`、`compare`、`total`、`revise`、`peak`、`forecast`、`estimate` のいずれかに絞れる。固定発話だけの目的に `clarify`、`trend`、`limits` がある。
+- 試行ごとに新しいブラウザーコンテキストを使う。固定時刻は2026年6月13日正午（日本時間）。既定値は画面幅 `--width 1280`、高さ800px、自由操作の各目的の試行数 `--trials 3`、終了宣言を含む1試行の上限 `--limit 15`。
 
 ### 利用者役だけを実モデルで動かす
 
-**Bedrock の料金が発生する。** 送信範囲と回数を確認してから実行する。東京の Nova 2 Lite（`jp.amazon.nova-2-lite-v1:0`）に、日本語の利用者設定、現在の目的、合成画面の表示と選択肢、残り回数を渡す。利用者役の履歴は試行内で保持する。終了時に判断と理由を申告させる。正解や模擬操作の手順、地図の内部状態、採点結果、通信ログは渡さない。会話の条件抽出と分析は固定応答を維持する。
+**Bedrock の料金が発生する。** 送信範囲と回数を確認してから実行する。東京の Nova 2 Lite（`jp.amazon.nova-2-lite-v1:0`）に、日本語の利用者設定、現在の目的、合成画面の表示と選択肢、残り回数、操作ができなかった場合の案内を渡す。利用者役の履歴は試行内で保持する。終了時に判断と理由を申告させる。正解や模擬操作の手順、地図の内部状態、採点結果、通信ログは渡さない。会話の条件抽出と分析は固定応答を維持する。
 
 [ActorSimulator](https://strandsagents.com/docs/user-guide/evals-sdk/simulators/customize_user_simulation/) 用に Python の仮想環境を分ける。Python 3.13 で確認した。Studio のコンテナ認証を使い、コンテナ認証がない環境では Bedrock の呼び出しを許可したプロファイル名を `SCENARIO_PROFILE` に指定する。既定の AWS プロファイルへの自動切り替えは行わない。
 
 ```sh
 python3 -m venv .actor-venv
 .actor-venv/bin/python -m pip install -r tools/conversation-scenarios/requirements.txt
-npm run conversation:scenarios -- --suite free --actor live --trials 1 --limit 15
+npm run conversation:scenarios -- --family generated --suite free --purpose lookup --style conversation --actor live --trials 1 --limit 6
 ```
 
-この例は2場面を各1回。構造化出力の再試行を含めて1操作最大3リクエスト、全体で最大90リクエストとなる。利用者役の接続に失敗した場合は環境障害を記録して以降の試行を止める。既定の `make verify` や CI は実モデルを呼び出さない。
+この例は1目的を1回。構造化出力の再試行を含めて1操作最大3リクエスト、全体で最大18リクエストとなる。`--family regression` で従来の2目的に絞れる。両系列の全10目的を既定の3試行・15操作で実行すると最大1,350リクエストになる。
+
+`--style rotate` は生成例で会話中心（`conversation`）、画面操作中心（`ui`）、併用（`mixed`）、初心者（`beginner`）、探索（`explore`）を目的と試行番号で順に割り当てる。回帰例は併用。会話中心では最初に本人の言葉で質問するよう求め、質問前の操作や終了宣言を拒否する。他のスタイルは方針だけ伝える。同一目的で比較するにはスタイル名を指定するか、`--style all` で5種類をすべて実行する（試行数と上限料金の目安は5倍）。台本は `scripted` と記録し、スタイルは適用しない。
+
+利用者役の接続に失敗した場合は環境障害を記録して以降の試行を止める。既定の `make verify` や CI は実モデルを呼び出さない。
 
 ### 結果の読み方
 
@@ -183,7 +196,12 @@ npm run conversation:scenarios -- --suite free --actor live --trials 1 --limit 1
 | `fixed.wrongUpdate / unnecessaryClarification` | 条件不一致は検証した問、不要な確認は確認が不要な問が分母 |
 | `free.goal / card / ratioCard` | 達成は全試行、カード操作は操作可能なカードが出た試行、割合欄での再計算は試食数の試行が分母。質問だけの成功も達成に含める |
 | `free.operation / actions` | 実行できた操作数と試みた操作数、総操作数と試行数。終了・断念の宣言を除く。割合欄の操作では追加通信がないことも確認する |
+| `free.rejected` | スタイルの制約で拒否した回数と終了宣言を含む全ステップ数。拒否した操作は画面での実行成功率と分けて数える |
+| `byFamily / byPurpose / bySkill` | 系列別、目的別、固定発話で試した能力別の内訳。`all` は意図・条件・表示・委譲の全項目を満たした設問数と総設問数 |
+| `byStyle / paths` | 指定したスタイル別の達成、質問、画面操作、両方の利用、未確認経路。実際に成功した操作から質問のみ、画面操作のみ、併用、どちらもなしに分類する |
 | `environment / actorUsage` | 環境障害数と実行した試行数、利用者役から応答を取得できた操作のリクエスト数と入出力トークン数。請求額は含まない |
+
+次の送信を観測できない場合は `next: null` とし、固定発話では `uncheckedNext` に数える。画面の条件は採点し、未観測の送信は誤更新に含めない。生成例の単一時刻で画面操作後に地図だけから値を確認した場合は `mapOnly` を記録する。
 
 `uncheckedCard` と `uncheckedSubmit` は未確認の経路を示す。断念、上限到達、アプリエラーは未達に含め、環境障害は分母から外す。実行系の障害、アプリエラー、模擬操作の未達で終了コードを非ゼロにする。固定発話の誤答と実モデルの目的未達は測定結果に記録するため、終了コードだけで合否を判断しない。
 

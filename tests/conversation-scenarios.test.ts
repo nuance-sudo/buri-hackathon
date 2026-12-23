@@ -1,10 +1,10 @@
 import { expect, it } from "vitest";
 // @ts-expect-error The scenario runner uses native Node modules.
-import { fixedScore, judge, matches, summarize } from "../tools/conversation-scenarios/score.mjs";
+import { fixedScore, matches, summarize } from "../tools/conversation-scenarios/score.mjs";
 // @ts-expect-error No browser, Python process or provider is needed to test the projection.
 import { observation } from "../tools/conversation-scenarios/actor.mjs";
 // @ts-expect-error The independent scenario table is JavaScript.
-import { central, fixed, first, revised, tasks } from "../tools/conversation-scenarios/cases.mjs";
+import { central, fixed, first, judge, revised, tasks } from "../tools/conversation-scenarios/cases.mjs";
 
 const map = { date: central.date, hour: "13", pins: [["20", "A", "Synthetic 20 298"]] };
 const after = { map, text: "中央通り 298件 × 10% → 切り上げ 30個" };

@@ -1,8 +1,17 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 
-export function observation(role, goal, { text, controls }, remaining) {
-  return { role, goal, screen: { text, controls }, remaining };
+export const styles = {
+  conversation: "自分の言葉で質問しながら調べることを好む利用者です。最初は会話欄から自然な質問を送り、その後も会話を中心に必要な情報を集めます。",
+  ui: "画面を操作しながら調べることを好む利用者です。地図、カード、グラフを見て、目的に役立つ操作を優先します。必要に応じて質問もします。",
+  mixed: "自然言語での質問と画面操作を併用する利用者です。その時点の目的に合った使いやすい操作を自分で選びます。",
+  beginner: "このアプリを初めて使う利用者です。専門用語や機能について十分な知識がなく、普段の言葉で疑問を伝えます。案内や表示を読んで使い方を理解します。",
+  explore: "表示を見て新たな疑問を持ち、続けて調べることを好む利用者です。気づいた点を質問や画面操作で確かめ、目的が更新されたら調べ方も見直します。",
+};
+
+export function observation(role, goal, { text, controls }, remaining, feedback) {
+  return { role, goal, screen: { text, controls }, remaining,
+    ...(feedback === undefined ? {} : { feedback }) };
 }
 
 export function liveActor() {
