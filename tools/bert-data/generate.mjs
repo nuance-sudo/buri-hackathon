@@ -1,3 +1,4 @@
+import { expand } from "./expand.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -161,6 +162,7 @@ export function rows() {
   ]) {
     add(split, family, phrase, {age:ids}, intent, "age-active", null, mode);
   }
+  expand(add);
   return data;
 }
 
