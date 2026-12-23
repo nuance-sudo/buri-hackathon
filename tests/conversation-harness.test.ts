@@ -101,11 +101,10 @@ it("returns from comparison to a chart with the same place, date and age", async
   const log: unknown[] = [];
   const site = data.sites[19];
   let base = { ...point, view: "chart", places: [site], forecast: false };
-  const calls: string[] = [];
+  const onAnalysis = vi.fn<(input: Turn) => void>();
   app.setTransport(async (_url, init) => {
     const input = turn.parse(JSON.parse(String(init?.body)));
-    const result = await routeTurn(input, new AbortController().signal, undefined, { analysis: "fixed" });
-    if (result.analysis) calls.push(input.text);
+    const result = await routeTurn(input, new AbortController().signal, undefined, { analysis: "fixed", onAnalysis });
     return Response.json(result);
   });
   for (const text of ["前週と比較", "なぜ増えた？", "14時のグラフ"]) {
@@ -119,8 +118,36 @@ it("returns from comparison to a chart with the same place, date and age", async
     expect(base).toMatchObject({ places: [site], date: point.date, age: 3 });
     log.push({ query: text, result: base, answer: output, mode: resolved.mode });
   }
-  expect(calls).toEqual(["なぜ増えた？"]);
+  expect(onAnalysis).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    phase: "submit", text: "なぜ増えた？", purpose: "explain.result", need: "explain",
+    candidate: expect.objectContaining({ places: ["20"], date: point.date, age: 3, hour: 12 }),
+  }));
   expect(base).toMatchObject({ view: "chart", hour: 14 });
+});
+
+it("counts delegated analysis separately from provider calls for ordinary arithmetic", async () => {
+  const onAnalysis = vi.fn<(input: Turn) => void>();
+  const trace = vi.fn();
+  const ask = (input: Turn, models?: Parameters<typeof routeTurn>[2]) =>
+    routeTurn(input, AbortSignal.timeout(3000), models, { analysis: "fixed", onAnalysis, trace });
+  const share = turn.parse({
+    phase: "submit", base: point, candidate: point, history: [], need: "share",
+    text: "試食を通過数の5％分用意するなら？", ratio: 5,
+  });
+  const models = {
+    decide: vi.fn(async () => ({ view: "analysis", time: "inherit", aggregation: "unspecified" })),
+    analyze: vi.fn(async () => ({ name: "comparePlaces", operation: "share" })),
+  };
+  expect(await ask(share, models)).toMatchObject({ tool: { operation: "share" } });
+  expect(models.analyze).toHaveBeenCalledOnce();
+  expect(trace).toHaveBeenLastCalledWith(expect.objectContaining({ calls: { decide: 1, review: 0, analyze: 1 } }));
+  expect(onAnalysis).not.toHaveBeenCalled();
+
+  await ask({ ...why, phase: "preview" });
+  expect(onAnalysis).not.toHaveBeenCalled();
+  expect(await ask({ ...why, sample: data })).toMatchObject({ analysis: { version: data.version } });
+  expect(onAnalysis).toHaveBeenCalledExactlyOnceWith(why);
+  expect(trace).toHaveBeenLastCalledWith(expect.objectContaining({ calls: { decide: 0, review: 0, analyze: 2 } }));
 });
 
 it("rejects old snapshots and runs only the requested read-only tools per invocation", async () => {

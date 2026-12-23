@@ -2,12 +2,12 @@ const current = "2026-06-13",
   previous = "2026-06-06";
 const observed = ["2025-04-01", previous, current];
 
-export async function loadConversation(page, origin, { usual = false, fullDay = false, adjustCount } = {}) {
+export async function loadConversation(page, origin, { usual = false, fullDay = false, adjustCount, passthrough, siteNames, forecastValue } = {}) {
   // Synthetic coordinates, totals and classifications. No live data or external tiles.
   const sites = Array.from({ length: 27 }, (_, i) => ({
     locationType: "camera",
     locationId: String(i + 1).padStart(2, "0"),
-    displayName: "Synthetic " + (i + 1),
+    displayName: siteNames?.[String(i + 1).padStart(2, "0")] ?? "Synthetic " + (i + 1),
     latitude: 36.69 + i * 0.0004,
     longitude: 137.21 + (i % 4) * 0.001,
     areaId: i < 13 ? "1" : "2",
@@ -85,7 +85,7 @@ export async function loadConversation(page, origin, { usual = false, fullDay = 
       const days = [current, "2026-06-14"].map(day => ({
         day, primary: "chronos_small", publishedAs: "chronos_small",
         models: [{ id: "latest", label: "Synthetic forecast", issuedAt: "2026-06-12T17:00:00+09:00" }],
-        sites: sites.map(({ locationId }) => ({ locationId, predictions: { latest: Array(24).fill(233.86) } })),
+        sites: sites.map(({ locationId }) => ({ locationId, predictions: { latest: Array.from({ length: 24 }, (_, hour) => forecastValue?.(day, locationId, hour) ?? 233.86) } })),
       }));
       return { days };
     }
@@ -111,7 +111,7 @@ export async function loadConversation(page, origin, { usual = false, fullDay = 
     const { origin: host, pathname, searchParams } = new URL(route.request().url());
     if (host !== origin) return route.abort();
     if (pathname === "/" || pathname.startsWith("/assets/") ||
-        (pathname === "/conversation" && route.request().method() === "POST")) return route.continue();
+        (pathname === "/conversation" && route.request().method() === "POST")) return passthrough ? passthrough(route) : route.continue();
     return route.fulfill({
       json: responseFor(pathname, searchParams),
       headers: pathname === "/forecast" ? {} : { "x-snapshot-version": "test" },

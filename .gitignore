@@ -1,6 +1,7 @@
 .artifacts/
 .loop-state/
 .venv/
+.actor-venv/
 __pycache__/
 .pytest_cache/
 tools/loop/node_modules/

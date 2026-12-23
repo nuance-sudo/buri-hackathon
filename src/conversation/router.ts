@@ -22,6 +22,8 @@ export interface RouteOptions {
   threshold?: number;
   review?: boolean;
   trace?: (trace: Trace) => void;
+  // Local evaluation observer for the delegated turn, independent of model call counts.
+  onAnalysis?: (input: Turn) => void;
 }
 
 // A reservation failure is not a provider attempt. Timeouts and bad replies are.
@@ -199,6 +201,7 @@ export async function routeTurn(t: Turn, signal: AbortSignal, models?: Models, o
       const { runAnalysis } = await import("./harness.mjs");
       const reason = trace.reason;
       trace.reason = "invalidTool";
+      options.onAnalysis?.(t);
       const analysis = await runAnalysis(t, sample, signal, () => trace.calls.analyze++,
         options.analysis === "fixed" ? undefined : options.analysis, options.reserveAgentRun);
       trace.reason = reason;
