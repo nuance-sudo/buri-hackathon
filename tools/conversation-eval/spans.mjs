@@ -2,6 +2,10 @@ import kuromoji from "kuromoji";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
+import { fields, meaning, question, checked, answers } from "./span-questions.mjs";
+import { extractDirect } from "./direct-spans.mjs";
+export { checked } from "./span-questions.mjs";
+
 const dictPath = join(dirname(createRequire(import.meta.url).resolve("kuromoji/package.json")), "dict");
 let tokenizer;
 export function dictionary() {
@@ -55,26 +59,6 @@ export async function candidates(text) {
   return { sentences, words: [...words.values()] };
 }
 
-const fields = { place: "地点またはエリア", date: "日付", time: "時刻・時間帯", age: "年代・性別",
-  metric: "集計方法", baseline: "比較基準", ratio: "試算する割合", forecast: "予測・実測" };
-const meaning = { time: ["hour", "range", "pair"], metric: ["hour", "sum", "mean", "peak"],
-  baseline: ["week", "usual", "pair"], forecast: ["forecast", "observed"] };
-const question = (name, instructions, values) => ({ type: "choice", name, instructions,
-  choices: values.map(value => ({ value, description: value })) });
-const answers = raw => Object.fromEntries(Object.entries(raw).map(([key, v]) => [key, v.choice]));
-
-export function checked(questions, raw, review = false) {
-  if (!raw || Object.keys(raw).length !== questions.length) throw Error("Incomplete choices");
-  return Object.fromEntries(questions.map(q => {
-    const value = raw[q.name];
-    const choice = review ? value : value?.choice, confidence = value?.confidence ?? null;
-    if (!q.choices.some(c => c.value === choice) ||
-        !(confidence === null || (Number.isFinite(confidence) && confidence >= 0 && confidence <= 1)))
-      throw Error("Out of domain");
-    return [q.name, { choice, confidence }];
-  }));
-}
-
 // A deterministic test double. No label, map proposal or previous extraction is an input.
 function mock(text, words, pending) {
   const regex = {
@@ -118,13 +102,15 @@ function mock(text, words, pending) {
   return out;
 }
 
-export async function extract(input, event, { purpose, decide, review, threshold, decisionsOnly = false }) {
+export async function extract(input, event, { purpose, decide, review, threshold, decisionsOnly = false, directSpans = false }) {
+  if (directSpans && !decisionsOnly) throw Error("Direct spans require Decisions-only mode");
   const { text } = input;
   const { sentences, words } = await candidates(text);
   event.candidates = words.map(w => w.id);
   event.first = {};
-  if (!words.length) return { ask: true };
   const fixed = !decide && mock(text, words, input.pending);
+  if (directSpans) return extractDirect(input, event, { sentences, words, purpose, decide, fixed });
+  if (!words.length) return { ask: true };
   const selected = {};
   event.required = [];
   let reviewed = false;

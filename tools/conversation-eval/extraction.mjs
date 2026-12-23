@@ -12,6 +12,7 @@ import { decisionRequest, liveModels, parseReviewCall } from "../../dist/convers
 import { fixedConditionAnswers, inspectConditions, verifiedPatch } from "../../dist/conversation/condition-decision.js";
 import { routeTurn } from "../../dist/conversation/router.js";
 import { claimHoldout, ledger } from "./guard.mjs";
+import { decisionBody, directLimits } from "./request-size.mjs";
 import { dictionary, extract } from "./spans.mjs";
 
 const nova = "jp.amazon.nova-2-lite-v1:0";
@@ -34,7 +35,7 @@ async function providers(profile, arn, caps, reserve) {
       reserve("decide");
       const res = await fetch("https://api.openai.com/v1/decisions", { method: "POST", redirect: "error",
         signal: AbortSignal.timeout(15000), headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
-        body: JSON.stringify({ model: "gpt-6-luna", input: JSON.stringify(input), questions }) });
+        body: decisionBody(input, questions) });
       if (!res.ok) throw Error("Decision HTTP " + res.status);
       const { answers } = await res.json();
       if (!Array.isArray(answers) || answers.length !== questions.length || answers.some(a => a.type !== "choice"))
@@ -58,10 +59,11 @@ async function providers(profile, arn, caps, reserve) {
   };
 }
 
-export async function createTrial({ stage, live = false, freeze = false, lock, config, output, decisionsOnly = false,
+export async function createTrial({ stage, live = false, freeze = false, lock, config, output, decisionsOnly = false, directSpans = false,
   threshold = Number(process.env.EXTRACTION_THRESHOLD ?? (live || freeze ? NaN : .8)),
   review = process.env.EXTRACTION_REVIEW !== "off" }) {
   const env = process.env;
+  if (directSpans && !decisionsOnly) throw Error("Direct spans requires Decisions-only mode");
   if (decisionsOnly && stage !== "calibration") throw Error("Decisions-only trial requires calibration");
   if (decisionsOnly) review = false;
   if (!["on","off"].includes(env.EXTRACTION_REVIEW ?? "on")) throw Error("Invalid review option");
@@ -73,7 +75,7 @@ export async function createTrial({ stage, live = false, freeze = false, lock, c
   const actor = stage === "actor", ergo = stage === "ergo";
   const n = actor ? config.freeIds.length * config.trials * (config.limit + 3) :
     stage === "regression" ? config.fixedIds.length * 12 : config.ids.length;
-  const caps = { decide: n * (decisionsOnly ? 3 : 4), review: review ? n * 2 : 0, analyze: ergo ? n * 6 : 0,
+  const caps = { decide: n * (directSpans ? 2 : decisionsOnly ? 3 : 4), review: review ? n * 2 : 0, analyze: ergo ? n * 6 : 0,
     actor: actor ? config.freeIds.length * config.trials * config.limit * 6 : 0 };
   if (Object.values(caps).some(n => !Number.isSafeInteger(n) || n < 0)) throw Error("Invalid request cap");
   const prices = Object.fromEntries(Object.keys(caps).map(k => [k, caps[k] ? Number(env[k.toUpperCase() + "_MAX_JPY"]) : 0]));
@@ -87,7 +89,7 @@ export async function createTrial({ stage, live = false, freeze = false, lock, c
   for (const path of paths) code.update(path).update(readFileSync(path));
   const profile = env.CONVERSATION_PROFILE, arn = env.OPENAI_SECRET_ARN;
   const manifest = { version: "kanburi-ja-3", stage, config, threshold, review, code: code.digest("hex"),
-    ...(decisionsOnly && { decisionsOnly }),
+    ...(decisionsOnly && { decisionsOnly }), ...(directSpans && { directSpans, directLimits }),
     models: ["gpt-6-luna", ...(!decisionsOnly ? [nova] : []), ...(ergo ? ["global.amazon.ergo-1.0"] : [])], caps,
     ...(charged && { prices, limit, credentials: hashOf([profile, arn]) }) };
   const hash = hashOf(manifest);
@@ -111,13 +113,15 @@ export async function createTrial({ stage, live = false, freeze = false, lock, c
       ...(charged?.usage() ?? {}), ...(!charged && { calls: { resolve: 0, decide: 0, review: 0, actor: 0, analyze: 0 }, reservedJPY: 0, exhausted: false }) }),
     async extract(body, event) {
       const input = request.parse(body);
-      return extract(input, event, { purpose, threshold, decisionsOnly,
+      return extract(input, event, { purpose, threshold, decisionsOnly, directSpans,
         decide: provider?.decide ?? undefined,
         review: review && (provider?.review ?? ((_, qs) => {
           reserve("review");
           return Object.fromEntries(qs.map(q => [q.name, event.first[q.name].choice]));
         })) }).finally(() => {
-          if (!live) simulated.decide += 1 + Number(Object.keys(event.first ?? {}).some(k => k.startsWith("sentence_"))) +
+          if (live) return;
+          if (directSpans) simulated.decide += event.requests?.filter(q => !q.blocked).length ?? 0;
+          else simulated.decide += 1 + Number(Object.keys(event.first ?? {}).some(k => k.startsWith("sentence_"))) +
             Number(Object.keys(event.first ?? {}).some(k => k.startsWith("span_")));
         });
     },

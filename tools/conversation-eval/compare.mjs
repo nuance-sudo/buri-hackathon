@@ -1,5 +1,6 @@
 import { writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
+import { directScore } from "./direct-score.mjs";
 import { replay } from "./replay.mjs";
 import { createTrial } from "./extraction.mjs";
 import { turn } from "../../dist/conversation/contract.js";
@@ -17,6 +18,7 @@ function assess(row, result, dataset, arm) {
       gold["meaning_" + field] = field === "forecast" ? value === "true" ? "forecast" : "observed" :
         field === "time" ? value.startsWith("h") ? "hour" : value.split(":")[0] : value;
     }
+    if (!positions.length && result.requests) gold["span_" + field] = "none";
     if (!positions.length || arm !== "B") continue;
     const start = positions[0][0], end = positions.at(-1)[1];
     const id = "T" + start + "_" + end;
@@ -113,8 +115,19 @@ export async function compare(args, data, app, output) {
         const status = /^Decision HTTP (\d{3})$/.exec(error.message);
         r.failure = status ? "http" + status[1] : ["TimeoutError","AbortError","AccessDeniedException",
           "ThrottlingException","ValidationException"].includes(error.name) ? error.name : "invalidOrUnavailable";
+        if (args.directSpans) {
+          const blocked = event.requests?.at(-1)?.blocked;
+          if (blocked) r.failure = blocked;
+          else if (["Invalid decision", "Out of domain", "Incomplete choices"].includes(error.message) ||
+            error instanceof SyntaxError) r.failure = "invalidAnswer";
+        }
       }
       r.durationMs = performance.now() - start;
+      if (args.directSpans) {
+        r.requests = event.requests ?? [];
+        r.sentenceCount = event.sentenceCount;
+        r.invalidFields = event.invalidFields;
+      }
       r.firstFields = event.first;
       r.reviewed = event.reviewed;
       r.candidates = event.candidates;
@@ -163,6 +176,7 @@ export async function compare(args, data, app, output) {
     summary.goalAchieved = args.live && stage === "holdout" && summary.complete && !trial.usage().exhausted ?
       summary.initial.correct >= 91 : null;
     Object.assign(summary, diagnostics(results));
+    if (args.directSpans) summary.direct = directScore(rows, results, summary, !!args.live, data.spans);
     if (stage !== "calibration") delete summary.sweep;
     if (args.ergo) summary.skippedAnalysis = results.filter(r => r.reason === "skippedAnalysis").map(r => r.id);
     summaries[arm] = summary;

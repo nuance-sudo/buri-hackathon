@@ -83,11 +83,15 @@ function fixedAdapter(current, backend, t, arm, low, paired) {
 
 async function run(dir, output) {
   const { values: args } = parseArgs({ options: {
-    split: { type: "string", default: "calibration" }, live: { type: "boolean" },
+    split: { type: "string" }, live: { type: "boolean" },
     extraction: { type: "boolean" }, ergo: { type: "boolean" }, analysis: { type: "boolean" }, conditions: { type: "boolean" },
-    "decisions-only": { type: "boolean" },
+    "decisions-only": { type: "boolean" }, "direct-spans": { type: "boolean" },
     regression: { type: "boolean" }, threshold: { type: "string" }, freeze: { type: "boolean" }, lock: { type: "string" },
   } });
+  const directSpans = !!args["direct-spans"];
+  if (directSpans && (!args.extraction || !args["decisions-only"] || args.split !== "calibration"))
+    throw Error("Use --direct-spans with --extraction --decisions-only --split calibration");
+  args.split ??= "calibration";
   const { split, live = false, freeze = false, conditions: paired = false } = args;
   const decisionsOnly = !!args["decisions-only"];
   if (decisionsOnly && (!args.extraction || split !== "calibration" || args.ergo))
@@ -103,7 +107,7 @@ async function run(dir, output) {
     `);
     const app = await bundle(dir, "client-pair", client + 'export { applyAutomatic } from "./apps/web/src/conversation/automatic.ts";');
     const { compare } = await import("./compare.mjs");
-    return compare({ ...args, decisionsOnly }, dataset, app, output);
+    return compare({ ...args, decisionsOnly, directSpans }, dataset, app, output);
   }
   if (args.ergo) throw Error("Use --extraction --ergo");
   if (paired && (args.analysis || args.regression)) throw Error("Select only one evaluation mode");
