@@ -86,7 +86,9 @@
 
 通常のローカル起動では入力が止まってから220ミリ秒後に候補を取得する。公開版では通常日の入力中に AI 候補を取得しない。開催当日の候補は全体枠を消費する。入力中に分析は実行しない。送信時は再判定し、増減率、割合の試算、2時刻の差、1時間の出店候補、最少の地点など、カードだけで答えられない問いを分析に渡す。モデルの判断が定型表示でも、必須の比較軸を省略しない。
 
-分析には質問、[クリア後の質問履歴](conversation-routing.md#条件の引き継ぎ)、確定条件、解釈した比較条件を渡す。Bedrock の [Converse](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html) で読み取り操作を1つ要求する。条件が決まった計算は [Nova の toolChoice](https://docs.aws.amazon.com/nova/latest/userguide/tool-choice.html) でツール名を指定し、必要な操作を引数の説明に書く。自由な解説では複数の候補から選ばせる。どちらも戻り値のツール名と操作が要求と一致するかを検証する。複数呼び出し、未知の操作、条件に合わない引数、モデルの自由文を結果として採用しない。
+[国内の Strands 分析](adr/0008-aws-hackathon.md#公開版で国内の-nova-を使う条件)を有効にすると、実測の増減理由と1時間の出店・下見提案では、質問・直近最大3問・選択条件と、最大2地点の比較に必要な集計結果を国内の Nova 2 Lite に渡す。前週や普段との比較、時間帯別順位などを組み合わせる。裏付けのない要因は表示しない。
+
+従来の単一操作による分析には質問、[クリア後の質問履歴](conversation-routing.md#条件の引き継ぎ)、確定条件、解釈した比較条件を渡す。Bedrock の [Converse](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html) で読み取り操作を1つ要求する。条件が決まった計算は [Nova の toolChoice](https://docs.aws.amazon.com/nova/latest/userguide/tool-choice.html) でツール名を指定し、必要な操作を引数の説明に書く。自由な解説では複数の候補から選ばせる。どちらも戻り値のツール名と操作が要求と一致するかを検証する。複数呼び出し、未知の操作、条件に合わない引数、モデルの自由文を結果として採用しない。
 
 [共通ツール](../apps/web/src/conversation/read-tools.ts)は [#9 の API](api-contract.md) から同じ版で取得した地点・時別明細・電停への距離・発車予定を使う。地点比較、時系列、交通アクセスをブラウザで実行し、集計値から表と説明を組み立てる。通過数は来店人数を示さず、発車予定から乗降実績は分からない。任意の分析コードや一般的な調査依頼は実行しない。
 

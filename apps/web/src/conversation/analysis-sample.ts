@@ -6,9 +6,13 @@ import type { DemoData } from "./snapshot.js";
 
 // Use exactly the map's version-checked rows and attribute selection. No raw
 // camera records, coordinates or transit stop identifiers leave the browser.
-export async function projectAnalysis(data: DemoData, t: Turn, pl: Plan, signal: AbortSignal) {
+export async function projectAnalysis(data: DemoData, t: Turn, pl: Plan, signal: AbortSignal,
+  publicSite = false) {
   const kind = analysisKind(t);
-  if (!kind || !data.synthetic) return;
+  if (!kind) return;
+  if (publicSite) {
+    if (data.synthetic || !data.version || !/^toyama-[0-9a-f]{16}$/.test(data.version)) return;
+  } else if (!data.synthetic) return;
   const { exact } = readTools(data);
   const dates = comparisonDates(pl.date);
   const best = kind === "best";

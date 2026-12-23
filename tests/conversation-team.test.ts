@@ -1,3 +1,5 @@
+import { BedrockRuntimeClient, ConverseCommand } from "@aws-sdk/client-bedrock-runtime";
+import { HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { DynamoDBClient, TransactWriteItemsCommand, UpdateItemCommand } from "@aws-sdk/client-dynamodb";
@@ -365,4 +367,75 @@ it("shares 100 event runs across both routes independently of the 200 Bedrock ca
   expect(Object.fromEntries(counts)).toEqual({
     "event-table/decisions": 6, "event-table/agent": 100, "event-table/bedrock": 200,
   });
+});
+
+function enableNova() {
+  enablePublic();
+  vi.stubEnv("STRANDS_ANALYSIS", "nova").stubEnv("ANALYSIS_BUCKET", "public-bucket")
+    .stubEnv("MODEL_ID", "jp.amazon.nova-2-lite-v1:0");
+  vi.spyOn(Date, "now").mockReturnValue(EVENT_START_MS - 60_000);
+  return vi.spyOn(S3Client.prototype, "send").mockImplementation(async () => ({ Metadata: { sha256: "a".repeat(64) } }));
+}
+const liveQuestion = { ...synthetic, sample: { ...synthetic.sample!, version: "toyama-aaaaaaaaaaaaaaaa" } };
+const publicAsk = { ...member, body: JSON.stringify(liveQuestion) };
+
+it("requires public nova, matching sites and the current delivery version before inference", async () => {
+  const head = enableNova();
+  for (const body of [synthetic, { ...liveQuestion, phase: "preview" },
+    { ...liveQuestion, candidate: { ...base, places: ["09"] } }]) {
+    expect((await handler({ ...member, body: JSON.stringify(body) })).statusCode).toBe(400);
+  }
+  vi.stubEnv("MODEL_ID", "global.amazon.ergo-1.0");
+  expect((await handler(publicAsk)).statusCode).toBe(400);
+  expect(head).not.toHaveBeenCalled();
+  vi.stubEnv("MODEL_ID", "jp.amazon.nova-2-lite-v1:0");
+  for (const sha256 of ["b".repeat(64), "a".repeat(16), ""]) {
+    head.mockImplementationOnce(async () => ({ Metadata: { sha256 } }));
+    expect((await handler(publicAsk)).statusCode).toBe(409);
+  }
+  head.mockRejectedValueOnce(Error("Unavailable"));
+  expect((await handler(publicAsk)).statusCode).toBe(503);
+  expect(createModels).not.toHaveBeenCalled();
+  expect(DynamoDBClient.prototype.send).not.toHaveBeenCalled();
+});
+
+it("runs domestic Converse and charges once on normal and event days", async () => {
+  const head = enableNova();
+  const decision = vi.fn(async (_input: unknown) => ({
+    purpose: { choice: "explain.result", confidence: 0.99 },
+    time: { choice: "inherit", confidence: 0.99 },
+    aggregation: { choice: "unspecified", confidence: 0.99 },
+  }));
+  vi.mocked(createModels).mockResolvedValue({ decide: decision, analyze });
+  const converse = vi.spyOn(BedrockRuntimeClient.prototype, "send");
+  const db = vi.mocked(DynamoDBClient.prototype.send);
+  for (const actor of [member, guest]) {
+    if (actor === guest) vi.mocked(Date.now).mockReturnValue(EVENT_START_MS);
+    db.mockClear();
+    converse.mockClear();
+    const usage = { inputTokens: 80, outputTokens: 12, totalTokens: 92 };
+    converse.mockImplementationOnce(async () => ({ usage, stopReason: "tool_use", output: { message: {
+      role: "assistant", content: [{ toolUse: { toolUseId: "read1", name: "week", input: {} } }],
+    } } })).mockImplementationOnce(async () => ({ usage, stopReason: "end_turn", output: { message: {
+      role: "assistant", content: [{ text: "unknown" }],
+    } } }));
+    const result = await handler({ ...actor, body: publicAsk.body });
+    expect(result.statusCode).toBe(200);
+    expect(JSON.parse(result.body)).toMatchObject({ agent: "bedrock",
+      analysis: { version: liveQuestion.sample.version, reads: ["week"], focus: "unknown" } });
+    expect(head.mock.calls.at(-1)?.[0]).toBeInstanceOf(HeadObjectCommand);
+    expect(head.mock.calls.at(-1)?.[0].input).toEqual({ Bucket: "public-bucket", Key: "daily/preview.zip" });
+    expect(decision.mock.calls.at(-1)?.[0]).not.toHaveProperty("sample");
+    expect(analyze).not.toHaveBeenCalled();
+    expect(db).toHaveBeenCalledTimes(2);
+    expect(db.mock.calls[1][0]).toMatchObject({ input: {
+      TableName: actor === guest ? "event-table" : "daily-table",
+      ExpressionAttributeValues: { ":limit": { N: actor === guest ? "100" : "3" } },
+    } });
+    expect(converse).toHaveBeenCalledTimes(2);
+    for (const [cmd] of converse.mock.calls) {
+      expect(cmd).toBeInstanceOf(ConverseCommand);
+      expect(cmd.input).toMatchObject({ modelId: "jp.amazon.nova-2-lite-v1:0", inferenceConfig: { maxTokens: 512 } });
+    }
+  }
 });

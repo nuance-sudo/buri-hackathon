@@ -12,8 +12,13 @@ export function conversationWebStack(app: App, env: NodeJS.ProcessEnv,
   const { account, region, origin, client, pool, end, model, secret, publicEvent } = config;
   const table = env.TRIAL_TABLE;
   const analysis = env.STRANDS_ANALYSIS;
-  if (analysis !== undefined && (publicEvent || analysis !== "fixed"))
-    throw new Error("Strands is restricted to fixed private trials");
+  if (analysis !== undefined && analysis !== (publicEvent ? "nova" : "fixed"))
+    throw new Error("Strands is restricted to fixed private trials or nova public mode");
+  const analysisBucket = analysis === "nova" ? env.ANALYSIS_BUCKET : undefined;
+  if (analysis === "nova" && (!analysisBucket ||
+      !/^kanburipublic-snapshotbucket[a-f0-9]{8}-[a-z0-9]{12}$/.test(analysisBucket))) {
+    throw new Error("Use the existing KanburiPublic SnapshotBucketName for nova analysis");
+  }
   if (!publicEvent && (!table || !/^ToyamaPulseConversation-Trial[A-Z0-9]+-[A-Za-z0-9]+$/.test(table))) {
     throw new Error("Use the existing ToyamaPulseConversation CounterTable");
   }
@@ -43,11 +48,17 @@ export function conversationWebStack(app: App, env: NodeJS.ProcessEnv,
     environment: {
       WEB_ORIGIN: origin, CLIENT_ID: client, USER_POOL_ID: pool, TRIAL_TABLE: counters.tableName,
       ...(analysis && { STRANDS_ANALYSIS: analysis }),
+      ...(analysisBucket && { ANALYSIS_BUCKET: analysisBucket }),
       ...config.review, MODEL_ID: model, SECRET_ARN: secret,
       ...(eventCounters ? { PUBLIC_EVENT: "burikaigi2027", EVENT_TRIAL_TABLE: eventCounters.tableName } : { TRIAL_END_MS: end }),
     },
   });
   grantConversation(fn, counters.tableArn, config);
+  if (analysisBucket) {
+    fn.addToRolePolicy(new PolicyStatement({
+      actions: ["s3:GetObject"], resources: [`arn:aws:s3:::${analysisBucket}/daily/preview.zip`],
+    }));
+  }
   if (eventCounters) {
     fn.addToRolePolicy(new PolicyStatement({
       actions: ["dynamodb:ConditionCheckItem"], resources: [counters.tableArn],

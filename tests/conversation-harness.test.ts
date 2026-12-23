@@ -196,3 +196,20 @@ it("uses the selected stall's peak hour for optional comparisons, not the map cl
   }, true);
   expect(result.answer).toEqual(example.expected);
 });
+
+it("discards an unsupported Nova hypothesis but never skips the weekly comparison", async () => {
+  const run = (names: ("week" | "usual" | "surroundings")[], answer: string, sample = data) => {
+    let step = 0;
+    return runAnalysis(why, sample, AbortSignal.timeout(3000), () => {}, {
+      reserve: async () => {},
+      model: { getConfig: () => ({ modelId: "jp.amazon.nova-2-lite-v1:0" }),
+        stream: () => fixedStream(step++ === 0 ? names : [], answer) },
+    });
+  };
+  const all = ["week", "usual", "surroundings"] as const;
+  await expect(run([...all], "festival")).resolves.toMatchObject({ reads: all, focus: "unknown" });
+  await expect(run([...all], "rain")).resolves.toMatchObject({ focus: "unknown" });
+  await expect(run([...all], "festival", { ...data, festival: true })).resolves.toMatchObject({ focus: "festival" });
+  await expect(run(["usual"], "festival")).rejects.toThrow("Unsupported analysis");
+  await expect(run([...all], "made up")).rejects.toThrow();
+});

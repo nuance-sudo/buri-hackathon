@@ -95,3 +95,50 @@ test("the fixed Harness can only be enabled for a private trial", t => {
   assert.throws(() => conversationWebStack(new App(), { ...fixed, PUBLIC_EVENT: "burikaigi2027" }), /private trials/);
   assert.throws(() => conversationWebStack(new App(), { ...fixed, STRANDS_ANALYSIS: "live" }), /private trials/);
 });
+
+test("nova Harness is public opt-in and may read only the current public ZIP", t => {
+  const dir = mkdtempSync(join(tmpdir(), "conversation-nova-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "index.js"), "// fixture");
+  const bucket = "kanburipublic-snapshotbucket1234abcd-abc123def456";
+  const publicEnv = { ...env, PUBLIC_EVENT: "burikaigi2027", TRIAL_END_MS: undefined, TRIAL_TABLE: undefined };
+  const nova = { ...publicEnv, STRANDS_ANALYSIS: "nova", ANALYSIS_BUCKET: bucket };
+  assert.throws(() => conversationWebStack(new App(), { ...env, STRANDS_ANALYSIS: "nova", ANALYSIS_BUCKET: bucket }, dir),
+    /nova public mode/);
+  for (const invalid of [undefined, "", "private-bucket", bucket + "/daily/preview.zip", bucket + "*",
+    "kanburipublic-snapshotbucket1234ABCD-abc123def456"]) {
+    assert.throws(() => conversationWebStack(new App(), { ...nova, ANALYSIS_BUCKET: invalid }, dir),
+      /SnapshotBucketName/);
+  }
+
+  const baseline = Template.fromStack(conversationWebStack(new App(), publicEnv, dir)).toJSON();
+  const disabled = Template.fromStack(conversationWebStack(new App(), { ...publicEnv, ANALYSIS_BUCKET: bucket }, dir)).toJSON();
+  assert.deepEqual(disabled, baseline);
+  const enabled = Template.fromStack(conversationWebStack(new App(), nova, dir)).toJSON();
+  const resources = Object.values<any>(enabled.Resources);
+  const [revision] = resources.filter(resource => resource.Type === "AWS::Lambda::WebFunctionRevision");
+  const [copy] = resources.filter(resource => resource.Type === "Custom::S3ObjectCopy");
+  for (const config of [revision.Properties.ServiceConfig, copy.Properties.Configuration.ServiceConfig]) {
+    const vars = config.EnvironmentVariables;
+    assert.equal(vars.STRANDS_ANALYSIS, "nova");
+    assert.equal(vars.ANALYSIS_BUCKET, bucket);
+    delete vars.STRANDS_ANALYSIS;
+    delete vars.ANALYSIS_BUCKET;
+  }
+
+  // Removing the new grant and flags must reproduce the existing stack exactly.
+  // The domestic model, counters, endpoint and all other permissions are unchanged.
+  const policies = resources.filter(resource => resource.Type === "AWS::IAM::Policy");
+  const grants = [];
+  for (const policy of policies) {
+    const statements = policy.Properties.PolicyDocument.Statement;
+    grants.push(...statements.filter((statement: { Resource: unknown }) =>
+      statement.Resource === `arn:aws:s3:::${bucket}/daily/preview.zip`));
+    policy.Properties.PolicyDocument.Statement = statements.filter((statement: { Resource: unknown }) =>
+      statement.Resource !== `arn:aws:s3:::${bucket}/daily/preview.zip`);
+  }
+  assert.deepEqual(grants, [{
+    Action: "s3:GetObject", Effect: "Allow", Resource: `arn:aws:s3:::${bucket}/daily/preview.zip`,
+  }]);
+  assert.deepEqual(enabled, baseline);
+});

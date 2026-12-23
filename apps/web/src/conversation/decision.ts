@@ -55,7 +55,8 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
   text: string; base: Plan; log: Entry[]; req: Request; phase: Turn["phase"]; signal: AbortSignal;
   auth?: Auth; analysisData?: DemoData;
 }) {
-  const team = import.meta.env.VITE_TEAM_PREVIEW === "true" || import.meta.env.VITE_PUBLIC_SITE === "true";
+  const publicSite = import.meta.env.VITE_PUBLIC_SITE === "true";
+  const team = import.meta.env.VITE_TEAM_PREVIEW === "true" || publicSite;
   let url = apiUrl("conversation");
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (team) {
@@ -74,8 +75,11 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
   });
   input.purpose ??= purposeForTurn(input);
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(phase === "preview" ? 4500 : 16000)]);
-  if (analysisData && import.meta.env.VITE_PUBLIC_SITE !== "true") {
-    input.sample = await projectAnalysis(analysisData, input, req.task, deadline);
+  const analysisMode = import.meta.env.VITE_STRANDS_ANALYSIS;
+  // The evaluation CLI also provides synthetic fixture data explicitly.
+  const analysisEnabled = publicSite ? analysisMode === "nova" : analysisMode === "fixed" || analysisMode === undefined;
+  if (analysisData && analysisEnabled) {
+    input.sample = await projectAnalysis(analysisData, input, req.task, deadline, publicSite);
   }
   input.history = sessionHistory(log, input);
   // Both operands have already been resolved locally from the validated selection and history.
@@ -94,6 +98,8 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
   if (!result.ok) {
     if (team && result.status === 401) auth?.onUnauthorized();
     const error = new Error("Conversation unavailable");
+    if (result.status === 409 && input.sample && (await result.json().catch(() => null))?.code === "VERSION_CHANGED")
+      error.name = "SnapshotChanged";
     if (result.status === 429) {
       const body = await result.json().catch(() => null);
       if (body?.code === "AGENT_DAILY_LIMIT") error.name = "AgentDailyLimit";

@@ -4,7 +4,7 @@ import { compareValues } from "./operations.js";
 
 export const agentRuns = { dailyPerUser: 3, eventTotal: 100 } as const;
 
-// Only synthetic trials accept this projection. No model gets a URL, a query,
+// The projection is bounded to the selected sites. No model gets a URL, a query,
 // a full snapshot, or the ability to choose a different date or location.
 const count = z.int().min(0).max(1_000_000_000).nullable();
 const value = z.number().min(0).max(24_000_000_000).nullable();
@@ -81,6 +81,13 @@ export function analysisReads(t: Turn, data: Sample) {
   };
 }
 
+export function supportsCause(data: Sample, plan: AnalysisPlan, reads: ReturnType<typeof analysisReads>) {
+  if (plan.focus !== "festival" && plan.focus !== "rain") return true;
+  if (!plan.reads.includes("surroundings") || !reads.week().some(row => row.difference)) return false;
+  return plan.focus === "festival" ? data.festival :
+    data.rain != null && data.priorRain != null && data.rain !== data.priorRain;
+}
+
 // Both ends verify the evidence references. No generated numbers, prose or map
 // commands cross the response boundary. The client renders from its own rows.
 export function verifyAnalysis(t: Turn, data: Sample, plan: AnalysisPlan) {
@@ -89,9 +96,7 @@ export function verifyAnalysis(t: Turn, data: Sample, plan: AnalysisPlan) {
   const has = (key: ReadName) => plan.reads.includes(key);
   if (plan.reads.length > maxAnalysisReads || plan.version !== data.version || best !== (plan.focus === "hourly") ||
       (best ? !has("hourly") || has("surroundings") : has("hourly") || !has("week")) ||
-      (!best && plan.focus !== "unknown" && (!has("surroundings") || !reads.week().some(r => r.difference))) ||
-      (plan.focus === "festival" && !data.festival) ||
-      (plan.focus === "rain" && (data.rain == null || data.priorRain == null || data.rain === data.priorRain)))
+      !supportsCause(data, plan, reads))
     throw Error("Unsupported analysis");
   return reads;
 }

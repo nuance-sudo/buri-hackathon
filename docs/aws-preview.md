@@ -57,6 +57,14 @@ npm --prefix infra/cdk run synth -- -c deployMode=public \
 4. `KanburiPublic` の `ApiEndpoint` と `LoginOrigin` を `VITE_API_ORIGIN` と `VITE_LOGIN_ORIGIN` に設定し、上の `VITE_*` をエクスポートしたシェルで `VITE_PUBLIC_SITE=true VITE_MAP_BOOTSTRAP=true npm --prefix apps/web run build` を実行する。`apps/web/dist` の `index.html` と `assets/` を ZIP にし、同スタックの `WebAppId` の `preview` ブランチに手動配備する。
 5. [通常日の入口](images/kanburi-entry-1280.png)からメール登録・確認・ログイン・再ログイン・ログアウトを試し、未認証で地図と AI を利用できないことを確認する。[当日の入口](images/kanburi-entry-390.png)は新しいブラウザーで「地図を開く」から質問まで確認する。公開停止時は画面だけでなく公開 API も止める。公開用ユーザープールはスタック削除後も保持する設定のため、利用者データの管理を継続する。
 
+### 公開版で増減理由と出店候補の分析を有効にする
+
+[送信範囲と費用](adr/0008-aws-hackathon.md#公開版で国内の-nova-を使う条件)を確認してから、会話 API、画面の順で配備する。分析 API や日次配信の再配備は不要。
+
+1. 上の手順3で `STRANDS_ANALYSIS=nova` と `ANALYSIS_BUCKET`（同じ環境の `KanburiPublic` の `SnapshotBucketName`）をエクスポートする。既存の再判定閾値とシークレット参照を引き継ぐ。新しい読み取り権限が日次配信 ZIP 1件に限られることを確認する。
+2. 手順4のビルドに `VITE_STRANDS_ANALYSIS=nova` を追加する。公開版で `fixed` は使えない。前週比較後の「なぜ増えた？」と、区間比較後の「1時間だけ出店するなら？」で分析結果と地図を照合する。
+3. 切り戻すときは先に画面の `VITE_STRANDS_ANALYSIS` を外して再配信する。次に会話 API の `STRANDS_ANALYSIS` と `ANALYSIS_BUCKET` を外して再配備する。利用回数はリセットしない。
+
 ### 固定 ZIP の作成と照合
 
 [富山市の利用条件](https://www.city.toyama.lg.jp/business/shokogyo/1010599/1012303.html) と [地理院タイルの表示条件](https://maps.gsi.go.jp/help/use.html) に沿って出典を地図に表示する。[座標](../data/reference/README.md) は公開資料に基づく参照位置。人流は延べ通過数、電車は GTFS の予定発車数。[MESH＋](data-mesh-plus.md)・[都市構造](data-urban-structure.md) の集計のみを含める。元の道路データや KML、取得 CSV、予測台帳は含めない。外部利用者への権限付与と統合データの外部配布は利用条件を再確認してから判断する。

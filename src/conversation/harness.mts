@@ -1,11 +1,11 @@
 import { createHarness } from "@strands-agents/harness";
-import { Model, ModelContentBlockDeltaEvent, ModelContentBlockStartEvent, ModelContentBlockStopEvent,
+import { configureLogging, Model, ModelContentBlockDeltaEvent, ModelContentBlockStartEvent, ModelContentBlockStopEvent,
   ModelMessageStartEvent, ModelMessageStopEvent, tool, type Message, type ModelStreamEvent,
   type StreamOptions } from "@strands-agents/sdk";
 import { fromIni } from "@aws-sdk/credential-provider-ini";
 import { BedrockModel } from "@strands-agents/sdk/models/bedrock";
 import { z } from "zod";
-import { analysisKind, analysisReads, focus, maxAnalysisReads, verifyAnalysis, type AnalysisPlan, type ReadName, type Sample } from "./analysis.js";
+import { analysisKind, analysisReads, focus, maxAnalysisReads, supportsCause, verifyAnalysis, type AnalysisPlan, type ReadName, type Sample } from "./analysis.js";
 import type { Turn } from "./contract.js";
 
 export { maxAnalysisReads };
@@ -15,6 +15,16 @@ export function trialModel(profile: string, modelId: string) {
     throw Error("Invalid analysis trial");
   return new BedrockModel({ modelId, maxTokens: 512,
     clientConfig: { credentials: fromIni({ profile }), region: "ap-northeast-1", maxAttempts: 1, ignoreConfiguredEndpointUrls: true } });
+}
+
+// Public requests use the Web Function role and the existing Japan-only
+// Converse permission. No credentials, profile or model are supplied by a turn.
+export function domesticModel() {
+  // SDK errors may contain tool inputs. Only the handler emits a sanitized trace.
+  configureLogging({ debug() {}, info() {}, warn() {}, error() {} });
+  return new BedrockModel({ modelId: "jp.amazon.nova-2-lite-v1:0", stream: false,
+    maxTokens: 512, temperature: 0,
+    clientConfig: { region: "ap-northeast-1", maxAttempts: 1, ignoreConfiguredEndpointUrls: true } });
 }
 
 const description = {
@@ -101,6 +111,12 @@ export async function runAnalysis(t: Turn, data: Sample, signal: AbortSignal, on
   signal.throwIfAborted();
   if (result.stopReason !== "endTurn" || requested !== reads.length) throw Error("Incomplete analysis");
   const plan: AnalysisPlan = { version: data.version, reads, focus: focus.parse(result.toString().trim()) };
+  // A proposed cause is optional. Keep a verified comparison if Nova names a
+  // cause contradicted by the readings. Never relax the required tool checks.
+  if (!best && trial?.model.getConfig().modelId === "jp.amazon.nova-2-lite-v1:0" &&
+      !supportsCause(data, plan, functions)) {
+    plan.focus = "unknown";
+  }
   verifyAnalysis(t, data, plan);
   return plan;
 }

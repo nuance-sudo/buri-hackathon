@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
+import { HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { DynamoDBClient, TransactWriteItemsCommand, UpdateItemCommand, type Update } from "@aws-sdk/client-dynamodb";
 import { checkPreviewAccess, type PreviewJwt } from "../api/preview-auth.js";
 import { EVENT_END_MS, isEventOpen } from "../api/event-access.js";
-import { agentRuns } from "./analysis.js";
+import { agentRuns, analysisKind, analysisReads } from "./analysis.js";
 import { maxTurnBytes, turn } from "./contract.js";
 import { createModels } from "./models.js";
 import { routeTurn, AgentLimit, CallLimit, type Models } from "./router.js";
@@ -17,6 +18,18 @@ interface Event {
 
 const config = { region: "ap-northeast-1", maxAttempts: 1, ignoreConfiguredEndpointUrls: true };
 const store = new DynamoDBClient(config);
+const snapshots = new S3Client(config);
+
+// Compare to the daily publisher's version, never a bucket or key from the client.
+// A stale tab or a map running on the fixed fallback must refresh before analysis.
+async function isCurrentVersion(version: string, signal: AbortSignal) {
+  const Bucket = process.env.ANALYSIS_BUCKET;
+  if (!Bucket) throw Error("Missing public snapshot bucket");
+  const { Metadata } = await snapshots.send(new HeadObjectCommand({ Bucket, Key: "daily/preview.zip" }),
+    { abortSignal: signal });
+  const sha = Metadata?.sha256;
+  return !!sha && /^[a-f0-9]{64}$/.test(sha) && version === "toyama-" + sha.slice(0, 16);
+}
 const limits = { decisions: 1000, bedrock: 200 } as const;
 type Provider = keyof typeof limits;
 
@@ -176,7 +189,13 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
   const sub = event.requestContext.authorizer?.jwt?.claims?.sub;
   const subject = typeof sub === "string" && sub.length <= 128 ? sub : undefined;
   const fixed = !process.env.PUBLIC_EVENT && process.env.STRANDS_ANALYSIS === "fixed";
-  if (parsed.data.sample && !fixed) return reply(400);
+  const { sample } = parsed.data;
+  const nova = process.env.PUBLIC_EVENT === "burikaigi2027" && process.env.STRANDS_ANALYSIS === "nova"
+    && process.env.MODEL_ID === "jp.amazon.nova-2-lite-v1:0";
+  if (sample && !fixed) {
+    if (!nova || !analysisKind(parsed.data) || !/^toyama-[a-f0-9]{16}$/.test(sample.version)) return reply(400);
+    try { analysisReads(parsed.data, sample); } catch { return reply(400); }
+  }
   if ((publicDaily || (fixed && parsed.data.sample)) && !subject) return reply(401);
   if (publicDaily && parsed.data.phase !== "submit") return reply(403);
   const deadline = AbortSignal.timeout(parsed.data.phase === "preview" ? 4000 : 15000);
@@ -195,6 +214,7 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
     await reserveCounter(dailyUpdate(table, key, limit, until), until, signal, new AgentLimit());
   }
   try {
+    if (nova && sample && !await isCurrentVersion(sample.version, signal)) return reply(409, { code: "VERSION_CHANGED" });
     if (publicDaily && subject) {
       await reserveDailySubmit(table!, window.day, subject, end, signal);
     } else {
@@ -226,7 +246,14 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
         return models.analyze(t, signal);
       },
     };
+    // The agent counter covers the entire run. The per-call hook only checks
+    // the deadline so the ordinary 200-call review quota stays independent.
+    const analysis = nova && sample ? {
+      model: (await import("./harness.mjs")).domesticModel(),
+      reserve: async () => checkDeadline(end, signal),
+    } : undefined;
     return reply(200, await routeTurn(parsed.data, signal, metered, {
+      analysis,
       reserveAgentRun,
       // Trace contains only validated choices, confidence, routing and call counts.
       trace: parsed.data.version === 2 ? trace => console.info("Conversation route", trace) : undefined,
