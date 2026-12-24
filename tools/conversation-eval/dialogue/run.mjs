@@ -10,12 +10,13 @@ import { fixture } from "../replay.mjs";
 import { ages, count, date, dates, dialogues, hash, hours, ids, initial, version } from "./dataset.mjs";
 
 const split = process.argv[2] ?? "dev";
-assert.ok(["export", "dev", "holdout"].includes(split), "Use export, dev or holdout");
+assert.ok(["export", "dev", "holdout", "context"].includes(split), "Use export, dev, holdout or context");
 const root = resolve(".artifacts/conversation");
 mkdirSync(root, { recursive: true });
 const out = mkdtempSync(root + "/dialogue-");
 console.log(out);
-const cases = dialogues();
+const context = split === "context" ? await import("./context.mjs") : null;
+const cases = context ? context.contextCases() : dialogues();
 const save = (name, rows) => writeFileSync(out + "/" + name + ".jsonl", rows.map(r => JSON.stringify(r)).join("\n") + "\n");
 const inputs = d => ({ id: d.id, initial: d.initial, turns: d.turns.map(({ id, input }) => ({ id, input })) });
 for (const part of split === "export" ? ["dev", "holdout"] : [split]) {
@@ -23,7 +24,8 @@ for (const part of split === "export" ? ["dev", "holdout"] : [split]) {
   save(part + ".inputs", group.map(inputs));
   save(part + ".gold", group);
 }
-writeFileSync(out + "/manifest.json", JSON.stringify({ version, hash, split, today: date(24), initial,
+writeFileSync(out + "/manifest.json", JSON.stringify({ version, hash, split,
+  ...(context ? { contextHash: context.contextHash } : {}), today: date(24), initial,
   dialogues: cases.length, steps: cases.flatMap(d => d.turns).length }, null, 2));
 if (split === "export") {
   save("counts", dates.flatMap(day => ids.map(site => ({ day, site, hours,
