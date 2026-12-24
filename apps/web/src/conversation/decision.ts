@@ -115,6 +115,13 @@ async function requireReply(result: Response, team: boolean, auth?: Auth) {
   }
 }
 
+export function selectiveDecisionsEnabled() {
+  return import.meta.env.VITE_PUBLIC_SITE === "true" &&
+    import.meta.env.VITE_LEGACY_ROUTING !== "true" &&
+    import.meta.env.VITE_DIRECT_SPANS !== "false" &&
+    import.meta.env.VITE_SELECTIVE_DECISIONS !== "false";
+}
+
 export async function resolveTurn({ text, base, log, req, phase, signal, auth, analysisData,
   localRules = false, conditionsEnabled = import.meta.env.VITE_CONVERSATION_CONDITIONS === "true", onConditionInput, reroute, spanTrial }: {
   reroute?: (text: string, base: Plan, signal: AbortSignal) => Promise<Request>; spanTrial?: boolean;
@@ -124,9 +131,9 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
   const team = import.meta.env.VITE_TEAM_PREVIEW === "true" || import.meta.env.VITE_PUBLIC_SITE === "true";
   // The legacy selector remains available for controlled comparisons and rollback.
   const rules = (team || localRules) && import.meta.env.VITE_LEGACY_ROUTING !== "true";
-  const publicSpans = import.meta.env.VITE_PUBLIC_SITE === "true" &&
+  const legacySpans = !rules && import.meta.env.VITE_PUBLIC_SITE === "true" &&
     import.meta.env.VITE_DIRECT_SPANS === "true" && phase === "submit";
-  const risk = rules && publicSpans && import.meta.env.VITE_SELECTIVE_DECISIONS === "true"
+  const risk = phase === "submit" && selectiveDecisionsEnabled()
     ? difficulty(text, req) : undefined;
   if (rules && (phase === "preview" || (req.issue && !risk))) return { ...req, provider: "端末で判定" };
   let url = apiUrl("conversation");
@@ -137,7 +144,7 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
     url = apiUrl(auth.guest ? "event/conversation" : "conversation", {}, origin);
     if (!auth.guest) headers.authorization = `Bearer ${auth.token}`;
   }
-  const direct = publicSpans && (!rules || !!risk);
+  const direct = legacySpans || !!risk;
   // A date-only calendar operation is already fully grounded by the local parser.
   if (direct && !req.issue && req.mode === "component" && req.task.view === "when" &&
       dateOnly.test(text.normalize("NFKC").replace(/\s/g, "")))

@@ -19,9 +19,9 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-async function browser(text: string, answer: unknown, { guest = false, phase = "submit", enabled = true,
+async function browser(text: string, answer: unknown, { guest = false, phase = "submit", enabled,
   status = 200, legacy = true }: { legacy?: boolean; guest?: boolean; phase?: Turn["phase"]; enabled?: boolean; status?: number } = {}) {
-  vi.stubEnv("VITE_LEGACY_ROUTING", String(legacy)).stubEnv("VITE_PUBLIC_SITE", "true").stubEnv("VITE_DIRECT_SPANS", String(enabled))
+  vi.stubEnv("VITE_LEGACY_ROUTING", String(legacy)).stubEnv("VITE_PUBLIC_SITE", "true").stubEnv("VITE_DIRECT_SPANS", enabled === undefined && !legacy ? undefined : String(enabled ?? true))
     .stubEnv("VITE_CONVERSATION_ORIGIN", origin).stubEnv("VITE_CONVERSATION_CONDITIONS", "false");
   const { resolveTurn } = await import("../apps/web/src/conversation/decision.js");
   const data = fixture();
@@ -230,7 +230,7 @@ it("delegates only on submit and uses the authenticated event endpoint", async (
 });
 
 it("selects only difficult public submits, then rechecks the chosen hour locally", async () => {
-  vi.stubEnv("VITE_SELECTIVE_DECISIONS", "true");
+  vi.stubEnv("VITE_SELECTIVE_DECISIONS", undefined);
   const text = "16時で。ごめん、午後5時に変更";
   const pick = { field: "time", op: "SET", meaning: "hour", span: "T9_13" };
   const trial = await browser(text, { purpose: "read.value", picks: [pick] }, { legacy: false });
@@ -247,7 +247,7 @@ it("selects only difficult public submits, then rechecks the chosen hour locally
 });
 
 it("keeps routine requests, missing bounds and previews local in selective mode", async () => {
-  vi.stubEnv("VITE_SELECTIVE_DECISIONS", "true");
+  vi.stubEnv("VITE_SELECTIVE_DECISIONS", undefined);
   for (const text of ["13時の件数", "12時からの合計", "11時と13時の差は？"]) {
     const trial = await browser(text, {}, { legacy: false });
     await trial.result;
@@ -274,4 +274,13 @@ it.each([
   expect(resolved).toMatchObject({ provider: "OpenAI Decisions", task: { hour } });
   expect(resolved.issue).toBeFalsy();
   expect(trial.send).toHaveBeenCalledOnce();
+});
+
+it.each(["VITE_SELECTIVE_DECISIONS", "VITE_DIRECT_SPANS"])("respects an explicit opt-out via %s", async flag => {
+  vi.stubEnv("VITE_SELECTIVE_DECISIONS", flag === "VITE_SELECTIVE_DECISIONS" ? "false" : "true");
+  const trial = await browser("16時で。ごめん、午後5時に変更", {}, {
+    legacy: false, enabled: flag !== "VITE_DIRECT_SPANS",
+  });
+  expect((await trial.result).issue).toBeTruthy();
+  expect(trial.send).not.toHaveBeenCalled();
 });

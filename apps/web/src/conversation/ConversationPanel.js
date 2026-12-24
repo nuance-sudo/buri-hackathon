@@ -11,7 +11,7 @@ import { presentationFor } from "./presentation.js";
 import { acceptsReply, initialSelection, selectDay, selectHour, selectSite } from "./selection-state.js";
 import { asksEvent, createConversation } from "./conversation.js";
 import { applyAutomatic } from "./automatic.js";
-import { assertPlan, resolveTurn } from "./decision.js";
+import { assertPlan, resolveTurn, selectiveDecisionsEnabled } from "./decision.js";
 
 const PREVIEW_DEBOUNCE_MS = 220;
 
@@ -1243,7 +1243,9 @@ export function ConversationPanel({
       h(
         "p",
         null,
-        dailyLimit && !legacy ? `地点や時間の変更、集計は端末で処理します。AIによる分析・提案は1日${agentRuns.dailyPerUser}回までです。`
+        selectiveDecisionsEnabled() ? "通常の操作は端末で処理します。訂正や曖昧な指定の判定、分析・提案にはAIを使います。" +
+          (dailyLimit ? `AIへの質問は1日30回まで、うち分析・提案は${agentRuns.dailyPerUser}回までです。` : "")
+          : dailyLimit && !legacy ? `地点や時間の変更、集計は端末で処理します。AIによる分析・提案は1日${agentRuns.dailyPerUser}回までです。`
           : dailyLimit ? "AIへの質問は1日30回まで。送信すると地図に反映します。続けて質問することもできます。"
           : "入力すると候補が表示されます。送信するか候補を選ぶと、地図に反映します。続けて「どちらがおすすめ？」とも聞けます。",
       ),
