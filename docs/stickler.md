@@ -1,5 +1,6 @@
 # 意図判定と条件抽出を Stickler で採点する
 
+複数ターンの条件引き継ぎと会話完遂率は[専用の100会話](../tools/conversation-eval/dialogue/README.md)で別に採点する。
 `kanburi-ja-3` の調整50問と最終100問を共通の問題にする。評価用 Python はアプリに含めない。一般操作のシナリオ、Ergo、旧版の再現は[従来の手順](conversation-eval.md)を使う。
 
 ## 初回の準備とオフライン検証
