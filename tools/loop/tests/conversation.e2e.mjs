@@ -780,3 +780,17 @@ test("keep both dates and the underground camera through comparison and explanat
   await expect(again.locator("tbody tr")).toHaveCount(1);
   await expect(page.getByLabel("表示日", { exact: true })).toHaveValue("2026-06-12");
 });
+
+test("continue an implicit place comparison across date and age changes", { tag: "@fullDay" }, async ({ page }) => {
+  await openChat(page);
+  await sendComparison(page, "マルート前");
+  await sendComparison(page, "富山駅北口");
+  const pair = await sendComparison(page, "その比較");
+  await expect(pair).toContainText("2026-06-13 実測 ・ 11時台 ・ 全年代 ・ マルート前、北口・中央");
+  const shifted = await sendComparison(page, "前日は？");
+  await expect(shifted).toContainText("2026-06-12 実測 ・ 11時台 ・ 全年代 ・ マルート前、北口・中央");
+  await expect(page.getByLabel("表示日", { exact: true })).toHaveValue("2026-06-12");
+  const filtered = await sendComparison(page, "30代は？");
+  await expect(filtered).toContainText("推定30代 ・ マルート前、北口・中央");
+  await expect(filtered).toContainText("北口・中央が3件多い");
+});

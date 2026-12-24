@@ -85,6 +85,7 @@ app.install(async (_, init) => {
 });
 function scenario() {
   const data = fixture(), today = date(24);
+  data.version = version;
   data.calendar = { today, latest: today, observed: new Set(dates), predicted: new Set([today]) };
   data.days = data.measured = new Map(dates.map(day => [day, { hasAttributes: true,
     observe: (site, h, age) => count(site.locationId, day, h, age) }]));

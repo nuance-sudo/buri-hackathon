@@ -1,3 +1,4 @@
+import { resolveContext } from "./dialogue-context.js";
 // Local, read-only interpretation of a message. Previewing a route never commits map state.
 import { asksUsual, compareUsual, usualMetric, weekday } from "../../../../src/conversation/usual.js";
 import { attributeReset, clearsAttribute, firstObservationHour, readTime } from "../../../../src/conversation/time.js";
@@ -989,6 +990,13 @@ export function createConversation(data, pair, log) {
   async function route(text, base, signal, decision, original) {
     if (decision && original) return followRoute(text, base, signal, decision, original);
     const pending = pendingQuestion(text, base);
+    if (!pending && import.meta.env?.VITE_CONTEXT_OPERATIONS !== "false" && import.meta.env?.VITE_LEGACY_ROUTING !== "true") {
+      const resolved = await resolveContext({ q: normalize(text), base, log, data, signal, dateRequest, readRequest });
+      if (resolved) {
+        for (const option of resolved.options ?? []) option.request = describe(option.request);
+        return describe(resolved);
+      }
+    }
     const req = await readRequest(text, pending ? last.resume : base, signal, pending);
     return describe(pending ? { ...req, pending } : req);
   }

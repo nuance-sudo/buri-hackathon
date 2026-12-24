@@ -18,6 +18,8 @@ import type { Location } from "../../../../src/contracts/models.js";
 
 type Plan = Omit<Selection, "places" | "zoom" | "area"> & { places: Location[]; zoom?: number; area?: string | null };
 type Request = {
+  grounded?: boolean;
+  options?: { index: number; request: Request }[];
   mode: "agent" | "component"; task: Plan; issue?: string; operation?: string; notice?: string;
   purpose?: Purpose; rate?: boolean; pending?: string;
   slots?: number[]; ratio?: number; comparison?: Comparison; fixedArea?: boolean; multi?: boolean; eventQuery?: boolean;
@@ -133,14 +135,14 @@ function summary(p: Plan): Dispatch["base"] {
 }
 
 async function selectRoute(text: string, base: Plan, log: Entry[], signal: AbortSignal,
-  url: string, headers: Record<string, string>, auth?: Auth): Promise<DispatchReply | undefined> {
+  url: string, headers: Record<string, string>, auth?: Auth, compareWith?: number[]): Promise<DispatchReply | undefined> {
   const history = log.slice(-8).map(e => ({
     input: e.manual ? { type: "map" } : { type: "say", text: e.query },
     result: e.result && { state: summary(e.result), action: e.issue ? "clarify" : e.manual ? "map" :
       e.comparison?.kind === "dates" ? "dates" : e.mode === "agent" ? "analysis" :
       e.result.view === "chart" ? "chart" : e.result.view === "compare" ? "compare" : "read" },
   }));
-  const parsed = dispatchRequest.safeParse({ dispatch: true, phase: "submit", history, base: summary(base), text });
+  const parsed = dispatchRequest.safeParse({ dispatch: true, phase: "submit", history, base: summary(base), text, compareWith });
   if (!parsed.success) return;
   const body = JSON.stringify(parsed.data);
   if (new TextEncoder().encode(body).length > maxTurnBytes) return;
@@ -169,6 +171,10 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
   const team = import.meta.env.VITE_TEAM_PREVIEW === "true" || import.meta.env.VITE_PUBLIC_SITE === "true";
   // The legacy selector remains available for controlled comparisons and rollback.
   const rules = (team || localRules) && import.meta.env.VITE_LEGACY_ROUTING !== "true";
+  const options = req.options;
+  const choose = options && phase === "submit" && selectiveDecisionsEnabled() &&
+    import.meta.env.VITE_DIALOGUE_ROUTING !== "false";
+  if (req.grounded && !choose) return { ...req, provider: "端末で判定" };
   const legacySpans = !rules && import.meta.env.VITE_PUBLIC_SITE === "true" &&
     import.meta.env.VITE_DIRECT_SPANS === "true" && phase === "submit";
   const risk = phase === "submit" && selectiveDecisionsEnabled()
@@ -179,7 +185,7 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
     (req.issue === "notice" && /何時台まで|何時台から|年代・性別/.test(req.notice ?? ""));
   const dispatching = !determined && !risk && phase === "submit" && selectiveDecisionsEnabled() &&
     import.meta.env.VITE_DIALOGUE_ROUTING !== "false" && !req.pending && reroute && gate(text, undefined, log);
-  if (rules && (phase === "preview" || (req.issue && !risk && !dispatching))) return { ...req, provider: "端末で判定" };
+  if (!choose && rules && (phase === "preview" || (req.issue && !risk && !dispatching))) return { ...req, provider: "端末で判定" };
   let url = apiUrl("conversation");
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (team) {
@@ -187,6 +193,13 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
     if ((!auth?.guest && !auth?.token) || !origin || !teamOrigin.test(origin)) throw new Error("Conversation unavailable");
     url = apiUrl(auth.guest ? "event/conversation" : "conversation", {}, origin);
     if (!auth.guest) headers.authorization = `Bearer ${auth.token}`;
+  }
+  if (choose && options) {
+    const decision = await selectRoute(text, base, log, signal, url, headers, auth, options.map(o => o.index));
+    signal.throwIfAborted();
+    const refs = decision?.refs;
+    const option = refs && Object.keys(refs).length === 1 && options.find(o => o.index === refs.place);
+    return option ? { ...option.request, provider: "OpenAI Decisions" } : { ...req, provider: "条件を確認" };
   }
   if (dispatching && reroute) {
     const decision = await selectRoute(text, base, log, signal, url, headers, auth);
