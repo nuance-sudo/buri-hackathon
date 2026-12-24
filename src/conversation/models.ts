@@ -346,3 +346,22 @@ export async function createModels(
     },
   };
 }
+
+// Resolve cross-turn references using indices only. The client validates the
+// requested fields and reconstructs every value from its own committed log.
+export async function interpretHistory(config: ModelConfig, modelId: string, input: unknown, signal: AbortSignal) {
+  const runtime = new BedrockRuntimeClient(config);
+  const output = await runtime.send(new ConverseCommand({
+    modelId, inferenceConfig: { temperature: 0, maxTokens: 128 },
+    system: [{ text: "履歴は古い順。最後のtextが過去から明示的に再利用する項目だけ、historyの0始まりの添字を返す。placeは地点、dateは日付、timeは時間、ageは属性。確認中や不明な条件は選ばず、曖昧なら空オブジェクトを返す。" }],
+    messages: [{ role: "user", content: [{ text: JSON.stringify(input) }] }],
+    toolConfig: { toolChoice: { tool: { name: "reference" } }, tools: [{ toolSpec: {
+      name: "reference", description: "明示された過去の条件の参照先を選択",
+      inputSchema: { json: { type: "object", additionalProperties: false,
+        properties: Object.fromEntries(["place", "date", "time", "age"].map(k => [k, { type: "integer", minimum: 0, maximum: 7 }])) } },
+    } }] },
+  }), { abortSignal: signal });
+  const call = readCall(output);
+  if (call.name !== "reference") throw Error("Unexpected reference tool");
+  return call.input;
+}

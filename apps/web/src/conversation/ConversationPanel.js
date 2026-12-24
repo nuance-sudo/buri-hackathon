@@ -275,7 +275,7 @@ export function ConversationPanel({
       let resolved = await resolveTurn({ auth, text, reroute: route,
         localRules: import.meta.env.VITE_STRANDS_ANALYSIS !== "fixed" &&
           import.meta.env.VITE_EXTRACTION_TRIAL !== "true" && import.meta.env.VITE_CONVERSATION_CONDITIONS !== "true",
-        analysisData: import.meta.env.VITE_STRANDS_ANALYSIS === "fixed" ? data : undefined, base: committed, log, req, phase, signal });
+        analysisData: import.meta.env.VITE_STRANDS_ANALYSIS === "fixed" ? data : undefined, base: committed, log: context, req, phase, signal });
       signal.throwIfAborted();
       if (resolved.action) {
         const next = await applyAutomatic(req, resolved.action, committed, signal, { route, resolveChoiceRequest });

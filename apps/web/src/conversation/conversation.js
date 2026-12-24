@@ -914,7 +914,80 @@ export function createConversation(data, pair, log) {
     return { ...req, purpose, ...(eventQuery && { eventQuery }), task: issue ? task : { ...task, baseline, slots } };
   }
 
-  async function route(text, base, signal) {
+  // Routes are suggestions. Only the active snapshot and locally checked
+  // observations supply operands. Never apply a partial restoration.
+  async function followRoute(text, base, signal, decision, original) {
+    const q = normalize(text);
+    const ask = () => describe({ task: base, mode: "agent", operation: "clarify", issue: "unknown",
+      question: "どの地点・日付・時間・属性を使いますか？", q });
+    if (original.pending || original.issue === "limit" || original.issue === "unavailable") return original;
+    if (decision.route === "clarify") {
+      return !original.issue && /別のに|何か違う|まだ決めて|どれだっけ|あれに|どっちだっけ/.test(q) ? ask() : original;
+    }
+    if (decision.route === "reuse" || decision.route === "analyze") {
+      if (original.comparison) return original;
+      const dates = recentDates(base);
+      const match = /^(?:両日|その2日|この2日|さっきの2日)の(\d{1,2})時台?(?:の)?(?:差|比較|違い)(?:だけ)?(?:見せて|教えて|を見せて)?[?。!]*$/.exec(q);
+      if (dates && match && decision.route === "reuse") {
+        const hour = +match[1];
+        if (hour > 23 || dates.some(d => hour < firstObservationHour(d))) return ask();
+        const plan = { ...base, metric: "hour", hour, from: firstObservationHour(base.date), to: 23 };
+        return describe(dateRequest(q, plan, dates));
+      }
+      if (dates && /^(?:両日|この2日|その2日|この時間)の?(?:差|違い|比較)(?:は|を)?(?:なぜ|どうして|教えて|見せて)?[?。!]*$/.test(q))
+        return describe(dateRequest(q, base, dates));
+      if (decision.route === "analyze" && dates && reason.test(q) &&
+          /^(?:両日|その2日|さっきの2日|この2日)の(?:差|違い|増減)(?:の)?(?:理由|原因|背景|要因)(?:は|を教えて)?[?。!]*$/.test(q))
+        return describe(dateRequest(q, base, dates));
+      return original;
+    }
+    if (!["restore", "interpret"].includes(decision.route) || original.issue === "notice") return original;
+    const interpreting = decision.route === "interpret";
+    const history = interpreting ? log.slice(-8) : log;
+    const valid = e => e?.result && !e.issue && e.result.version === base.version &&
+      !e.result.areaIds && !e.result.slots && !e.result.forecast && e.result.places.length === 1;
+    if (base.forecast || base.areaIds || base.slots || /比較|比べ|差|予測|解除|ランキング|グラフ|ではなく|じゃなく/.test(q)) return ask();
+    if (!interpreting && !/最初|はじめ|一つ前|ひとつ前|元の|さっき/.test(q)) return original;
+    const first = history.findIndex(e => !e.issue && !e.manual);
+    const back = /最初|はじめ/.test(q) ? first : history.length - 2;
+    const fields = { place: /場所|地点/.test(q), time: /時間|時刻|時台/.test(q),
+      date: /日付|日にち|最初の日/.test(q), age: /年代|性別|属性/.test(q) && !/全年代|全体/.test(q) };
+    const named = findPlaces(q);
+    if (named.length) fields.place = true;
+    if (/しない|じゃない|ではない|戻さず|以外|\d+時|\d+代|\d+日|男性|女性/.test(q) ||
+        (!interpreting && /\d+回目|\d+番目|\d+つ前/.test(q))) return ask();
+    const refs = interpreting ? decision.refs : Object.fromEntries(Object.keys(fields).filter(k => fields[k]).map(k => [k, back]));
+    if (!refs || !Object.keys(refs).length || Object.keys(refs).some(k => !fields[k])) return ask();
+    if (interpreting) {
+      const keep = { place: /(?:今|現在)の(?:場所|地点)/, date: /(?:今|現在)の日/,
+        time: /(?:今|現在)の時/, age: /(?:今|現在)の(?:年代|性別|属性)/ };
+      if (Object.keys(fields).some(k => fields[k] && keep[k].test(q) === (k in refs))) return ask();
+    }
+    const task = { ...base, view: "when", baseline: null, slots: undefined };
+    for (const [key, index] of Object.entries(refs)) {
+      const item = history[index];
+      if (!valid(item)) return ask();
+      const p = item.result;
+      if (key === "place") {
+        if (named.length && (named.length !== 1 || named[0] !== p.places[0])) return ask();
+        Object.assign(task, { places: p.places, area: null, all: false });
+      }
+      if (key === "date") task.date = p.date;
+      if (key === "time") Object.assign(task, { hour: p.hour, metric: p.metric, from: p.from, to: p.to });
+      if (key === "age") task.age = p.age;
+    }
+    if (/全年代|全体で/.test(q)) task.age = null;
+    if (task.places.some(p => !sites.includes(p))) return ask();
+    if (!calendar.observed.has(task.date) || task.places.length !== 1 ||
+        (rangeMode(task) ? task.from : task.hour) < firstObservationHour(task.date)) return ask();
+    await data.ensure(task.date, signal);
+    signal.throwIfAborted();
+    if (task.age != null && !data.days.get(task.date)?.hasAttributes) return ask();
+    return describe({ task: prepare(task), mode: "component", purpose: "read.value", q });
+  }
+
+  async function route(text, base, signal, decision, original) {
+    if (decision && original) return followRoute(text, base, signal, decision, original);
     const pending = pendingQuestion(text, base);
     const req = await readRequest(text, pending ? last.resume : base, signal, pending);
     return describe(pending ? { ...req, pending } : req);

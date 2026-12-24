@@ -1,7 +1,8 @@
 // Offline closed-loop evaluation. Run from the repository root.
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { readFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
@@ -33,6 +34,13 @@ if (split === "export") {
 
 const { routeTurn } = await import("../../../dist/conversation/router.js");
 const { turn, expectedTool } = await import("../../../dist/conversation/contract.js");
+const records = new Map(process.argv[3] ? readFileSync(process.argv[3], "utf8").trim().split("\n").map(line => {
+  const r = JSON.parse(line);
+  return [r.id, r];
+}) : []);
+if (records.size) assert.equal(split, "dev");
+const { dispatchRequest, dispatch } = await import("../../../dist/conversation/dispatch.js");
+let current, replayError;
 const outfile = out + "/client.cjs";
 await build({ stdin: { resolveDir: process.cwd(), contents: `
   export {createConversation} from "./apps/web/src/conversation/conversation.js";
@@ -44,12 +52,29 @@ await build({ stdin: { resolveDir: process.cwd(), contents: `
   export {initialSelection, selectSite, selectDay, selectHour} from "./apps/web/src/conversation/selection-state.ts";
   export function install(handler) { transport = handler; }
 ` }, bundle: true, platform: "node", outfile,
-  define: { "import.meta.env": JSON.stringify({ VITE_PUBLIC_SITE: "true", VITE_SELECTIVE_DECISIONS: "false",
+  define: { "import.meta.env": JSON.stringify({ VITE_PUBLIC_SITE: "true", VITE_SELECTIVE_DECISIONS: String(!!records.size),
+    VITE_DIALOGUE_ROUTING: process.argv[4] === "--primary-only" ? "false" : "true",
     VITE_CONVERSATION_ORIGIN: "https://example.fn.lambda-web.ap-northeast-1.on.aws" }) },
   banner: { js: "let transport; const fetch = (...args) => transport(...args);" } });
 const app = createRequire(import.meta.url)(outfile);
 app.install(async (_, init) => {
-  const input = turn.parse(JSON.parse(init.body));
+  const body = JSON.parse(init.body);
+  if (body.directSpans || body.dispatch) {
+    try {
+      const row = records.get(current.id);
+      assert.ok(row && row.text === body.text && !current.route, current.id);
+      if (body.directSpans) {
+        assert.ok(row.direct, "Missing primary selector replay: " + current.id);
+        current.route = "direct";
+        return Response.json(row.direct);
+      }
+      current.route = row.choice;
+      current.changedBase = !isDeepStrictEqual(row.base, body.base);
+      return Response.json(await dispatch(dispatchRequest.parse(body), async () => ({ route: { choice: row.choice } }),
+        async () => { assert.ok(row.refs); return row.refs; }));
+    } catch (error) { replayError = error; throw error; }
+  }
+  const input = turn.parse(body);
   assert.equal(input.analysisOnly, true);
   const reject = async () => { throw Error("Forbidden model call"); };
   return Response.json(await routeTurn(input, init.signal, {
@@ -111,6 +136,7 @@ async function play(dialogue) {
   let base = app.initialSelection(data.sites, date(24), version);
   assert.deepEqual(state(base), dialogue.initial);
   for (const { id, input } of dialogue.turns) {
+    current = { id };
     const engine = app.createConversation(data, [data.sites[16], data.sites[19]], log);
     const before = state(base), signal = AbortSignal.timeout(5000);
     const manual = input.type !== "say", text = input.text ?? "";
@@ -152,7 +178,8 @@ async function play(dialogue) {
     } catch (e) {
       actual = { state: before, action: "error", message: String(e.message) };
     }
-    rows.push({ id, before, actual, risk });
+    if (replayError) throw replayError;
+    rows.push({ ...current, before, actual, risk });
   }
   return rows;
 }
