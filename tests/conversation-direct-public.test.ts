@@ -228,3 +228,32 @@ it("delegates only on submit and uses the authenticated event endpoint", async (
   expect(url).toBe(origin + "/event/conversation");
   expect(JSON.parse(String(init.body))).toMatchObject({ analysisOnly: true, need: "explain" });
 });
+
+it("selects only difficult public submits, then rechecks the chosen hour locally", async () => {
+  vi.stubEnv("VITE_SELECTIVE_DECISIONS", "true");
+  const text = "16時で。ごめん、午後5時に変更";
+  const pick = { field: "time", op: "SET", meaning: "hour", span: "T9_13" };
+  const trial = await browser(text, { purpose: "read.value", picks: [pick] }, { legacy: false });
+  expect(await trial.result).toMatchObject({ provider: "OpenAI Decisions", task: { hour: 17 } });
+  expect(trial.send).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(trial.send.mock.calls[0][1].body))).toMatchObject({ directSpans: true, text });
+  for (const answer of [{ ask: true }, { purpose: "read.value", picks: [] },
+    { purpose: "read.value", picks: [{ ...pick, span: "T0_3" }] },
+    { purpose: "read.value", picks: [{ ...pick, span: "T90_99" }] }]) {
+    const bad = await browser(text, answer, { legacy: false, guest: true });
+    expect(await bad.result).toMatchObject({ issue: "clarify", task: { hour: 8 } });
+    expect(bad.send).toHaveBeenCalledOnce();
+  }
+});
+
+it("keeps routine requests, missing bounds and previews local in selective mode", async () => {
+  vi.stubEnv("VITE_SELECTIVE_DECISIONS", "true");
+  for (const text of ["13時の件数", "12時からの合計", "11時と13時の差は？"]) {
+    const trial = await browser(text, {}, { legacy: false });
+    await trial.result;
+    expect(trial.send).not.toHaveBeenCalled();
+  }
+  const preview = await browser("16時で。ごめん、午後5時に変更", {}, { legacy: false, phase: "preview" });
+  await preview.result;
+  expect(preview.send).not.toHaveBeenCalled();
+});

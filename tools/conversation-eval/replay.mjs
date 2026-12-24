@@ -75,6 +75,7 @@ function answer(engine, base, req) {
     ({ conditions: project(p, req.slots), operation, view, clarify: null, value, unit });
   if (req.mode === "agent") {
     const output = engine.fallback(req, base);
+    if (output.issue === "missing") return answer(engine, base, { issue: "unavailable" });
     const cell = output.table?.rows[0]?.at(-1);
     if (req.tool?.operation === "best" && output.mapState && output.focus && output.table) {
       const row = output.table.rows.find(([name]) => name === engine.name(output.focus));

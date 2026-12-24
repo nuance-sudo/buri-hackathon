@@ -1,3 +1,4 @@
+import { difficulty } from "./difficulty.js";
 import { confirmed, extractedSelection, selectedText, validExtraction, verifiedPlace, type Picked } from "./span-trial.js";
 import { verifyAnalysis } from "../../../../src/conversation/analysis.js";
 import { projectAnalysis } from "./analysis-sample.js";
@@ -15,7 +16,7 @@ import type { Location } from "../../../../src/contracts/models.js";
 
 type Plan = Omit<Selection, "places" | "zoom" | "area"> & { places: Location[]; zoom?: number; area?: string | null };
 type Request = {
-  mode: "agent" | "component"; task: Plan; issue?: string; operation?: string;
+  mode: "agent" | "component"; task: Plan; issue?: string; operation?: string; notice?: string;
   purpose?: Purpose; rate?: boolean; pending?: string;
   slots?: number[]; ratio?: number; comparison?: Comparison; fixedArea?: boolean; multi?: boolean; eventQuery?: boolean;
 };
@@ -104,7 +105,11 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
   const team = import.meta.env.VITE_TEAM_PREVIEW === "true" || import.meta.env.VITE_PUBLIC_SITE === "true";
   // The legacy selector remains available for controlled comparisons and rollback.
   const rules = (team || localRules) && import.meta.env.VITE_LEGACY_ROUTING !== "true";
-  if (rules && (phase === "preview" || req.issue)) return { ...req, provider: "端末で判定" };
+  const publicSpans = import.meta.env.VITE_PUBLIC_SITE === "true" &&
+    import.meta.env.VITE_DIRECT_SPANS === "true" && phase === "submit";
+  const risk = rules && publicSpans && import.meta.env.VITE_SELECTIVE_DECISIONS === "true"
+    ? difficulty(text, req) : undefined;
+  if (rules && (phase === "preview" || (req.issue && !risk))) return { ...req, provider: "端末で判定" };
   let url = apiUrl("conversation");
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (team) {
@@ -113,8 +118,7 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
     url = apiUrl(auth.guest ? "event/conversation" : "conversation", {}, origin);
     if (!auth.guest) headers.authorization = `Bearer ${auth.token}`;
   }
-  const direct = !rules && import.meta.env.VITE_PUBLIC_SITE === "true" &&
-    import.meta.env.VITE_DIRECT_SPANS === "true" && phase === "submit";
+  const direct = publicSpans && (!rules || !!risk);
   // A date-only calendar operation is already fully grounded by the local parser.
   if (direct && !req.issue && req.mode === "component" && req.task.view === "when" &&
       dateOnly.test(text.normalize("NFKC").replace(/\s/g, "")))
@@ -140,11 +144,31 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
     directDeadline?.throwIfAborted();
     // Keep locally established limitations and outstanding questions. A
     // successful extraction of a place/hour cannot make unavailable data exist.
-    if (direct && req.issue) return { ...req, provider: "条件を確認" };
+    if (direct && req.issue && !risk) return { ...req, provider: "条件を確認" };
     if (direct) {
       const checked = extractedSelection.safeParse(selection);
       if (!checked.success || "ask" in checked.data || !validExtraction(original, checked.data.picks)) return ask();
       picks = checked.data.picks;
+      if (risk && (checked.data.purpose === "clarify" ||
+          (risk.purpose && checked.data.purpose !== risk.purpose) ||
+          (risk.required && !picks.some(p => p.field === risk.required && p.op === "SET")) ||
+          (req.issue && picks.some(p => p.field !== risk.required && p.field !== "metric")))) return ask();
+      if (risk) {
+        // A withdrawn hour cannot be reinstated just because its span is valid.
+        const chosen = picks;
+        const time = chosen.find(p => p.field === "time" && p.op === "SET");
+        if (time && risk.required === "time") {
+          const end = Number(time.span.split("_")[1]);
+          if (/\d{1,2}(?:時|:00)|正午/.test(original.slice(end).normalize("NFKC"))) return ask();
+        }
+        // Re-parsing only the chosen fragments must not drop explicit axes.
+        const raw = turn.parse({ version: 2, phase, text: original, base: project(base),
+          candidate: project(req.task), history: [], need: "direct", slots: req.slots, ratio: req.ratio });
+        if (groundedCandidates(raw).some(spec =>
+          !(spec.field === "baseline" && risk.required === "time" && !/比較|差|比べ|先週|普段/.test(original)) &&
+          !(spec.field === "metric" && raw.candidate.metric === "hour" && time?.meaning === "hour") &&
+          !chosen.some(p => p.field === spec.field && (spec.op !== "SET" || p.op === "SET")))) return ask();
+      }
     } else {
       if (selection.ask || !Array.isArray(selection.picks)) return ask();
       picks = selection.picks as Picked[];
@@ -216,7 +240,7 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
   const local = rules || direct ? localConditionReply(input) : undefined;
   // Arithmetic (including percentages and comparisons) uses read-only local
   // tools. Only validated explanation and recommendation requests leave the map.
-  const delegate = rules && local?.choice === "analysis" && !local.completion &&
+  const delegate = rules && !direct && local?.choice === "analysis" && !local.completion &&
     (local.need === "explain" || local.need === "best");
   if (delegate) {
     input.analysisOnly = true;
@@ -235,7 +259,7 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
   const { provider, choice, agent, tool, clarifyTime, metric, purpose, need, clarifyField } = reply;
   deadline.throwIfAborted();
   if (reply.analysis && (!input.sample || !agent || choice !== "analysis")) throw Error("Unexpected analysis");
-  const conditionLabel = rules ? "端末で判定" : provider === "fixed" ? "固定応答" : "OpenAI Decisions";
+  const conditionLabel = direct ? "OpenAI Decisions" : rules ? "端末で判定" : provider === "fixed" ? "固定応答" : "OpenAI Decisions";
   if (useConditions) {
     const ask = () => req.issue ? { ...req, provider: conditionLabel } : {
       ...req, mode: "agent", operation: "clarify", issue: "clarify", provider: conditionLabel, task: base,
