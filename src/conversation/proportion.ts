@@ -7,7 +7,7 @@ export type ProportionParameters = {
 };
 
 export const isChangeRate = (text: string) =>
-  /何%|何パーセント|どれだけ増減|増加率|増減率|減少率|伸び率|変化率|何割|何パー|何ポイント/.test(text);
+  /何%|何パーセント|どれだけ増減|増え方を率|増加した割合|増加率|増減率|減少率|伸び率|変化率|何割|何パー|何ポイント/.test(text);
 
 export function parseProportion(q: string, previous?: ProportionParameters) {
   const text = q.normalize("NFKC").replace(/\s/g, "").replace(/−|マイナス/g, "-");

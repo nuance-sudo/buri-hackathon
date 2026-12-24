@@ -42,7 +42,7 @@ export function analysisKind(t: Turn) {
   if (t.need === "best" && t.purpose === "rank.order" &&
       /出店|下見|販売|売る|現地調査|視察|おすすめ|どこで何時|何時にどこ/.test(text)) return "best";
   if (t.need === "explain" && t.purpose === "explain.result" &&
-      /なぜ|なんで|何故|原因|理由|要因|背景|どうして|影響/.test(text) &&
+      /なぜ|なんで|何故|原因|事情|解釈|理由|要因|背景|どうして|影響/.test(text) &&
       (p.view === "event" || t.base.view === "event" || /増|減|多|少|差|変化|落ち|0件|先週|前週|普段/.test(text)))
     return "explain";
 }

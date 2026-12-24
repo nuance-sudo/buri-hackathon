@@ -5,6 +5,7 @@ import {
 } from "../../../../src/conversation/time.js";
 import { parseProportion } from "../../../../src/conversation/proportion.js";
 import { TOKEN } from "../../../../src/conversation/calendar.js";
+import { activeTerms } from "./edits.js";
 import { aliases } from "./place-aliases.js";
 
 type Span = [number, number];
@@ -88,7 +89,7 @@ const wholeDay = new RegExp(wholeDayFilter.source, "g");
 const ratio = /[+-]?(?:(?:\d*\.)?\d+(?:%|パーセント|割(?!合))|\d+[人件]に[+-]?\d+[人件])/g;
 const metric = {
   hour: /時間別|時刻別|1時間ごと/g,
-  sum: /合計|総数|累計/g,
+  sum: /合計|総数|累計|トータル/g,
   mean: /(?:1|一)?時間(?:あたり|当たり|の?平均)|毎時|平均/g,
   peak: /ピーク|ぴーく|いつ|何時|最大|一番|最も|混雑|混む/g,
 };
@@ -100,7 +101,8 @@ export function groundedCandidates(t: Turn, pending?: string): ConditionSpec[] {
   const specs = new Map<ConditionField, ConditionSpec>();
   let pendingClock: { anchor: Anchor; start: boolean } | undefined;
   function collect(text: string, source: Source) {
-    const { q, original } = indexText(text);
+    const { q: raw, original } = indexText(text);
+    const q = activeTerms(raw);
     function set(field: ConditionField, hit?: Span, anchors?: Anchor[]) {
       if (!hit) return;
       const id = field + "1";
@@ -119,14 +121,14 @@ export function groundedCandidates(t: Turn, pending?: string): ConditionSpec[] {
     const weekday = p.baseline !== "usual" ? extent(q, /[日月火水木金土]曜(?:日)?/g) : undefined;
     set("date", day ?? weekday ?? extent(q, /最新|直近(?![4四](?:回|週))/g)
       ?? (p.baseline !== "week" || p.date !== t.base.date ? week : undefined));
-    set("forecast", extent(q, /実測|実績|予測|予報|予想/g));
+    set("forecast", extent(q, /実測|実績|実際の通過|予測|予報|予想|見込まれ|見込み(?=の?(?:推移|グラフ|折れ線))/g));
 
     const attrQuery = q.replace(attributeReset, m => " ".repeat(m.length));
     const age = extent(attrQuery, /\d+代|70歳以上|0~9歳|子供|子ども|女性|女子|男性|男子/g);
     if (age && p.age != null) set("age", age);
     else if (clearsAttribute(q)) unset("age", "CLEAR");
 
-    const time = readTime(text, t.base.hour, source === "text" ? pending : undefined, firstObservationHour(p.date));
+    const time = readTime(q, t.base.hour, source === "text" ? pending : undefined, firstObservationHour(p.date));
     const bounds = extent(q, clocks);
     const anchors = [...q.matchAll(clocks)].map(m => ({ source, span: original([m.index, m.index + m[0].length]) }));
     if (time.kind === "ask") {
@@ -145,7 +147,7 @@ export function groundedCandidates(t: Turn, pending?: string): ConditionSpec[] {
       if (time.kind === "pair") set("baseline", bounds);
     }
     if (p.baseline === "week") set("baseline", week ?? (day && /比較|比べ|差/.test(q) ? day : undefined));
-    if (p.baseline === "usual") set("baseline", extent(q, /普段|ふだん|いつもの|通常の|(?:直近|過去|直前)[4四](?:回|週)/g));
+    if (p.baseline === "usual") set("baseline", extent(q, /普段|ふだん|いつもの|通常の|(?:直近|過去|直前|これまで)[4四](?:回|週)/g));
     if (t.base.baseline && !p.baseline && /当日だけ/.test(q)) unset("baseline", "CLEAR");
     set("metric", extent(q, metric[p.metric]));
 

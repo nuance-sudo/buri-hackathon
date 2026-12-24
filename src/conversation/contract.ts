@@ -114,13 +114,13 @@ export function purposeForTurn(t: Turn): Purpose {
   if (t.need === "clarify") {
     if (proportion?.kind === "invalid") return "derive.proportion";
     if (/合計|平均|累計|総数/.test(q)) return "read.value";
-    if (/グラフ|推移|時系列/.test(q)) return "read.series";
+    if (/グラフ|折れ線|推移|時系列/.test(q)) return "read.series";
     if (/比較|比べ|差/.test(q)) return "compare.difference";
     return "clarify";
   }
   if (t.candidate.view === "rank" || t.candidate.metric === "peak") return "rank.order";
-  if (/推移|時系列|時間別|時刻別|グラフ/.test(q)) return "read.series";
-  if (t.candidate.view === "usual" || /前週比|先週比|比較|比べ|差|違い/.test(q)) return "compare.difference";
+  if (/推移|時系列|時間別|時刻別|グラフ|折れ線/.test(q)) return "read.series";
+  if (t.candidate.view === "usual" || /前週比|先週比|比較|比べ|差|違い|何件違う|vs/.test(q)) return "compare.difference";
   return "read.value";
 }
 

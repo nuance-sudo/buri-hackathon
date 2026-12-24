@@ -199,3 +199,10 @@ it("keeps the previous-week comparison when the event card is used without an ev
   expect(answer.task).toMatchObject({ view: "event", baseline: "week", hour: 8, date: "2026-06-13" });
   expect(send).toHaveBeenCalledOnce();
 });
+
+it("preserves an explicit area suffix when the chosen name also identifies a camera", async () => {
+  const { result } = await browser("富山駅エリアの人通りを見たい", {
+    purpose: "read.value", picks: [{ field: "place", op: "SET", span: "T0_3" }],
+  });
+  expect(await result).toMatchObject({ task: { areaIds: ["1"], view: "compare" } });
+});

@@ -57,6 +57,29 @@ export function assertPlan(plan: Plan, sites: Location[]) {
   if (valid.view === "help" || plan.places.some(p => !sites.includes(p))) throw new Error("Invalid map selection");
 }
 
+// Reuse a complete local reading only for aligned, explicit operands.
+// An ambiguous fragment, a correction with alternative candidates or a pending reply
+// still takes the reconstruction path. Both paths run confirmed/verifiedPlace.
+function sameOperands(req: Request, base: Plan, text: string, picks: Picked[]) {
+  if (req.pending || req.mode !== "component" || !picks.length || picks.some(p => p.op !== "SET")) return false;
+  const input = turn.parse({ version: 2, phase: "submit", text, history: [], need: "direct",
+    base: project(base), candidate: project(req.task), slots: req.slots, ratio: req.ratio });
+  const specs = groundedCandidates(input);
+  return specs.length === picks.length && specs.every(spec => {
+    const [candidate] = spec.candidates;
+    if (spec.op !== "SET" || spec.candidates.length !== 1 || candidate.anchors) return false;
+    const span = picks.find(p => p.field === spec.field)?.span;
+    if (!span) return false;
+    const [start, end] = candidate.span;
+    if (span === "T" + start + "_" + end) return true;
+    // A district name alone can also denote a camera. Preserve an explicit
+    // area suffix when the selected text is exactly the preceding name.
+    const suffix = text.slice(start, end).match(/(?:エリア|周辺)$/)?.[0];
+    return spec.field === "place" && req.task.areaIds?.length === 1 && !!suffix &&
+      span === "T" + start + "_" + (end - suffix.length);
+  });
+}
+
 async function requireReply(result: Response, team: boolean, auth?: Auth) {
   if (!result.ok) {
     if (team && result.status === 401) auth?.onUnauthorized();
@@ -123,10 +146,13 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
       if (selection.ask || !Array.isArray(selection.picks)) return ask();
       picks = selection.picks as Picked[];
     }
-    text = selectedText(original, picks, selection.purpose);
+    const reuse = direct && req.purpose === selection.purpose && sameOperands(req, base, original, picks);
+    text = reuse ? original : selectedText(original, picks, selection.purpose);
     if (text !== original) {
       if (!reroute || !text) return ask();
       const selected = await reroute(text, base, directDeadline ?? signal);
+      if (direct && req.task.areaIds && !selected.task.areaIds && picks.some(p => p.field === "place"))
+        return ask();
       // Non-passage subjects (tram, weather, map and events) are conveyed
       // outside the eight extraction fields. Preserve their original wording
       // and verify the extracted conditions against the original projection.

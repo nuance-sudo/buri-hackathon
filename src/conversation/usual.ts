@@ -33,7 +33,7 @@ export function weekday(date: string) {
 const perHour = /(?:1|一)時間(?:あたり|当たり|平均|の平均)|時間平均|毎時/;
 const total = /合計|総数|累計/;
 export function asksUsual(q: string, following: boolean) {
-  if (/普段|ふだん|いつもの|通常の[日月火水木金土]曜|(?:直近|過去|直前)[4四](?:回|週)/.test(q)) return true;
+  if (/普段|ふだん|いつもの|通常の[日月火水木金土]曜|(?:直近|過去|直前|これまで)[4四](?:回|週)/.test(q)) return true;
   if (!following || /当日|先週|前週|昨週|グラフ|予測|最新/.test(q)) return false;
   return /^(?:それを|では|じゃあ)?(?:合計|総数|[1一]時間あたり|[1一]時間当たり|時間平均|何%|増減率|同じ条件)/.test(q) ||
     /^(?:では|じゃあ)?(?:午前|午後)?(?:\d+時台?|\d+代|全体|男性|女性)(?:だけ|にして|は|も|で)?[?。]*$/.test(q);
