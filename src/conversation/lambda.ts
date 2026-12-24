@@ -66,15 +66,16 @@ function checkDeadline(end: number, signal: AbortSignal) {
   if (Date.now() >= end) throw new TrialEnded();
 }
 
-async function reserveDailySubmit(table: string, day: string, subject: string, end: number, signal: AbortSignal) {
+async function reserveDailySubmit(table: string, day: string, subject: string, end: number, signal: AbortSignal,
+  provider: Provider = "decisions") {
   const userKey = createHash("sha256").update(subject).digest("hex");
   checkDeadline(end, signal);
-  const globalKey = day + "#decisions";
+  const globalKey = day + "#" + provider;
   const userItem = day + "#user#" + userKey;
   try {
-    // The user and global decision counters advance together.
+    // The user and global provider counters advance together.
     await store.send(new TransactWriteItemsCommand({ TransactItems: [
-      { Update: dailyUpdate(table, globalKey, limits.decisions, end) },
+      { Update: dailyUpdate(table, globalKey, limits[provider], end) },
       { Update: dailyUpdate(table, userItem, 30, end) },
     ] }), { abortSignal: signal });
   } catch (error) {
@@ -84,7 +85,7 @@ async function reserveDailySubmit(table: string, day: string, subject: string, e
     checkDeadline(end, signal);
     try {
       await store.send(new TransactWriteItemsCommand({ TransactItems: [
-        { Update: dailyUpdate(table, globalKey, limits.decisions, end) },
+        { Update: dailyUpdate(table, globalKey, limits[provider], end) },
         { Update: exemptDailyUpdate(table, userItem, end) },
         { ConditionCheck: {
           TableName: table,
@@ -213,15 +214,19 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
       return reply(200, await directReply(direct.data, signal, purposeQuestion(), decide));
     }
     if (!parsed.success) return reply(400);
-    if (publicDaily && subject) {
-      await reserveDailySubmit(table!, window.day, subject, end, signal);
-    } else {
-      await reserve("decisions", end, signal, table);
+    // Analysis-only requests reserve the user and Bedrock counters together
+    // at invocation, after the server validates the proposed operation.
+    const analysisOnly = parsed.data.analysisOnly;
+    if (!analysisOnly) {
+      if (publicDaily && subject) await reserveDailySubmit(table!, window.day, subject, end, signal);
+      else await reserve("decisions", end, signal, table);
     }
     if (fixed) return reply(200, await routeTurn(parsed.data, signal, undefined, { analysis: "fixed", reserveAgentRun }));
     const models = await createModels(config, process.env.SECRET_ARN!, process.env.MODEL_ID!, signal);
     async function reserveBedrock(signal: AbortSignal) {
-      if (publicDaily) await reserveCounter(dailyUpdate(table!, window.day + "#bedrock", limits.bedrock, end),
+      if (analysisOnly && publicDaily && subject)
+        await reserveDailySubmit(table!, window.day, subject, end, signal, "bedrock");
+      else if (publicDaily) await reserveCounter(dailyUpdate(table!, window.day + "#bedrock", limits.bedrock, end),
         end, signal, new TrialEnded());
       else await reserve("bedrock", end, signal, table);
     }

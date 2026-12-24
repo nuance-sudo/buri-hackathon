@@ -2,9 +2,17 @@
 
 [Issue #125](https://github.com/nuance-sudo/buri-hackathon/issues/125) の会話 API v2 は、自由文で知りたいことと、画面に出す部品を分ける。前週との比較後の「何％増えた？」は実績の増減率を求める。「通過数の5％は何件相当？」は利用者が指定した割合を掛ける。同じ％表記でも、引き継ぐ条件と計算が違う。
 
+## 地図操作を端末で処理する既定経路
+
+公開版・チーム版・通常のローカル画面は、地点、時刻、比較、割合などの操作を端末で検査する。入力中の候補や情報不足の確認では会話 API に送らない。地図データ自体の読み込みは従来通り行う。
+
+確認が不要で、検証済みの操作が説明（explain）または推薦（best）の場合だけ、認証済みの会話 API に analysisOnly 付きの v2 リクエストを送る。API は条件を再検査し、Bedrock が選んだ読み取りツールと操作が一致するかを確かめる。数値の計算と回答の組み立てはローカル処理が担う。公開版で観測値を含む sample を送らない。
+
+API を先に更新し、その後に画面を配備する。通常日の分析は1人3回、当日は全体100回の分析枠を使う。通常日の個人送信枠と Bedrock 全体枠も維持する。以前の画面との互換性のため旧 API は残す。旧フローの再現は VITE_LEGACY_ROUTING=true と従来の設定を組み合わせる。固定応答や抽出比較用のローカル試験は専用設定を使う。
+
 ## 公開版で原文の語句を選ぶ経路
 
-[#152](https://github.com/nuance-sudo/buri-hackathon/issues/152) の B を使う。公開画面のビルドで `VITE_PUBLIC_SITE=true` と `VITE_DIRECT_SPANS=true` を指定する。追加の URL パラメーターは不要。日付だけの確定操作は端末で処理する。通常日は入力中の質問を送らない。イベント当日の入力候補と旧画面は従来経路を使う。
+[#152](https://github.com/nuance-sudo/buri-hackathon/issues/152) の B に切り戻す場合は、公開画面のビルドで `VITE_LEGACY_ROUTING=true` に加えて `VITE_PUBLIC_SITE=true` と `VITE_DIRECT_SPANS=true` を指定する。追加の URL パラメーターは不要。日付だけの確定操作は端末で処理する。通常日は入力中の質問を送らない。イベント当日の入力候補と旧画面は従来経路を使う。
 
 1. [画面](../apps/web/src/conversation/decision.ts)は送信確定時に認証済みの会話 API（当日ゲストは当日用 API）に1回だけ送信する。`directSpans: true`、`phase: "submit"`、原文、確定条件、直近最大3問、必要なら補足元の質問を渡す。本文は16 KiB以内。観測値、正解、表示候補や任意の設問は受け付けない。
 2. [API](../src/conversation/direct-request.ts) は同梱の kuromoji 辞書で原文位置付きの語句を作る。[直接選択](../src/conversation/direct/direct-spans.mjs)は目的と8項目の語句を OpenAI Decisions に問い、選ばれた項目だけ操作・意味を問う。全項目省略なら1回で終了する。1設問255択、1送信128 KiBの上限超過、候補外の回答や必須項目の不明は確認に戻す。確信度による再判定、Bedrock による補完・分析、失敗時の再試行は行わない。

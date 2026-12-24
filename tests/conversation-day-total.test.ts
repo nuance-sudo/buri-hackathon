@@ -110,13 +110,13 @@ describe("only the requested conditions change", () => {
     expect(point.task.areaIds).toBeUndefined();
   });
 
-  it("keeps manual choices and never restores the old hour from history", async () => {
+  it("preserves the selected hour across a window reset and a site change", async () => {
     const changed = await app.route("総曲輪は？", { ...base, hour: 17 }, signal);
     expect(changed.task).toMatchObject({ places: [sogawa], hour: 17, age: 3 });
     const reset = await app.route("時間指定だけ外して", base, signal);
     const history = [{ query: "富山駅の30代の15時", result: base }, { query: "時間指定だけ外して", result: reset.task }];
     const next = await engine(history).route("総曲輪は？", reset.task, signal);
-    expect(next.task).toMatchObject({ places: [sogawa], age: 3, hour: 5, from: 5, to: 23, metric: "sum" });
+    expect(next.task).toMatchObject({ places: [sogawa], age: 3, hour: 15, from: 5, to: 23, metric: "sum" });
   });
 
   it("clears only age on a single hour or a two-clock comparison", async () => {

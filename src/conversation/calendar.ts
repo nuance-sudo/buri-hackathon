@@ -125,12 +125,12 @@ export function resolveDate(text: string, base: Period, calendar: Calendar): Res
     .replace(/(?:実測|実績)\s*から\s*(?=予測|予想|予報)/, "")
     .replace(/(?:予測|予想|予報)\s*から\s*(?=実測|実績)/, "");
 
-  const forecastW = /予測|予想|予報/.test(cleaned);
-  const actualW = /実測|実績/.test(cleaned);
+  const forecastW = /予測|予想|予報|見込まれ|見込みの?(?:推移|グラフ|折れ線)/.test(cleaned);
+  const actualW = /実測|実績|実際の通過/.test(cleaned);
   const spec: Spec = forecastW === actualW ? undefined : forecastW;
   const kindGiven = forecastW || actualW;
 
-  const compare = /前週|先週|昨週/.test(cleaned) && /比較|比べ|対比|週比|から|より|に対して|差|増減|増え|減っ|違い/.test(cleaned);
+  const compare = /前週|先週|昨週/.test(cleaned) && /比較|比べ|対比|週比|基準|増加率|から|より|に対して|差|増減|増え|減っ|違い/.test(cleaned);
   let shift = 0;
   if (!compare) {
     if (/翌週|来週/.test(cleaned)) shift = 7;

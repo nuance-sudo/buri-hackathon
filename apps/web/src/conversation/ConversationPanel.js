@@ -26,6 +26,7 @@ export function ConversationPanel({
   onClose,
 }) {
   const auth = usePreviewAuth();
+  const legacy = import.meta.env.VITE_LEGACY_ROUTING === "true";
   const dailyLimit = import.meta.env.VITE_PUBLIC_SITE === "true" && auth && !auth.eventOpen;
   const h = React.createElement,
     { useRef, useState } = React;
@@ -172,7 +173,8 @@ export function ConversationPanel({
     : err?.name === "AgentEventLimit"
     ? `本日の詳しい分析は全体で${agentRuns.eventTotal}回に達しました。通常の質問や地図操作は引き続き使えます。`
     : err?.name === "DailyLimit"
-    ? "本日の質問は30回に達しました。日本時間の午前0時からまた質問できます。"
+    ? legacy ? "本日の質問は30回に達しました。日本時間の午前0時からまた質問できます。"
+      : "本日のAI利用枠に達しました。通常の質問や地図操作は引き続き使えます。"
     : err?.message === VERSION_CHANGED ? VERSION_CHANGED : err?.name === "TrialEnded"
     ? "AIの利用期間または回数の上限に達しました。「条件」から地図を操作できます。"
     : err?.name === "TimeoutError"
@@ -260,6 +262,8 @@ export function ConversationPanel({
         setBusy({ phase, fishingSince });
       }
       let resolved = await resolveTurn({ auth, text, reroute: route,
+        localRules: import.meta.env.VITE_STRANDS_ANALYSIS !== "fixed" &&
+          import.meta.env.VITE_EXTRACTION_TRIAL !== "true" && import.meta.env.VITE_CONVERSATION_CONDITIONS !== "true",
         analysisData: import.meta.env.VITE_STRANDS_ANALYSIS === "fixed" ? data : undefined, base: committed, log, req, phase, signal });
       signal.throwIfAborted();
       if (resolved.action) {
@@ -1239,7 +1243,8 @@ export function ConversationPanel({
       h(
         "p",
         null,
-        dailyLimit ? "AIへの質問は1日30回まで。送信すると地図に反映します。続けて質問することもできます。"
+        dailyLimit && !legacy ? `地点や時間の変更、集計は端末で処理します。AIによる分析・提案は1日${agentRuns.dailyPerUser}回までです。`
+          : dailyLimit ? "AIへの質問は1日30回まで。送信すると地図に反映します。続けて質問することもできます。"
           : "入力すると候補が表示されます。送信するか候補を選ぶと、地図に反映します。続けて「どちらがおすすめ？」とも聞けます。",
       ),
       h(

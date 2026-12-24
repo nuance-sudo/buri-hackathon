@@ -58,6 +58,7 @@ export const turn = z.strictObject({
   phase: z.enum(["preview", "submit"]),
   text: z.string().trim().min(1).max(600),
   sample: sample.optional(),
+  analysisOnly: z.literal(true).optional(),
   base: selection,
   candidate: selection,
   history: z.array(z.string().max(600)),
@@ -69,6 +70,10 @@ export const turn = z.strictObject({
   slots: z.tuple([hour, hour]).optional(),
   ratio: z.number().min(0).max(100).optional(),
 }).refine(t => t.version === 2 || !t.purpose)
+  .refine(t => !t.analysisOnly || (t.version === 2 && t.phase === "submit" &&
+    !!t.conditions && !t.options && !t.sample &&
+    ((t.need === "explain" && t.purpose === "explain.result") ||
+     (t.need === "best" && t.purpose === "rank.order"))))
   .refine(t => !t.conditions || (t.version === 2 && t.phase === "submit" &&
     !t.options?.includes("candidate") && !["start", "end", "hour", "attribute"].includes(t.hint ?? "") &&
     validConditions(t)))
@@ -114,13 +119,13 @@ export function purposeForTurn(t: Turn): Purpose {
   if (t.need === "clarify") {
     if (proportion?.kind === "invalid") return "derive.proportion";
     if (/合計|平均|累計|総数/.test(q)) return "read.value";
-    if (/グラフ|推移|時系列/.test(q)) return "read.series";
+    if (/グラフ|折れ線|推移|時系列/.test(q)) return "read.series";
     if (/比較|比べ|差/.test(q)) return "compare.difference";
     return "clarify";
   }
   if (t.candidate.view === "rank" || t.candidate.metric === "peak") return "rank.order";
-  if (/推移|時系列|時間別|時刻別|グラフ/.test(q)) return "read.series";
-  if (t.candidate.view === "usual" || /前週比|先週比|比較|比べ|差|違い/.test(q)) return "compare.difference";
+  if (/推移|時系列|時間別|時刻別|グラフ|折れ線/.test(q)) return "read.series";
+  if (t.candidate.view === "usual" || /前週比|先週比|比較|比べ|差|違い|何件違う|vs/.test(q)) return "compare.difference";
   return "read.value";
 }
 

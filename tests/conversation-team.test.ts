@@ -366,3 +366,25 @@ it("shares 100 event runs across both routes independently of the 200 Bedrock ca
     "event-table/decisions": 6, "event-table/agent": 100, "event-table/bedrock": 200,
   });
 });
+
+it("reserves analysis and Bedrock, never Decisions, for a validated rules-first explanation", async () => {
+  enablePublic();
+  vi.spyOn(Date, "now").mockReturnValue(EVENT_START_MS - 60000);
+  const analyzeOnly = vi.fn(async () => ({ name: "comparePlaces", operation: "compare" }));
+  vi.mocked(createModels).mockResolvedValue({ decide, analyze: analyzeOnly });
+  const body = { ...synthetic, sample: undefined, analysisOnly: true, conditions: [] };
+  const send = (patch: object) => handler({ ...member, body: JSON.stringify({ ...body, ...patch }) });
+  for (const patch of [{ phase: "preview" }, { need: "direct" }, { purpose: "read.value" },
+    { conditions: undefined }, { sample: synthetic.sample }]) expect((await send(patch)).statusCode).toBe(400);
+  expect(createModels).not.toHaveBeenCalled();
+  const result = await send({});
+  expect(result.statusCode).toBe(200);
+  expect(JSON.parse(result.body)).toMatchObject({ agent: "bedrock", need: "explain" });
+  expect(decide).not.toHaveBeenCalled();
+  expect(analyzeOnly).toHaveBeenCalledOnce();
+  const reservations = JSON.stringify(vi.mocked(DynamoDBClient.prototype.send).mock.calls);
+  expect(reservations).toContain("#agent#");
+  expect(reservations).toContain("#bedrock");
+  expect(reservations).toContain("#user#");
+  expect(reservations).not.toContain("#decisions");
+});

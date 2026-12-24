@@ -121,7 +121,7 @@ export function applyConditions(t: Input, changes: ConditionChange[]) {
     }
     if (choice.op === "CLEAR") {
       if (spec.field === "time" && (p.from !== firstObservationHour(p.date) || p.to !== 23 ||
-          p.slots || p.metric === "hour")) return;
+          p.hour !== Math.max(firstObservationHour(p.date), b.hour) || p.slots || p.metric === "hour")) return;
       if (spec.field === "age" && p.age !== null) return;
       if (spec.field === "baseline" && p.baseline) return;
     }

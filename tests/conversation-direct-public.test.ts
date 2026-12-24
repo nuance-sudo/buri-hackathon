@@ -20,8 +20,8 @@ afterEach(() => {
 });
 
 async function browser(text: string, answer: unknown, { guest = false, phase = "submit", enabled = true,
-  status = 200 }: { guest?: boolean; phase?: Turn["phase"]; enabled?: boolean; status?: number } = {}) {
-  vi.stubEnv("VITE_PUBLIC_SITE", "true").stubEnv("VITE_DIRECT_SPANS", String(enabled))
+  status = 200, legacy = true }: { legacy?: boolean; guest?: boolean; phase?: Turn["phase"]; enabled?: boolean; status?: number } = {}) {
+  vi.stubEnv("VITE_LEGACY_ROUTING", String(legacy)).stubEnv("VITE_PUBLIC_SITE", "true").stubEnv("VITE_DIRECT_SPANS", String(enabled))
     .stubEnv("VITE_CONVERSATION_ORIGIN", origin).stubEnv("VITE_CONVERSATION_CONDITIONS", "false");
   const { resolveTurn } = await import("../apps/web/src/conversation/decision.js");
   const data = fixture();
@@ -198,4 +198,80 @@ it("keeps the previous-week comparison when the event card is used without an ev
   expect(answer.issue).toBeFalsy();
   expect(answer.task).toMatchObject({ view: "event", baseline: "week", hour: 8, date: "2026-06-13" });
   expect(send).toHaveBeenCalledOnce();
+});
+
+it("preserves an explicit area suffix when the chosen name also identifies a camera", async () => {
+  const { result } = await browser("富山駅エリアの人通りを見たい", {
+    purpose: "read.value", picks: [{ field: "place", op: "SET", span: "T0_3" }],
+  });
+  expect(await result).toMatchObject({ task: { areaIds: ["1"], view: "compare" } });
+});
+
+it.each(["北陸銀行の13時台", "11時と14時の差を比較して", "午後1時から合計で", "時間の指定だけ解除して"])(
+  "does not send map operations or incomplete questions: %s", async text => {
+    const { result, send } = await browser(text, {}, { legacy: false });
+    const resolved = await result;
+    expect(send).not.toHaveBeenCalled();
+    if (text.includes("から合計")) expect(resolved.issue).toBeTruthy();
+    else expect(resolved.issue).toBeFalsy();
+  });
+
+it("delegates only on submit and uses the authenticated event endpoint", async () => {
+  const text = "今日の人通りが増えた理由は？";
+  const preview = await browser(text, {}, { legacy: false, phase: "preview" });
+  await preview.result;
+  expect(preview.send).not.toHaveBeenCalled();
+  const trial = await browser(text, {}, { legacy: false, guest: true });
+  await trial.result;
+  expect(trial.send).toHaveBeenCalledOnce();
+  const [url, init] = trial.send.mock.calls[0];
+  expect(url).toBe(origin + "/event/conversation");
+  expect(JSON.parse(String(init.body))).toMatchObject({ analysisOnly: true, need: "explain" });
+});
+
+it("selects only difficult public submits, then rechecks the chosen hour locally", async () => {
+  vi.stubEnv("VITE_SELECTIVE_DECISIONS", "true");
+  const text = "16時で。ごめん、午後5時に変更";
+  const pick = { field: "time", op: "SET", meaning: "hour", span: "T9_13" };
+  const trial = await browser(text, { purpose: "read.value", picks: [pick] }, { legacy: false });
+  expect(await trial.result).toMatchObject({ provider: "OpenAI Decisions", task: { hour: 17 } });
+  expect(trial.send).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(trial.send.mock.calls[0][1].body))).toMatchObject({ directSpans: true, text });
+  for (const answer of [{ ask: true }, { purpose: "read.value", picks: [] },
+    { purpose: "read.value", picks: [{ ...pick, span: "T0_3" }] },
+    { purpose: "read.value", picks: [{ ...pick, span: "T90_99" }] }]) {
+    const bad = await browser(text, answer, { legacy: false, guest: true });
+    expect(await bad.result).toMatchObject({ issue: "clarify", task: { hour: 8 } });
+    expect(bad.send).toHaveBeenCalledOnce();
+  }
+});
+
+it("keeps routine requests, missing bounds and previews local in selective mode", async () => {
+  vi.stubEnv("VITE_SELECTIVE_DECISIONS", "true");
+  for (const text of ["13時の件数", "12時からの合計", "11時と13時の差は？"]) {
+    const trial = await browser(text, {}, { legacy: false });
+    await trial.result;
+    expect(trial.send).not.toHaveBeenCalled();
+  }
+  const preview = await browser("16時で。ごめん、午後5時に変更", {}, { legacy: false, phase: "preview" });
+  await preview.result;
+  expect(preview.send).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["14時と書いたけど本当は正午でした", "正午", 12],
+  ["朝の8時、あ、やはり夕方の5時でお願いします", "5時", 17],
+  ["正午と書いたのは間違い、午後2時が正しいです", "午後2時", 14],
+  ["16時で。ごめん、午後5時に変更", "5時", 17],
+  ["午後3時は取り消して午前9時で", "9時", 9],
+] as const)("rechecks corrected clocks in context: %s", async (text, fragment, hour) => {
+  vi.stubEnv("VITE_SELECTIVE_DECISIONS", "true");
+  const start = text.lastIndexOf(fragment);
+  const span = "T" + start + "_" + (start + fragment.length);
+  const trial = await browser(text, { purpose: "read.value",
+    picks: [{ field: "time", op: "SET", meaning: "hour", span }] }, { legacy: false });
+  const resolved = await trial.result;
+  expect(resolved).toMatchObject({ provider: "OpenAI Decisions", task: { hour } });
+  expect(resolved.issue).toBeFalsy();
+  expect(trial.send).toHaveBeenCalledOnce();
 });

@@ -1,3 +1,5 @@
+import { activeConditions } from "./corrections.js";
+
 // Times are whole JST observation slots. Never use dates, durations, ranks or ages as clock values.
 export type Time =
   | { kind: "inherit" }
@@ -23,7 +25,7 @@ export function firstObservationHour(date: string): 0 | 5 {
 
 // A field-specific reset widens the time window to the observation day.
 // It must not also match the generic "絞り込みを解除" attribute command.
-const reset = /(?:だけ|のみ)?(?:(?:の|という)?(?:指定|絞り込み|条件))?(?:だけ|のみ)?(?:を|は)?(?:もう)?(?:解除|クリア|リセット|なし|無し|外[しす])/;
+const reset = /(?:だけ|のみ)?(?:(?:の|という)?(?:指定|絞り込み|条件|制限|方))?(?:だけ|のみ)?(?:を|は)?(?:もう)?(?:(?:解除|クリア|リセット)(?!しな|せず|したくな|しません)|なし|無し|外[しす](?!たくな|ません)|消して|に限るのはやめ(?!たくな))/;
 export const clearTimeFilter = new RegExp(/(?:時間帯?|時刻)/.source + reset.source);
 
 // 「女性だけという指定をリセット」 names the old label as part of the removal.
@@ -31,7 +33,7 @@ export const attributeReset = new RegExp(/(?:絞り込み|年代|年齢|性別|�
 export function clearsAttribute(q: string) {
   return attributeReset.test(q.replace(clearTimeFilter, "")) ||
     /(?:年齢|年代|性別)(?:を問わず|に?関係なく)|男女(?:を)?合わせ|全年代|全属性/.test(q) ||
-    (q.includes("全体") && !/地図全体|市内全体|エリア全体/.test(q));
+    (q.includes("全体") && !/(?:地図|市内|エリア|周辺|地区|時間帯)全体/.test(q));
 }
 
 // 「1日の合計」 spans the selected observation day. In 「6月1日の合計」
@@ -39,14 +41,14 @@ export function clearsAttribute(q: string) {
 export const wholeDayFilter = /終日|全時間帯|(?<![\d月〇一二三四五六七八九十])(?:一日|1日(?:中|(?=\s*の?\s*(?:合計|総数|累計))))/;
 
 const clock = /(?:(午前|午後|朝|夕方|夜)の?)?([\d〇一二三四五六七八九十]+)(時(?!間)|:00)(台)?/g;
-const shiftClock = /([\d〇一二三四五六七八九十]+)時間(後|前|遅らせ|早め)/;
+const shiftClock = /([\d〇一二三四五六七八九十]+)時間(後|前|遅らせ|早め|進め)/;
 // Locate the same clocks before replacing 正午 or expanding 12〜14時.
 export const clocks = new RegExp(
-  "(?:" + clock.source + "|正午|\\d+(?=[~〜−-]\\d+(?:時|:00)))(?:まで)?|" + shiftClock.source + "|[次前]の時間", "g",
+  "(?:" + clock.source + "|正午|\\d+(?=[~〜−-]\\d+(?:時|:00)))(?:まで)?|" + shiftClock.source + "|[次前]の(?:1|一)?時間", "g",
 );
 
 export function readTime(text: string, current: number, pending?: string, first: 0 | 5 = 0): Time {
-  const q = text.normalize("NFKC")
+  const q = activeConditions(text.normalize("NFKC").replace(/(\d{1,2}\/\d{1,2})\s+(?=\d)/g, "$1の").replace(/\s/g, ""))
     .replace(/(?:\d{4}[-/])?\d{1,2}\/\d{1,2}|\d{4}-\d{1,2}-\d{1,2}/g, "日")
     .replace(/\s/g, "")
     .replaceAll("正午", "12時")
@@ -58,8 +60,8 @@ export function readTime(text: string, current: number, pending?: string, first:
   const shift = q.match(shiftClock);
   const matches = [...q.matchAll(clock)];
   if (!matches.length) {
-    if (shift || /次の時間|前の時間/.test(q)) {
-      const hour = current + (shift ? smallNumber(shift[1]) * (/後|遅らせ/.test(shift[2]) ? 1 : -1) : q.includes("次") ? 1 : -1);
+    if (shift || /[次前]の(?:1|一)?時間/.test(q)) {
+      const hour = current + (shift ? smallNumber(shift[1]) * (/後|遅らせ|進め/.test(shift[2]) ? 1 : -1) : q.includes("次") ? 1 : -1);
       if (!Number.isInteger(hour)) return outOfRange();
       if (hour < 0 || hour > 23) return ask("日付をまたぐため、収録日と時刻を指定してください。");
       if (hour < first) return outOfRange();
@@ -93,6 +95,11 @@ export function readTime(text: string, current: number, pending?: string, first:
   const exclusive = (i: number) => !matches[i][4] &&
     (matches[i][3] === ":00" || q.slice(matches[i].index! + matches[i][0].length).startsWith("まで"));
   const inclusiveEnd = (i: number) => values[i] === 24 ? 23 : values[i] - (exclusive(i) ? 1 : 0);
+  if (values.length === 1 && shift && after.startsWith("から" + shift[0])) {
+    const delta = smallNumber(shift[1]) * (/後|遅らせ|進め/.test(shift[2]) ? 1 : -1);
+    const hour = from + delta;
+    return Number.isInteger(hour) && hour >= first && hour <= 23 ? { kind: "hour", hour } : outOfRange();
+  }
   if (values.length === 1) {
     // Only a bare reply can complete an outstanding boundary. A new request
     // such as "14時のグラフ" is independent of the unfinished interval.
@@ -117,6 +124,7 @@ export function readTime(text: string, current: number, pending?: string, first:
       return { kind: "ask", question: "何時台まで集計しますか？", from };
     return { kind: "hour", hour: from };
   }
+  if (/迷って|未定|決められな/.test(q)) return ask("どの時刻にしますか？");
   if (values.length !== 2) return ask("比較する時刻を2つに絞ってください。");
   if (/^(?:~|〜|から|−|-)/.test(after)) {
     const end = inclusiveEnd(1);
