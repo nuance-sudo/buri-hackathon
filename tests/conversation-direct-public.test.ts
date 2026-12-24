@@ -20,8 +20,8 @@ afterEach(() => {
 });
 
 async function browser(text: string, answer: unknown, { guest = false, phase = "submit", enabled = true,
-  status = 200 }: { guest?: boolean; phase?: Turn["phase"]; enabled?: boolean; status?: number } = {}) {
-  vi.stubEnv("VITE_PUBLIC_SITE", "true").stubEnv("VITE_DIRECT_SPANS", String(enabled))
+  status = 200, legacy = true }: { legacy?: boolean; guest?: boolean; phase?: Turn["phase"]; enabled?: boolean; status?: number } = {}) {
+  vi.stubEnv("VITE_LEGACY_ROUTING", String(legacy)).stubEnv("VITE_PUBLIC_SITE", "true").stubEnv("VITE_DIRECT_SPANS", String(enabled))
     .stubEnv("VITE_CONVERSATION_ORIGIN", origin).stubEnv("VITE_CONVERSATION_CONDITIONS", "false");
   const { resolveTurn } = await import("../apps/web/src/conversation/decision.js");
   const data = fixture();
@@ -205,4 +205,26 @@ it("preserves an explicit area suffix when the chosen name also identifies a cam
     purpose: "read.value", picks: [{ field: "place", op: "SET", span: "T0_3" }],
   });
   expect(await result).toMatchObject({ task: { areaIds: ["1"], view: "compare" } });
+});
+
+it.each(["北陸銀行の13時台", "11時と14時の差を比較して", "午後1時から合計で", "時間の指定だけ解除して"])(
+  "does not send map operations or incomplete questions: %s", async text => {
+    const { result, send } = await browser(text, {}, { legacy: false });
+    const resolved = await result;
+    expect(send).not.toHaveBeenCalled();
+    if (text.includes("から合計")) expect(resolved.issue).toBeTruthy();
+    else expect(resolved.issue).toBeFalsy();
+  });
+
+it("delegates only on submit and uses the authenticated event endpoint", async () => {
+  const text = "今日の人通りが増えた理由は？";
+  const preview = await browser(text, {}, { legacy: false, phase: "preview" });
+  await preview.result;
+  expect(preview.send).not.toHaveBeenCalled();
+  const trial = await browser(text, {}, { legacy: false, guest: true });
+  await trial.result;
+  expect(trial.send).toHaveBeenCalledOnce();
+  const [url, init] = trial.send.mock.calls[0];
+  expect(url).toBe(origin + "/event/conversation");
+  expect(JSON.parse(String(init.body))).toMatchObject({ analysisOnly: true, need: "explain" });
 });

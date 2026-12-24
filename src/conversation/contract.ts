@@ -58,6 +58,7 @@ export const turn = z.strictObject({
   phase: z.enum(["preview", "submit"]),
   text: z.string().trim().min(1).max(600),
   sample: sample.optional(),
+  analysisOnly: z.literal(true).optional(),
   base: selection,
   candidate: selection,
   history: z.array(z.string().max(600)),
@@ -69,6 +70,10 @@ export const turn = z.strictObject({
   slots: z.tuple([hour, hour]).optional(),
   ratio: z.number().min(0).max(100).optional(),
 }).refine(t => t.version === 2 || !t.purpose)
+  .refine(t => !t.analysisOnly || (t.version === 2 && t.phase === "submit" &&
+    !!t.conditions && !t.options && !t.sample &&
+    ((t.need === "explain" && t.purpose === "explain.result") ||
+     (t.need === "best" && t.purpose === "rank.order"))))
   .refine(t => !t.conditions || (t.version === 2 && t.phase === "submit" &&
     !t.options?.includes("candidate") && !["start", "end", "hour", "attribute"].includes(t.hint ?? "") &&
     validConditions(t)))

@@ -136,7 +136,7 @@ export async function routeTurn(t: Turn, signal: AbortSignal, models?: Models, o
     if (t.version === 2) {
       const resolve = t.conditions ? undefined : models?.resolve;
       const direct = t.phase === "submit" && t.need === "clarify" && t.options && resolve;
-      const picked = t.conditions ? await chooseConditions(t, signal, models, options, trace)
+      const picked = t.conditions ? await chooseConditions(t, signal, t.analysisOnly ? undefined : models, options, trace)
         : direct ? undefined : await chooseV2(t, signal, models, options, trace);
       if (t.phase === "submit" && t.options && resolve &&
           (!picked || (picked.choice === "clarify" && trace.reason !== "missingSlot"))) {
@@ -195,6 +195,7 @@ export async function routeTurn(t: Turn, signal: AbortSignal, models?: Models, o
       const reason = trace.reason;
       trace.reason = "invalidTool";
       trace.calls.analyze++;
+      if (t.analysisOnly) await options.reserveAgentRun?.();
       tool = toolCall.parse(await models.analyze(t, signal));
       signal.throwIfAborted();
       if (tool.name !== expected.name || tool.operation !== expected.operation) throw new Error("Unexpected operation");

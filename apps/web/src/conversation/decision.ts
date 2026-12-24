@@ -96,12 +96,15 @@ async function requireReply(result: Response, team: boolean, auth?: Auth) {
 }
 
 export async function resolveTurn({ text, base, log, req, phase, signal, auth, analysisData,
-  conditionsEnabled = import.meta.env.VITE_CONVERSATION_CONDITIONS === "true", onConditionInput, reroute, spanTrial }: {
+  localRules = false, conditionsEnabled = import.meta.env.VITE_CONVERSATION_CONDITIONS === "true", onConditionInput, reroute, spanTrial }: {
   reroute?: (text: string, base: Plan, signal: AbortSignal) => Promise<Request>; spanTrial?: boolean;
   text: string; base: Plan; log: Entry[]; req: Request; phase: Turn["phase"]; signal: AbortSignal;
-  auth?: Auth; analysisData?: DemoData; conditionsEnabled?: boolean; onConditionInput?: (input: Turn) => void;
+  localRules?: boolean; auth?: Auth; analysisData?: DemoData; conditionsEnabled?: boolean; onConditionInput?: (input: Turn) => void;
 }) {
   const team = import.meta.env.VITE_TEAM_PREVIEW === "true" || import.meta.env.VITE_PUBLIC_SITE === "true";
+  // The legacy selector remains available for controlled comparisons and rollback.
+  const rules = (team || localRules) && import.meta.env.VITE_LEGACY_ROUTING !== "true";
+  if (rules && (phase === "preview" || req.issue)) return { ...req, provider: "端末で判定" };
   let url = apiUrl("conversation");
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (team) {
@@ -110,19 +113,19 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
     url = apiUrl(auth.guest ? "event/conversation" : "conversation", {}, origin);
     if (!auth.guest) headers.authorization = `Bearer ${auth.token}`;
   }
-  const direct = import.meta.env.VITE_PUBLIC_SITE === "true" &&
+  const direct = !rules && import.meta.env.VITE_PUBLIC_SITE === "true" &&
     import.meta.env.VITE_DIRECT_SPANS === "true" && phase === "submit";
   // A date-only calendar operation is already fully grounded by the local parser.
   if (direct && !req.issue && req.mode === "component" && req.task.view === "when" &&
       dateOnly.test(text.normalize("NFKC").replace(/\s/g, "")))
     return { ...req, provider: "日付指定" };
   const directDeadline = direct ? AbortSignal.any([signal, AbortSignal.timeout(16000)]) : undefined;
-  const useConditions = (conditionsEnabled || direct) && phase === "submit";
+  const useConditions = (rules || conditionsEnabled || direct) && phase === "submit";
   const original = text;
   let picks: Picked[] | undefined;
   const b = spanTrial ?? (import.meta.env.VITE_EXTRACTION_TRIAL === "true" &&
     (globalThis as { __spanTrial?: boolean }).__spanTrial);
-  if (direct || (!team && useConditions && b)) {
+  if (direct || (!rules && !team && useConditions && b)) {
     const ask = () => ({ task: base, mode: "agent", issue: "clarify", operation: "clarify",
       provider: direct ? "OpenAI Decisions" : "条件を確認", question: "条件を確定できませんでした。どの条件で集計しますか？" });
     const body = JSON.stringify({ ...(direct && { directSpans: true }), phase, text, base: project(base), pending: req.pending,
@@ -184,7 +187,7 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
   });
   input.purpose ??= purposeForTurn(input);
   const deadline = directDeadline ?? AbortSignal.any([signal, AbortSignal.timeout(phase === "preview" ? 4500 : 16000)]);
-  if (analysisData && import.meta.env.VITE_PUBLIC_SITE !== "true") {
+  if (!rules && analysisData && import.meta.env.VITE_PUBLIC_SITE !== "true") {
     input.sample = await projectAnalysis(analysisData, input, req.task, deadline);
   }
   if (useConditions) input.conditions = groundedCandidates(input, req.pending);
@@ -210,7 +213,20 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
       dateOnly.test(input.text.normalize("NFKC").replace(/\s/g, ""))) {
     return { ...req, provider: direct ? "OpenAI Decisions" : "日付指定" };
   }
-  const reply = response.parse(direct ? localConditionReply(input) : await fetch(url, {
+  const local = rules || direct ? localConditionReply(input) : undefined;
+  // Arithmetic (including percentages and comparisons) uses read-only local
+  // tools. Only validated explanation and recommendation requests leave the map.
+  const delegate = rules && local?.choice === "analysis" && !local.completion &&
+    (local.need === "explain" || local.need === "best");
+  if (delegate) {
+    input.analysisOnly = true;
+    input.history = sessionHistory(log, input);
+    if ((req.pending && req.pending !== input.history.at(-1)) ||
+        new TextEncoder().encode(JSON.stringify(input)).length > maxTurnBytes)
+      return { ...req, task: base, issue: "clarify", mode: "agent", operation: "clarify",
+        question: "条件を短くして再度指定してください。", provider: "条件を確認" };
+  }
+  const reply = response.parse(local && !delegate ? local : await fetch(url, {
     method: "POST", headers, body: JSON.stringify(input), signal: deadline, redirect: "error", credentials: "omit",
   }).then(async result => {
     await requireReply(result, team, auth);
@@ -219,7 +235,7 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
   const { provider, choice, agent, tool, clarifyTime, metric, purpose, need, clarifyField } = reply;
   deadline.throwIfAborted();
   if (reply.analysis && (!input.sample || !agent || choice !== "analysis")) throw Error("Unexpected analysis");
-  const conditionLabel = provider === "fixed" ? "固定応答" : "OpenAI Decisions";
+  const conditionLabel = rules ? "端末で判定" : provider === "fixed" ? "固定応答" : "OpenAI Decisions";
   if (useConditions) {
     const ask = () => req.issue ? { ...req, provider: conditionLabel } : {
       ...req, mode: "agent", operation: "clarify", issue: "clarify", provider: conditionLabel, task: base,
@@ -290,7 +306,7 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
         usual: reply.analysis.reads.includes("usual") ? reads.usual() : [],
         context: reply.analysis.reads.includes("surroundings") ? reads.surroundings() : undefined } };
   }
-  const selected = { ...req, purpose, provider: label + (!direct && agent ? agent === "bedrock" ? " · Bedrock" : " · 固定分析" : "") };
+  const selected = { ...req, purpose, provider: label + (!direct && agent && (!rules || delegate) ? agent === "bedrock" ? " · Bedrock" : " · 固定分析" : "") };
   if (route === "clarify") return req.issue ? selected : {
     ...selected, mode: "agent", operation: "clarify", issue: "clarify",
     question: clarifyTime ? "どの時刻を見ますか？ 例「12〜14時台の合計」「12時と14時の差」" :
