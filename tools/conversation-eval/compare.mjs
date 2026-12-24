@@ -1,3 +1,4 @@
+import { checkStickler, report } from "../stickler/report.mjs";
 import { writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { directScore } from "./direct-score.mjs";
@@ -79,6 +80,7 @@ export function diagnostics(results) {
 
 export async function compare(args, data, app, output) {
   data.validateV3();
+  if (!args.ergo && !args.freeze) checkStickler();
   const stage = args.ergo ? "ergo" : args.split;
   const rows = args.ergo ? data.analysisHoldout : data.examples.filter(r => r.split === stage);
   const trial = await createTrial({ ...args, stage, output, threshold: args.threshold === undefined ? undefined : Number(args.threshold),
@@ -186,5 +188,7 @@ export async function compare(args, data, app, output) {
     !!summaries.A.failureIds.task?.includes(row.id) !== !!summaries.B.failureIds.task?.includes(row.id)).map(row => row.id);
   writeFileSync(join(output, "summary.json"), JSON.stringify({ stage, mode: args.live ? "live" : "offline",
     ...trial.usage(), changed, summaries }, null, 2));
+  if (!args.ergo && !trial.usage().exhausted && Object.values(records).every(rs => rs.length === rows.length))
+    report(output, data);
   if (trial.usage().exhausted || Object.values(records).some(rs => rs.some(r => r.reason === "failed"))) process.exitCode = 1;
 }

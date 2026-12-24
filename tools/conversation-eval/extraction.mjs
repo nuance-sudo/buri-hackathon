@@ -83,6 +83,7 @@ export async function createTrial({ stage, live = false, freeze = false, lock, c
   const charged = live || freeze ? ledger(prices, limit, caps) : null;
   if (charged && prices.decide > limit) throw Error("Insufficient decision budget");
   const paths = git("ls-files", "-co", "--exclude-standard", "--", "src/conversation", "apps/web/src",
+    "tools/stickler/report.mjs", "tools/stickler/score.py", "tools/stickler/requirements.txt",
     "tools/conversation-eval", "tools/conversation-scenarios", "tools/loop/conversation-fixture.mjs",
     "apps/web/package-lock.json", "package-lock.json", "package.json").split("\n").sort();
   const code = createHash("sha256");

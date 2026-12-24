@@ -27,6 +27,8 @@ Git に含めないユーザー向け成果物（調査メモ、HTML レポー�
 
 ## 検証コマンド
 
+意図判定・条件抽出の方式比較は [Stickler による v3 評価](docs/stickler.md) を標準とする。`npm run conversation:eval -- --extraction` で自動採点する。新しい分類器は共通 JSONL で `conversation:stickler -- --intent` に渡す。調整50問で閾値を固定し、最終100問で再調整しない。模擬・実測、一次判定・タスク成功を分けて報告する。
+
 会話地図の一般操作は [`generated`](docs/conversation-eval.md#会話地図で目的を達成できるか) を使う。まず `npm run conversation:scenarios -- --family generated --trials 1` で固定発話と画面操作を確認する。試食・下見の `regression` は旧ケースの再現用。意図判定・条件抽出用の `kanburi-ja-2` / `kanburi-ja-3` とは別に扱う。
 
 文書の変更は、リポジトリのルートで以下を実行する。直近のベースブランチを取得し、コミット済みの差分と作業ツリーの差分をそれぞれ確認する。新規ファイルの空白検査はコミット前にステージして `git diff --cached --check` を実行する。追加・変更した相対リンクの参照先を確認し、Issue の受入条件と文書の該当箇所を照合する。
