@@ -210,11 +210,11 @@ export function createConversation(data, pair, log) {
     if (found.length) Object.assign(state, { places: found.slice(0, 2), area: null });
     else if (options.length) state.places = [options[0]];
     const compare =
-      !isChangeRate(q) && !weekCompare && !usual && !period.pairedForecast && timeInput.kind !== "pair" &&
+      !isChangeRate(q) && !weekCompare && !period.dates && !usual && !period.pairedForecast && timeInput.kind !== "pair" &&
       (/比較|比べ|どっち|となら|違い|も追加|対比|^vs|差/.test(q) ||
         found.length === 2 ||
         (found.length === 1 && /と$/.test(q)));
-    if (compare && !bareCompare.test(q) && state.places.length === 1 && !/催し|イベント|前週|先週/.test(q)) {
+    if (compare && !/(?:この|その)(?:差|違い)/.test(q) && !bareCompare.test(q) && state.places.length === 1 && !/催し|イベント|前週|先週/.test(q)) {
       state.places = pairFor(state.places, base.places);
       if (found.length && base.places.length === 1 && base.places[0] !== found[0] && !q.endsWith("と"))
         state.places.reverse();
@@ -662,6 +662,33 @@ export function createConversation(data, pair, log) {
       return base.slots;
   }
 
+  // Resolve references only against adjacent successful readings. A manual
+  // change, clarification or different selection breaks the chain.
+  function recentDates(base) {
+    const valid = item => item && !item.issue && !item.manual && item.result &&
+      !item.result.forecast && !item.result.slots && item.result.metric !== "peak" &&
+      item.result.version === base.version;
+    if (!valid(last) || last.result !== base) return;
+    if (last.comparison?.kind === "dates") return last.comparison.dates;
+    const previous = log.at(-2);
+    const reading = item => valid(item) && !item.comparison && item.mode !== "agent" &&
+      ["when", "find", "filter", "chart", "compare"].includes(item.result.view);
+    if (!reading(previous) || !reading(last)) return;
+    const a = previous.result;
+    const scope = p => p.areaIds ? "area:" + [...p.areaIds].sort() : p.places.map(s => s.locationId).sort().join(",");
+    if (a.date === base.date || scope(a) !== scope(base) || a.age !== base.age || a.metric !== base.metric ||
+        (rangeMode(base) ? a.from !== base.from || a.to !== base.to : a.hour !== base.hour)) return;
+    return [a.date, base.date].sort();
+  }
+
+  function dateRequest(q, plan, dates) {
+    const explain = reason.test(q) || /天気|気温|雨|気象/.test(q);
+    const task = { ...plan, view: plan.areaIds ? "compare" : "when", slots: undefined, baseline: null };
+    return { task, mode: "component", comparison: { kind: "dates", dates, explain }, q,
+      purpose: explain ? "explain.result" : isChangeRate(q) ? "compare.rate" : "compare.difference",
+      preview: comparisonLabels.dates, context: dates.join("・") + " ・ " + timeLabel(task) + " ・ " + ageName(task) };
+  }
+
   function resolveComparison(q, plan, base, period) {
     if (otherSubject.test(q) || plan.view === "usual") return;
     const time = readTime(q, base.hour, undefined, firstObservationHour(plan.date));
@@ -694,8 +721,7 @@ export function createConversation(data, pair, log) {
         comparison = { kind: "hours", dates: [b.date], slots: [a.hour, b.hour] };
       else if (sameDate && !sameSource && sameTime)
         comparison = { kind: "forecast", dates: [b.date] };
-      else if (!sameDate && !a.forecast && !b.forecast && sameTime)
-        comparison = { kind: "dates", dates: [a.date, b.date].sort() };
+
       if (comparison) {
         Object.assign(plan, { places: b.places, areaIds: b.areaIds, all: b.all, area: b.area });
         return comparison;
@@ -727,12 +753,23 @@ export function createConversation(data, pair, log) {
       q = normalize(text);
     }
     const period = resolveDate(text, { date: base.date, forecast: !!base.forecast }, calendar);
+    const reference = /(?:この|その|さっきの|両日|2日間の)(?:差|違い|増減|変化)|差の理由|差が出た/.test(q);
+    const follow = bareCompare.test(q) || reference || isChangeRate(q) || /^(?:なぜ|なんで|どうして|理由|その理由|原因|要因)/.test(q) ||
+      (last?.comparison?.kind === "dates" && /理由|要因|原因|どうして|なぜ|何%|増減率|天気|気温|雨/.test(q));
+    if (follow && !pending && !external.test(q) && !limitations(q) && !period.explicit && !period.issue && !period.week &&
+        !findPlaces(q).length && !/代|性別|女性|男性|全年|時台|\d時|解除|リセット|電車|電停|イベント|予測|エリア|ランキング|先週|前週|合計|平均|グラフ/.test(q) &&
+        readTime(q, base.hour).kind === "inherit") {
+      const dates = recentDates(base);
+      if (dates) return dateRequest(q, base, dates);
+      if (reference && !base.baseline && base.view !== "event" && (base.areaIds ?? base.places).length === 1)
+        return { task: base, mode: "agent", issue: "notice", q, notice: "どの2日を同じ条件で比べますか？" };
+    }
     if (pending && last.resumeForecast && /全体|全年代|全属性/.test(q) && !period.explicit)
       period.pairedForecast = true;
-    if (period.explicit && !period.issue && base.forecast && !period.week &&
+    if (period.explicit && !period.issue && base.forecast && !period.week && !period.dates &&
         !/実測|実績|実際の通過|予測|予想|予報|直近|最新|前週|先週|昨週/.test(q) && calendar.predicted.has(period.date))
       period.forecast = true;
-    const weekdays = !otherSubject.test(q) && /平日/.test(q) && /平均/.test(q) ? recentWeekdays(period.date) : null;
+    const weekdays = !period.dates && !otherSubject.test(q) && /平日/.test(q) && /平均/.test(q) ? recentWeekdays(period.date) : null;
     period.weekdays = weekdays;
     if (weekdays && !period.issue) {
       const date = weekdays.findLast(day => calendar.observed.has(day));
@@ -809,6 +846,11 @@ export function createConversation(data, pair, log) {
       // Resolve an explicit factor before a component or a comparison can
       // select the wrong operation, including on a previous area or pair.
       const share = parseProportion(q, last?.issue ? undefined : last?.answer?.proportion?.parameters);
+      if (period.dates) {
+        if (share || plan.metric === "peak" || readTime(q, base.hour).kind === "pair")
+          return { task: base, mode: "agent", issue: "notice", q, notice: "両日に共通する時刻か時間帯を1つ指定してください。" };
+        return dateRequest(q, plan, period.dates);
+      }
       if (share) return resolveRequest(q, base, plan, period, share);
       const comparison = resolveComparison(q, plan, base, period);
       if (comparison) {
@@ -872,7 +914,80 @@ export function createConversation(data, pair, log) {
     return { ...req, purpose, ...(eventQuery && { eventQuery }), task: issue ? task : { ...task, baseline, slots } };
   }
 
-  async function route(text, base, signal) {
+  // Routes are suggestions. Only the active snapshot and locally checked
+  // observations supply operands. Never apply a partial restoration.
+  async function followRoute(text, base, signal, decision, original) {
+    const q = normalize(text);
+    const ask = () => describe({ task: base, mode: "agent", operation: "clarify", issue: "unknown",
+      question: "どの地点・日付・時間・属性を使いますか？", q });
+    if (original.pending || original.issue === "limit" || original.issue === "unavailable") return original;
+    if (decision.route === "clarify") {
+      return !original.issue && /別のに|何か違う|まだ決めて|どれだっけ|あれに|どっちだっけ/.test(q) ? ask() : original;
+    }
+    if (decision.route === "reuse" || decision.route === "analyze") {
+      if (original.comparison) return original;
+      const dates = recentDates(base);
+      const match = /^(?:両日|その2日|この2日|さっきの2日)の(\d{1,2})時台?(?:の)?(?:差|比較|違い)(?:だけ)?(?:見せて|教えて|を見せて)?[?。!]*$/.exec(q);
+      if (dates && match && decision.route === "reuse") {
+        const hour = +match[1];
+        if (hour > 23 || dates.some(d => hour < firstObservationHour(d))) return ask();
+        const plan = { ...base, metric: "hour", hour, from: firstObservationHour(base.date), to: 23 };
+        return describe(dateRequest(q, plan, dates));
+      }
+      if (dates && /^(?:両日|この2日|その2日|この時間)の?(?:差|違い|比較)(?:は|を)?(?:なぜ|どうして|教えて|見せて)?[?。!]*$/.test(q))
+        return describe(dateRequest(q, base, dates));
+      if (decision.route === "analyze" && dates && reason.test(q) &&
+          /^(?:両日|その2日|さっきの2日|この2日)の(?:差|違い|増減)(?:の)?(?:理由|原因|背景|要因)(?:は|を教えて)?[?。!]*$/.test(q))
+        return describe(dateRequest(q, base, dates));
+      return original;
+    }
+    if (!["restore", "interpret"].includes(decision.route) || original.issue === "notice") return original;
+    const interpreting = decision.route === "interpret";
+    const history = interpreting ? log.slice(-8) : log;
+    const valid = e => e?.result && !e.issue && e.result.version === base.version &&
+      !e.result.areaIds && !e.result.slots && !e.result.forecast && e.result.places.length === 1;
+    if (base.forecast || base.areaIds || base.slots || /比較|比べ|差|予測|解除|ランキング|グラフ|ではなく|じゃなく/.test(q)) return ask();
+    if (!interpreting && !/最初|はじめ|一つ前|ひとつ前|元の|さっき/.test(q)) return original;
+    const first = history.findIndex(e => !e.issue && !e.manual);
+    const back = /最初|はじめ/.test(q) ? first : history.length - 2;
+    const fields = { place: /場所|地点/.test(q), time: /時間|時刻|時台/.test(q),
+      date: /日付|日にち|最初の日/.test(q), age: /年代|性別|属性/.test(q) && !/全年代|全体/.test(q) };
+    const named = findPlaces(q);
+    if (named.length) fields.place = true;
+    if (/しない|じゃない|ではない|戻さず|以外|\d+時|\d+代|\d+日|男性|女性/.test(q) ||
+        (!interpreting && /\d+回目|\d+番目|\d+つ前/.test(q))) return ask();
+    const refs = interpreting ? decision.refs : Object.fromEntries(Object.keys(fields).filter(k => fields[k]).map(k => [k, back]));
+    if (!refs || !Object.keys(refs).length || Object.keys(refs).some(k => !fields[k])) return ask();
+    if (interpreting) {
+      const keep = { place: /(?:今|現在)の(?:場所|地点)/, date: /(?:今|現在)の日/,
+        time: /(?:今|現在)の時/, age: /(?:今|現在)の(?:年代|性別|属性)/ };
+      if (Object.keys(fields).some(k => fields[k] && keep[k].test(q) === (k in refs))) return ask();
+    }
+    const task = { ...base, view: "when", baseline: null, slots: undefined };
+    for (const [key, index] of Object.entries(refs)) {
+      const item = history[index];
+      if (!valid(item)) return ask();
+      const p = item.result;
+      if (key === "place") {
+        if (named.length && (named.length !== 1 || named[0] !== p.places[0])) return ask();
+        Object.assign(task, { places: p.places, area: null, all: false });
+      }
+      if (key === "date") task.date = p.date;
+      if (key === "time") Object.assign(task, { hour: p.hour, metric: p.metric, from: p.from, to: p.to });
+      if (key === "age") task.age = p.age;
+    }
+    if (/全年代|全体で/.test(q)) task.age = null;
+    if (task.places.some(p => !sites.includes(p))) return ask();
+    if (!calendar.observed.has(task.date) || task.places.length !== 1 ||
+        (rangeMode(task) ? task.from : task.hour) < firstObservationHour(task.date)) return ask();
+    await data.ensure(task.date, signal);
+    signal.throwIfAborted();
+    if (task.age != null && !data.days.get(task.date)?.hasAttributes) return ask();
+    return describe({ task: prepare(task), mode: "component", purpose: "read.value", q });
+  }
+
+  async function route(text, base, signal, decision, original) {
+    if (decision && original) return followRoute(text, base, signal, decision, original);
     const pending = pendingQuestion(text, base);
     const req = await readRequest(text, pending ? last.resume : base, signal, pending);
     return describe(pending ? { ...req, pending } : req);

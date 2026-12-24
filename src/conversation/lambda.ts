@@ -4,7 +4,8 @@ import { checkPreviewAccess, type PreviewJwt } from "../api/preview-auth.js";
 import { EVENT_END_MS, isEventOpen } from "../api/event-access.js";
 import { agentRuns } from "./analysis.js";
 import { maxTurnBytes, turn } from "./contract.js";
-import { createModels, createDirectDecider, purposeQuestion } from "./models.js";
+import { dispatch, dispatchRequest } from "./dispatch.js";
+import { interpretHistory, createModels, createDirectDecider, purposeQuestion } from "./models.js";
 import { directRequest, directReply } from "./direct-request.js";
 import { routeTurn, AgentLimit, CallLimit, type Models } from "./router.js";
 
@@ -173,10 +174,11 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
   if ((eventBudget || publicDaily) && !table) return reply(503);
   let body: unknown;
   try { body = JSON.parse(event.body); } catch { return reply(400); }
+  const routing = dispatchRequest.safeParse(body);
   const direct = directRequest.safeParse(body);
   const parsed = turn.safeParse(body);
-  if (!parsed.success && !direct.success) return reply(400);
-  if (direct.success && process.env.PUBLIC_EVENT !== "burikaigi2027") return reply(400);
+  if (!parsed.success && !direct.success && !routing.success) return reply(400);
+  if ((routing.success || direct.success) && process.env.PUBLIC_EVENT !== "burikaigi2027") return reply(400);
   const sub = event.requestContext.authorizer?.jwt?.claims?.sub;
   const subject = typeof sub === "string" && sub.length <= 128 ? sub : undefined;
   const fixed = !process.env.PUBLIC_EVENT && process.env.STRANDS_ANALYSIS === "fixed";
@@ -199,7 +201,7 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
     await reserveCounter(dailyUpdate(table, key, limit, until), until, signal, new AgentLimit());
   }
   try {
-    if (direct.success) {
+    if (direct.success || routing.success) {
       let submitted = false;
       const decide = createDirectDecider(config, process.env.SECRET_ARN!, signal, async () => {
         if (publicDaily && subject) {
@@ -211,6 +213,13 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
         }
         submitted = true;
       }, () => checkDeadline(end, signal));
+      if (routing.success) return reply(200, await dispatch(routing.data, decide, async input => {
+        if (publicDaily) await reserveCounter(dailyUpdate(table!, window.day + "#bedrock", limits.bedrock, end),
+          end, signal, new TrialEnded());
+        else await reserve("bedrock", end, signal, table);
+        return interpretHistory(config, process.env.MODEL_ID!, input, signal);
+      }));
+      if (!direct.success) return reply(400);
       return reply(200, await directReply(direct.data, signal, purposeQuestion(), decide));
     }
     if (!parsed.success) return reply(400);

@@ -19,6 +19,11 @@ const records = new Map(file ? readFileSync(file, "utf8").trim().split("\n").map
   const record = JSON.parse(line);
   return [record.id, record.firstFields];
 }) : []);
+const routing = new Map(process.argv[3] ? readFileSync(process.argv[3], "utf8").trim().split("\n").map(line => {
+  const row = JSON.parse(line);
+  return [row.id, row];
+}) : []);
+const { dispatchRequest, dispatch } = await import("../../dist/conversation/dispatch.js");
 const root = resolve(".artifacts/conversation");
 mkdirSync(root, { recursive: true });
 const out = mkdtempSync(root + "/rules-");
@@ -30,7 +35,7 @@ async function bundle(name, contents) {
   const outfile = out + "/" + name + ".cjs";
   await build({ stdin: { contents, resolveDir: process.cwd() }, bundle: true, platform: "node", outfile,
     define: { "import.meta.env": JSON.stringify({ VITE_PUBLIC_SITE: "true", VITE_DIRECT_SPANS: "true",
-      VITE_SELECTIVE_DECISIONS: String(!!file), VITE_CONVERSATION_ORIGIN: origin }) },
+      VITE_DIALOGUE_ROUTING: String(!!routing.size), VITE_SELECTIVE_DECISIONS: String(!!file), VITE_CONVERSATION_ORIGIN: origin }) },
     banner: { js: "let transport; const fetch = (...args) => transport(...args);" } });
   return createRequire(import.meta.url)(outfile);
 }
@@ -58,7 +63,7 @@ for (const [stage, rows] of Object.entries({ regression: data.examples.filter(r 
   if (file && !rows.some(r => records.has(r.id))) continue;
   const results = [];
   for (const { id, text, history, base } of rows) {
-    let first, risk, calls = 0, delegated = null;
+    let first, risk, routed, transportError, calls = 0, delegated = null;
     const client = { ...app, resolveTurn(input) {
       first = input.req.purpose;
       risk = app.difficulty(input.text, input.req)?.reason;
@@ -66,10 +71,17 @@ for (const [stage, rows] of Object.entries({ regression: data.examples.filter(r 
     }, setTransport(handler) {
       app.setTransport((url, init) => {
         assert.equal(url, origin + "/conversation");
-        return handler("./conversation", init);
+        return handler("./conversation", init).catch(error => { transportError = error; throw error; });
       });
     }};
     const result = await replay(client, { text, history, base }, async (body, signal) => {
+      if (body.dispatch) {
+        const row = routing.get(id);
+        assert.ok(!risk && row?.success && row.text === text && row.choice !== "interpret", id);
+        routed = row.choice;
+        return dispatch(dispatchRequest.parse(body), async () => ({ route: { choice: routed } }),
+          async () => { throw Error("No interpreter replay"); });
+      }
       if (body.directSpans) {
         assert.ok(file && risk && records.has(id), id);
         const fields = records.get(id);
@@ -89,8 +101,9 @@ for (const [stage, rows] of Object.entries({ regression: data.examples.filter(r 
           return expectedTool(input);
         } });
     });
+    if (transportError) throw transportError;
     if (file && risk) assert.equal(result.local, false);
-    results.push({ id, risk, first, final: result.localPurpose, answer: result.answer, delegated });
+    results.push({ id, routed, risk, first, final: result.localPurpose, answer: result.answer, delegated });
   }
   writeFileSync(out + "/" + stage + ".json", JSON.stringify({ hash, stage, selectiveReplay: !!file, results }, null, 2));
   // Preserve the first score. Independently check the area total against

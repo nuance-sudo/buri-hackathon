@@ -13,6 +13,7 @@
   },
   "include": ["src/**/*.ts", "src/**/*.mts"],
   "files": [
+    "src/conversation/direct/dispatch.mjs",
     "src/conversation/direct/candidates.mjs",
     "src/conversation/direct/direct-spans.mjs",
     "src/conversation/direct/request-size.mjs",

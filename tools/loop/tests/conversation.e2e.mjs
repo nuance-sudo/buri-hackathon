@@ -765,3 +765,18 @@ test("agent quota errors keep the map and ordinary questions usable", async ({ p
   await send(page, "14時のグラフ");
   await expect(clock).toHaveValue("14");
 });
+
+test("keep both dates and the underground camera through comparison and explanation", { tag: "@fullDay" }, async ({ page }) => {
+  await openChat(page);
+  await sendComparison(page, "6/6の地下道の人通り");
+  await sendComparison(page, "6/12は？");
+  const reason = await sendComparison(page, "この差はどうして起きたんだろう？");
+  await expect(reason).toContainText("原因を断定できません");
+  await expect(reason.locator("tbody")).toHaveText("地下道南口1,900件2,280件+380件");
+  const direct = await sendComparison(page, "6/6と6/12の地下道の人通りの差");
+  await expect(direct.locator("tbody")).toHaveText("地下道南口1,900件2,280件+380件");
+  const again = await sendComparison(page, "その理由は？");
+  await expect(again).toContainText("2026-06-06（土曜）から2026-06-12（金曜）");
+  await expect(again.locator("tbody tr")).toHaveCount(1);
+  await expect(page.getByLabel("表示日", { exact: true })).toHaveValue("2026-06-12");
+});

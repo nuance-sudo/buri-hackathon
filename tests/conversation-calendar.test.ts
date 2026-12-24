@@ -98,8 +98,12 @@ describe("resolveDate: weeks", () => {
     expect(r("6/6と6/13の比較")).toEqual({ date: "2026-06-13", forecast: false, explicit: true, week: true });
     expect(r("6/13と6/6を比較")).toMatchObject({ date: "2026-06-13", week: true });
   });
+  it("compares two observed dates in chronological order", () => {
+    for (const t of ["6/1と6/13の比較", "6/13と6/1の差", "6月1日と13日を比べて"])
+      expect(r(t)).toMatchObject({ date: "2026-06-13", dates: ["2026-06-01", "2026-06-13"], week: false });
+  });
   it("other multiple dates ask for confirmation and keep base", () => {
-    for (const t of ["6/1と6/13の比較", "6/6と6/7と6/13"]) {
+    for (const t of ["6/1と6/13", "6/6と6/7と6/13", "6/6と6/6の差", "6/12と6/13の差", "6/10と6/11の予測の差"]) {
       const x = r(t);
       expect(x.issue).toBeTruthy();
       expect(x).toMatchObject({ date: base.date, forecast: false });

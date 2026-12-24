@@ -1,3 +1,5 @@
+import { gate } from "../../../../src/conversation/direct/dispatch.mjs";
+import { dispatchRequest, dispatchReply, type Dispatch, type DispatchReply } from "../../../../src/conversation/dispatch.js";
 import { difficulty } from "./difficulty.js";
 import { confirmed, extractedSelection, selectedText, validExtraction, verifiedPlace, type Picked } from "./span-trial.js";
 import { verifyAnalysis } from "../../../../src/conversation/analysis.js";
@@ -20,7 +22,7 @@ type Request = {
   purpose?: Purpose; rate?: boolean; pending?: string;
   slots?: number[]; ratio?: number; comparison?: Comparison; fixedArea?: boolean; multi?: boolean; eventQuery?: boolean;
 };
-type Entry = { query: string; manual?: boolean; issue?: string };
+type Entry = { query: string; result?: Plan; comparison?: Comparison; mode?: string; manual?: boolean; issue?: string };
 
 // Keep the entire session locally. Fit the newest whole questions in the wire
 // budget after reserving the current text and the full, authoritative selection.
@@ -122,9 +124,45 @@ export function selectiveDecisionsEnabled() {
     import.meta.env.VITE_SELECTIVE_DECISIONS !== "false";
 }
 
+function summary(p: Plan): Dispatch["base"] {
+  return {
+    sites: p.areaIds?.map(id => "area:" + id) ?? p.places.map(s => s.locationId),
+    date: p.date, age: p.age, forecast: !!p.forecast, metric: p.slots ? "pair" : p.metric,
+    window: p.slots ?? (p.metric === "hour" ? [p.hour] : [p.from, p.to]),
+  };
+}
+
+async function selectRoute(text: string, base: Plan, log: Entry[], signal: AbortSignal,
+  url: string, headers: Record<string, string>, auth?: Auth): Promise<DispatchReply | undefined> {
+  const history = log.slice(-8).map(e => ({
+    input: e.manual ? { type: "map" } : { type: "say", text: e.query },
+    result: e.result && { state: summary(e.result), action: e.issue ? "clarify" : e.manual ? "map" :
+      e.comparison?.kind === "dates" ? "dates" : e.mode === "agent" ? "analysis" :
+      e.result.view === "chart" ? "chart" : e.result.view === "compare" ? "compare" : "read" },
+  }));
+  const parsed = dispatchRequest.safeParse({ dispatch: true, phase: "submit", history, base: summary(base), text });
+  if (!parsed.success) return;
+  const body = JSON.stringify(parsed.data);
+  if (new TextEncoder().encode(body).length > maxTurnBytes) return;
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(16000)]);
+  let res: Response;
+  try {
+    res = await fetch(url, { method: "POST", headers, body, signal: deadline, credentials: "omit", redirect: "error" });
+  } catch {
+    signal.throwIfAborted();
+    return;
+  }
+  if (res.status === 401 || res.status === 403 || res.status === 410 || res.status === 429)
+    await requireReply(res, true, auth);
+  if (!res.ok) return;
+  const parsedReply = dispatchReply.safeParse(await res.json().catch(() => null));
+  signal.throwIfAborted();
+  return parsedReply.success ? parsedReply.data : undefined;
+}
+
 export async function resolveTurn({ text, base, log, req, phase, signal, auth, analysisData,
   localRules = false, conditionsEnabled = import.meta.env.VITE_CONVERSATION_CONDITIONS === "true", onConditionInput, reroute, spanTrial }: {
-  reroute?: (text: string, base: Plan, signal: AbortSignal) => Promise<Request>; spanTrial?: boolean;
+  reroute?: (text: string, base: Plan, signal: AbortSignal, decision?: DispatchReply, original?: Request) => Promise<Request>; spanTrial?: boolean;
   text: string; base: Plan; log: Entry[]; req: Request; phase: Turn["phase"]; signal: AbortSignal;
   localRules?: boolean; auth?: Auth; analysisData?: DemoData; conditionsEnabled?: boolean; onConditionInput?: (input: Turn) => void;
 }) {
@@ -135,7 +173,13 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
     import.meta.env.VITE_DIRECT_SPANS === "true" && phase === "submit";
   const risk = phase === "submit" && selectiveDecisionsEnabled()
     ? difficulty(text, req) : undefined;
-  if (rules && (phase === "preview" || (req.issue && !risk))) return { ...req, provider: "端末で判定" };
+  // Never spend a second submit on a validated analysis, or send a
+  // missing bound / unsupported attribute to the model.
+  const determined = (req.mode === "agent" && !req.issue && (!req.operation || ["best", "explain"].includes(req.operation))) ||
+    (req.issue === "notice" && /何時台まで|何時台から|年代・性別/.test(req.notice ?? ""));
+  const dispatching = !determined && !risk && phase === "submit" && selectiveDecisionsEnabled() &&
+    import.meta.env.VITE_DIALOGUE_ROUTING !== "false" && !req.pending && reroute && gate(text, undefined, log);
+  if (rules && (phase === "preview" || (req.issue && !risk && !dispatching))) return { ...req, provider: "端末で判定" };
   let url = apiUrl("conversation");
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (team) {
@@ -143,6 +187,22 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
     if ((!auth?.guest && !auth?.token) || !origin || !teamOrigin.test(origin)) throw new Error("Conversation unavailable");
     url = apiUrl(auth.guest ? "event/conversation" : "conversation", {}, origin);
     if (!auth.guest) headers.authorization = `Bearer ${auth.token}`;
+  }
+  if (dispatching && reroute) {
+    const decision = await selectRoute(text, base, log, signal, url, headers, auth);
+    signal.throwIfAborted();
+    if (!decision && dispatching === "reference" && !req.issue && req.task.view === "rank" && !/順位|ランキング|上位|多い|少ない/.test(text)) {
+      return { mode: "agent", operation: "clarify", issue: "unknown", task: base,
+        question: "どの地点や時間に戻しますか？", provider: "条件を確認" };
+    }
+    if (decision && decision.route !== "execute") {
+      const next = await reroute(text, base, signal, decision, req);
+      signal.throwIfAborted();
+      if (next !== req && (next.issue || next.comparison || next.mode === "component"))
+        return { ...next, provider: "OpenAI Decisions" };
+      req = next;
+    }
+    if (req.issue) return { ...req, provider: "端末で判定" };
   }
   const direct = legacySpans || !!risk;
   // A date-only calendar operation is already fully grounded by the local parser.
