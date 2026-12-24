@@ -58,13 +58,32 @@ export function assertPlan(plan: Plan, sites: Location[]) {
   if (valid.view === "help" || plan.places.some(p => !sites.includes(p))) throw new Error("Invalid map selection");
 }
 
+// Inspect the original operands before applying a model correction. The old
+// reading can still be a comparison or proportion even if the new one is not.
+function operandTurn(req: Request, base: Plan, text: string) {
+  const need = req.slots ? "hours" : req.ratio !== undefined ? "share" : "direct";
+  const parsed = turn.safeParse({ version: 2, phase: "submit", text, history: [], need,
+    base: project(base), candidate: project(req.task), slots: req.slots, ratio: req.ratio });
+  return parsed.success ? parsed.data : undefined;
+}
+
+// Keep the adjacent daypart with the selected clock. Never borrow a qualifier
+// across a clause boundary or from the withdrawn hour.
+function withDaypart(text: string, pick: Picked): Picked {
+  if (pick.field !== "time" || pick.op !== "SET" || pick.meaning !== "hour") return pick;
+  const [start, end] = pick.span.slice(1).split("_").map(Number);
+  if (!/^[0-9０-９〇一二三四五六七八九十]+(?:時|[:：]00)/.test(text.slice(start, end))) return pick;
+  const prefix = /(?:午前|午後|朝|夕方|夜)\s*(?:の\s*)?$/.exec(text.slice(0, start));
+  return prefix ? { ...pick, span: "T" + prefix.index + "_" + end } : pick;
+}
+
 // Reuse a complete local reading only for aligned, explicit operands.
 // An ambiguous fragment, a correction with alternative candidates or a pending reply
 // still takes the reconstruction path. Both paths run confirmed/verifiedPlace.
 function sameOperands(req: Request, base: Plan, text: string, picks: Picked[]) {
   if (req.pending || req.mode !== "component" || !picks.length || picks.some(p => p.op !== "SET")) return false;
-  const input = turn.parse({ version: 2, phase: "submit", text, history: [], need: "direct",
-    base: project(base), candidate: project(req.task), slots: req.slots, ratio: req.ratio });
+  const input = operandTurn(req, base, text);
+  if (!input) return false;
   const specs = groundedCandidates(input);
   return specs.length === picks.length && specs.every(spec => {
     const [candidate] = spec.candidates;
@@ -155,15 +174,16 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
           (req.issue && picks.some(p => p.field !== risk.required && p.field !== "metric")))) return ask();
       if (risk) {
         // A withdrawn hour cannot be reinstated just because its span is valid.
-        const chosen = picks;
+        const chosen = picks.map(p => withDaypart(original, p));
+        picks = chosen;
         const time = chosen.find(p => p.field === "time" && p.op === "SET");
         if (time && risk.required === "time") {
           const end = Number(time.span.split("_")[1]);
           if (/\d{1,2}(?:時|:00)|正午/.test(original.slice(end).normalize("NFKC"))) return ask();
         }
         // Re-parsing only the chosen fragments must not drop explicit axes.
-        const raw = turn.parse({ version: 2, phase, text: original, base: project(base),
-          candidate: project(req.task), history: [], need: "direct", slots: req.slots, ratio: req.ratio });
+        const raw = operandTurn(req, base, original);
+        if (!raw) return ask();
         if (groundedCandidates(raw).some(spec =>
           !(spec.field === "baseline" && risk.required === "time" && !/比較|差|比べ|先週|普段/.test(original)) &&
           !(spec.field === "metric" && raw.candidate.metric === "hour" && time?.meaning === "hour") &&

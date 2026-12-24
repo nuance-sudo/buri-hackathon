@@ -257,3 +257,21 @@ it("keeps routine requests, missing bounds and previews local in selective mode"
   await preview.result;
   expect(preview.send).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["14時と書いたけど本当は正午でした", "正午", 12],
+  ["朝の8時、あ、やはり夕方の5時でお願いします", "5時", 17],
+  ["正午と書いたのは間違い、午後2時が正しいです", "午後2時", 14],
+  ["16時で。ごめん、午後5時に変更", "5時", 17],
+  ["午後3時は取り消して午前9時で", "9時", 9],
+] as const)("rechecks corrected clocks in context: %s", async (text, fragment, hour) => {
+  vi.stubEnv("VITE_SELECTIVE_DECISIONS", "true");
+  const start = text.lastIndexOf(fragment);
+  const span = "T" + start + "_" + (start + fragment.length);
+  const trial = await browser(text, { purpose: "read.value",
+    picks: [{ field: "time", op: "SET", meaning: "hour", span }] }, { legacy: false });
+  const resolved = await trial.result;
+  expect(resolved).toMatchObject({ provider: "OpenAI Decisions", task: { hour } });
+  expect(resolved.issue).toBeFalsy();
+  expect(trial.send).toHaveBeenCalledOnce();
+});
