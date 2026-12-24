@@ -17,6 +17,7 @@
     "analytics:daily": "node dist/analytics/build-daily.js",
     "analytics:run": "node dist/analytics/run.js",
     "map:web": "node tools/build-map-web.mjs",
+    "conversation:stickler": "node tools/stickler/report.mjs",
     "conversation:eval": "node tools/conversation-eval/run.mjs",
     "conversation:scenarios": "npm run build && VITE_API_ORIGIN= VITE_STRANDS_ANALYSIS=fixed VITE_CONVERSATION_CONDITIONS=false VITE_PUBLIC_SITE=false npm --prefix apps/web run build && node tools/conversation-scenarios/run.mjs",
     "conversation:web": "node tools/build-conversation-web.mjs",
