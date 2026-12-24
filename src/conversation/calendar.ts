@@ -15,6 +15,7 @@ export type Resolution = Period & {
   week: boolean;
   issue?: string;
   pairedForecast?: true;
+  dates?: [string, string];
 };
 
 export function shiftDate(date: string, days: number): string {
@@ -198,7 +199,14 @@ export function resolveDate(text: string, base: Period, calendar: Calendar): Res
     return fail("複数の日付が指定されています。基準にする日付を1つ確認してください。");
   }
 
-  const raws = entries.map((e) => raw(e, base, calendar));
+  // Resolve "12月18日と19日" against December even when the map is in another month.
+  const raws = entries.map((e, i) => {
+    if (i === 1 && e.m === undefined && e.rel === undefined) {
+      const first = raw(entries[0]!, base, calendar);
+      if (first) return raw(e, { ...base, date: first }, calendar);
+    }
+    return raw(e, base, calendar);
+  });
   const single = entries.length === 1 ? entries[0]! : undefined;
   const leapFallback = single !== undefined && single.y === undefined && single.rel === undefined &&
     single.m !== undefined && single.m === 2 && single.d === 29;
@@ -228,7 +236,12 @@ export function resolveDate(text: string, base: Period, calendar: Calendar): Res
       }
     }
     if (gap !== 7) {
-      return fail("複数の日付が指定されています。基準にする日付を1つ確認してください。");
+      if (!comparison && !/増減|何%|何パーセント|何件(?:増|減)/.test(cleaned))
+        return fail("複数の日付が指定されています。基準にする日付を1つ確認してください。");
+      if (!gap || forecastW || !calendar.observed.has(a) || !calendar.observed.has(b))
+        return fail("比較するには、実測のある異なる2日を指定してください。");
+      const dates: [string, string] = a < b ? [a, b] : [b, a];
+      return { ...ok({ date: dates[1], forecast: false }, true, false), dates };
     }
     const [early, late] = a < b ? [a, b] : [b, a];
     if (spec === true || !calendar.observed.has(early))

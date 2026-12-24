@@ -164,7 +164,7 @@ export async function openSnapshot(request: ReturnType<typeof useApiRequest>, si
   await ensure(latest, signal);
   signal.throwIfAborted();
   return { version, calendar, available, predictions, days, ensure, ensureUsual, ensureMeasurements,
-    measured, ensurePrior, weatherByDate, ensureAccess, sites, stops, network: network[0],
+    measured, ensurePrior, loadWeather, weatherByDate, ensureAccess, sites, stops, network: network[0],
     get festival() { return festival; }, get access() { return access ?? []; },
     synthetic: locations.dataClassification === "synthetic_fixture" };
 }

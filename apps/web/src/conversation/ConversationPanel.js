@@ -226,7 +226,18 @@ export function ConversationPanel({
   async function loadForAnswer(req, phase, signal) {
     const { task, comparison, tool } = req;
     if (comparison) {
-      if (phase === "submit") await data.ensureMeasurements(comparison.dates, signal);
+      if (phase !== "submit") return;
+      await data.ensureMeasurements(comparison.dates, signal);
+      if (comparison.kind === "dates" && comparison.explain) {
+        await Promise.all(comparison.dates.map(async date => {
+          try { await data.loadWeather(date, signal); }
+          catch (error) {
+            signal.throwIfAborted();
+            if (error?.message === VERSION_CHANGED) throw error;
+            // Weather is optional. A missing observation must not hide the counts.
+          }
+        }));
+      }
       return;
     }
     if (hasAreas(task)) return;
