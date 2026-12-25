@@ -1,3 +1,5 @@
+import { useTestRecorder } from "./test-recorder.js";
+import { TestLogControls } from "./TestLogControls.js";
 import { agentRuns } from "../../../../src/conversation/analysis.js";
 import { periodAnswer } from "./period-answer.js";
 import * as React from "react";
@@ -26,6 +28,7 @@ export function ConversationPanel({
   onClose,
 }) {
   const auth = usePreviewAuth();
+  const testLog = useTestRecorder(auth, open);
   const legacy = import.meta.env.VITE_LEGACY_ROUTING === "true";
   const dailyLimit = import.meta.env.VITE_PUBLIC_SITE === "true" && auth && !auth.eventOpen;
   const h = React.createElement,
@@ -184,6 +187,7 @@ export function ConversationPanel({
     requestId.current++;
     clearTimeout(debounceTimer.current);
     debounceTimer.current = null;
+    activeCtrl.current?.cancelTrace?.();
     activeCtrl.current?.controller.abort();
     activeCtrl.current = null;
     setBusy(null);
@@ -194,7 +198,7 @@ export function ConversationPanel({
   }
   // One gate for chat, confirmation and data-bearing manual actions. A stale
   // response cannot be accepted even when an adapter ignores cancellation.
-  async function runLatest(phase, work, apply, key) {
+  async function runLatest(phase, work, apply, key, trace) {
     if (key && activeCtrl.current?.key === key) return;
     abortPending();
     const controller = new AbortController();
@@ -202,15 +206,25 @@ export function ConversationPanel({
       controller, key, signal: controller.signal, id: requestId.current,
       version: committed.version, revision: committed.revision,
     };
+    if (phase === "submit") job.cancelTrace = () => testLog.record(committed, committed, {
+      kind: "cancel", ...trace?.(), operation: key?.split(":")[0],
+    });
     activeCtrl.current = job;
     setBusy({ phase });
     setError(null);
     const current = () => acceptsReply(selectionRef.current, requestId.current, job);
     try {
       const result = await work(job.signal);
-      if (current()) apply(result);
+      if (current()) {
+        job.cancelTrace = null;
+        apply(result);
+      }
     } catch (err) {
       if (current()) {
+        if (phase === "submit") testLog.record(committed, committed, {
+          kind: "error", ...trace?.(), issue: ["AgentDailyLimit", "AgentEventLimit", "DailyLimit",
+            "TrialEnded", "TimeoutError"].includes(err?.name) ? err.name : err?.message === VERSION_CHANGED ? "version" : "failure",
+        });
         // Stop sibling reads when a comparison can no longer complete.
         controller.abort();
         if (!open) onOpen();
@@ -261,9 +275,11 @@ export function ConversationPanel({
   async function resolve(text, phase) {
     const format = last?.result === committed && presentationFor(text, last);
     if (format) {
-      if (phase === "submit") changeFormat(last, format);
+      if (phase === "submit") changeFormat(last, format, text);
       return;
     }
+    const started = performance.now(), routes = [];
+    const trace = () => ({ question: text, routes, elapsedMs: Math.round(performance.now() - started) });
     let fishingSince;
     await runLatest(phase, async signal => {
       const req = await route(text, committed, signal);
@@ -272,7 +288,7 @@ export function ConversationPanel({
         fishingSince = performance.now();
         setBusy({ phase, fishingSince });
       }
-      let resolved = await resolveTurn({ auth, text, reroute: route,
+      let resolved = await resolveTurn({ auth, text, reroute: route, trace: stage => routes.push(stage),
         localRules: import.meta.env.VITE_STRANDS_ANALYSIS !== "fixed" &&
           import.meta.env.VITE_EXTRACTION_TRIAL !== "true" && import.meta.env.VITE_CONVERSATION_CONDITIONS !== "true",
         analysisData: import.meta.env.VITE_STRANDS_ANALYSIS === "fixed" ? data : undefined, base: committed, log: context, req, phase, signal });
@@ -290,8 +306,8 @@ export function ConversationPanel({
     }, resolved => {
       setProvider(resolved.provider);
       if (phase === "preview") setRequest(resolved);
-      else commit(text, resolved, { fishingSince });
-    });
+      else commit(text, resolved, { fishingSince, trace: trace() });
+    }, undefined, trace);
   }
   function viaText(text, isComposing = false) {
     abortPending();
@@ -310,7 +326,7 @@ export function ConversationPanel({
         (model ? " ・ " + model.label + " ・ 発行 " + model.issuedAt : ""), ...(answer.refs ?? [])];
     }
   }
-  function commit(text, req, { manual = false, replace = false, fishingSince } = {}) {
+  function commit(text, req, { manual = false, replace = false, fishingSince, trace, kind } = {}) {
     if (!text.trim()) return;
     const pl = req.task;
     // Only call the local analysis adapter on a submitted fallback, never on a keystroke.
@@ -350,6 +366,11 @@ export function ConversationPanel({
       resumeForecast: req.resumeForecast,
       clarify: req.clarify,
     };
+    testLog.record(committed, result, {
+      kind: kind ?? (trace ? "submit" : "manual"), ...trace, provider: req.provider,
+      mode: req.mode, operation: req.operation ?? req.tool?.operation, issue: issue || undefined,
+      comparisonDates: req.comparison?.dates, answer: answer.body,
+    });
     logSet(old => (replace || (manual && old.at(-1)?.manual) ? [...old.slice(0, -1), item] : [...old, item]));
     finish();
   }
@@ -467,7 +488,9 @@ export function ConversationPanel({
     abortPending();
     composing.current = false;
     try {
-      move(initialSelection(sites, index.latest, data.version, committed.revision + 1), sites);
+      const reset = initialSelection(sites, index.latest, data.version, committed.revision + 1);
+      move(reset, sites);
+      testLog.record(committed, reset, { kind: "clear" });
     } catch (err) {
       setError(formatError(err));
       return;
@@ -526,9 +549,10 @@ export function ConversationPanel({
       notice: next.age == null && committed.age != null ? "このデータでは属性を選べないため全体に戻しました。" : "",
     }), "day:" + date + ":" + forecast);
   }
-  function changeFormat(item, format) {
+  function changeFormat(item, format, text) {
     if (item !== last || !item || item.result !== committed || !["table", "chart"].includes(format)) return;
     abortPending();
+    testLog.record(committed, committed, { kind: "format", question: text, operation: format });
     logSet(old => [...old.slice(0, -1), { ...item, format }]);
     finish();
   }
@@ -539,6 +563,7 @@ export function ConversationPanel({
     // change the condition revision for an already loaded calculation.
     const answer = fallback(req, committed);
     addForecastSource(req, answer);
+    testLog.record(committed, committed, { kind: "ratio", operation: String(ratio), answer: answer.body });
     logSet(old => [...old.slice(0, -1), { ...item, request: req, answer }]);
   }
   async function resolveChoice(item, choice) {
@@ -551,11 +576,12 @@ export function ConversationPanel({
         await loadForAnswer(resolved, "submit", signal);
       }
       return resolved;
-    }, resolved => commit(item.query, resolved, { replace: true }));
+    }, resolved => commit(item.query, resolved, { replace: true, kind: "choice" }));
   }
   function cancelChoice() {
     if (!last?.issue || last.result !== committed) return;
     abortPending();
+    testLog.record(committed, committed, { kind: "cancel", operation: "choice" });
     logSet(old => old.slice(0, old.findLastIndex(item => !item.issue) + 1));
     finish();
     field.current?.focus({ preventScroll: true });
@@ -1390,6 +1416,7 @@ export function ConversationPanel({
         ),
       ),
     ),
+    h(TestLogControls, testLog.controls),
     h(
       "div",
       { className: "lp-body", ref: body },

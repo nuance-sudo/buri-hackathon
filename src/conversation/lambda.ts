@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { DynamoDBClient, TransactWriteItemsCommand, UpdateItemCommand, type Update } from "@aws-sdk/client-dynamodb";
 import { checkPreviewAccess, type PreviewJwt } from "../api/preview-auth.js";
 import { EVENT_END_MS, isEventOpen } from "../api/event-access.js";
+import { saveTestLog } from "./test-log-store.js";
 import { agentRuns } from "./analysis.js";
 import { maxTurnBytes, turn } from "./contract.js";
 import { dispatch, dispatchRequest } from "./dispatch.js";
@@ -163,7 +164,8 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
       process.env.WEB_ORIGIN, process.env.CLIENT_ID);
     if (denied) return reply(denied);
   }
-  if ((!eventRoute && event.routeKey !== "POST /conversation") || event.headers["content-type"] !== "application/json" ||
+  const testLog = event.routeKey === "POST /test-log";
+  if ((!eventRoute && !testLog && event.routeKey !== "POST /conversation") || event.headers["content-type"] !== "application/json" ||
       event.isBase64Encoded || !event.body || Buffer.byteLength(event.body) > maxTurnBytes) return reply(400);
   // On the event day, authenticated requests share the same budget as guest requests.
   const publicDaily = process.env.PUBLIC_EVENT === "burikaigi2027" && !eventBudget;
@@ -174,6 +176,14 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
   if ((eventBudget || publicDaily) && !table) return reply(503);
   let body: unknown;
   try { body = JSON.parse(event.body); } catch { return reply(400); }
+  if (testLog) {
+    const sub = event.requestContext.authorizer?.jwt?.claims?.sub;
+    if (!publicDaily || !table || typeof sub !== "string" || !sub || sub.length > 128) return reply(403);
+    const signal = AbortSignal.timeout(5000);
+    const result = await saveTestLog(store, table, sub, body,
+      disconnect instanceof AbortSignal ? AbortSignal.any([signal, disconnect]) : signal);
+    return reply(result.statusCode, result.statusCode === 200 ? { id: result.id, startedAt: result.startedAt } : {});
+  }
   const routing = dispatchRequest.safeParse(body);
   const direct = directRequest.safeParse(body);
   const parsed = turn.safeParse(body);

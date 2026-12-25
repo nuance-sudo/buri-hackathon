@@ -110,6 +110,8 @@ export async function resolveContext({ q, base, log, data, signal, dateRequest, 
   const manual = selected.test(operand);
   const indirect = previous.test(operand);
   if (!(first || recent || manual || indirect || (!resume && implicit.test(operand)))) return;
+  // A bare comparison after a map edit uses the existing same-scope history search.
+  if (last.manual && !operand && !resume) return;
   if (manual && !last.manual) return ask();
   const rows = observations(resume ? log.slice(0, -1) : log, base, manual);
   if (rows.length < 2) return last.manual || first || recent || manual || indirect ? ask() : undefined;

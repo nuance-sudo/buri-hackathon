@@ -685,7 +685,7 @@ export function createConversation(data, pair, log) {
   function dateRequest(q, plan, dates) {
     const explain = reason.test(q) || /天気|気温|雨|気象/.test(q);
     const task = { ...plan, view: plan.areaIds ? "compare" : "when", slots: undefined, baseline: null };
-    return { task, mode: "component", comparison: { kind: "dates", dates, explain }, q,
+    return { task, mode: "component", comparison: { kind: "dates", dates, ...(explain ? { explain } : {}) }, q,
       purpose: explain ? "explain.result" : isChangeRate(q) ? "compare.rate" : "compare.difference",
       preview: comparisonLabels.dates, context: dates.join("・") + " ・ " + timeLabel(task) + " ・ " + ageName(task) };
   }
@@ -720,6 +720,8 @@ export function createConversation(data, pair, log) {
       let comparison;
       if (sameDate && sameSource && b.metric === "hour" && !sameTime)
         comparison = { kind: "hours", dates: [b.date], slots: [a.hour, b.hour] };
+      else if (!sameDate && !a.forecast && !b.forecast && sameTime && a.version === b.version && item.mode !== "agent")
+        comparison = { kind: "dates", dates: [a.date, b.date].sort() };
       else if (sameDate && !sameSource && sameTime)
         comparison = { kind: "forecast", dates: [b.date] };
 
