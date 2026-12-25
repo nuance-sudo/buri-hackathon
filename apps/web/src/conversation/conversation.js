@@ -685,7 +685,9 @@ export function createConversation(data, pair, log) {
   function dateRequest(q, plan, dates) {
     const explain = reason.test(q) || /天気|気温|雨|気象/.test(q);
     const task = { ...plan, view: plan.areaIds ? "compare" : "when", slots: undefined, baseline: null };
-    return { task, mode: "component", comparison: { kind: "dates", dates, ...(explain ? { explain } : {}) }, q,
+    // Bare comparisons share the compact form used by resolveComparison.
+    const comparison = bareCompare.test(q) ? { kind: "dates", dates } : { kind: "dates", dates, explain };
+    return { task, mode: "component", comparison, q,
       purpose: explain ? "explain.result" : isChangeRate(q) ? "compare.rate" : "compare.difference",
       preview: comparisonLabels.dates, context: dates.join("・") + " ・ " + timeLabel(task) + " ・ " + ageName(task) };
   }
