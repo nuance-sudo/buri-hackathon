@@ -104,7 +104,7 @@ function sameOperands(req: Request, base: Plan, text: string, picks: Picked[]) {
   });
 }
 
-async function requireReply(result: Response, team: boolean, auth?: Auth) {
+export async function requireReply(result: Response, team: boolean, auth?: Auth) {
   if (!result.ok) {
     if (team && result.status === 401) auth?.onUnauthorized();
     const error = new Error("Conversation unavailable");

@@ -1,3 +1,5 @@
+import { B3Preview } from "./B3Preview.js";
+import { applyB3, b3History, requestB3 } from "./b3-trial.js";
 import { useTestRecorder } from "./test-recorder.js";
 import { TestLogControls } from "./TestLogControls.js";
 import { agentRuns } from "../../../../src/conversation/analysis.js";
@@ -40,6 +42,9 @@ export function ConversationPanel({
   const [draft, write] = useState(""),
     [log, logSet] = useState([]),
     [history, showHistory] = useState(false);
+  const [proposal, setProposal] = useState(null);
+  const b3Enabled = dailyLimit && !auth.guest && import.meta.env.VITE_B3_TRIAL === "true";
+  const b3 = b3Enabled && proposal?.base === committed && proposal.text === draft ? proposal : null;
   const [request, setRequest] = useState(null);
   const [busy, setBusy] = useState(null);
   const [provider, setProvider] = useState("");
@@ -184,6 +189,7 @@ export function ConversationPanel({
     ? "応答に時間がかかっています。地図を保ったまま、もう一度お試しください。"
     : "回答を確認できませんでした。地図と会話はそのままです。";
   function abortPending() {
+    setProposal(null);
     requestId.current++;
     clearTimeout(debounceTimer.current);
     debounceTimer.current = null;
@@ -374,7 +380,45 @@ export function ConversationPanel({
     logSet(old => (replace || (manual && old.at(-1)?.manual) ? [...old.slice(0, -1), item] : [...old, item]));
     finish();
   }
+  function tryB3() {
+    if (!b3Enabled || composing.current || busy) return;
+    const observations = b3History(context, committed);
+    if (!observations.length || !draft.trim()) {
+      setError("まず「マルート前の11時」「富山駅北口の11時」を順に通常送信し、「どっちが多い？」と入力して B-3 を押してください。実測の時間別表示で使えます。");
+      return;
+    }
+    if (draft.length > 160 || /[\p{Cc}<>]/u.test(draft)) {
+      setError("B-3 は160文字以内の1行で、山かっこ（< >）を含めずに入力してください。");
+      return;
+    }
+    showHistory(false);
+    const started = performance.now();
+    void runLatest("submit", signal => requestB3(auth, {
+      b3: true, phase: "submit", text: draft, history: observations,
+    }, signal), result => {
+      testLog.record(committed, committed, {
+        kind: "submit", question: draft, routes: ["b3", result.id], provider: "B-3 · Decisions",
+        operation: result.id, answer: result.choices.find(c => c.id === result.id).description,
+        elapsedMs: Math.round(performance.now() - started),
+      });
+      setProposal({ ...result, base: committed, text: draft, elapsedMs: Math.round(performance.now() - started) });
+    }, "b3:select", () => ({ question: draft, routes: ["b3"] }));
+  }
+  function confirmB3() {
+    if (!b3 || busy || b3.id === "none" || selectionRef.current !== committed) return;
+    const trace = { question: draft, routes: ["b3", b3.id], elapsedMs: b3.elapsedMs };
+    void runLatest("submit", signal => applyB3(b3.id, context, committed, data, signal), req => {
+      if (!req) {
+        setError("この条件の実測がそろわないため、地図を変更しませんでした。");
+        return;
+      }
+      assertPlan(req.task, sites);
+      setProvider(req.provider);
+      commit(draft, { ...req, q: normalize(draft), context: condition(req.task) }, { trace, kind: "choice" });
+    }, "b3:apply", () => trace);
+  }
   function submit(text = draft) {
+    if (b3 || activeCtrl.current?.key?.startsWith("b3:")) return;
     if (!text.trim()) return;
     abortPending();
     showHistory(false);
@@ -1349,7 +1393,7 @@ export function ConversationPanel({
       }),
       h(
         "button",
-        { type: "submit", "aria-label": "送信", disabled: !draft.trim(), title: "送信（Enter）" },
+        { type: "submit", "aria-label": "送信", disabled: !draft.trim() || !!b3 || !!activeCtrl.current?.key?.startsWith("b3:"), title: "送信（Enter）" },
         h(
           "svg",
           {
@@ -1368,7 +1412,11 @@ export function ConversationPanel({
     h(
       "div",
       { className: "msg-caption" },
-      busy?.fishingSince == null && h("span", { className: "msg-provider" }, provider || "入力中に表示候補を選びます"),
+      b3Enabled && !busy && !b3 && !history && h("button", {
+        type: "button", className: "b3-try", onClick: tryB3,
+      }, "B-3 で候補を見る"),
+      !b3 && busy?.fishingSince == null && h("span", { className: "msg-provider" },
+        b3Enabled && !busy && !history ? "質問と直近の表示条件をAIに送信（1回）" : provider || "入力中に表示候補を選びます"),
       busy
         ? h(
             React.Fragment,
@@ -1450,6 +1498,7 @@ export function ConversationPanel({
           ),
         ),
       ),
+    b3 && h(B3Preview, { ...b3, onApply: confirmB3, onCancel: () => setProposal(null) }),
     compose,
   );
 }

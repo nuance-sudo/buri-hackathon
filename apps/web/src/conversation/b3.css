@@ -1,0 +1,31 @@
+.live-panel .b3-preview {
+  max-height: min(33vh, 240px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  background: #f6f9ff;
+  color: #132542;
+  padding: 9px 12px;
+  border: 1px solid #c9dafa;
+  border-left: 3px solid #1558d3;
+  border-radius: 9px;
+  margin: 0 10px 6px;
+}
+.live-panel .b3-preview strong,
+.live-panel .b3-preview li[aria-current=true] {
+  color: #1558d3;
+  font-weight: 700;
+}
+.live-panel .b3-preview p { margin: 4px 0 8px; }
+.live-panel .b3-actions { display: flex; gap: 8px; }
+.live-panel .b3-preview summary { color: #1558d3; }
+.live-panel .b3-preview ol { padding-left: 22px; margin: 6px 0 0; }
+.live-panel .b3-preview li { padding: 3px 0; }
+.live-panel .msg-caption button.b3-try {
+  color: #1558d3;
+  border-color: #b9cff7;
+  background: #f6f9ff;
+  font-weight: 700;
+  font-size: 12px;
+  padding: 5px 10px;
+}
