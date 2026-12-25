@@ -1,0 +1,80 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Isolated Kanburi choice experiment on Lambda Web Functions
+Parameters:
+  CodeBucket:
+    Type: String
+  CodeKey:
+    Type: String
+  CodeVersion:
+    Type: String
+    MinLength: 1
+    AllowedPattern: '^(?!null$|None$).+$'
+Resources:
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 1
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: LfmLogs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt Logs.Arn
+  Function:
+    Type: AWS::Lambda::WebFunction
+    Properties:
+      FunctionName: !Ref AWS::StackName
+  Revision:
+    Type: AWS::Lambda::WebFunctionRevision
+    Properties:
+      FunctionName: !Ref Function
+      BuildConfig:
+        CodeConfig:
+          S3Object:
+            Bucket: !Ref CodeBucket
+            Key: !Ref CodeKey
+            VersionId: !Ref CodeVersion
+        RuntimeConfig:
+          Runtime: nodejs24.x
+      ServiceConfig:
+        ExecutionRoleArn: !GetAtt RuntimeRole.Arn
+        MaxConcurrencyPerEnvironment: 1
+        TimeoutSeconds: 90
+        TelemetryConfig:
+          LoggingConfig:
+            LogGroup: !Ref Logs
+  Endpoint:
+    Type: AWS::Lambda::WebFunctionEndpoint
+    Properties:
+      FunctionName: !Ref Function
+      EndpointName: probe
+      EndpointType: HomeRegion
+      AuthType: IamAuth
+      RevisionWeights:
+        - RevisionId: !GetAtt Revision.RevisionId
+          Weight: 100
+      ScalingConfig:
+        MaxEnvironments: 2
+      ThrottleConfig:
+        RateLimit: 100
+Outputs:
+  Origin:
+    Value: !Sub 'https://${Endpoint.DomainName}'
+  EndpointArn:
+    Value: !GetAtt Endpoint.EndpointArn
+  RevisionId:
+    Value: !GetAtt Revision.RevisionId

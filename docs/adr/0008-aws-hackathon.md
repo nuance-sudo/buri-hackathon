@@ -168,6 +168,10 @@
 
 [固定応答での比較](../conversation-eval.md#操作と候補の新旧比較)では100問のタスク成功が91件から97件、補完と再判定の模擬呼び出しが40回から35回に変化した。実モデルでの正解率・費用・遅延と採用条件は未確認。`VITE_CONVERSATION_CONDITIONS` は既定で無効にする。配備は API を先に、[切り戻し](../conversation-routing.md#操作と候補を選ぶ経路)は画面を先に行う。
 
+### 履歴から操作候補を作る独立実験（2026年12月25日）
+
+[合成 32 問での選択実験](../../tools/lfm/README.md)では、操作を求めた 27 問中 26 問で正解候補を作れた。通常の並びでその候補を選べたのは LFM2.5-350M の Q4 で 8 問、Q8 で 6 問。Q4 は説明の順を保って英字だけを変えても 32 問中 25 問で選んだ操作が変わった。地図を直接更新する用途への採用は見送る。公開版の判定経路は維持し、同じ履歴と候補を Decisions に渡す比較を次の検証とする。
+
 ## 会話地図の増減理由と出店提案に Strands Harness を使う
 
 [#144](https://github.com/nuance-sudo/buri-hackathon/issues/144) では、送信された実測の増減理由と1時間の出店・下見の提案に限り、東京の会話 API（Lambda Web Functions）で [Strands Harness の TypeScript 版](https://github.com/strands-agents/harness-sdk/tree/main/harness-ts) を使う。入力中、単純な最多時刻の取得、グラフや比較、割合の試算は従来の経路を維持する。地図の確定状態と履歴はブラウザーにあり、セッション別の実行環境や長時間の再開処理を必要としないため、今回は AgentCore Runtime を採用しない。費用の優劣は未測定。
