@@ -41,7 +41,7 @@ function state(code) {
   assert.ok(ages.includes(age) && (!forecast || day === "24"), code);
   return { sites, date: date(day), age, forecast, window, metric: window.length === 1 ? "hour" : "sum" };
 }
-function expected(label, before, manual) {
+export function expected(label, before, manual) {
   if (label.startsWith("?")) {
     const reason = label.slice(1);
     assert.ok(["endHour", "attribute", "date", "intent", "time", "baseline"].includes(reason));

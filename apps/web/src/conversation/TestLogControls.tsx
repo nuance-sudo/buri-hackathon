@@ -1,0 +1,47 @@
+import "./test-log.css";
+
+interface Props {
+  state: {
+    status: "idle" | "starting" | "active" | "stopping" | "stopped" | "failed";
+    id?: string;
+    saved: number;
+    pending: number;
+    marked: boolean;
+  };
+  stop: () => void;
+  mark: () => void;
+  dismiss: () => void;
+}
+
+export function TestLogControls({ state, stop, mark, dismiss }: Props) {
+  const { status, id, saved, pending, marked } = state;
+  if (status === "idle") return null;
+
+  const active = status === "active";
+  const finished = status === "stopped" || status === "failed";
+  return <section className="test-log-controls" aria-label="テスト記録">
+    <div className="test-log-status" role="status">
+      <strong>{active ? "質問・回答を改善用に記録中"
+        : status === "starting" ? "テスト記録を準備中…"
+        : status === "stopping" ? "保存中…" : status === "stopped" ? "記録終了" : "記録を中断"}</strong>
+      {id && <span>番号 <code>{id}</code></span>}
+      {status !== "starting" && <span>保存済み {saved}件{pending > 0 && !finished && `・待ち ${pending}件`}</span>}
+    </div>
+    {finished ? <div className="test-log-actions">
+      <span>{status === "failed"
+        ? "一部の操作を保存できなかった可能性があります。会話は続けられます。"
+         : id ? "番号を控えて開発者にお知らせください。" : "このタブでは記録しません。"}</span>
+      <button type="button" aria-label="テスト記録の案内を閉じる" onClick={dismiss}>閉じる</button>
+    </div> : status !== "stopping" && <div className="test-log-actions">
+      <details>
+        <summary>記録内容</summary>
+        <p>質問文、回答の冒頭、地図条件、判定経路、所要時間、エラー種別をAWSに保存し、開発者が改善に使います。個人情報は入力しないでください。</p>
+        <p>最初の操作から最長60分、印を含めて100件までです。会話パネルを閉じても続き、再読み込みやログアウトで終了します。7日で閲覧期限を迎え、順次削除されます。終了を選ぶと、このタブでは再開しません。</p>
+      </details>
+      {active && <button type="button" onClick={mark} disabled={marked || saved + pending === 0}>
+        {marked ? "印を付けました" : "直前に印"}
+      </button>}
+      <button type="button" onClick={stop}>記録を終了</button>
+    </div>}
+  </section>;
+}

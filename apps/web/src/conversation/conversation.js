@@ -1,7 +1,8 @@
+import { resolveContext } from "./dialogue-context.js";
 // Local, read-only interpretation of a message. Previewing a route never commits map state.
 import { asksUsual, compareUsual, usualMetric, weekday } from "../../../../src/conversation/usual.js";
 import { attributeReset, clearsAttribute, firstObservationHour, readTime } from "../../../../src/conversation/time.js";
-import { readTools, rangeMode } from "./read-tools.js";
+import { limitations, readTools, rangeMode } from "./read-tools.js";
 import { recentWeekdays, resolveDate, shiftDate } from "../../../../src/conversation/calendar.js";
 import { comparisonLabels } from "./period-answer.js";
 import { labels } from "./snapshot.js";
@@ -77,18 +78,6 @@ export function createConversation(data, pair, log) {
       temp: rows.find((x) => x.metricKey === "air_temperature_c")?.value ?? "—",
       rain: rows.find((x) => x.metricKey === "precipitation_mm")?.value ?? "—",
     };
-  }
-  function limitations(q) {
-    if (
-      /(移動人数|移動した|回遊|歩いた|行った|流れた|流入|流出|向かった|移った|移動経路|何人.*歩|歩行ルート|(?<!時)(?<!時台)から.*まで.*何人)/.test(
-        q,
-      )
-    )
-      return "path";
-    if (/乗車人数|降車人数|実際に乗|乗った人|乗客|乗降|乗車数|乗ったの|乗った人数/.test(q)) return "riders";
-    if (/リアルタイム|今の混雑/.test(q)) return "future";
-    if (/売上予想|何個売|何食売|購買人数|来店人数|来店客数|売れる数|売上高|参加者数/.test(q)) return "sales";
-    return null;
   }
   const blockedCopy = {
     path: [
@@ -684,7 +673,9 @@ export function createConversation(data, pair, log) {
   function dateRequest(q, plan, dates) {
     const explain = reason.test(q) || /天気|気温|雨|気象/.test(q);
     const task = { ...plan, view: plan.areaIds ? "compare" : "when", slots: undefined, baseline: null };
-    return { task, mode: "component", comparison: { kind: "dates", dates, explain }, q,
+    // Bare comparisons share the compact form used by resolveComparison.
+    const comparison = bareCompare.test(q) ? { kind: "dates", dates } : { kind: "dates", dates, explain };
+    return { task, mode: "component", comparison, q,
       purpose: explain ? "explain.result" : isChangeRate(q) ? "compare.rate" : "compare.difference",
       preview: comparisonLabels.dates, context: dates.join("・") + " ・ " + timeLabel(task) + " ・ " + ageName(task) };
   }
@@ -719,6 +710,8 @@ export function createConversation(data, pair, log) {
       let comparison;
       if (sameDate && sameSource && b.metric === "hour" && !sameTime)
         comparison = { kind: "hours", dates: [b.date], slots: [a.hour, b.hour] };
+      else if (!sameDate && !a.forecast && !b.forecast && sameTime && a.version === b.version && item.mode !== "agent")
+        comparison = { kind: "dates", dates: [a.date, b.date].sort() };
       else if (sameDate && !sameSource && sameTime)
         comparison = { kind: "forecast", dates: [b.date] };
 
@@ -989,6 +982,13 @@ export function createConversation(data, pair, log) {
   async function route(text, base, signal, decision, original) {
     if (decision && original) return followRoute(text, base, signal, decision, original);
     const pending = pendingQuestion(text, base);
+    if (!pending && import.meta.env?.VITE_CONTEXT_OPERATIONS !== "false" && import.meta.env?.VITE_LEGACY_ROUTING !== "true") {
+      const resolved = await resolveContext({ q: normalize(text), base, log, data, signal, dateRequest, readRequest });
+      if (resolved) {
+        for (const option of resolved.options ?? []) option.request = describe(option.request);
+        return describe(resolved);
+      }
+    }
     const req = await readRequest(text, pending ? last.resume : base, signal, pending);
     return describe(pending ? { ...req, pending } : req);
   }

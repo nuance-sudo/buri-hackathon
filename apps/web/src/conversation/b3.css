@@ -1,0 +1,8 @@
+.live-panel .b3-choices { margin-top: 8px; font-size: 12px; }
+.live-panel .b3-choices summary { cursor: pointer; color: #1558d3; }
+.live-panel .b3-choices ol { padding-left: 22px; margin: 6px 0 0; }
+.live-panel .b3-choices li { padding: 3px 0; }
+.live-panel .b3-choices li[aria-current=true] {
+  color: #1558d3;
+  font-weight: 700;
+}

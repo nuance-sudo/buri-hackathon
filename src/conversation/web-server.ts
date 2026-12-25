@@ -72,7 +72,8 @@ export function createConversationServer(options: ConversationServerOptions) {
   return createServer(async (request, response) => {
     try {
       const eventRoute = request.url === "/event/conversation";
-      if (!eventRoute && request.url !== "/conversation") return send(response, 404);
+      const testLog = request.url === "/test-log";
+      if (!eventRoute && !testLog && request.url !== "/conversation") return send(response, 404);
       const origin = request.headers.origin;
       if (origin !== allowedOrigin) return send(response, 403);
       if (eventRoute && !isEventOpen()) return send(response, 410, origin);
@@ -120,7 +121,7 @@ export function createConversationServer(options: ConversationServerOptions) {
       const controller = new AbortController();
       response.once("close", () => controller.abort());
       const result = await run({
-        routeKey: eventRoute ? "POST /event/conversation" : "POST /conversation",
+        routeKey: testLog ? "POST /test-log" : eventRoute ? "POST /event/conversation" : "POST /conversation",
         headers: { origin, "content-type": "application/json" },
         requestContext,
         body,
