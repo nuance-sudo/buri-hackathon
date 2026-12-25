@@ -1,7 +1,8 @@
 import { b3Choices, b3Request, type B3Request } from "../../../../src/conversation/b3.js";
-import { shiftDate } from "../../../../src/conversation/calendar.js";
-import { firstObservationHour } from "../../../../src/conversation/time.js";
+import { shiftDate, TOKEN as calendarToken } from "../../../../src/conversation/calendar.js";
+import { clearsAttribute, clocks, firstObservationHour } from "../../../../src/conversation/time.js";
 import type { PreviewAuthValue } from "../api/client.js";
+import { limitations } from "./read-tools.js";
 import { requireReply, teamOrigin } from "./decision.js";
 import type { Comparison } from "./period-answer.js";
 import { observationWindow, type SharedSelection } from "./selection-state.js";
@@ -29,6 +30,26 @@ export function b3History(log: Entry[], current: SharedSelection): B3Request["hi
     history.push({ places: p.places.map(site => site.locationId), date: p.date, hour: p.hour, age: p.age });
   }
   return history;
+}
+
+// B-3 is the first selector for follow-ups. A new operand or a specialist
+// request outside the generated choices still needs the full map interpreter.
+export function b3Input(text: string, log: Entry[], current: SharedSelection, hasPlace: boolean): B3Request | undefined {
+  if (hasPlace || !log.length) return;
+  const q = text.normalize("NFKC").replace(/\s/g, "");
+  if (limitations(q) || q.match(clocks) || q.match(calendarToken) || /きのう|翌日|最新|先週|前週|曜日/.test(q)) return;
+  if (clearsAttribute(q) || /男性|女性|性別|属性|年代/.test(q)) return;
+  const age = current.places.length === 2 && current.age !== 3 && /(?<!\d)30代/.test(q);
+  if (/代/.test(age ? q.replace("30代", "") : q)) return;
+  // The model chooses the operation and its operands, including which past
+  // observation to compare. Don't ask it to approximate a different tool.
+  const aggregate = /何時|いつ|一番|最も|最大|ピーク|どこ|順位|上位|ランク|ランキング|多い順|集計|合計|平均|推移|グラフ|普段|割合|%|率/;
+  const otherView = /予測|予想|天気|気温|雨|雪|イベント|電停|市電|トラム|地図|エリア|周辺|ズーム|拡大|縮小/;
+  const analysis = /理由|なぜ|どうして|原因|要因|影響|分析|おすすめ|提案|説明|まとめ/;
+  const edit = /戻|解除|訂正|じゃなく|ではなく|やっぱり|取り消|やめて|クリア/;
+  if (aggregate.test(q) || otherView.test(q) || analysis.test(q) || edit.test(q)) return;
+  const body = b3Request.safeParse({ b3: true, phase: "submit", text, history: b3History(log, current) });
+  return body.success ? body.data : undefined;
 }
 
 export async function requestB3(auth: PreviewAuthValue, body: B3Request, signal: AbortSignal) {

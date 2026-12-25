@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyB3, b3History, requestB3 } from "../apps/web/src/conversation/b3-trial.js";
+import { applyB3, b3History, b3Input, requestB3 } from "../apps/web/src/conversation/b3-trial.js";
 import { initialSelection, type SharedSelection } from "../apps/web/src/conversation/selection-state.js";
 import type { DemoData } from "../apps/web/src/conversation/snapshot.js";
 import type { B3Request } from "../src/conversation/b3.js";
@@ -58,6 +58,70 @@ describe("B-3 history", () => {
     ]) {
       expect(b3History([log[0], skipped, log[1]], current)).toEqual([{ places: ["04"], date, hour: 11, age: null }]);
     }
+  });
+});
+
+describe("B-3 input on ordinary submit", () => {
+  it.each([
+    "どっちが多い？",
+    "その比較",
+    "さっきと今ならどちらが混んでる？",
+    "その一日前の人数を見たい",
+    "最初に見た場所と比較",
+    "前日は？",
+    "二つの人通りにどれくらい開きがある？",
+  ])("sends the ordered observations for %s", text => {
+    const { current, log } = session();
+    expect(b3Input(text, log, current, false)).toEqual({
+      b3: true, phase: "submit", text,
+      history: [
+        { places: ["09"], date, hour: 11, age: null },
+        { places: ["04"], date, hour: 11, age: null },
+      ],
+    });
+  });
+
+  it("keeps both places in the history for a follow-up about people in their 30s", () => {
+    const { pair, log } = session();
+    const text = "30代は？";
+    expect(b3Input(text, [...log, { result: pair }], pair, false)).toEqual({
+      b3: true, phase: "submit", text,
+      history: [
+        { places: ["09"], date, hour: 11, age: null },
+        { places: ["04"], date, hour: 11, age: null },
+        { places: ["09", "04"], date, hour: 11, age: null },
+      ],
+    });
+  });
+
+  it("requires a committed hourly observation", () => {
+    const { current } = session();
+    expect(b3Input("前日は？", [], current, false)).toBeUndefined();
+    const forecast = { ...current, forecast: true };
+    expect(b3Input("前日は？", [{ result: forecast }], forecast, false)).toBeUndefined();
+    const ranking: SharedSelection = { ...current, view: "rank" };
+    expect(b3Input("前日は？", [{ result: ranking }], ranking, false)).toBeUndefined();
+  });
+
+  it("leaves an explicit place, time or unsupported age filter to the regular route", () => {
+    const { current, log, pair } = session();
+    expect(b3Input("中央通りと比較", log, current, true)).toBeUndefined();
+    expect(b3Input("18時は？", log, current, false)).toBeUndefined();
+    expect(b3Input("20代は？", [{ result: pair }], pair, false)).toBeUndefined();
+  });
+
+  it.each(["何時が一番多い？", "どこが多い？", "来店人数は？", "前日のランキング", "ここの予測は？",
+    "最初と今の場所、昨日の18時ならどっちが多かった？", "この地点の12月20日と比較"])(
+    "preserves specialized or explicit queries for %s", text => {
+      const { current, log } = session();
+      expect(b3Input(text, log, current, false)).toBeUndefined();
+    },
+  );
+
+  it("skips blank and overlong inputs", () => {
+    const { current, log } = session();
+    expect(b3Input("  ", log, current, false)).toBeUndefined();
+    expect(b3Input("その比較" + "？".repeat(157), log, current, false)).toBeUndefined();
   });
 });
 
