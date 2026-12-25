@@ -12,6 +12,7 @@ const sites = [
   "インフェイズ", "千石町通り", "ミニ工房",
 ];
 const attributes = [...ageLabels, "男性", "女性"];
+export { sites as b3Sites };
 const observation = z.strictObject({
   places: z.array(z.string().regex(/^(?:0[1-9]|1[0-9]|2[0-7])$/)).min(1).max(2)
     .refine(ids => new Set(ids).size === ids.length),

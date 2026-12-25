@@ -163,27 +163,27 @@ async function selectRoute(text: string, base: Plan, log: Entry[], signal: Abort
 }
 
 export async function resolveTurn({ text, base, log, req, phase, signal, auth, analysisData, trace,
-  localRules = false, conditionsEnabled = import.meta.env.VITE_CONVERSATION_CONDITIONS === "true", onConditionInput, reroute, spanTrial }: {
+  afterDecision = false, localRules = false, conditionsEnabled = import.meta.env.VITE_CONVERSATION_CONDITIONS === "true", onConditionInput, reroute, spanTrial }: {
   reroute?: (text: string, base: Plan, signal: AbortSignal, decision?: DispatchReply, original?: Request) => Promise<Request>; spanTrial?: boolean;
   text: string; base: Plan; log: Entry[]; req: Request; phase: Turn["phase"]; signal: AbortSignal;
-  trace?: (stage: string) => void; localRules?: boolean; auth?: Auth; analysisData?: DemoData; conditionsEnabled?: boolean; onConditionInput?: (input: Turn) => void;
+  trace?: (stage: string) => void; afterDecision?: boolean; localRules?: boolean; auth?: Auth; analysisData?: DemoData; conditionsEnabled?: boolean; onConditionInput?: (input: Turn) => void;
 }) {
   const team = import.meta.env.VITE_TEAM_PREVIEW === "true" || import.meta.env.VITE_PUBLIC_SITE === "true";
   // The legacy selector remains available for controlled comparisons and rollback.
-  const rules = (team || localRules) && import.meta.env.VITE_LEGACY_ROUTING !== "true";
+  const rules = afterDecision || ((team || localRules) && import.meta.env.VITE_LEGACY_ROUTING !== "true");
   const options = req.options;
-  const choose = options && phase === "submit" && selectiveDecisionsEnabled() &&
+  const choose = !afterDecision && options && phase === "submit" && selectiveDecisionsEnabled() &&
     import.meta.env.VITE_DIALOGUE_ROUTING !== "false";
   if (req.grounded && !choose) return { ...req, provider: "端末で判定" };
   const legacySpans = !rules && import.meta.env.VITE_PUBLIC_SITE === "true" &&
     import.meta.env.VITE_DIRECT_SPANS === "true" && phase === "submit";
-  const risk = phase === "submit" && selectiveDecisionsEnabled()
+  const risk = !afterDecision && phase === "submit" && selectiveDecisionsEnabled()
     ? difficulty(text, req) : undefined;
   // Never spend a second submit on a validated analysis, or send a
   // missing bound / unsupported attribute to the model.
   const determined = (req.mode === "agent" && !req.issue && (!req.operation || ["best", "explain"].includes(req.operation))) ||
     (req.issue === "notice" && /何時台まで|何時台から|年代・性別/.test(req.notice ?? ""));
-  const dispatching = !determined && !risk && phase === "submit" && selectiveDecisionsEnabled() &&
+  const dispatching = !afterDecision && !determined && !risk && phase === "submit" && selectiveDecisionsEnabled() &&
     import.meta.env.VITE_DIALOGUE_ROUTING !== "false" && !req.pending && reroute && gate(text, undefined, log);
   if (!choose && rules && (phase === "preview" || (req.issue && !risk && !dispatching))) return { ...req, provider: "端末で判定" };
   let url = apiUrl("conversation");
@@ -349,7 +349,7 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
   const local = rules || direct ? localConditionReply(input) : undefined;
   // Arithmetic (including percentages and comparisons) uses read-only local
   // tools. Only validated explanation and recommendation requests leave the map.
-  const delegate = rules && !direct && local?.choice === "analysis" && !local.completion &&
+  const delegate = !afterDecision && rules && !direct && local?.choice === "analysis" && !local.completion &&
     (local.need === "explain" || local.need === "best");
   if (delegate) {
     input.analysisOnly = true;

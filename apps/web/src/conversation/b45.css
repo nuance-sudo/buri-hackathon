@@ -1,0 +1,12 @@
+.live-panel .b45-prompt { margin-top: 10px; }
+.live-panel .b45-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.live-panel .b45-options button { min-height: 42px; padding: 6px 3px; font-size: 13px; font-weight: 600;
+  color: #124cae; background: #f3f7ff; border: 1px solid #c5d9fd; border-radius: 10px; }
+.live-panel [data-ask="ask:age"] button[data-choice="age:all"] { font-size: 11px; line-height: 1.35; }
+.live-panel [data-ask="ask:partner"] .b45-options { grid-template-columns: 1fr; }
+.live-panel .b45-actions, .live-panel .b45-prompt form { display: flex; align-items: center; gap: 6px; }
+.live-panel .b45-prompt select { flex: 1; min-width: 0; min-height: 42px; }
+.live-panel .b45-prompt .lp-apply { flex: none; min-height: 42px; }
+.live-panel .b45-actions { justify-content: space-between; margin-top: 6px; }
+.live-panel .b45-actions button { font-size: 12px; color: var(--dim); background: none; border: none; }
+.live-panel .b45-details ol { max-height: 180px; overflow: auto; overscroll-behavior: contain; padding-left: 34px; }

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>勘ぶり。｜会話の試運転</title>
+<style>
+/* CSS */
+* { box-sizing:border-box; margin:0 }
+body { font:15px/1.65 "Noto Sans JP","Hiragino Kaku Gothic ProN",sans-serif; color:#132b40; background:#eef3f6 }
+button,select { cursor:pointer; font:inherit }
+main { max-width:1060px; margin:auto; padding:4vh 24px }
+#brand { display:flex; align-items:center; gap:12px; font-size:13px; color:#48627b; margin-bottom:2.8vh }
+#brand strong { font-size:21px; color:#0e394b; letter-spacing:.08em }
+#brand strong::before { content:""; display:inline-block; width:19px; height:19px; border-radius:60% 0 60% 60%; background:#0e837f; transform:rotate(45deg); margin-right:12px }
+#brand span { margin-left:auto; color:#096c63; background:#d9efe9; padding:5px 11px; border-radius:7px; font-weight:600; font-size:12px }
+#workspace { display:grid; grid-template-columns:40% minmax(0,1fr); gap:4%; align-items:start }
+#guide { padding-top:16px }
+#guide h1 { font-size:clamp(25px,3.2vw,34px); margin:14px 0 10px; line-height:1.4; letter-spacing:.01em }
+#guide p { color:#48627b; font-size:14px; margin-bottom:18px }
+#mode { display:flex; padding:4px; border-radius:12px; background:#dae5ec; gap:5px; margin-bottom:20px }
+#mode button { flex:1; color:#38536b; padding:9px 0; border:none; background:transparent; font-weight:600; font-size:14px; border-radius:9px }
+#mode [aria-pressed=true] { color:#fff; background:#154b58; box-shadow:0 1px 4px #08385220 }
+#case { width:100%; padding:10px; border:1px solid #c9d7e0; background:white; border-radius:10px; font-size:15px; font-weight:600 }
+#guide .label { font-size:12px; display:flex; justify-content:space-between; align-items:center; color:#38536b; font-weight:600; margin:20px 0 8px }
+#reset { color:#0a6865; border:0; background:transparent; padding:4px }
+#steps { display:grid; gap:8px; counter-reset:idx }
+#steps button { display:flex; gap:10px; align-items:center; padding:11px 13px; border:1px solid #c1d2df; border-radius:10px; background:white; color:#233e58; text-align:left; font-size:14px }
+#steps button:before { counter-increment:idx; content:counter(idx); display:grid; place-items:center; border-radius:50%; width:23px;height:23px; flex:none; font-size:12px; background:#e1eaf3; color:#294361 }
+#steps button:not(:disabled) { border-color:#0b7f75; color:#0a635b; font-weight:bold }
+#steps button:not(:disabled):before { color:white; background:#0b7f75 }
+#steps button:disabled { cursor:default; background:transparent; color:#607489 }
+#steps button[data-past]:before { content:"✓"; background:#c7e8e1; color:#07645c }
+#guide #tip { color:#0a6d64; margin-top:12px; min-height:25px; font-weight:600 }
+#root { display:grid; height:clamp(600px,82vh,880px); grid-template-rows:minmax(0,1fr) auto; gap:10px; min-width:0 }
+#selection { font-size:13px; padding:11px 15px; background:#dce8ef; color:#1a445d; border-radius:10px }
+#selection:before { content:"表示条件"; font-weight:700; margin-right:10px }
+#root .live-panel { position:relative; width:100%; height:100%; min-height:0; inset:auto; box-shadow:0 10px 30px #0d30400a }
+#root .lp-close,#root .test-log-controls,#root .msg-examples,#root .msg-welcome small { display:none }
+#root .msg-welcome { padding:40px 5px 10px }
+#root .msg-caption .msg-provider { font-size:0 }
+#root .msg-caption .msg-provider:after { content:"模擬応答のみ・外部送信なし";font-size:11px }
+#root button { transition:background .15s }
+#root .msg-compose { background:white }
+@media(max-width:740px) {
+  main { padding:12px }
+  #workspace { display:flex; flex-direction:column; gap:10px }
+  #brand { margin-bottom:9px; font-size:11px }
+  #brand strong { font-size:17px }
+  #brand span { font-size:11px; padding:4px 6px }
+  #guide { width:100%; padding:0 }
+  #guide h1,#guide>p:not(#tip),#guide label { display:none }
+  #mode { margin-bottom:8px }
+  #mode button { padding:6px 0 }
+  #guide .label { margin:4px 0 }
+  #case { padding:7px }
+  #steps button { padding:8px }
+  #steps button:disabled { display:none }
+  #guide #tip { margin:6px 0 0; font-size:12px; min-height:0 }
+  #root { width:100%; height:max(480px,calc(100dvh - 280px)) }
+  #root .msg-welcome { padding:16px 2px }
+  #selection { font-size:12px; padding:7px }
+}
+</style></head>
+<body>
+<main>
+<div id="brand"><strong>勘ぶり。</strong>会話の試運転<span>合成データ・応答固定</span></div>
+<div id="workspace">
+<section id="guide">
+<div id="mode" role="group" aria-label="確認方法"><button data-mode="b4">B-4　文章で回答</button><button data-mode="b5">B-5　画面で選択</button></div>
+<h1>比べる条件を、<br>会話で変えてみる。</h1>
+<p>例文を順に押すと、アプリの会話パネルが動きます。地点や人数は検証用です。自由入力に対するAIの精度は測れません。</p>
+<label class="label" for="case">試す会話</label>
+<select id="case" aria-label="試す会話"></select>
+<div class="label"><span id="count"></span><button id="reset">最初から</button></div>
+<div id="steps"></div>
+<p id="tip" role="status"></p>
+</section>
+<div id="root"></div>
+</div>
+</main>
+<script>/* SCRIPT */</script></body></html>

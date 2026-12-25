@@ -1,3 +1,5 @@
+import { B45Prompt, b45Prompt } from "./B45Prompt.js";
+import { applyB45, b45Input, requestB45 } from "./b45-trial.js";
 import { B3Choices } from "./B3Choices.js";
 import { applyB3, b3Input, requestB3 } from "./b3-trial.js";
 import { useTestRecorder } from "./test-recorder.js";
@@ -42,7 +44,11 @@ export function ConversationPanel({
   const [draft, write] = useState(""),
     [log, logSet] = useState([]),
     [history, showHistory] = useState(false);
-  const b3Enabled = dailyLimit && !auth.guest && selectiveDecisionsEnabled() && import.meta.env.VITE_B3_TRIAL !== "false";
+  const trial = import.meta.env.VITE_DIALOGUE_TRIAL;
+  const selected = dailyLimit && auth.token && !auth.guest && selectiveDecisionsEnabled() && ["b4", "b5"].includes(trial)
+    ? new URLSearchParams(globalThis.location?.search).get("dialogue") || trial : null;
+  const variant = selected === "b4" ? "B-4" : selected === "b5" ? "B-5" : null;
+  const b3Enabled = !variant && dailyLimit && !auth.guest && selectiveDecisionsEnabled() && import.meta.env.VITE_B3_TRIAL !== "false";
   const [request, setRequest] = useState(null);
   const [busy, setBusy] = useState(null);
   const [provider, setProvider] = useState("");
@@ -276,6 +282,7 @@ export function ConversationPanel({
     ]);
   }
   async function resolve(text, phase) {
+    if (variant && phase === "submit") return resolveB45(text.replace(/[\r\n\t]+/g, " ").trim());
     const format = last?.result === committed && presentationFor(text, last);
     if (format) {
       if (phase === "submit") changeFormat(last, format, text);
@@ -326,7 +333,7 @@ export function ConversationPanel({
   }
   function addForecastSource(req, answer) {
     const pl = req.task;
-    if (pl.forecast && !req.issue && !req.comparison) {
+    if (pl.forecast && !req.issue && !req.comparison && !req.b45Message) {
       const model = data.predictions.get(pl.date)?.models[0];
       answer.refs = [pl.date + " の人流予測（実測ではありません）" +
         (model ? " ・ " + model.label + " ・ 発行 " + model.issuedAt : ""), ...(answer.refs ?? [])];
@@ -336,20 +343,20 @@ export function ConversationPanel({
     if (!text.trim()) return;
     const pl = req.task;
     // Only call the local analysis adapter on a submitted fallback, never on a keystroke.
-    const answer = req.comparison
+    const answer = req.b45Message ?? (req.comparison
       ? periodAnswer(data, pl, req.comparison, req.context, name)
       : !req.issue && (hasAreas(pl) || pl.view === "usual")
         ? (hasAreas(pl) ? areaAnswer(pl) : usualAnswer(pl))
         : req.mode === "agent"
           ? fallback(req, committed)
-          : { body: concise(pl) };
+          : { body: concise(pl) });
     addForecastSource(req, answer);
     const issue = req.issue || answer.issue;
     const dest = answer.mapState || pl;
-    const result = issue ? committed : {
+    const result = issue || req.b45ReadOnly ? committed : {
       ...dest, zoom: 0, version: data.version, revision: committed.revision + 1,
     };
-    if (!issue) {
+    if (!issue && !req.b45ReadOnly) {
       if (!dest.zoom && frameKey(dest) === frameKey(committed) && dest.view !== "map") move(result);
       else mapTo(result, dest.zoom);
     }
@@ -380,6 +387,74 @@ export function ConversationPanel({
     logSet(old => (replace || (manual && old.at(-1)?.manual) ? [...old.slice(0, -1), item] : [...old, item]));
     finish();
   }
+  // One model decision per typed message. B-5 confirmations are local actions
+  // bound to the last unanswered prompt and the same map revision.
+  function resolveB45(text, prompt, choice) {
+    if (prompt && (variant !== "B-5" || !activeItem(prompt) || !prompt.request.b45Input)) return;
+    const started = performance.now(), routes = [selected];
+    const trace = () => ({ question: text, routes, elapsedMs: Math.round(performance.now() - started) });
+    const provider = variant + (prompt ? " · 条件を選択" : " · Decisions");
+    return runLatest(prompt ? "choice" : "submit", async signal => {
+      const input = prompt?.request.b45Input ?? b45Input(text, context, committed, index.today);
+      const selection = prompt?.request.b45 ?? await requestB45(auth, input, signal);
+      const id = choice ?? selection.id;
+      routes.push(selection.id);
+      if (prompt) routes.push(id);
+      signal.throwIfAborted();
+      const notice = b45Prompt(id);
+      let req;
+      if (notice) {
+        req = { task: committed, mode: "agent", issue: "notice", notice,
+          b45Input: id.startsWith("ask:") ? input : undefined };
+      } else if (id === "standard") {
+        const format = last?.result === committed && presentationFor(text, last);
+        if (format) return { format };
+        const original = await route(text, committed, signal);
+        const local = await resolveTurn({ auth, text, base: committed, log: context, req: original,
+          phase: "submit", signal, afterDecision: true, trace: stage => routes.push(stage) });
+        req = local.action ? await applyAutomatic(original, local.action, committed, signal,
+          { route, resolveChoiceRequest }) : local;
+      } else if (id === "event") {
+        const event = data.festival?.session.dateJst === committed.date && data.festival.event;
+        const body = event
+          ? committed.date + " には「" + event.eventName + "」の開催予定が記録されています。通過数への影響は断定できません。"
+          : committed.date + " の催しは手元のデータに収録されていません。開催の有無や人通りへの影響は判断できません。";
+        req = { task: committed, mode: "agent", b45ReadOnly: true, b45Message: { label: "催しの情報", body } };
+      } else if (id === "reason") {
+        if (!input.history.at(-1).places.length) {
+          req = { task: committed, mode: "agent", issue: "notice", notice: "先に理由を調べたい地点や比較を指定してください。" };
+        } else {
+          const prior = await applyB45("keep", input, committed, data, signal);
+          if (prior) {
+            req = { ...prior, mode: "agent", b45ReadOnly: true, operation: "explain" };
+            if (prior.comparison?.kind === "dates") req.comparison = { ...prior.comparison, explain: true };
+            else if (prior.comparison || prior.task.forecast) {
+              req.b45Message = { label: "差の理由", body: "今の通過数だけから、差が生じた原因は特定できません。" };
+            } else req.tool = { name: "comparePlaces", operation: "compare" };
+          }
+        }
+      } else {
+        req = await applyB45(id, input, committed, data, signal, prompt?.request.b45.id);
+      }
+      if (!req) return { unavailable: true };
+      if (!req.issue) {
+        assertPlan(req.task, sites);
+        if (!req.b45Message && (id === "reason" || id === "standard")) await loadForAnswer(req, "submit", signal);
+      }
+      return { req: { q: normalize(text), operation: id, context: condition(req.task), ...req, provider,
+        b45: { ...selection, variant }, b45Choice: choice } };
+    }, ({ req, format, unavailable }) => {
+      setProvider(provider);
+      if (format) return changeFormat(last, format, text);
+      if (unavailable) {
+        testLog.record(committed, committed, { kind: prompt ? "choice" : "submit", ...trace(),
+          provider, operation: routes.at(-1), issue: "unavailable" });
+        setError("この条件のデータがそろわないため、地図を変更しませんでした。");
+        return;
+      }
+      commit(text, req, { replace: !!prompt, kind: prompt ? "choice" : "submit", trace: trace() });
+    }, "b45", trace);
+  }
   function resolveB3(input) {
     const started = performance.now(), routes = ["b3"];
     const trace = () => ({ question: input.text, routes, elapsedMs: Math.round(performance.now() - started) });
@@ -408,7 +483,7 @@ export function ConversationPanel({
     }, "b3", trace);
   }
   function submit(text = draft) {
-    if (activeCtrl.current?.key === "b3") return;
+    if (["b3", "b45"].includes(activeCtrl.current?.key)) return;
     if (!text.trim()) return;
     abortPending();
     showHistory(false);
@@ -542,7 +617,7 @@ export function ConversationPanel({
       cancel();
       return true;
     }
-    if (last?.issue && last.clarify && activeItem(last)) {
+    if (last?.issue && (last.clarify || last.request?.b45Input) && activeItem(last)) {
       cancelChoice();
       return true;
     }
@@ -1172,6 +1247,7 @@ export function ConversationPanel({
         ref: index === log.length - 1 && !pending ? endRef : null,
         className: "msg-turn",
         "data-route": item.mode,
+        "data-b45": item.request?.b45Choice ?? item.request?.b45?.id,
       },
       h("div", { className: "msg-user" }, item.query),
       h(
@@ -1183,13 +1259,18 @@ export function ConversationPanel({
           h("i", { "aria-hidden": "true" }),
           item.issue === "unavailable" ? "集計対象外" : item.issue ? "確認" : answer.label || (agent ? "分析・提案" : panelTitle(pl)),
         ),
-        !item.issue && pl.view !== "map" && h("div", { className: "msg-condition" },
+        !item.issue && !item.request?.b45Message && pl.view !== "map" && h("div", { className: "msg-condition" },
           answer.condition || condition(pl) + (includeSites ? " ・ " + siteNames(pl) : "")),
         !item.issue && item.request?.assumption && h("p", { className: "msg-assumption" }, item.request.assumption),
         answer.title && h("h3", null, answer.title),
         current && answer.proportion
           ? h(ProportionCard, { result: answer.proportion, onChange: ratio => adjustRatio(item, ratio) })
           : h("p", null, answer.body),
+        variant === "B-5" && item.request?.b45Input && activeItem(item) && h(B45Prompt, {
+          id: item.request.b45.id, input: item.request.b45Input,
+          onChoose: id => resolveB45(item.query, item, id), onCancel: cancelChoice,
+        }),
+        item.request?.b45 && h(B3Choices, item.request.b45),
         item.request?.b3 && h(B3Choices, item.request.b3),
         item.issue && item.clarify && activeItem(item) && h(ClarificationCard, {
           request: item.request,
@@ -1315,7 +1396,9 @@ export function ConversationPanel({
       h(
         "p",
         null,
-        b3Enabled ? "続けて「どっちが多い？」と送ると、B-3 が直近の表示条件から操作を選び、地図に反映します。" +
+        variant ? variant + " は送信ごとに質問と直近の表示条件をAIに送り、操作を選びます。1日30回までです。" +
+          (variant === "B-5" ? "確認ボタンでの回答は回数に含めません。" : "確認には文章で答えられます。")
+          : b3Enabled ? "続けて「どっちが多い？」と送ると、B-3 が直近の表示条件から操作を選び、地図に反映します。" +
           `AIへの質問は1日30回まで、うち分析・提案は${agentRuns.dailyPerUser}回までです。`
           : selectiveDecisionsEnabled() ? "通常の操作は端末で処理します。訂正や曖昧な指定の判定、分析・提案にはAIを使います。" +
           (dailyLimit ? `AIへの質問は1日30回まで、うち分析・提案は${agentRuns.dailyPerUser}回までです。` : "")
@@ -1327,12 +1410,12 @@ export function ConversationPanel({
         "div",
         { className: "msg-examples" },
         h("small", null, "こんなふうに始められます"),
-        [
+        (variant ? ["マルート前ってどのくらい人が通る？", "中央通りを通る人はどれくらい？", "今度は駅の北側が気になる"] : [
           days.get(date).hasAttributes ? "富山駅と総曲輪の30代を12〜14時台で比較" : "富山駅と総曲輪を12〜14時台で比較",
           "駅前エリアと総曲輪エリアの13時を比較",
           "中央通りの13時は前週から何％増えた？",
           ...(index.predicted.has(index.today) ? ["今日の富山駅の予測をグラフで"] : []),
-        ].map((q) => btn(q, () => submit(q), "", undefined, { key: q })),
+        ]).map((q) => btn(q, () => submit(q), "", undefined, { key: q })),
       ),
       h("small", null, "実測 " + data.available[0] + " 〜 " + index.latest + "（欠測日あり）"),
     );
@@ -1386,7 +1469,7 @@ export function ConversationPanel({
       }),
       h(
         "button",
-        { type: "submit", "aria-label": "送信", disabled: !draft.trim() || activeCtrl.current?.key === "b3", title: "送信（Enter）" },
+        { type: "submit", "aria-label": "送信", disabled: !draft.trim() || ["b3", "b45"].includes(activeCtrl.current?.key), title: "送信（Enter）" },
         h(
           "svg",
           {
@@ -1406,6 +1489,7 @@ export function ConversationPanel({
       "div",
       { className: "msg-caption" },
       busy?.fishingSince == null && h("span", { className: "msg-provider" },
+        variant && (draft || !provider) ? variant + " · 質問と直近の表示条件をAIに送信します" :
         b3Enabled && (draft || !provider) ? "B-3 は質問と直近の表示条件をAIに送信します" : provider || "入力中に表示候補を選びます"),
       busy
         ? h(

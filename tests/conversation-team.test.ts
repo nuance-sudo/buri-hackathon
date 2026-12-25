@@ -389,11 +389,16 @@ it("reserves analysis and Bedrock, never Decisions, for a validated rules-first 
   expect(reservations).not.toContain("#decisions");
 });
 
-it("meters B-3 only on explicit signed-in daily submissions", async () => {
-  const payload = { b3: true, phase: "submit", text: "どっちが多い？",
-    history: ["09", "04"].map(id => ({ places: [id], date: "2026-12-24", hour: 11, age: null })) };
+it.each([
+  { trial: "B-3", payload: { b3: true, phase: "submit", text: "どっちが多い？",
+    history: ["09", "04"].map(id => ({ places: [id], date: "2026-12-24", hour: 11, age: null })) },
+    choice: "B", id: "place:09" },
+  { trial: "B-4/B-5 first turn", payload: { b45: true, phase: "submit", today: "2026-12-09",
+    text: "市民プラザの様子は？", history: [{ places: [], date: "2026-12-08", hour: 13, age: null }] },
+    choice: "A", id: "show:14" },
+])("meters $trial only on signed-in daily submissions", async ({ payload, choice, id }) => {
   const request = { ...member, body: JSON.stringify(payload) };
-  const select = vi.fn(async () => ({ action: { choice: "B", confidence: 1 } }));
+  const select = vi.fn(async () => ({ action: { choice, confidence: 1 } }));
   vi.mocked(createDirectDecider).mockImplementation((_config, _arn, _signal, reserve) => async () => {
     await reserve();
     return select();
@@ -408,7 +413,7 @@ it("meters B-3 only on explicit signed-in daily submissions", async () => {
   expect((await handler(request)).statusCode).toBe(403);
   expect(DynamoDBClient.prototype.send).not.toHaveBeenCalled();
   clock.mockReturnValue(EVENT_START_MS - 10000);
-  expect(await handler(request)).toMatchObject({ statusCode: 200, body: JSON.stringify({ id: "place:09" }) });
+  expect(await handler(request)).toMatchObject({ statusCode: 200, body: JSON.stringify({ id }) });
   expect(DynamoDBClient.prototype.send).toHaveBeenCalledOnce();
   expect(vi.mocked(DynamoDBClient.prototype.send).mock.calls[0][0]).toBeInstanceOf(TransactWriteItemsCommand);
   vi.mocked(DynamoDBClient.prototype.send).mockRejectedValueOnce(Object.assign(new Error(), {

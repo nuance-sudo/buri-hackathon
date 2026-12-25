@@ -1113,7 +1113,7 @@ export function createConversation(data, pair, log) {
     }
     const reply = analyze(pl);
     if (!reply) return { title: "地図の範囲を変更しました", body: "" };
-    if (reason.test(q) && pl.view !== "tram" && pl.view !== "rank" && pl.places.every((p) => read(pl, p) != null)) {
+    if ((req.b45?.id === "reason" || reason.test(q)) && pl.view !== "tram" && pl.view !== "rank" && pl.places.every((p) => read(pl, p) != null)) {
       const dayGap = pl.places.map((p) => compareDays(pl, p));
       const during = hasFestival(pl) &&
         (rangeMode(pl) ? pl.from <= 15 && pl.to >= 10 : pl.hour >= 10 && pl.hour <= 15) &&
