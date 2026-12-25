@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ageLabels } from "../passages/attributes.js";
 import { shiftDate } from "./calendar.js";
-import type { createDirectDecider } from "./models.js";
+import type { Decide } from "./dispatch.js";
 
 // Camera IDs in order. The central north exit uses the label from the B-3 experiment.
 const sites = [
@@ -73,7 +73,7 @@ export function b3Choices(history: B3Request["history"]) {
   return Array.from(choices, ([id, description]) => ({ id, description }));
 }
 
-export async function chooseB3(body: B3Request, decide: ReturnType<typeof createDirectDecider>) {
+export async function chooseB3(body: B3Request, decide: Decide) {
   const { history, text } = b3Request.parse(body);
   const day = dateLabel(history);
   const input = {
