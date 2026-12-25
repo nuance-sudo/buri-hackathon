@@ -2,7 +2,7 @@ import { resolveContext } from "./dialogue-context.js";
 // Local, read-only interpretation of a message. Previewing a route never commits map state.
 import { asksUsual, compareUsual, usualMetric, weekday } from "../../../../src/conversation/usual.js";
 import { attributeReset, clearsAttribute, firstObservationHour, readTime } from "../../../../src/conversation/time.js";
-import { readTools, rangeMode } from "./read-tools.js";
+import { limitations, readTools, rangeMode } from "./read-tools.js";
 import { recentWeekdays, resolveDate, shiftDate } from "../../../../src/conversation/calendar.js";
 import { comparisonLabels } from "./period-answer.js";
 import { labels } from "./snapshot.js";
@@ -78,18 +78,6 @@ export function createConversation(data, pair, log) {
       temp: rows.find((x) => x.metricKey === "air_temperature_c")?.value ?? "—",
       rain: rows.find((x) => x.metricKey === "precipitation_mm")?.value ?? "—",
     };
-  }
-  function limitations(q) {
-    if (
-      /(移動人数|移動した|回遊|歩いた|行った|流れた|流入|流出|向かった|移った|移動経路|何人.*歩|歩行ルート|(?<!時)(?<!時台)から.*まで.*何人)/.test(
-        q,
-      )
-    )
-      return "path";
-    if (/乗車人数|降車人数|実際に乗|乗った人|乗客|乗降|乗車数|乗ったの|乗った人数/.test(q)) return "riders";
-    if (/リアルタイム|今の混雑/.test(q)) return "future";
-    if (/売上予想|何個売|何食売|購買人数|来店人数|来店客数|売れる数|売上高|参加者数/.test(q)) return "sales";
-    return null;
   }
   const blockedCopy = {
     path: [

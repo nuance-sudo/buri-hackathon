@@ -36,8 +36,9 @@ export const dispatchReply = z.strictObject({ route: routeName, refs: references
   .refine(r => !r.refs || r.route === "interpret");
 export type DispatchReply = z.infer<typeof dispatchReply>;
 
-export async function dispatch(body: Dispatch,
-  decide: (input: unknown, questions: typeof question[]) => Promise<Record<string, { choice: unknown }>>,
+export type Decide = (input: unknown, questions: typeof question[]) => Promise<Record<string, { choice: unknown }>>;
+
+export async function dispatch(body: Dispatch, decide: Decide,
   interpret: (input: Pick<Dispatch, "history" | "text" | "base">) => Promise<unknown>) {
   const input = { history: body.history, base: body.base, text: body.text };
   if (body.compareWith) {
