@@ -1,0 +1,55 @@
+.as-panel {--as-b:#bd500c;--ac:#175ada;--dim:#556780}
+.as-panel header {padding:12px 14px 10px;gap:4px}
+.as-panel header h2 {margin-right:auto;font-size:16px}
+.as-panel .lp-body {border:0;padding:0 15px 20px}
+.as-input,.as-pair label,.as-controls,.as-tabs,.as-options,.as-dates,.as-meter button {display:flex;align-items:center;gap:6px}
+.as-input {border:1px solid #bbcce4;border-radius:11px;margin:0 14px 10px;padding:5px 10px;color:var(--ac);background:#f8fbff}
+.as-input:focus-within {outline:2px solid #90baff}
+.as-input input {flex:1;outline:none!important;border:none;background:none;font-size:16px;line-height:2;color:#132542}
+.as-input button,.as-meter button {border:0;background:none;padding:2px}
+.as-panel .as-go {width:100%;margin-top:12px;padding:10px}
+.as-sub {margin:8px 0}
+.as-panel .as-label,.as-note {color:var(--dim);font-size:12px;margin:12px 0 6px}
+.as-intro {font-size:17px;margin:16px 0 0}
+.as-samples button {display:flex;justify-content:space-between;text-align:left;align-items:center;padding:12px;margin:7px 0;width:100%;background:white}
+.as-samples span {color:var(--ac)}
+.as-panel .as-tabs {border-radius:10px;padding:3px;background:#edf3fb;margin-bottom:11px}
+.as-tabs button {flex:1;padding:6px 0;background:none;border:0}
+.as-tabs button[aria-pressed=true] {background:white;box-shadow:0 1px 4px #15336524;font-weight:700}
+.as-pair {display:flex;gap:6px}
+.as-pair label {min-width:0;flex:1;border:1px solid var(--line);border-radius:8px;padding-left:6px;gap:0}
+.as-pair select {flex:1;width:100%;text-overflow:ellipsis;border:0;background:none;padding:8px 2px}
+.as-letter {display:inline-grid;place-items:center;font-size:11px;background:var(--ac);color:white;border-radius:6px;width:20px;height:20px;flex:none}
+.as-letter[data-b=true] {background:var(--as-b)}
+.as-options {flex-wrap:wrap;margin:7px 0}
+.as-options button {background:white;color:#134da6;border-color:#b6ceef;padding:7px 9px}
+.as-controls {margin:10px 0;flex-wrap:wrap}
+.as-controls span {width:100%;color:var(--dim);font-size:12px}
+.as-controls select {flex:1;background:white}
+.as-controls select:first-of-type {flex:1.5}
+.as-dates input {flex:1;font-weight:600;background:none;border:0;text-align:center}
+.as-dates button {padding:6px}
+.as-result {background:linear-gradient(145deg,#eef5ff,#f7fafe);border:1px solid #dce8fa;border-radius:13px;padding:12px;margin:10px 0 15px}
+.as-result strong {display:block;font-size:18px;letter-spacing:-.03em;margin:2px 0 8px}
+.as-meter+.as-meter {margin-top:7px}
+.as-meter>div:last-child {background:#dfe8f5;border-radius:4px;margin-top:3px}
+.as-meter i {display:block;height:7px;border-radius:4px}
+.as-plot {display:flex;height:83px;margin:0 0 26px}
+.as-plot button {display:flex;position:relative;align-items:flex-end;justify-content:center;gap:1px;flex:1;border:0;background:none;border-radius:4px;padding:4px 2px 0}
+.as-plot button[aria-pressed=true] {background:#ddeaff}
+.as-plot button span {position:absolute;font-size:10px;top:100%;color:var(--dim)}
+.as-plot i {flex:1;max-width:11px;border-radius:2px 2px 0 0;opacity:.7}
+.as-plot button:is(:hover,[aria-pressed=true]) i {opacity:1}
+.as-ai {border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
+.as-ai p {margin:5px 0}
+.as-warn,.as-prior {padding:10px;background:#fff4db;border-radius:9px;margin:6px 0}
+.as-prior {width:100%;background:#eef5ff}
+@media(max-width:790px){
+  .as-panel header {padding:5px 10px}
+  .as-input {margin:0 10px 5px;padding:2px 8px}
+  .as-panel .lp-body {padding-inline:10px}
+  .as-panel .as-sub,.as-panel .as-controls {margin:5px 0}
+  .as-result {padding:8px;margin:6px 0}
+  .as-plot {height:58px}
+}
+.as-preview .lp-row {margin-top:6px}

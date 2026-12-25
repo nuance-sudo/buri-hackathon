@@ -418,3 +418,25 @@ it("meters B-3 only on explicit signed-in daily submissions", async () => {
   expect(select).toHaveBeenCalledOnce();
   expect(createModels).not.toHaveBeenCalled();
 });
+
+it("limits assisted suggestions to explicit member submissions and reserves once", async () => {
+  const payload = { assist:true, phase:"submit", text:"駅の向こう側" };
+  const request = { ...member, body: JSON.stringify(payload) };
+  vi.mocked(createDirectDecider).mockImplementation((_config, _arn, _signal, reserve) => async () => {
+    await reserve();
+    return { card:{confidence:1,choice:"single"}, first:{confidence:1,choice:"04"}, second:{confidence:1,choice:"none"} };
+  });
+  const clock = vi.spyOn(Date, "now").mockReturnValue(EVENT_START_MS - 10000);
+  enablePublic();
+  expect((await handler({ ...request, requestContext: {} })).statusCode).toBe(401);
+  for (const patch of [{ phase:"preview" }, { choices:[] }, { history:[] }])
+    expect((await handler({ ...request, body:JSON.stringify({...payload,...patch}) })).statusCode).toBe(400);
+  clock.mockReturnValue(EVENT_START_MS);
+  expect((await handler({...guest, body:request.body})).statusCode).toBe(403);
+  expect(DynamoDBClient.prototype.send).not.toHaveBeenCalled();
+  clock.mockReturnValue(EVENT_START_MS - 10000);
+  expect(await handler(request)).toMatchObject({ statusCode:200,
+    body:JSON.stringify({card:"single",first:"04",second:"none"}) });
+  expect(DynamoDBClient.prototype.send).toHaveBeenCalledOnce();
+  expect(createModels).not.toHaveBeenCalled();
+});

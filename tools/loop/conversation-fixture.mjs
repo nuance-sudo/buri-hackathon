@@ -2,7 +2,7 @@ const current = "2026-06-13",
   previous = "2026-06-06";
 const observed = ["2025-04-01", previous, current];
 
-export async function loadConversation(page, origin, { usual = false, fullDay = false, adjustCount, passthrough, siteNames, forecastValue } = {}) {
+export function fixtureResponses({ usual = false, fullDay = false, adjustCount, siteNames, forecastValue } = {}) {
   // Synthetic coordinates, totals and classifications. No live data or external tiles.
   const sites = Array.from({ length: 27 }, (_, i) => ({
     locationType: "camera",
@@ -107,6 +107,12 @@ export async function loadConversation(page, origin, { usual = false, fullDay = 
       provenance: [{ sourceName: "合成データ", datasetVersion: "fixture-1" }],
     };
   }
+  return responseFor;
+}
+
+export async function loadConversation(page, origin, options = {}) {
+  const { passthrough } = options;
+  const responseFor = fixtureResponses(options);
   await page.route("**/*", async (route) => {
     const { origin: host, pathname, searchParams } = new URL(route.request().url());
     if (host !== origin) return route.abort();

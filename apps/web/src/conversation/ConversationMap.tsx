@@ -30,7 +30,8 @@ export function ConversationMap() {
 function Demo({ data, actions, initial, cityPreload }: {
   data: DemoData; actions?: React.ReactNode; initial: Basemap; cityPreload: ReturnType<typeof useCityPreload>;
 }) {
-  const [panel, setPanel] = useState<"chat" | ProfileTab | null>(null);
+  const [panel, setPanel] = useState<"chat" | ProfileTab | null>(() =>
+    new URLSearchParams(location.search).get("assist") === "1" ? "chat" : null);
   const profile = panel === "attributes" || panel === "context";
   const [radius, setRadius] = useState<250 | 500>(250);
   const controls = useRef<MapControls>(undefined);

@@ -1,3 +1,4 @@
+import { cameraNames as short } from "../../../../src/conversation/assist.js";
 import { resolveContext } from "./dialogue-context.js";
 // Local, read-only interpretation of a message. Previewing a route never commits map state.
 import { asksUsual, compareUsual, usualMetric, weekday } from "../../../../src/conversation/usual.js";
@@ -27,35 +28,6 @@ export function createConversation(data, pair, log) {
   const priorDate = (pl) => shiftDate(pl.date, -7);
   const hasFestival = (pl) => data.festival?.session.dateJst === pl.date;
   const attr = (a) => (a === null ? "全体" : labels[a]);
-  const short = [
-    "親水広場",
-    "アーバンプレイス",
-    "北口・西",
-    "北口・中央",
-    "北口・東",
-    "駅構内・南",
-    "南北自由通路",
-    "地下道南口",
-    "マルート前",
-    "南口ロータリー",
-    "マリエ富山",
-    "CICビル",
-    "パティオさくら",
-    "市民プラザ",
-    "NPC駐車場",
-    "ユウタウン",
-    "総曲輪フェリオ",
-    "エルサカエ",
-    "SOGAWA BASE",
-    "中央通り",
-    "北陸銀行",
-    "旧P.O.BOX",
-    "マツイ電器",
-    "旧メンズトゥモロー",
-    "インフェイズ",
-    "千石町通り",
-    "ミニ工房",
-  ];
   const name = (p) => short[+p.locationId - 1] || p.displayName;
   const fmt = (n) => (n == null ? "—" : n.toLocaleString("ja-JP"));
   const day = (d) => d.slice(5).split("-").map(Number).join("/");
