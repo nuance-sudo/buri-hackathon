@@ -120,3 +120,22 @@ test("Decisions rejects a plan that cannot pay for all 32 calls before opening a
   assert.notEqual(proc.status, 0);
   assert.match(proc.stderr, /Budget too small/);
 });
+
+test("combined trial is exactly the two existing orders under a single 64-call budget", t => {
+  const run = args => spawnSync(process.execPath, ["tools/lfm/decisions.mjs", ...args], {
+    encoding: "utf8", env: {
+      CONVERSATION_PROFILE: "synthetic",
+      OPENAI_SECRET_ARN: "arn:aws:secretsmanager:ap-northeast-1:123456789012:secret:mock",
+      DECIDE_MAX_JPY: "1", EVAL_MAX_JPY: "63",
+    },
+  });
+  const normal = run(["requests"]), reverse = run(["requests", "--reverse"]), both = run(["requests", "--both"]);
+  assert.equal(both.status, 0, both.stderr);
+  assert.equal(both.stdout, normal.stdout + reverse.stdout);
+  assert.equal(both.stdout.trim().split("\n").length, 64);
+  const dir = mkdtempSync(join(tmpdir(), "lfm-"));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const freeze = run(["freeze", join(dir, "plan"), "--both"]);
+  assert.notEqual(freeze.status, 0);
+  assert.match(freeze.stderr, /Budget too small/);
+});

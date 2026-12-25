@@ -9,13 +9,14 @@ import { ledger } from "../conversation-eval/guard.mjs";
 
 const args = process.argv.slice(2);
 const reverse = args.at(-1) === "--reverse";
-if (reverse) args.pop();
+const both = args.at(-1) === "--both";
+if (reverse || both) args.pop();
 const [mode = "requests", plan] = args;
 assert.ok((mode === "requests" && args.length <= 1) ||
   (["freeze", "live"].includes(mode) && args.length === 2 && plan),
-  "Usage: decisions.mjs [requests | freeze PLAN | live PLAN] [--reverse]");
+  "Usage: decisions.mjs [requests | freeze PLAN | live PLAN] [--reverse | --both]");
 
-const batch = cases(reverse).map(({ request }) => task(request));
+const batch = (both ? [...cases(), ...cases(true)] : cases(reverse)).map(({ request }) => task(request));
 const bodies = batch.map(({ input, question }) => {
   const body = decisionBody(input, [question]);
   assert.ok(Buffer.byteLength(body) <= directLimits.bytes && question.choices.length <= directLimits.choices);
@@ -39,7 +40,7 @@ async function trial() {
   const files = ["decisions.mjs", "cases.mjs", "choices.mjs", "../conversation-eval/guard.mjs",
     "../../src/conversation/direct/request-size.mjs", "../../dist/conversation/models.js",
     "../../dist/conversation/direct/request-size.mjs"];
-  const manifest = { calls, price, max, reverse, destination: sha(JSON.stringify([profile, arn])),
+  const manifest = { calls, price, max, reverse, both, destination: sha(JSON.stringify([profile, arn])),
     requests: sha(JSON.stringify(bodies)), code: files.map(f => sha(readFileSync(new URL(f, import.meta.url)))) };
   if (mode === "freeze") {
     writeFileSync(plan, JSON.stringify(manifest, null, 2) + "\n", { flag: "wx" });

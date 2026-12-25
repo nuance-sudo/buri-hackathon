@@ -78,24 +78,45 @@ Arm64 バイナリを QEMU の Neoverse N1 で起動して確認した。ZIP の
 d9097da3cc1aaf2f86efcb0b1a7a9560d7ce92555cb257bc4375cad7b978f6b2  kanburi-lfm-q8-arm64.zip
 ```
 
-## 同じ候補を Decisions に渡す
+## SageMaker で同じ候補を Decisions に渡す
 
-候補と履歴、発話、共通の指示を固定する。LFM には英字 1 文字の指示と文法制約を追加し、Decisions には既存の `decisionBody` で構造化した質問を渡す。まずは外部通信のない入力生成だけを実行できる。
+LFM の実測時と同じ合成 32 問で、候補選択を gpt-6-luna に任せる。共通の履歴・発話・指示・候補を使う。LFM には英字 1 文字の指示と文法制約を付けた。Decisions は既存の `decisionBody` で構造化した設問を 1 問ずつ送る。通常 32 回の後、候補を逆順にして上から英字を振り直した 32 回を送る。両方で 1 計画、合計 64 回。公開ログ、正解、LFM の回答は送信しない。アプリの更新や AWS リソースの作成は不要。
 
-```bash
-node tools/lfm/decisions.mjs requests
-node tools/lfm/decisions.mjs requests --reverse
-```
-
-実測には `npm ci` と `npm run build` の後、専用の `CONVERSATION_PROFILE`、東京の `OPENAI_SECRET_ARN`、承認された 1 回の費用上限 `DECIDE_MAX_JPY` と 1 組の上限 `EVAL_MAX_JPY` を指定する。通常と逆順は各 32 回で別計画。両方の費用を見込む。計画と入力・実装が一致した場合だけ送信する。開始記録がある計画は再実行できない。途中失敗時は停止し、残予算を再確認する。経過時間は各回の Secrets Manager からの取得も含む。
+新しい作業ディレクトリのルートで Node.js 24 と Python 3.12 を使う。モデルのダウンロードは不要。[前回の記録](b2-baseline.json) は通常・逆順の各 32 回についてローカル CPU の出力英字と所要時間を抜き出したもの。入力・選択肢・正解・分類のハッシュを照合してから、Q4 と Q8 の両方を Stickler で再採点する。
 
 ```bash
 set -euo pipefail
-d=$(mktemp -d)
-node tools/lfm/decisions.mjs freeze "$d/normal"
-node tools/lfm/decisions.mjs freeze "$d/reversed" --reverse
-# 承認済みの範囲で、計画の内容を確認してから実行する
-node tools/lfm/decisions.mjs live "$d/normal" > "$d/base.jsonl"
-node tools/lfm/decisions.mjs live "$d/reversed" --reverse > "$d/reverse.jsonl"
-node tools/lfm/bench.mjs score "$d/base.jsonl" "$d/reverse.jsonl"
+npm ci
+npm run build
+python3 -m venv .artifacts/stickler-venv
+export STICKLER_PYTHON="$PWD/.artifacts/stickler-venv/bin/python"
+"$STICKLER_PYTHON" -m pip install -r tools/stickler/requirements.txt
+node --test tools/lfm/*.test.mjs
+node tools/lfm/b3.mjs check
 ```
+
+[評価手順](../../docs/conversation-extraction.md)に従い、以下の環境変数を既存の実測用設定から引き継ぐ。設定値やキーはチャット、リポジトリや返却ファイルに残さない。
+
+| 変数 | 用途 |
+| --- | --- |
+| `CONVERSATION_PROFILE` | 東京用の専用プロファイル |
+| `OPENAI_SECRET_ARN` | 同じアカウントの東京の Secrets Manager にある承認済みの参照先 |
+| `DECIDE_MAX_JPY` | 判定 1 回あたりの保守的な費用上限 |
+| `EVAL_MAX_JPY` | **通常と逆順の合計 64 回**の承認上限 |
+
+`prepare` は外部への送信を行わず、上限が 64 回分に足りない場合は計画を作らずに停止する。計画と入力を一度だけ作成する。金額は予算の予約に使う見積もりで、実費の確定値とは異なる。
+
+```bash
+node tools/lfm/b3.mjs prepare
+```
+
+`.artifacts/lfm-b3/requests.jsonl` と計画の宛先、送信回数、予算が承認範囲に一致することを確認してから、同じ環境で次を 1 回実行する。実行前にメイン作業ディレクトリの `walkthrough/kanburi-lfm-b3.zip` が既にある場合は停止する。
+
+```bash
+node tools/lfm/b3.mjs live
+```
+
+- 最初のエラーで停止する。自動再送や計画の作り直しは行わない。`.artifacts/lfm-b3/plan.json.started` の行数は送信前に予約した件数で、課金された件数とは限らない。未完了時は正答率を出さない。
+- 全件取得後に集計だけ失敗した場合は、64 行ある `.artifacts/lfm-b3/predictions.jsonl` と開始記録を保持し、`node tools/lfm/b3.mjs report` で通信せずに再集計できる。
+- 成功時は出力された `kanburi-lfm-b3.zip` だけを共有する。中身は `summary.md`、`scores.json`、設問ごとの履歴と各モデルの選択が入った `cases.jsonl`、Decisions の `base.jsonl` と `reverse.jsonl`。計画、認証情報、予約台帳は含めない。
+- 全体の正解数のほか、正解候補がある 26 問での選択と不要な確認、確認が必要な 5 問、32 問目の候補漏れ、誤操作、順序による変化を見る。通常と逆順の全 32 件ずつで、初回を含む所要時間を集計する。Decisions は毎回の Secrets Manager 取得と外部 API 往復を含む。Lambda 実機での描画完了時間は測らない。
