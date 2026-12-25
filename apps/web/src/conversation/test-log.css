@@ -1,0 +1,60 @@
+.live-panel .test-log-controls {
+  background: white;
+  color: #263e60;
+  font-size: 12px;
+  line-height: 1.55;
+  padding: 7px 8px;
+  border: 1px solid #dce3ee;
+  border-radius: 9px;
+  margin: 0 0 9px;
+}
+.live-panel section.test-log-controls {
+  margin-inline: 10px;
+  border-left: 3px solid #1558d3;
+}
+.test-log-controls summary {
+  color: #1558d3;
+  font-weight: 700;
+}
+.test-log-controls p {
+  margin: 6px 0;
+}
+.test-log-controls .test-log-status,
+.test-log-controls .test-log-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 7px;
+}
+.test-log-controls .test-log-status strong {
+  color: #1558d3;
+  flex-basis: 100%;
+}
+.test-log-controls code {
+  user-select: all;
+  font-size: 13px;
+  font-weight: 700;
+  color: #132542;
+}
+.test-log-controls .test-log-actions {
+  margin-top: 6px;
+  justify-content: flex-end;
+}
+.test-log-controls .test-log-actions span {
+  flex: 1 1 140px;
+}
+.live-panel .test-log-controls button {
+  padding: 5px 9px;
+  font-size: 12px;
+  color: #1558d3;
+  background: #f6f9ff;
+  border-color: #c9dafa;
+}
+.live-panel .test-log-controls details {
+  margin: 0 auto 0 0;
+}
+.test-log-controls details[open] {
+  width: 100%;
+  max-height: 25vh;
+  overflow: auto;
+}

@@ -8,6 +8,19 @@ import { reading, type DemoData, type Selection } from "./snapshot.js";
 export type Plan = Selection & Pick<Conditions, "metric" | "from" | "to"> & { area?: string | null };
 export const rangeMode = (pl: Plan) => pl.metric === "sum" || pl.metric === "mean";
 
+export function limitations(q: string) {
+  if (
+    /(移動人数|移動した|回遊|歩いた|行った|流れた|流入|流出|向かった|移った|移動経路|何人.*歩|歩行ルート|(?<!時)(?<!時台)から.*まで.*何人)/.test(
+      q,
+    )
+  )
+    return "path";
+  if (/乗車人数|降車人数|実際に乗|乗った人|乗客|乗降|乗車数|乗ったの|乗った人数/.test(q)) return "riders";
+  if (/リアルタイム|今の混雑/.test(q)) return "future";
+  if (/売上予想|何個売|何食売|購買人数|来店人数|来店客数|売れる数|売上高|参加者数/.test(q)) return "sales";
+  return null;
+}
+
 // Both renderers use the same versioned responses from the #9 repository.
 // No model supplies counts, site records, SQL, coordinates or a URL.
 export function readTools(data: DemoData) {

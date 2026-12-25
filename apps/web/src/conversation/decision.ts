@@ -48,9 +48,9 @@ type Auth = { guest?: boolean; token: string; onUnauthorized: () => void } | nul
 // VITE_CONVERSATION_ORIGIN is fixed when the team bundle is built. Keep the previous API for rollback.
 const dateOnly = /^(?:最新|直近|一昨日|昨日|今日|本日|明日|明後日|(?:\d{4}年)?\d{1,2}月\d{1,2}日|\d{4}-\d{1,2}-\d{1,2}|(?:\d{4}\/)?\d{1,2}\/\d{1,2})(?:の?(?:実測|実績|予測))?(?:に戻って|にして|を見せて|を表示して|を表示|は)?[?。]?$/;
 
-const teamOrigin = /^https:\/\/(?:[a-z0-9]+\.execute-api\.ap-northeast-1\.amazonaws\.com|[a-z0-9]+\.[a-z0-9]+\.lambda-web\.ap-northeast-1\.on\.aws)$/;
+export const teamOrigin = /^https:\/\/(?:[a-z0-9]+\.execute-api\.ap-northeast-1\.amazonaws\.com|[a-z0-9]+\.[a-z0-9]+\.lambda-web\.ap-northeast-1\.on\.aws)$/;
 
-function project(plan: Plan) {
+export function project(plan: Plan) {
   const { view, places, date, hour, from, to, age, metric, area, all, zoom } = plan;
   return selection.parse({ view, forecast: plan.forecast, places: places.map(p => p.locationId), date, hour, from, to,
     age, metric, baseline: plan.baseline ?? undefined, slots: plan.baseline === "pair" ? plan.slots : undefined,
@@ -104,7 +104,7 @@ function sameOperands(req: Request, base: Plan, text: string, picks: Picked[]) {
   });
 }
 
-async function requireReply(result: Response, team: boolean, auth?: Auth) {
+export async function requireReply(result: Response, team: boolean, auth?: Auth) {
   if (!result.ok) {
     if (team && result.status === 401) auth?.onUnauthorized();
     const error = new Error("Conversation unavailable");
@@ -162,11 +162,11 @@ async function selectRoute(text: string, base: Plan, log: Entry[], signal: Abort
   return parsedReply.success ? parsedReply.data : undefined;
 }
 
-export async function resolveTurn({ text, base, log, req, phase, signal, auth, analysisData,
+export async function resolveTurn({ text, base, log, req, phase, signal, auth, analysisData, trace,
   localRules = false, conditionsEnabled = import.meta.env.VITE_CONVERSATION_CONDITIONS === "true", onConditionInput, reroute, spanTrial }: {
   reroute?: (text: string, base: Plan, signal: AbortSignal, decision?: DispatchReply, original?: Request) => Promise<Request>; spanTrial?: boolean;
   text: string; base: Plan; log: Entry[]; req: Request; phase: Turn["phase"]; signal: AbortSignal;
-  localRules?: boolean; auth?: Auth; analysisData?: DemoData; conditionsEnabled?: boolean; onConditionInput?: (input: Turn) => void;
+  trace?: (stage: string) => void; localRules?: boolean; auth?: Auth; analysisData?: DemoData; conditionsEnabled?: boolean; onConditionInput?: (input: Turn) => void;
 }) {
   const team = import.meta.env.VITE_TEAM_PREVIEW === "true" || import.meta.env.VITE_PUBLIC_SITE === "true";
   // The legacy selector remains available for controlled comparisons and rollback.
@@ -195,15 +195,21 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
     if (!auth.guest) headers.authorization = `Bearer ${auth.token}`;
   }
   if (choose && options) {
+    trace?.("compareWith");
     const decision = await selectRoute(text, base, log, signal, url, headers, auth, options.map(o => o.index));
     signal.throwIfAborted();
+    trace?.(decision?.route ?? "unresolved");
+    if (decision?.reinterpreted) trace?.("bedrock");
     const refs = decision?.refs;
     const option = refs && Object.keys(refs).length === 1 && options.find(o => o.index === refs.place);
+    if (option) trace?.("history." + option.index);
     return option ? { ...option.request, provider: "OpenAI Decisions" } : { ...req, provider: "条件を確認" };
   }
   if (dispatching && reroute) {
+    trace?.("dispatch");
     const decision = await selectRoute(text, base, log, signal, url, headers, auth);
     signal.throwIfAborted();
+    trace?.(decision?.route ?? "unresolved");
     if (!decision && dispatching === "reference" && !req.issue && req.task.view === "rank" && !/順位|ランキング|上位|多い|少ない/.test(text)) {
       return { mode: "agent", operation: "clarify", issue: "unknown", task: base,
         question: "どの地点や時間に戻しますか？", provider: "条件を確認" };
@@ -234,9 +240,11 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
     const body = JSON.stringify({ ...(direct && { directSpans: true }), phase, text, base: project(base), pending: req.pending,
       history: log.filter((e, i) => !e.manual && (!e.issue || i === log.length - 1)).map(e => e.query).slice(-3) });
     if (new TextEncoder().encode(body).length > maxTurnBytes) return ask();
+    trace?.("spans");
     const result = await fetch(direct ? url : "./extraction", {
       method: "POST", headers, body, signal: directDeadline ?? signal, credentials: "omit", redirect: "error",
     });
+    trace?.("http." + result.status);
     if (direct) await requireReply(result, team, auth);
     else if (!result.ok) throw Error("Extraction unavailable");
     const selection = await result.json();
@@ -248,6 +256,7 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
       const checked = extractedSelection.safeParse(selection);
       if (!checked.success || "ask" in checked.data || !validExtraction(original, checked.data.picks)) return ask();
       picks = checked.data.picks;
+      for (const p of picks) trace?.([p.field, p.op, p.span].join("."));
       if (risk && (checked.data.purpose === "clarify" ||
           (risk.purpose && checked.data.purpose !== risk.purpose) ||
           (risk.required && !picks.some(p => p.field === risk.required && p.op === "SET")) ||
@@ -350,9 +359,11 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
       return { ...req, task: base, issue: "clarify", mode: "agent", operation: "clarify",
         question: "条件を短くして再度指定してください。", provider: "条件を確認" };
   }
+  trace?.(delegate ? "analysis" : local ? "local" : "model");
   const reply = response.parse(local && !delegate ? local : await fetch(url, {
     method: "POST", headers, body: JSON.stringify(input), signal: deadline, redirect: "error", credentials: "omit",
   }).then(async result => {
+    trace?.("http." + result.status);
     await requireReply(result, team, auth);
     return result.json();
   }));

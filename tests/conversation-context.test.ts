@@ -27,14 +27,15 @@ function session(ids: number[], choice = "none", fallback = {}) {
     return Response.json(await dispatch(body, decide, interpret));
   });
   vi.stubGlobal("fetch", send);
+  const trace = vi.fn();
   async function submit(text: string, phase: "preview" | "submit" = "submit") {
     const engine = createConversation(data, [], log);
     const signal = new AbortController().signal;
     const req = await engine.route(text, base, signal);
-    return resolveTurn({ text, req, base, log, signal, phase, reroute: engine.route,
+    return resolveTurn({ trace, text, req, base, log, signal, phase, reroute: engine.route,
       auth: { token: "test", onUnauthorized: vi.fn() } });
   }
-  return { submit, log, send, decide, interpret, base };
+  return { submit, trace, log, send, decide, interpret, base };
 }
 
 it("resolves an aligned pair locally and does not mutate the selection", async () => {
@@ -67,9 +68,10 @@ it.each([{ place: 2 }, { place: 0, age: 1 }, {}])("rejects unoffered references 
 });
 
 it("checks index offsets after trimming history to eight turns", async () => {
-  const { submit } = session([1, 2, 3, 4, 5, 6, 7, 8, 9], "none", { place: 0 });
+  const { submit, trace } = session([1, 2, 3, 4, 5, 6, 7, 8, 9], "none", { place: 0 });
   const r = await submit("先ほどの場所と比較");
   expect(r.task.places.map(p => p.locationId)).toEqual(["02", "09"]);
+  expect(trace.mock.calls.flat()).toEqual(["compareWith", "interpret", "bedrock", "history.0"]);
 });
 
 it("does not select an index on a transport error", async () => {

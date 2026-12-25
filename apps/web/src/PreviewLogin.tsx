@@ -104,6 +104,8 @@ export function PreviewLogin({
                   : mode === "public" ? "初めての方はメールアドレスで登録できます。AIへの質問は1日30回まで。"
                   : "次の画面でチーム用アカウントを入力してください。"}
               </p>
+              {mode === "public" && import.meta.env.VITE_CONVERSATION_TRACE === "true" &&
+                <p className="preview-cognito-note">改善のため質問・回答と操作をAWSに記録します。閲覧期限は7日です。「まちの動き」で停止できます。</p>}
             </div>
           </div>
 

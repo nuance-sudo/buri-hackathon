@@ -32,12 +32,13 @@ export const routeName = z.enum(["execute", "restore", "reuse", "interpret", "an
 // The interpreter may only reference prior observations, never emit map values.
 const index = z.int().min(0).max(7).optional();
 export const references = z.strictObject({ place: index, date: index, time: index, age: index });
-export const dispatchReply = z.strictObject({ route: routeName, refs: references.optional() })
+export const dispatchReply = z.strictObject({ route: routeName, refs: references.optional(), reinterpreted: z.literal(true).optional() })
   .refine(r => !r.refs || r.route === "interpret");
 export type DispatchReply = z.infer<typeof dispatchReply>;
 
-export async function dispatch(body: Dispatch,
-  decide: (input: unknown, questions: typeof question[]) => Promise<Record<string, { choice: unknown }>>,
+export type Decide = (input: unknown, questions: typeof question[]) => Promise<Record<string, { choice: unknown }>>;
+
+export async function dispatch(body: Dispatch, decide: Decide,
   interpret: (input: Pick<Dispatch, "history" | "text" | "base">) => Promise<unknown>) {
   const input = { history: body.history, base: body.base, text: body.text };
   if (body.compareWith) {
@@ -54,7 +55,8 @@ export async function dispatch(body: Dispatch,
       if (Object.keys(refs).length === 1 && refs.place != null && body.compareWith.includes(refs.place))
         place = refs.place;
     }
-    return place == null ? { route: "clarify" as const } : { route: "interpret" as const, refs: { place } };
+    const source = selected === "none" ? { reinterpreted: true as const } : {};
+    return place == null ? { route: "clarify" as const, ...source } : { route: "interpret" as const, refs: { place }, ...source };
   }
   const route = routeName.parse((await decide(input, [question])).route?.choice);
   if (route !== "interpret" || !body.history.some(h => h.result)) return { route };

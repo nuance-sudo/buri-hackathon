@@ -5,9 +5,9 @@ import { EVENT_START_MS, EVENT_END_MS } from "../src/api/event-access.js";
 import * as router from "../src/conversation/router.js";
 import { turn } from "../src/conversation/contract.js";
 import { handler, reserve } from "../src/conversation/lambda.js";
-import { createModels } from "../src/conversation/models.js";
+import { createModels, createDirectDecider } from "../src/conversation/models.js";
 
-vi.mock("../src/conversation/models.js", () => ({ createModels: vi.fn() }));
+vi.mock("../src/conversation/models.js", () => ({ createModels: vi.fn(), createDirectDecider: vi.fn() }));
 const decide = vi.fn(async () => ({ view: "analysis", time: "inherit", aggregation: "unspecified" }));
 const analyze = vi.fn(async () => ({ name: "comparePlaces", operation: "share" }));
 const origin = "https://preview.example.org";
@@ -387,4 +387,34 @@ it("reserves analysis and Bedrock, never Decisions, for a validated rules-first 
   expect(reservations).toContain("#bedrock");
   expect(reservations).toContain("#user#");
   expect(reservations).not.toContain("#decisions");
+});
+
+it("meters B-3 only on explicit signed-in daily submissions", async () => {
+  const payload = { b3: true, phase: "submit", text: "どっちが多い？",
+    history: ["09", "04"].map(id => ({ places: [id], date: "2026-12-24", hour: 11, age: null })) };
+  const request = { ...member, body: JSON.stringify(payload) };
+  const select = vi.fn(async () => ({ action: { choice: "B", confidence: 1 } }));
+  vi.mocked(createDirectDecider).mockImplementation((_config, _arn, _signal, reserve) => async () => {
+    await reserve();
+    return select();
+  });
+  const clock = vi.spyOn(Date, "now").mockReturnValue(EVENT_START_MS - 10000);
+  enablePublic();
+  expect((await handler({ ...request, requestContext: {} })).statusCode).toBe(401);
+  for (const patch of [{ phase: "preview" }, { choices: [] }, { history: [] }])
+    expect((await handler({ ...request, body: JSON.stringify({ ...payload, ...patch }) })).statusCode).toBe(400);
+  clock.mockReturnValue(EVENT_START_MS);
+  expect((await handler({ ...guest, body: request.body })).statusCode).toBe(403);
+  expect((await handler(request)).statusCode).toBe(403);
+  expect(DynamoDBClient.prototype.send).not.toHaveBeenCalled();
+  clock.mockReturnValue(EVENT_START_MS - 10000);
+  expect(await handler(request)).toMatchObject({ statusCode: 200, body: JSON.stringify({ id: "place:09" }) });
+  expect(DynamoDBClient.prototype.send).toHaveBeenCalledOnce();
+  expect(vi.mocked(DynamoDBClient.prototype.send).mock.calls[0][0]).toBeInstanceOf(TransactWriteItemsCommand);
+  vi.mocked(DynamoDBClient.prototype.send).mockRejectedValueOnce(Object.assign(new Error(), {
+    name: "TransactionCanceledException", CancellationReasons: [{ Code: "ConditionalCheckFailed" }],
+  }));
+  expect((await handler(request)).statusCode).toBe(410);
+  expect(select).toHaveBeenCalledOnce();
+  expect(createModels).not.toHaveBeenCalled();
 });
