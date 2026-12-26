@@ -1,3 +1,5 @@
+import { AssistPanel } from "./AssistPanel.js";
+import { requestSuggestion } from "./assist-request.js";
 import { B3Choices } from "./B3Choices.js";
 import { applyB3, b3Input, requestB3 } from "./b3-trial.js";
 import { useTestRecorder } from "./test-recorder.js";
@@ -37,6 +39,8 @@ export function ConversationPanel({
     { useRef, useState } = React;
   const { sites, festival: demoEvent, calendar: index, days } = data;
   const { places: pair, date } = committed;
+  const [assisted,setAssisted] = useState(() => new URLSearchParams(location.search).get("assist") === "1");
+  const assistActions = useRef(null);
   const selectionRef = useRef(committed);
   const requestId = useRef(0);
   const [draft, write] = useState(""),
@@ -564,6 +568,16 @@ export function ConversationPanel({
     update({ ...next, baseline: undefined, slots: undefined, view: next.areaIds ? "compare" : "chart" });
   }
   async function chooseDay(date, forecast = !index.observed.has(date)) {
+    if (assisted && committed.view !== "home" && !committed.areaIds && !committed.slots && !committed.all) {
+      const next = selectDay(committed, date, forecast, true);
+      if (forecast && committed.age !== null) {
+        cancelPending();
+        if (!open) onOpen();
+        setError("予測は全体のみです。属性を全体に戻してから選んでください。");
+        return;
+      }
+      return applyAssist({ ...next, view: committed.view });
+    }
     if (!(forecast ? index.predicted : index.observed).has(date)) {
       abortPending();
       setRequest(null);
@@ -630,11 +644,12 @@ export function ConversationPanel({
   bridge.current = {
     pick: id => {
       const site = byId(id);
+      if (site && assisted && open && assistActions.current?.pick(site)) return;
       if (site) update(selectSite(committed, site));
     },
     seek: hour => update(selectHour(committed, hour)),
     day: chooseDay,
-    escape,
+    escape: () => assisted ? !!assistActions.current?.escape() : escape(),
   };
   async function tab(v) {
     if (v === "usual" && state.forecast) return;
@@ -1080,8 +1095,9 @@ export function ConversationPanel({
               ? "日時別の通過数"
               : titles[pl.view];
   React.useLayoutEffect(() => {
-    if (!open) return;
+    if (!open || assisted) return;
     const scroller = body.current;
+    if (!scroller) return;
     // Do not scroll the editable value out of view on every keypress.
     if (scroller.querySelector(".ratio-card input:focus")) return;
     if (history || initial) {
@@ -1337,6 +1353,49 @@ export function ConversationPanel({
       h("small", null, "実測 " + data.available[0] + " 〜 " + index.latest + "（欠測日あり）"),
     );
   }
+  // A confirmed map selection is the entire context for assisted exploration.
+  // Never feed these operations into the dialogue router or replay partial text.
+  function applyAssist(next) {
+    return runLatest("submit", async signal => {
+      if (!(next.forecast ? index.predicted : index.observed).has(next.date)) return { issue: "この日のデータはありません。" };
+      await data.ensure(next.date, signal);
+      signal.throwIfAborted();
+      if (next.age !== null && (next.forecast || !days.get(next.date)?.hasAttributes))
+        return { issue: "この日は属性別のデータがありません。全体を選んでください。" };
+      if (next.view === "rank" && !order(next).length) return { issue: "この条件で集計できる地点がありません。" };
+      if (next.metric === "peak" && peak(next) == null) return { issue: "ピークを算出できません。" };
+      const task = prepare({ ...next, revision: committed.revision + 1 });
+      assertPlan(task, sites);
+      return { task };
+    }, ({ task, issue }) => {
+      if (issue) { if (!open) onOpen(); setError(issue); return; }
+      move(task, frameKey(task) !== frameKey(committed) || committed.view === "home" ? previewFrame(task) : undefined);
+      testLog.record(committed, task, { kind: "manual", operation: "assist" });
+      finish();
+    });
+  }
+  function assistAnalysis(operation, done) {
+    const text = operation === "best" ? "出店の候補時間を教えて" : "前週との差の理由を教えて";
+    const req = { mode:"agent", task:committed, operation, q:text };
+    return runLatest("submit", async signal => {
+      const answer = await resolveTurn({ auth, text, req, base:committed, log:[], phase:"submit", signal,
+        analysisData:import.meta.env.VITE_STRANDS_ANALYSIS === "fixed" ? data : undefined });
+      if (answer.issue || !answer.tool || answer.operation !== operation)
+        return { body:"この条件での分析はできません。地点や時間を変更してください。" };
+      await loadForAnswer(answer, "submit", signal);
+      const result = fallback(answer, committed);
+      return { ...result, provider:answer.provider };
+    }, done, "analysis:" + operation);
+  }
+  if (assisted) return h(AssistPanel, {
+    key: committed.revision + ":" + open, plan:committed, data, actions:assistActions, busy:!!busy, error,
+    apply:applyAssist, day:chooseDay, clear, cancel:cancelPending,
+    chat:() => {cancel(); setAssisted(false);},
+    close:() => {cancel(); onClose?.();},
+    analyze:assistAnalysis,
+    suggest:dailyLimit && !auth.guest && auth.token && selectiveDecisionsEnabled() ?
+      (text, done) => runLatest("submit", signal => requestSuggestion(auth,text,signal),done,"assist:" + text) : undefined,
+  });
   const compose = h(
     "form",
     {
@@ -1431,6 +1490,7 @@ export function ConversationPanel({
       h(
         "div",
         { className: "msg-header-actions" },
+        btn("入力サポート", () => { cancel(); setAssisted(true); }, "msg-tool"),
         btn("クリア", clear, "msg-clear"),
         btn(
           history ? "会話に戻る" : "条件",
