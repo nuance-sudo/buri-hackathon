@@ -1,4 +1,4 @@
-import type { AssistAnalysis } from "../../../../src/conversation/assist-analysis.js";
+import { afterWorkPeak, type AssistAnalysis } from "../../../../src/conversation/assist-analysis.js";
 import { shiftDate } from "../../../../src/conversation/calendar.js";
 import { smallNumber } from "../../../../src/conversation/time.js";
 import { selectedDays, validateDays } from "./assist-calendar.js";
@@ -42,12 +42,13 @@ export async function computeAssist(data: DemoData, context: SharedSelection, te
   const week = op === "week_gain";
   const minimum = op === "min_gap" || op === "low";
   const q = activeTerms(text.normalize("NFKC").trim());
+  const commute = op === "peak" && afterWorkPeak(q);
   // A one-hour visit is a duration. Preserve the named window ("夕方に1時間だけ").
   const query = hourly ? q.replace(/(?<![\d十])[1一]時間(?:だけ|のみ)/g,"") : q;
   const draft = interpretDraft(query,context,data.sites,data.calendar);
   const {plan,weeklyComparison} = draft;
   if (draft.nonDateIssue || (draft.issue && !weeklyComparison)) throw new AssistComputeError(draft.issue);
-  if (draft.askTime || draft.review === "time" || (!draft.timeGiven && /退勤|仕事帰り|帰宅|ラッシュ|仕事を上が/.test(q))) throw new AssistComputeError("集計したい時間帯を指定してください。");
+  if (draft.askTime || draft.review === "time" || (!commute && !draft.timeGiven && /退勤|仕事帰り|帰宅|ラッシュ|仕事を上が/.test(q))) throw new AssistComputeError("集計したい時間帯を指定してください。");
   if (draft.askAge) throw new AssistComputeError("推定年代か性別を1つ指定してください。");
   if (draft.review === "unsupported" || plan.forecast || /実人数|重複を除|食べた人/.test(q))
     throw new AssistComputeError("追加集計は実測の延べ通過数が対象です。");
@@ -75,7 +76,10 @@ export async function computeAssist(data: DemoData, context: SharedSelection, te
   const active = context.view !== "home" && context.view !== "rank" && !context.areaIds && !context.all && !context.slots;
   let sites = draft.named ? explicit : active ? context.places : [];
   let area = "";
-  if (!hourly) {
+  const total = commute && !draft.named && context.view === "home";
+  if (total) {
+    sites = data.sites;
+  } else if (!hourly) {
     const station = /富山駅|とやまえき|駅前/.test(q);
     const downtown = /総曲輪|そうがわ|西町/.test(q);
     if ((station && downtown) || draft.named > 1 || explicit.length === 1 || /北口|南口/.test(q))
@@ -96,16 +100,30 @@ export async function computeAssist(data: DemoData, context: SharedSelection, te
 
   const rows: AssistComputation["rows"] = [];
   const single = plan.metric === "hour" && (!hourly || draft.timeGiven);
-  const from = single ? plan.hour : plan.from;
-  const to = single ? plan.hour : plan.to;
+  const approximate = commute && draft.inheritedTime;
+  const from = approximate ? 17 : single ? plan.hour : plan.from;
+  const to = approximate ? 20 : single ? plan.hour : plan.to;
   const {read} = readTools(data);
+  // Compare the same cameras at every hour. Missing readings are not zero.
+  if (total) {
+    const poolSize = sites.length;
+    sites = sites.filter(site => days.every(date => {
+      for (let h=from; h<=to; h++) if (read({...plan,date},site,h) === null) return false;
+      return true;
+    }));
+    if (!sites.length) throw new AssistComputeError("全時間帯がそろう地点がありません。");
+    area = "全域の合計（実測がそろう"+sites.length+"/"+poolSize+"地点）";
+  }
   let skipped = 0;
   if (hourly) {
     for (const date of days) {
       for (let h=from; h<=to; h++) {
         const when = (days.length > 1 ? date.slice(5).replace("-","/")+" " : "") + h + "時台";
         const values = sites.map(site=>read({...plan,date},site,h));
-        if (gap) {
+        if (total) {
+          if (values.some(n=>n===null)) throw new AssistComputeError("実測値が不足しています。");
+          rows.push({label:when,value:values.reduce<number>((sum,n)=>sum+n!,0)});
+        } else if (gap) {
           const [a,b] = values;
           if (a === null || b === null) { skipped++; continue; }
           rows.push({label:when,value:Math.abs(a-b),detail:count(a)+" / "+count(b)});
@@ -143,7 +161,8 @@ export async function computeAssist(data: DemoData, context: SharedSelection, te
   const time = from===to ? from+"時台" : from+"〜"+to+"時台";
   const scope = [area || sites.map(nameOf).join(" / "),dates.join(week?" → ":"・"),time,
     plan.age === null ? "全体" : "推定"+labels[plan.age]].join(" · ");
-  const note = [skipped ? "欠測を含む"+skipped+(hourly?"枠":"地点")+"を除いています。" : "",
+  const note = [commute ? (approximate ? "仕事帰りを仮に17〜20時台としました。" : "") +
+    "通行の目的は判別できないため、延べ通過数を目安にしています。" : "", skipped ? "欠測を含む"+skipped+(hourly?"枠":"地点")+"を除いています。" : "",
     ties>1 && cutoff===undefined && (!week || best.value>0) ? "同じ値が"+ties+(hourly?"枠":"地点")+"あります。" : ""].join("");
   return {summary,scope,rows,note:note || undefined};
 }

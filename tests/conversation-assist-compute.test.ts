@@ -94,3 +94,17 @@ it("rejects unavailable or ambiguous operands and discards cancelled reads",asyn
   data.measured.clear();
   await expect(run("peak","マルート前のピークは？")).rejects.toThrow("実測値");
 });
+
+it("uses a labelled proxy for after-work peaks, respecting an explicit window and site",async()=>{
+  const {run} = demo();
+  const q = "仕事帰りの人が多そうな時間帯";
+  const total = await run("peak",q);
+  expect(total.rows).toHaveLength(4);
+  expect(total.rows[0]).toEqual({label:"17時台",value:3503});
+  expect(total.scope).toContain("27/27地点");
+  expect(total.note).toContain("仮に17〜20時台");
+  const named = await run("peak","マルート前で夕方、"+q);
+  expect(named.rows).toHaveLength(3);
+  expect(named.scope).toContain("16〜18時台");
+  expect(named.note).not.toContain("仮に");
+});

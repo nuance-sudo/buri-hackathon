@@ -6,7 +6,7 @@ import { parseLayoutReply } from "../src/conversation/assist-b.js";
 import { EVENT_START_MS } from "../src/api/event-access.js";
 
 const input = { text:"この2か所の差が一番小さかったのは昨日の何時台？",current:"compare",multiple:false } as const;
-const body = {assistB:true,phase:"submit",...input,answerability:true,responses:true} as const;
+const body = {assistB:true,phase:"submit",...input,answerability:true,responses:"include_clarify"} as const;
 const origin = "https://preview.example.org";
 const member = {
   routeKey:"POST /conversation", headers:{ origin,"content-type":"application/json" },
@@ -56,12 +56,18 @@ it("uses one user slot, one secret read and two independently metered requests f
     Key:{provider:{S:expect.stringMatching(/#responses$/)}},ExpressionAttributeValues:{":limit":{N:"100"}}}});
 });
 
-it("never generates on clarification, ordinary layouts, disallowed inputs or the old client",async()=>{
-  for (const change of [{answerability:"direct"},{answerability:"clarify"},{answerability:"unsupported"},
+it("never generates on direct layouts, disallowed inputs or the old client",async()=>{
+  for (const change of [{answerability:"unsupported"},
     {readiness:"partial"},{readiness:"unsupported"}]) {
     decisions(change);
     expect(JSON.parse((await handler(member)).body)).toEqual({...layout,...change});
     expect(()=>parseLayoutReply(body,{...layout,...change,generation:{plan}})).toThrow();
+  }
+  for (const answerability of ["direct","clarify"]) {
+    decisions({answerability});
+    const simple = {...body,responses:answerability==="direct" ? body.responses : true as const};
+    expect(JSON.parse((await handler({...member,body:JSON.stringify(simple)})).body)).toEqual({...layout,answerability});
+    expect(()=>parseLayoutReply(simple,{...layout,answerability,generation:{plan}})).toThrow();
   }
   const old = {...body,responses:undefined};
   decisions();
@@ -93,4 +99,24 @@ it("keeps the routing result when generation fails or its own counter is exhaust
     .mockRejectedValueOnce(Object.assign(new Error(),{name:"ConditionalCheckFailedException"}));
   expect(JSON.parse((await handler(member)).body)).toEqual({...layout,generation:{error:"limit"}});
   expect(send).toHaveBeenCalledTimes(3);
+});
+
+it("sends every complete clarification to Responses, including ordinary missing filters",async()=>{
+  for (const [text,operation] of [[input.text,"min_gap"],["仕事帰りの人が多そうな時間帯","peak"],
+    ["若い人ってどれくらい通る？","clarify"]]) {
+    const request = {...body,text,current:text===input.text ? "compare" as const : "none" as const};
+    decisions({answerability:"clarify",readiness:"select",showTime:"ask"});
+    const analysis = {...plan,operation};
+    send.mockResolvedValueOnce(Response.json({status:"completed",output:[
+      {type:"message",status:"completed",role:"assistant",content:[{type:"output_text",text:JSON.stringify(analysis)}]},
+    ]}));
+    const res = await handler({...member,body:JSON.stringify(request)});
+    expect(parseLayoutReply(request,JSON.parse(res.body))).toMatchObject({answerability:"clarify",generation:{plan:analysis}});
+  }
+  expect(send).toHaveBeenCalledTimes(6);
+  for (const readiness of ["partial","unsupported"]) {
+    decisions({answerability:"clarify",readiness});
+    expect(JSON.parse((await handler(member)).body)).not.toHaveProperty("generation");
+  }
+  expect(send).toHaveBeenCalledTimes(8);
 });

@@ -1,3 +1,4 @@
+import { afterWorkPeak } from "../../../../src/conversation/assist-analysis.js";
 import type { Layout } from "../../../../src/conversation/assist-b.js";
 import type { Location } from "../../../../src/contracts/models.js";
 import { cameraNames, type Card } from "../../../../src/conversation/assist.js";
@@ -57,7 +58,7 @@ function reviewInput(text: string, card: Card, pair: boolean, multiple: boolean,
   const contrast = /差|開き|開いた|離れ|近[いか]|拮抗|同じくらい|逆転/.test(q);
   const crossSite = pair && asksWhen && (contrast || /どっち|どちら|両方|それぞれ|各地点|2[かカヶ箇]所|2地点/.test(q));
   const crossDay = multiple && (card === "peak" || card === "rank" || (extreme && /何日|どの日|日付|日と|日[はが]|時刻|時間帯/.test(q)));
-  if (week || crossDay || crossSite || /何(?:割|倍|%|パーセント)|増加率|減少率/.test(q) ||
+  if (week || crossDay || crossSite || afterWorkPeak(q) || /何(?:割|倍|%|パーセント)|増加率|減少率/.test(q) ||
       /なぜ|どうして|理由|原因|要因|影響|おすすめ|お勧め|出店するなら/.test(q)) return "analysis";
   if (inheritedTime && /(?:退勤|出勤|帰宅|通学|下校|終業|開店|閉店|放課後|ランチ|ラッシュ|(?:仕事|学校|勤務)(?:の|が)?(?:終わ[っりる]|済[みん]|上がり|帰り|後)|(?:会社|学校)帰り|帰り(?:がけ|際)|晩ご飯|晩ごはん)/.test(q))
     return "time";
@@ -148,7 +149,7 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
     : ageGiven ? "age" as const : period.explicit || /\d+月|\d+\/|日付|期間|カレンダー/.test(q) ? "date" as const : undefined;
   const incomplete = !/(?:にする|に変える|で見る)と$/.test(q) && /(?:[と、,~〜/-]|から|\d+月|\d+月\d+|[a-zA-Z])$/.test(q);
   return { plan, card, groups, named, comparePrior, preset, ageGiven, timeGiven, hasDate:period.hasDate, askTime, askAge, issue:issue || period.issue || "", nonDateIssue:issue,
-    recognized, filtersOnly, replace, picker, incomplete, review, weeklyComparison };
+    recognized, filtersOnly, replace, picker, incomplete, review, weeklyComparison, inheritedTime:parsedTime.kind === "inherit" };
 }
 
 // C only pays for a layout when the input cannot be settled locally.

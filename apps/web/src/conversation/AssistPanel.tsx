@@ -82,9 +82,14 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
   const rangeStart = rangeFragment && !overrides.date ? draft.plan.date : undefined;
   const outcome = decision?.answerability;
   const unsupported = review === "unsupported" || outcome === "unsupported" || decision?.readiness === "unsupported";
-  const analysis = review === "analysis" || outcome === "reasoning";
+  const generated = decision?.generation;
+  // An ordinary clarification must keep its interactive controls on a second
+  // clarification, rate limit or provider failure. Never apply an analysis as a map edit.
+  const prompt = outcome === "clarify" && review !== "analysis" && generated &&
+    ("error" in generated || generated.plan.operation === "clarify") ? generated : undefined;
+  const generation = !unsupported && !prompt ? generated : undefined;
+  const analysis = review === "analysis" || outcome === "reasoning" || !!generation;
   const reviewHold = assess(ai.mode) && (analysis || unsupported);
-  const generation = analysis && !unsupported ? decision?.generation : undefined;
   const timePicker = !reviewHold && (review === "time" || draft.askTime ||
     (decision?.showTime === "show" && !draft.timeGiven && draft.card !== "peak"));
   useLayoutEffect(() => {
@@ -311,7 +316,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
       </button>
     </header>
     {layout && <small className="as-disclosure">{ai.mode==="local" ? "端末で判定中 · BとCは入力文と表示の種類をAIに送信（1回1枠）" :
-      assess(ai.mode) ? "必要に応じて入力文と表示の種類をAIに送信し、追加分析にも使います（1回1枠）" :
+      assess(ai.mode) ? "条件確認や追加分析では入力文と表示の種類をAIに最大2回送信します（1送信1枠）" :
       (ai.mode==="C" ? "端末で決まらない場合に" : "入力が止まると")+"入力文と表示の種類をAIに送信（1回1枠）"}</small>}
     <div className="as-input">
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
@@ -334,6 +339,9 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
       {recording}
       {error && <p className="as-warn" role="alert">{error}</p>}
       {busy && <div className="lp-row" role="status">読み込み中…<button onClick={()=>{setAuto(false);cancel();}}>中止</button></div>}
+      {editing && prompt && <p className="as-label" role="status">{"plan" in prompt ? prompt.plan.text :
+        prompt.error === "limit" ? "追加分析の上限に達しました。条件を選んでください。" :
+          "追加分析を取得できませんでした。条件を選んでください。"}</p>}
       <div className="as-filters">
         {!waiting && !reviewHold && picker && (editing || active) &&
           <div className="as-picker-host" onClickCapture={pauseAuto} onPointerDownCapture={pauseAuto} onFocusCapture={pauseAuto} onKeyDownCapture={pauseAuto}>

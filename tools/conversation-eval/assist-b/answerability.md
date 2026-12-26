@@ -7,7 +7,7 @@ PR #170 を取り込んだ `1bc01653fff28a74e75decfaa673246cdb24843c` 用の小�
 | 9問目の選択肢 | 想定する処理 |
 |---|---|
 | direct | 既存の集計と UI で応答できる。地図更新前に従来の検証が必要 |
-| clarify | 地点や時間帯などを利用者に確認する |
+| clarify | 条件が不足している可能性がある。試験版ではまず Responses API に送り、解決しなければ質問する |
 | reasoning | データはあるが追加集計や考察が必要。試験設定では Responses API へ進む |
 | unsupported | データの範囲を説明する。例は売上や実人数 |
 
@@ -20,14 +20,14 @@ Web ビルド時に `VITE_ASSIST_ANSWERABILITY=true` を指定して「C · 併�
 1. 日付と時刻が明確な2地点比較や、表示中の2地点を維持する「前日と比較」は端末で処理する。
 2. 日時の不正や入力途中の文を保留する。売上・入店など、延べ通過数から答えられないと分かる依頼では範囲を説明する。
 3. 時間帯が曖昧な語句、2地点の差を使う時刻探索、複数日を通したピーク、前週比較などを追加で Decisions に渡す。端末で時間の指定漏れや追加集計の必要性を検出したときは direct が返っても地図に反映しない。「退勤後」では時刻選択で復帰できる。
-4. 試験版 C は `responses: true` も送る。9問目が `reasoning` で、入力途中・対象外の判定がなく、会話 API 側でも有効なら、[Responses API](../../../src/conversation/assist-responses.ts) を1回呼ぶ。端末だけが追加分析の必要性を検出した場合や、サーバー側で無効の場合は従来の案内まで。どちらも地図を維持する。
+4. 試験版 C は `responses: "include_clarify"` も送る。9問目が `clarify` または `reasoning` で、入力途中・対象外の判定がなく、会話 API 側でも有効なら、[Responses API](../../../src/conversation/assist-responses.ts) を1回呼ぶ。端末だけが追加分析の必要性を検出した場合や、サーバー側で無効の場合は従来の案内まで。どちらも地図を維持する。旧 Web の `responses: true` は引き続き `reasoning` のみを送る。
 
 ## AWS で追加分析を試す
 
 既存の[公開版の設定](../../../docs/aws-preview.md#一般公開版の準備)を使う。通常日のログイン会員向けで、ゲスト・イベント当日・静的デモは対象外。既定では追加分析は無効。
 
 1. 会話 API の `OPENAI_SECRET_ARN` が指すキーで、同じプロジェクトから Decisions と Responses の両方に `gpt-6-luna` でリクエストできることを確認する。キーは Secrets Manager にのみ置く。ChatGPT の [API クレジット特典](https://developers.openai.com/api/docs/guides/chatgpt-api-credits)を使うときは、ChatGPT の設定の「請求」でこのキーの発行元組織を連携し、API Platform の Billing → Credit grants で付与を確認する。無料枠が尽きると購入済み残高も使われる。回数上限は金額の上限ではない。
-2. **会話 API を先に更新する。** 旧 API は `responses` を受け付けず 400 になる。東京の既存の配備先、`WEB_ORIGIN`、`VITE_COGNITO_POOL_ID`、`VITE_COGNITO_CLIENT_ID`、`OPENAI_SECRET_ARN` を設定したシェルで実行する。
+2. **会話 API を先に更新する。** 旧 API は `responses: "include_clarify"` を受け付けず 400 になる。東京の既存の配備先、`WEB_ORIGIN`、`VITE_COGNITO_POOL_ID`、`VITE_COGNITO_CLIENT_ID`、`OPENAI_SECRET_ARN` を設定したシェルで実行する。
 
 ```sh
 unset TRIAL_TABLE TRIAL_END_MS STRANDS_ANALYSIS
@@ -46,7 +46,9 @@ VITE_ASSIST_ANSWERABILITY=true VITE_PUBLIC_SITE=true VITE_MAP_BOOTSTRAP=true VIT
 ```
 
 4. **C · 併用** を選び、「マルート前と地下道南口を比較」で2地点を表示する。昨日の実測がある状態で「この2か所の差が一番小さかったのは昨日の何時台？」と入力する。判定と集計が成功すると、差が最小の時刻、件数、比較範囲、グラフまたは表が表示される。2地点の地図は変わらない。
-5. ブラウザーの開発者ツールで `POST /conversation` の応答を見る。`answerability` が `reasoning` なら、`generation.plan` で集計方法・短い説明文・初期表示・件数条件を確認できる。上の例の集計方法は `min_gap`。追加分析の枠切れは `generation.error` が `limit`、プロバイダーの失敗や不正な形式は `unavailable`。認証ヘッダーや入力内容の共有は避ける。
+5. ブラウザーの開発者ツールで `POST /conversation` の応答を見る。`answerability` は元の判定のまま。`clarify` と `reasoning` のどちらでも、生成に成功したら、`generation.plan` で集計方法・短い説明文・初期表示・件数条件を確認できる。上の例の集計方法は `min_gap`。追加分析の枠切れは `generation.error` が `limit`、プロバイダーの失敗や不正な形式は `unavailable`。認証ヘッダーや入力内容の共有は避ける。
+
+初期画面から「仕事帰りの人が多そうな時間帯」も試す。`peak` なら、時刻の明示がない場合は仮に17〜20時台とし、地点未選択なら表示日の対象時間がすべてそろった観測地点の合計を時刻ごとに比較する。帰宅目的の識別はできない。通常の条件確認でモデルも `clarify` を返すか生成に失敗したら、従来の選択欄を残す。
 
 停止するときは `unset ASSIST_RESPONSES_MODEL` で会話 API を再配備する。9問目も止める場合は Web の `VITE_ASSIST_ANSWERABILITY` を外して再配備する。API を旧バージョンに戻す場合は先に Web を戻す。
 
@@ -104,4 +106,4 @@ node tools/conversation-eval/assist-b/check-answerability.mjs live .artifacts/ni
 
 - share.json の gate は試験設定の C の分岐。比較用 gate.json は before と after を併記する。decisions はリクエスト発生、localMap は端末による地図更新、localHold は端末で保留。unexpectedLocalMap は direct 以外で地図を反映した ID、reasoningMissed は追加分析の候補のうち9問目に届かない ID。
 - modelScores は live のみ。all24 と reachedByC の initial が9問目の正答数、total が母数。confusion は期待値と出力の対応。Stickler の完全一致で採点する。既存の v3 意図分類とは分類軸が異なる。
-- llmCandidatesInC は9問目に届き、追加分析候補と判定した ID。missedReasoningInC は入口での見落としと判定後の見落としの合計。withSecretMs は Secrets Manager を含む処理時間。1周の小規模な検査なので精度や遅延の一般化はしない。
+- llmCandidatesInC は旧来の reasoning のみを数える指標で、clarify を含む実際の Responses 呼び出し数とは異なる。対象は9問目に届き、追加分析候補と判定した ID。missedReasoningInC は入口での見落としと判定後の見落としの合計。withSecretMs は Secrets Manager を含む処理時間。1周の小規模な検査なので精度や遅延の一般化はしない。

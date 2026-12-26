@@ -27,7 +27,7 @@ for (const arm of ["before","after"]) {
     for (const c of cases) {
       const {id,base,text} = c;
       const request = {assistB:true,phase:"submit",text,current:base==="pair"?"compare":"none",multiple:false,
-        ...(trial && {answerability:true,responses:true})};
+        ...(trial && {answerability:true,responses:"include_clarify"})};
       // Only observe whether C requested a layout. Do not score a mock as a model answer.
       const reply = {...mock("n"),...(trial && {answerability:"clarify"})};
       const t = await probe({id,base,q:text},[{request,reply}],"C");
@@ -102,6 +102,24 @@ for (const arm of ["before","after"]) {
     for (const error of ["limit","unavailable"]) {
       const t = await analysis("Q17",{error});
       assert(!t.insight && t.warning?.includes("追加分析"));
+    }
+    for (const [base,q,operation] of [
+      ["home","仕事帰りの人が多そうな時間帯","peak"],
+      ["pair",cases.find(c=>c.id==="Q17").text,"min_gap"],
+    ]) {
+      const plan = {operation,text:caption,view:"bars",threshold:null};
+      const reply = {...mock("pLT"),answerability:"clarify",generation:{plan}};
+      const t = await probe({id:operation,base,q},[{reply}],"C");
+      assert.equal(t.calls[0]?.responses,"include_clarify");
+      assert(t.insight?.text.includes(operation==="peak"?"17〜20時台":"地点間の差"),q+" "+t.warning);
+      assert.deepEqual(t.maps,[]);
+    }
+    for (const generation of [{plan:{operation:"clarify",text:"何時ごろですか？",view:"bars",threshold:null}},
+      {error:"limit"},{error:"unavailable"}]) {
+      const reply = {...mock("cT"),answerability:"clarify",generation};
+      const q = cases.find(c=>c.id==="Q07").text+" ⇒ ［夕方を選択］";
+      const t = await probe({id:"fallback",base:"home",q},[{reply}],"C");
+      assert.deepEqual(t.maps,[evening]);
     }
     const q = "通行量が多かった順に見せて";
     const ranking = await probe({id:"rank",base:"home",q},[{reply:{...mock("r"),answerability:"direct"}}],"C");

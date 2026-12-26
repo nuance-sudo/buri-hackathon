@@ -26,7 +26,7 @@ export function useAssistLayout(send: ChooseLayout | undefined, plan: SharedSele
     const current = plan.view === "home" || (!plan.places.length && plan.view !== "rank") ? "none" : plan.view === "rank" ? "rank"
       : plan.view === "compare" ? "compare" : plan.metric === "peak" ? "peak" : "single";
     start({body:{assistB:true,phase:"submit",text,current,multiple:!!plan.assistDates?.length,
-      ...(assess && {answerability:true as const,responses:true as const})},
+      ...(assess && {answerability:true as const,responses:"include_clarify" as const})},
       revision:plan.revision,at:performance.now()});
   }
   useEffect(() => {

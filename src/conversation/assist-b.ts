@@ -7,7 +7,7 @@ const card = z.enum(["single", "compare", "peak", "rank", "none"]);
 export const layoutRequest = z.strictObject({
   assistB: z.literal(true), phase: z.literal("submit"), text: assistRequest.shape.text,
   current: card, multiple: z.boolean(), answerability: z.literal(true).optional(),
-  responses: z.literal(true).optional(),
+  responses: z.union([z.literal(true), z.literal("include_clarify")]).optional(),
 }).refine(req => !req.responses || req.answerability);
 const field = z.enum(["hide", "show", "ask"]);
 export const answerability = z.enum(["direct", "clarify", "reasoning", "unsupported"]);
@@ -28,8 +28,11 @@ export type Layout = z.infer<typeof layoutReply>;
 const legacyReply = layoutReply.omit({ answerability: true, generation:true });
 const nineReply = layoutReply.required({ answerability: true });
 export function mayGenerate(request: LayoutRequest, reply: Layout) {
-  return request.responses && request.answerability && reply.answerability === "reasoning" &&
-    reply.readiness !== "partial" && reply.readiness !== "unsupported";
+  if (!request.responses || !request.answerability || reply.readiness === "partial" ||
+      reply.readiness === "unsupported" || reply.answerability === "unsupported") return false;
+  // Already-open clients only accept a generated plan for reasoning.
+  return reply.answerability === "reasoning" ||
+    (request.responses === "include_clarify" && reply.answerability === "clarify");
 }
 
 export function parseLayoutReply(request: LayoutRequest, raw: unknown): Layout {

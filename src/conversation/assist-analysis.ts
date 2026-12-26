@@ -1,5 +1,13 @@
 import { z } from "zod";
 
+// A time to discover is not a missing time filter.
+export function afterWorkPeak(text: string) {
+  const q = text.normalize("NFKC").replace(/\s/g, "");
+  return /仕事帰り|会社帰り|退勤後|仕事を上がった後|仕事終わり|帰宅ラッシュ/.test(q)
+    && /多[いかくそ]|混[むみん]|ピーク|最多/.test(q)
+    && /何時|いつ|時間帯|ピーク|時刻/.test(q);
+}
+
 // Both the Web Function and the browser validate this plan. The client owns
 // the dates, cameras, measurements, and result. Only the threshold is numeric.
 const caption = z.string().trim().min(1).max(120).refine(value => {
