@@ -92,3 +92,19 @@ it("rejects reversed, unavailable, forecast and oversized day sets",()=>{
   const sparse = {...calendar,observed:new Set(["2026-06-10","2026-06-12"])};
   expect(interpretDraft("6/10〜6/12",plan,data.sites,sparse).issue).toContain("06-11");
 });
+
+it("defaults a typed date to its observation day while preserving explicit times and unrelated edits",()=>{
+  const hourly = {...pair,metric:"hour" as const,hour:13};
+  const fromHour = (q:string) => interpretDraft(q,hourly,data.sites,calendar);
+  const day = {metric:"sum",hour:5,from:5,to:23};
+  expect(draft("6/6").plan).toMatchObject(day);
+  for (const q of ["6/12","前日","6/10と6/12","6/10〜6/12"]) {
+    expect(fromHour(q).plan).toMatchObject({...day,age:2});
+    expect(fromHour(q).groups).toEqual(pair.places.map(s=>[s]));
+  }
+  expect(fromHour("6/12の15時").plan).toMatchObject({metric:"hour",hour:15});
+  expect(fromHour("6月12日12時から15時まで").plan).toMatchObject({metric:"sum",from:12,to:14});
+  expect(fromHour("6/12の午後").askTime).toBe(true);
+  expect(fromHour("30代").plan).toMatchObject({metric:"hour",hour:13,age:3});
+  expect(fromHour("実測").plan).toMatchObject({metric:"hour",hour:13});
+});

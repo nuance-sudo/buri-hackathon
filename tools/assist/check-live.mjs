@@ -32,7 +32,11 @@ try {
       assert.deepEqual(pair,["08","09"]);
       await step("6/12");
       assert.equal((await map()).date,"2026-06-12");
-      await step("終日");
+      const time = page.getByLabel("結果の時間帯");
+      assert.match(await time.innerText(),/5〜23時台 合計/);
+      await step("6/12の13時");
+      assert.equal((await map()).hour,"13");
+      assert.match(await time.innerText(),/^13時台/);
       await step("20代");
       await button("30代").click();
       await page.waitForFunction(()=>document.querySelector('[aria-label="結果の属性"]').value==="3");
@@ -83,6 +87,7 @@ try {
       assert.equal((await map()).date,"2026-06-13");
       await step("マルート前");
       assert.equal(await rows.count(),3);
+      assert.match(await time.innerText(),/5〜23時台 合計/);
       await step("地下道");
       await page.locator(".as-meter button").nth(1).click();
       await step("マリエ");

@@ -23,10 +23,13 @@ export function assistPeriod(text: string, base: Period, calendar: Calendar) {
   const relative = text.match(/前日|翌日/);
   const query = !tokens.length && relative ? text.replace(relative[0],shiftDate(base.date,relative[0] === "前日" ? -1 : 1)) : text;
   const single = resolveDate(query,base,calendar);
-  const fail = (issue: string) => ({ ...base, explicit:true, issue, days:undefined });
+  // A source switch ("実測" / "予測") is also explicit to resolveDate.
+  const hasDate = tokens.length > 0 || !!relative ||
+    (single.explicit && /曜|先週|前週|昨週|来週|翌週|最新|直近/.test(text));
+  const fail = (issue: string) => ({ ...base, explicit:true, hasDate, issue, days:undefined });
   if (tokens.length < 2) {
     const issue = single.issue || (single.pairedForecast || single.week ? "比較する実測日を指定してください。" : undefined);
-    return { ...single, issue, days:undefined };
+    return { ...single, hasDate, issue, days:undefined };
   }
   if (/予測|予想|予報/.test(text)) return fail("複数日の比較は実測のみです。");
   const days: string[] = [];
@@ -48,5 +51,5 @@ export function assistPeriod(text: string, base: Period, calendar: Calendar) {
   }
   const unique = [...new Set(days)].sort();
   const issue = validateDays(unique,calendar);
-  return { date:days[0], forecast:false, explicit:true, issue, days:unique };
+  return { date:days[0], forecast:false, explicit:true, hasDate, issue, days:unique };
 }

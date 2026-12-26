@@ -133,6 +133,8 @@ try {
       await page.locator(".as-meter").nth(4).waitFor();
       await field.fill("明日の富山駅の人通り");
       await button("マルート前").click();
+      await wait(/マルート前　4,446件/); // 19 observation hours × 234
+      await field.fill("13時");
       await wait(/マルート前　234件/);
       assert.equal((await map()).forecast,true);
       await button("クリア").click();

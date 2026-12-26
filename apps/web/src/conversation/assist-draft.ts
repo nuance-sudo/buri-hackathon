@@ -61,7 +61,10 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
   const days = period.explicit ? period.days : selectedDays(base);
   if (period.days && groups.length < 2 && card === "compare") card = "single";
   const first = firstObservationHour(period.date);
-  const time = readTime(q, base.hour, undefined, first);
+  const parsedTime = readTime(q, base.hour, undefined, first);
+  const time = period.hasDate && parsedTime.kind === "inherit" && card !== "peak"
+    ? { kind: "range" as const, from: first, to: 23 }
+    : parsedTime;
   const ageIds = [...new Set([...q.matchAll(/(?<!\d)([0-7])0代|70歳以上|男性|女性/g)].map(m =>
     m[1] ? Number(m[1]) : m[0] === "男性" ? 8 : m[0] === "女性" ? 9 : 7))];
   const resetAge = clearsAttribute(q);
