@@ -2,6 +2,7 @@
 .as-panel header {padding:12px 14px 10px;gap:4px}
 .as-panel header h2 {margin-right:auto;font-size:16px}
 .as-panel .lp-body {border:0;padding:0 15px 20px}
+.as-panel .lp-body section.test-log-controls {margin-inline:0}
 .as-input,.as-pair label,.as-controls,.as-tabs,.as-options,.as-dates,.as-meter button {display:flex;align-items:center;gap:6px}
 .as-input {border:1px solid #bbcce4;border-radius:11px;margin:0 14px 10px;padding:5px 10px;color:var(--ac);background:#f8fbff}
 .as-input:focus-within {outline:2px solid #90baff}

@@ -101,15 +101,20 @@ export function useTestRecorder(auth: PreviewAuthValue | null, open: boolean) {
   const [state, setState] = useState(initial);
   const recorder = useRef<ReturnType<typeof createRecorder> | null>(null);
   const token = useRef("");
-  useEffect(() => {
-    token.current = enabled ? auth!.token : "";
-    if (enabled && open && !recorder.current && !optedOut()) {
+  // A pin can open the panel and commit a selection in the same event.
+  function start() {
+    if (enabled && !recorder.current && !optedOut()) {
+      token.current = auth!.token;
       const current = createRecorder(body => sendTestLog(body, token.current), next => {
         if (recorder.current === current) setState(next);
       });
       recorder.current = current;
       current.start();
     }
+  }
+  useEffect(() => {
+    token.current = enabled ? auth!.token : "";
+    if (open) start();
     if (!enabled) recorder.current?.stop();
   }, [enabled, open, auth?.token]);
   useEffect(() => () => {
@@ -117,6 +122,7 @@ export function useTestRecorder(auth: PreviewAuthValue | null, open: boolean) {
     recorder.current = null;
   }, []);
   return {
+    start,
     controls: { state, stop: () => {
       try { sessionStorage.setItem(disabledKey, "1"); } catch { /* The in-memory stop still applies. */ }
       recorder.current?.stop();

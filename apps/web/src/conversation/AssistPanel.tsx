@@ -1,4 +1,4 @@
-import { useRef, useState, useLayoutEffect, type RefObject } from "react";
+import { useRef, useState, useLayoutEffect, type ReactNode, type RefObject } from "react";
 import type { Location } from "../../../../src/contracts/models.js";
 import { cardNames, type Card, type Suggestion } from "../../../../src/conversation/assist.js";
 import { shiftDate } from "../../../../src/conversation/calendar.js";
@@ -10,13 +10,15 @@ import { labels, type DemoData } from "./snapshot.js";
 import styles from "./assist.css?inline";
 
 type Answer = { title?: string; body: string; advice?: string; facts?: string[]; provider?: string };
+type Hint = Suggestion & { requestRoute?: string };
 type Props = {
   data: DemoData; plan: Plan; busy: boolean; error?: string;
-  apply(next: Plan): void;
+  recording?: ReactNode;
+  apply(next: Plan, requestRoute?: string): void;
   day(date: string, forecast?: boolean): void;
-  suggest?: (text: string, done: (s: Suggestion) => void) => void;
+  suggest?: (text: string, done: (s: Hint) => void) => void;
   analyze?: (op: "best" | "explain", done: (a: Answer) => void) => void;
-  cancel(): void; close(): void; chat(): void; clear(): void;
+  cancel(): void; close(): void; chat?(): void; clear(): void;
   actions: RefObject<{ pick(site: Location): boolean; escape(): boolean } | null>;
 };
 const fmt = (v: number | null) => v == null ? "欠測" : v.toLocaleString("ja-JP");
@@ -50,11 +52,11 @@ function timeOptions(p: Plan) {
 const ageOptions = <><option value="">全体</option>{labels.map((label,i) => <option key={i} value={i}>{label}</option>)}</>;
 const toAge = (s: string) => s === "" ? null : Number(s);
 
-export function AssistPanel({ data, plan, busy, error, actions, apply, day, suggest, analyze, cancel, close, chat, clear }: Props) {
+export function AssistPanel({ data, plan, busy, error, actions, apply, day, suggest, analyze, cancel, close, chat, clear, recording }: Props) {
   const [text, setText] = useState("");
   const [editing, setEditing] = useState(false);
   const [overrides, set] = useState<Edits>({});
-  const [hint, setHint] = useState<Suggestion>();
+  const [hint, setHint] = useState<Hint>();
   const [answer, setAnswer] = useState<Answer>();
   const input = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
@@ -96,7 +98,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
     if (draft.issue || (adjusted.forecast && adjusted.age !== null) || (askAge && last.age === undefined) ||
         (askTime && !last.time) || chosen.length !== count || new Set(chosen).size !== count) return;
     apply({ ...adjusted, places: chosen, view: rank ? "rank" : count === 2 ? "compare" : "chart",
-      metric: card === "peak" ? "peak" : adjusted.metric });
+      metric: card === "peak" ? "peak" : adjusted.metric }, hint?.requestRoute);
   }
   function resolveField(patch: Edits) {
     edit(patch);
@@ -136,7 +138,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
     input.current?.focus();
   };
   const preview = !rank && card !== "peak" && ready && data.days.has(p.date) && used.length > 0;
-  const header = <header><h2>まちの動き</h2><button onClick={chat}>会話に戻る</button>
+  const header = <header><h2>まちの動き</h2>{chat && <button onClick={chat}>会話に戻る</button>}
     <button onClick={clear}>クリア</button><button className="lp-close" aria-label="閉じる" onClick={close}>×</button></header>;
   return <section className="live-panel as-panel" aria-label="入力サポート">
     <style>{styles}</style>
@@ -152,6 +154,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
       {editing && <button aria-label="入力を取り消す" onClick={() => type("")}>×</button>}
     </div>
     <div className="lp-body">
+      {recording}
       {error && <p className="as-warn" role="alert">{error}</p>}
       {busy && <div className="lp-row" role="status">読み込み中…<button onClick={cancel}>中止</button></div>}
       {editing ? <>
@@ -194,7 +197,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
         </div>}
         {slot < 0 && <button className="lp-apply as-go" disabled={!canShow || busy} onClick={() => show(used)}>{cardNames[card]}を見る</button>}
         {suggest && text.trim() && <div className="as-ai">
-          <button disabled={busy} onClick={() => suggest(text, setHint)}>AIで候補を補う</button> <small>入力文を送信 · 1回分</small>
+          <button disabled={busy} onClick={() => { setHint(undefined); suggest(text, setHint); }}>AIで候補を補う</button> <small>入力文を送信 · 1回分</small>
           {hint && <div className="as-options">{hint.card !== "none" && <button onClick={() => edit({card:hint.card as Card})}>{cardNames[hint.card]}</button>}
             {sites.filter(s => [hint.first,hint.second].includes(s.locationId)).map(s =>
               <button key={s.locationId} disabled={used.includes(s) || slot < 0} onClick={() => choose(s,slot)}>{nameOf(s)}</button>)}

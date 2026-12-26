@@ -1,5 +1,6 @@
 import { AssistPanel } from "./AssistPanel.js";
 import { requestSuggestion } from "./assist-request.js";
+import { assistRequest } from "../../../../src/conversation/assist.js";
 import { B3Choices } from "./B3Choices.js";
 import { applyB3, b3Input, requestB3 } from "./b3-trial.js";
 import { useTestRecorder } from "./test-recorder.js";
@@ -39,7 +40,8 @@ export function ConversationPanel({
     { useRef, useState } = React;
   const { sites, festival: demoEvent, calendar: index, days } = data;
   const { places: pair, date } = committed;
-  const [assisted,setAssisted] = useState(() => new URLSearchParams(location.search).get("assist") === "1");
+  const publicSite = import.meta.env.VITE_PUBLIC_SITE === "true";
+  const [assisted,setAssisted] = useState(() => publicSite || new URLSearchParams(location.search).get("assist") === "1");
   const assistActions = useRef(null);
   const selectionRef = useRef(committed);
   const requestId = useRef(0);
@@ -214,7 +216,7 @@ export function ConversationPanel({
       version: committed.version, revision: committed.revision,
     };
     if (phase === "submit") job.cancelTrace = () => testLog.record(committed, committed, {
-      kind: "cancel", ...trace?.(), operation: key?.split(":")[0],
+      kind: "cancel", operation: key?.split(":")[0], ...trace?.(),
     });
     activeCtrl.current = job;
     setBusy({ phase });
@@ -642,9 +644,10 @@ export function ConversationPanel({
       () => update(task, { replace: true }), "baseline:" + view);
   }
   bridge.current = {
-    pick: id => {
+    pick: (id, opensPanel) => {
       const site = byId(id);
       if (site && assisted && open && assistActions.current?.pick(site)) return;
+      if (site && opensPanel && !open) testLog.start();
       if (site) update(selectSite(committed, site));
     },
     seek: hour => update(selectHour(committed, hour)),
@@ -1355,7 +1358,7 @@ export function ConversationPanel({
   }
   // A confirmed map selection is the entire context for assisted exploration.
   // Never feed these operations into the dialogue router or replay partial text.
-  function applyAssist(next) {
+  function applyAssist(next, requestRoute) {
     return runLatest("submit", async signal => {
       if (!(next.forecast ? index.predicted : index.observed).has(next.date)) return { issue: "この日のデータはありません。" };
       await data.ensure(next.date, signal);
@@ -1370,31 +1373,66 @@ export function ConversationPanel({
     }, ({ task, issue }) => {
       if (issue) { if (!open) onOpen(); setError(issue); return; }
       move(task, frameKey(task) !== frameKey(committed) || committed.view === "home" ? previewFrame(task) : undefined);
-      testLog.record(committed, task, { kind: "manual", operation: "assist" });
+      const card = task.view === "rank" ? "rank" : task.view === "compare" ? "compare"
+        : task.metric === "peak" ? "peak" : "single";
+      const routes = requestRoute ? [requestRoute, "card:" + card] : ["card:" + card];
+      testLog.record(committed, task, { kind: "manual", operation: "assist", routes });
       finish();
     });
+  }
+  function assistTrace(operation, question) {
+    const started = performance.now();
+    const requestRoute = "request:" + crypto.randomUUID();
+    return () => ({
+      operation, question, routes: [requestRoute],
+      elapsedMs: Math.round(performance.now() - started),
+    });
+  }
+  function assistSuggestion(text, done) {
+    const input = assistRequest.safeParse({ assist: true, phase: "submit", text });
+    if (!input.success) {
+      setError("入力文を確認してください。");
+      return;
+    }
+    const trace = assistTrace("assist.suggest", input.data.text);
+    return runLatest("submit", signal => requestSuggestion(auth, input.data.text, signal), suggestion => {
+      const step = trace();
+      const { card, first, second } = suggestion;
+      testLog.record(committed, committed, {
+        kind: "submit", ...step, provider: "Decisions",
+        routes: [...step.routes, "card:" + card, "first:" + first, "second:" + second],
+      });
+      done({ ...suggestion, requestRoute: step.routes[0] });
+    }, "assist:" + input.data.text, trace);
   }
   function assistAnalysis(operation, done) {
     const text = operation === "best" ? "出店の候補時間を教えて" : "前週との差の理由を教えて";
     const req = { mode:"agent", task:committed, operation, q:text };
+    const trace = assistTrace("assist." + operation, text);
     return runLatest("submit", async signal => {
       const answer = await resolveTurn({ auth, text, req, base:committed, log:[], phase:"submit", signal,
         analysisData:import.meta.env.VITE_STRANDS_ANALYSIS === "fixed" ? data : undefined });
       if (answer.issue || !answer.tool || answer.operation !== operation)
-        return { body:"この条件での分析はできません。地点や時間を変更してください。" };
+        return { unavailable: true, body:"この条件での分析はできません。地点や時間を変更してください。" };
       await loadForAnswer(answer, "submit", signal);
       const result = fallback(answer, committed);
       return { ...result, provider:answer.provider };
-    }, done, "analysis:" + operation);
+    }, result => {
+      testLog.record(committed, committed, {
+        ...trace(), mode: "agent", provider: result.provider, answer: result.body,
+        ...(result.unavailable ? { kind: "error", issue: "unavailable" } : { kind: "submit" }),
+      });
+      done(result);
+    }, "analysis:" + operation, trace);
   }
   if (assisted) return h(AssistPanel, {
     key: committed.revision + ":" + open, plan:committed, data, actions:assistActions, busy:!!busy, error,
     apply:applyAssist, day:chooseDay, clear, cancel:cancelPending,
-    chat:() => {cancel(); setAssisted(false);},
+    chat:publicSite ? undefined : () => {cancel(); setAssisted(false);},
     close:() => {cancel(); onClose?.();},
-    analyze:assistAnalysis,
+    analyze:assistAnalysis, recording:h(TestLogControls, { ...testLog.controls, assist: true }),
     suggest:dailyLimit && !auth.guest && auth.token && selectiveDecisionsEnabled() ?
-      (text, done) => runLatest("submit", signal => requestSuggestion(auth,text,signal),done,"assist:" + text) : undefined,
+      assistSuggestion : undefined,
   });
   const compose = h(
     "form",
