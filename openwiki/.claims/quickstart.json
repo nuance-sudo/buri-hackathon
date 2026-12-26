@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:7d78a02b41cd7b3afe56fd28deededa57995ad9184ef51f458ab671814ed9db9",
+  "claims": [
+    {
+      "id": "claim_84d203d8289b4fcb8f0db3273b073536",
+      "statement": "勘ぶり。は富山市のカメラ27地点の通過数と市電ダイヤを扱う。地図の歩行者は通過数に基づくシミュレーションで、個人の移動経路は追跡しない。",
+      "evidence": [
+        {
+          "resource": "repo://README.md#L33-L37",
+          "version": "repo-lines-v1:sha256:8f81574626988ef779473007adf7d1a7082afee77019c9e2a2e684ba111d8957:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNGQ1YThjNTZhODFlYzY4MTBlYmUzN2EyMTE4MmRlZmQyZDA0ZDkwYWQ2Y2U3MjU1ZWViYzEzZGMwMmFkMjk2YSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWFiY2IzMjliZWI3NmIwNzlhNjQ5NDk3YWRhMjc1YTY1NWFhYjRiMDZjODg1ZjRhZTE1OGExZWYyNGJjZmRiYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYmQ2ZmUzYjIxYWUzMzRkODlkZjZmY2UyZDY5MDMyZWI5NzliOGI3NzNmYzdlYTgyYTcxMjUwZjY3ZWM2MTk1MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNGM0ODI2MDZlMWEzNWM5NzY2MDgzZWIzODZlYTVkZDFmZDFiZjUyNDQ1NmM4YWNmMDg1MTBhNTBlMzQxMmFhZSJ9"
+        },
+        {
+          "resource": "repo://README.md#L5-L5",
+          "version": "repo-lines-v1:sha256:0a79c865049495be29a1443a958d732e2d5fe00d6b4685d414c99198d12ab6b1:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGE3OWM4NjUwNDk0OTViZTI5YTE0NDNhOTU4ZDczMmUyZDVmZTAwZDZiNDY4NWQ0MTRjOTkxOThkMTJhYjZiMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGE3OWM4NjUwNDk0OTViZTI5YTE0NDNhOTU4ZDczMmUyZDVmZTAwZDZiNDY4NWQ0MTRjOTkxOThkMTJhYjZiMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTcxYzZlMzRmMjg3NjlkZjQ2OWM0MDJjOGYwOGNhMmQwYmU4MDQ4NDNmMDU5MTU0NmE4YWM1MjFiMzBkMThiYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjViODExM2FhMmZmNGRiZDQ0ODMzYTcxZGU4MGJiNTQ1ODc5YTBhYzNhYWIzNjJmODk2Njk2MjUwNDIxZmVhMCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_bfc580cece3b4ea3951733eb5614903d",
+      "statement": "リポジトリ直下で次の順に実行する。4173番は検証用画面で、分析APIとPULSEも起動するのは `make verify`。",
+      "evidence": [
+        {
+          "resource": "repo://docs/loop-harness.md#L23-L35",
+          "version": "repo-lines-v1:sha256:852769d048a8d86b4d7196238074b17bbd331efa5721f48c663fe1ccb8d29f42:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEwMWViYzUyZjE2YjE1NjNkYTljYTQ3MjliMTg3NDEwNjA4NzUwY2E3NzZkMjBkMjBhZDRjOTQwMjI0NGQ0MjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ3YzA2YzU2MWQ1YzMyNzM0MzY4NTI2OGE0NmIzMzkxZjM5OThlZWU4OTBkMmJlNTFmMGQyMWNjNGE1M2FlNmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMxYTAyMTdlMmNmYWRlMWRmZWFhYWZkZjVkY2QyMTQ5ZTQ0YTY3YjlkODkzY2Q5NWRhMTdiNTY1OWFkOGQ1MWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjExNzRlNTA4YjA0OTlmMDhlMzEyY2VmN2U2YWJjZDgxOTYyYTZjNzhmZDMzMGFhMzVhOTlmY2I4YjQyYWMyZjMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2b458ba4a7c34eb8a27f5c224279d2cd",
+      "statement": "公開版のReactビルドはAmplifyに手動で配備する。マージだけでは公開画面に反映されない。",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0008-aws-hackathon.md#L17-L17",
+          "version": "repo-lines-v1:sha256:985bbdb581b00b71c5d28a35f2299fc5f46b3cfb722eb999353cbbf4c6a1aae4:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTg1YmJkYjU4MWIwMGI3MWM1ZDI4YTM1ZjIyOTlmYzVmNDZiM2NmYjcyMmViOTk5MzUzY2JiZjRjNmExYWFlNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTg1YmJkYjU4MWIwMGI3MWM1ZDI4YTM1ZjIyOTlmYzVmNDZiM2NmYjcyMmViOTk5MzUzY2JiZjRjNmExYWFlNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzA5N2JiYzE4NDJhY2Q2OGVmNzk1M2VlMmYyYzY4MTAwNmRkNjFlNWZhYzMwN2RjY2YwYWM0ZGM5MDQ1YWZlOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmM3YjU1OGM5ZDNkZTk0NTgxMzMxZmI4MWZhNmM0NDBlYTEzNmZhZTFlYzgwYWJiMWQzNDk5MmVlMmE2NDJkNCJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-26T22:46:12.754Z"
+  }
+}

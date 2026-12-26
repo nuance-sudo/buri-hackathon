@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:6c24f9a4db153cfa440df045f60e896743b131d98be6cafc3add81be1f253aba",
+  "claims": [
+    {
+      "id": "claim_5528ca2f9a9f49efb8628add50d53705",
+      "statement": "条件抽出は `kanburi-ja-3` の調整50問で閾値を固定し、最終100問で比較する。最終問題で再調整しない。",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L30-L30",
+          "version": "repo-lines-v1:sha256:169d9377d07e1f139993117a787ff1a1bb3535d1c365daf9daef740c15d9ced5:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTY5ZDkzNzdkMDdlMWYxMzk5OTMxMTdhNzg3ZmYxYTFiYjM1MzVkMWMzNjVkYWY5ZGFlZjc0MGMxNWQ5Y2VkNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMTY5ZDkzNzdkMDdlMWYxMzk5OTMxMTdhNzg3ZmYxYTFiYjM1MzVkMWMzNjVkYWY5ZGFlZjc0MGMxNWQ5Y2VkNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDQ3MDZmYTgzNzhlNzFhMThkOWU0OWFhY2ZjZjI4NDk0ZTlhZTUwZThmZDYzYTI2OTEwZTgxY2Q2MjhkODgxMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmMxMzk4MTVmNjAwMjY0OGIxNzUzZWRjMzA0NDlmMzFiOTkyNzE0YjVkNWEwYTY0MGJiMzhiMDJkNmU1NzBlYSJ9"
+        },
+        {
+          "resource": "repo://docs/stickler.md#L3-L4",
+          "version": "repo-lines-v1:sha256:c1798ed0c464b04d84e6bede8cf6ab149706a84aab9791e6b8cec8f1e48742d2:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNmI4Y2E3M2RkNzYzNDY5MzY4ZmE4YWVlZGQ4MDFmNmU5NGIwMzUyNTRjY2QyOTBiMGYyZmI5NjYxNTdkNzU2ZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2EyZTI3NTcwZjFlNzdhYzU4YmEzZDRjMTliZDI4ZTBmY2M4YTIyMzk1NjQ5NmFjNGJhYzAyOGY1YWI3ZGM3MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTMyM2E1NzljMjhiMDUzYzc3MmRmMjE3ZDcwZTA4YmQ2M2ExMDU3MDE3NzEzODEwOTZmNTJiMzM2OTk5ZjI0NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzk0NGFlNWY3ZGU4MTBkYzNlMTFlOTFhNTUzMDQzOGNjOWY2MjVmZDAwZTNiZTg2NjczOGM1NjlhYmZkNGNhOSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_de1e946c8937436bad48f9ea3eb7ed0e",
+      "statement": "Nodeの依存を準備してからPython 3.12で実行する。評価用Pythonはアプリに含めない。",
+      "evidence": [
+        {
+          "resource": "repo://docs/stickler.md#L4-L16",
+          "version": "repo-lines-v1:sha256:7ffc711fb1f22af03ea26c25c3d61e943adca842c2bf4e1be90b35552be2b0e3:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNhMmUyNzU3MGYxZTc3YWM1OGJhM2Q0YzE5YmQyOGUwZmNjOGEyMjM5NTY0OTZhYzRiYWMwMjhmNWFiN2RjNzMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ5NWM0NDZkNjY3Y2M4MDAzMjBjNTE1YTZkZjBjZTRjMGIyNDRkMTA1NDdhNWQyMTk1ZTFjYmEwMTlmMjYxMDYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRhZTE2NmMzY2Q3NGQwY2JiZmVhMDQwOTdjNWViZmY5OGM4MjA3ZmRjMzJhNTJiZWZjNDA3ZWVlMzZkMWY1YWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU3N2NiMjRkNjdlOWNlMDQ0ZjU3MjVhOTFmZjI0MjE4NWJlYmE5N2IzYjZhY2FhNWJlOTk4MTdjZjk4Yzg3ZDcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0c55dfac4cc84568a503eb44780497ea",
+      "statement": "複数ターンの条件引き継ぎと完遂率は専用の100会話で測る。単発の正答率とは別に集計する。",
+      "evidence": [
+        {
+          "resource": "repo://docs/stickler.md#L3-L4",
+          "version": "repo-lines-v1:sha256:c1798ed0c464b04d84e6bede8cf6ab149706a84aab9791e6b8cec8f1e48742d2:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNmI4Y2E3M2RkNzYzNDY5MzY4ZmE4YWVlZGQ4MDFmNmU5NGIwMzUyNTRjY2QyOTBiMGYyZmI5NjYxNTdkNzU2ZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2EyZTI3NTcwZjFlNzdhYzU4YmEzZDRjMTliZDI4ZTBmY2M4YTIyMzk1NjQ5NmFjNGJhYzAyOGY1YWI3ZGM3MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTMyM2E1NzljMjhiMDUzYzc3MmRmMjE3ZDcwZTA4YmQ2M2ExMDU3MDE3NzEzODEwOTZmNTJiMzM2OTk5ZjI0NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzk0NGFlNWY3ZGU4MTBkYzNlMTFlOTFhNTUzMDQzOGNjOWY2MjVmZDAwZTNiZTg2NjczOGM1NjlhYmZkNGNhOSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_161c8e8df1ad4c2fa1ce5ca6de912abd",
+      "statement": "地図の一般操作は `npm run conversation:scenarios -- --family generated --trials 1` で固定発話と画面を確認する。regressionは旧ケースの再現に使う。",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L30-L32",
+          "version": "repo-lines-v1:sha256:bcf427430d726bcf6145f7cea38d6ba87baa1fc0b1035263a2e033f01efc78ef:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTY5ZDkzNzdkMDdlMWYxMzk5OTMxMTdhNzg3ZmYxYTFiYjM1MzVkMWMzNjVkYWY5ZGFlZjc0MGMxNWQ5Y2VkNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMmFlYTU1OTA0YWFkODNiYjZmOGRjMzA2ZmQwZDMyOTA2NmE5Y2IwNGYxMTg1YmY5YjNmMmZhOTZiNGY4MDQ2MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDQ3MDZmYTgzNzhlNzFhMThkOWU0OWFhY2ZjZjI4NDk0ZTlhZTUwZThmZDYzYTI2OTEwZTgxY2Q2MjhkODgxMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTYxYTM4MzY4ZTU5OWM2Mjg2MzU2NTdhNWFlMjIyM2ZiZWU0M2QyZGFlNTYwNWEyMjdiYzNhODUxOTUxMzI3MiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_cd228a33a1284b6da22f90bd4de538cf",
+      "statement": "再判定の境界は `tests/conversation-routing.test.ts` を参照する。プレビューや条件不足で再判定を呼ばず、終了時刻が不足したときは目的を保持して確認する挙動を検証している。",
+      "evidence": [
+        {
+          "resource": "repo://tests/conversation-routing.test.ts#L125-L153",
+          "version": "repo-lines-v1:sha256:21969a67feb09c8fc898f919989eef81a915968327fb6b6b63589f09b423d420:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZlODY0OWMyMjA4MmI1ZWYwNDJmMzAwNDFjYmQzODEwZDcwYzJhZTc1MmJiMGEwZjllZWU5MGNkNTdmMmQ4YzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImViMWVhMTVhMGY3YjFkNzc0MWMwOTJkZTgwMmQzOWZkYTQ0MzRlY2YwNWY5NDM1OGM2ZjM2OWNhOTExNmUyMmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA3YjM5Y2Y4YTAxNGQ4ZmQ0YzU1MWY1ODU0MDBmMjE4Y2VlNjcxZTU3ZDIwMDRhNzdkZTE3MjU2OTQxNmJlZDcifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-26T22:46:12.754Z"
+  }
+}

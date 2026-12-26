@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "pages": {
+    "/openwiki/architecture/conversation.md": {
+      "pageVersion": "sha256:bc556e8dece81f4802b4e23677fc1637744f71ee5a6b28f4518cc7d452779407",
+      "completedBy": "codex",
+      "completedRunId": "aebe3c39-d8a4-4ef3-988c-88ecb11152c3",
+      "gitHead": "d9b0ac27155b17b7937b84886e192e749119b9f4",
+      "sourceFingerprint": "sha256:8f0144f8b698b6ae918cf978c8d0956c307c94831b9d499205f1b2f02a169a08"
+    },
+    "/openwiki/architecture/map.md": {
+      "pageVersion": "sha256:364d920a5e6c5c3746557e09f838079739b79bbe249169ef8c34d9323a76b37a",
+      "completedBy": "codex",
+      "completedRunId": "aebe3c39-d8a4-4ef3-988c-88ecb11152c3",
+      "gitHead": "d9b0ac27155b17b7937b84886e192e749119b9f4",
+      "sourceFingerprint": "sha256:8f0144f8b698b6ae918cf978c8d0956c307c94831b9d499205f1b2f02a169a08"
+    },
+    "/openwiki/operations/forecast.md": {
+      "pageVersion": "sha256:bd54eae9193fc692a5eb901f8cd3b160b6d0b2d7067501969ddcd5389911967a",
+      "completedBy": "codex",
+      "completedRunId": "aebe3c39-d8a4-4ef3-988c-88ecb11152c3",
+      "gitHead": "d9b0ac27155b17b7937b84886e192e749119b9f4",
+      "sourceFingerprint": "sha256:8f0144f8b698b6ae918cf978c8d0956c307c94831b9d499205f1b2f02a169a08"
+    },
+    "/openwiki/quickstart.md": {
+      "pageVersion": "sha256:7d78a02b41cd7b3afe56fd28deededa57995ad9184ef51f458ab671814ed9db9",
+      "completedBy": "codex",
+      "completedRunId": "aebe3c39-d8a4-4ef3-988c-88ecb11152c3",
+      "gitHead": "d9b0ac27155b17b7937b84886e192e749119b9f4",
+      "sourceFingerprint": "sha256:8f0144f8b698b6ae918cf978c8d0956c307c94831b9d499205f1b2f02a169a08"
+    },
+    "/openwiki/testing/evaluation.md": {
+      "pageVersion": "sha256:6c24f9a4db153cfa440df045f60e896743b131d98be6cafc3add81be1f253aba",
+      "completedBy": "codex",
+      "completedRunId": "aebe3c39-d8a4-4ef3-988c-88ecb11152c3",
+      "gitHead": "d9b0ac27155b17b7937b84886e192e749119b9f4",
+      "sourceFingerprint": "sha256:8f0144f8b698b6ae918cf978c8d0956c307c94831b9d499205f1b2f02a169a08"
+    }
+  }
+}
