@@ -29,7 +29,7 @@ async function intercept(page, rejectCounts = false) {
   return externalRequests;
 }
 
-test("renders fixture measurements, provenance, and the selected camera through the live API", async ({ page }, testInfo) => {
+test("renders fixture measurements, provenance, and the selected camera through the live API", { tag: "@smoke" }, async ({ page }, testInfo) => {
   const externalRequests = await intercept(page);
   await page.goto(origin + "/?basemap=offline-grid&date=2026-05-04&hour=10&motion=reduce");
   await page.getByRole("button", { name: "都市プロファイル／詳細を開く" }).click();
@@ -53,7 +53,7 @@ test("renders fixture measurements, provenance, and the selected camera through 
   expect(externalRequests).toEqual([]);
 });
 
-test("shows the HTTP API error code and message", async ({ page }) => {
+test("shows the HTTP API error code and message", { tag: "@smoke" }, async ({ page }) => {
   const externalRequests = await intercept(page, true);
   await page.goto(origin + "/?basemap=offline-grid&date=2026-05-04&hour=10&motion=reduce");
   await expect(page.getByRole("alert")).toHaveText("SNAPSHOT_UNAVAILABLE · The analytics snapshot is temporarily unavailable.");

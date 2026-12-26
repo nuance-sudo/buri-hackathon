@@ -66,7 +66,7 @@ for (const [text, field, op, expected, label] of [
   ["13時と16時を比較", "time", "SET", { places: ["09"], age: 3, slots: [13, 16], baseline: "pair" }, /13時台.*16時台/],
   ["13時から16時までの合計", "time", "SET", { places: ["09"], age: 3, metric: "sum", from: 13, to: 15 }, /13〜15時台 合計.*30代/],
 ]) {
-  test("isolated change from station, age 30s at 15:00 — " + text, async ({ page }) => {
+  test("isolated change from station, age 30s at 15:00 — " + text, { tag: op === "CLEAR" && field === "time" ? ["@smoke"] : [] }, async ({ page }) => {
     const calls = track(page);
     const answer = await send(page, text);
     await expect(answer).toContainText(label);
@@ -81,7 +81,7 @@ for (const [text, field, op, expected, label] of [
   });
 }
 
-test("a whole-day total keeps the selected date, location and age across a follow-up", async ({ page }, info) => {
+test("a whole-day total keeps the selected date, location and age across a follow-up", { tag: "@smoke" }, async ({ page }, info) => {
   const calls = track(page);
   const total = await send(page, "1日の合計は？");
   await expect(total.locator(".msg-condition")).toContainText(/2026-06-06.*5〜23時台 合計.*30代/);
@@ -105,7 +105,7 @@ test("a whole-day total keeps the selected date, location and age across a follo
   });
 });
 
-test("missing end stays pending until the user gives the inclusive final hour", async ({ page }, info) => {
+test("missing end stays pending until the user gives the inclusive final hour", { tag: "@smoke" }, async ({ page }, info) => {
   const calls = track(page);
   await send(page, "12時から合計で");
   await expect(end(page)).toHaveValue("");
@@ -174,7 +174,7 @@ test("a new chart request replaces a pending range instead of supplying its end"
   expect(turn.conditions.flatMap(c => c.candidates).some(c => c.source === "pending")).toBe(false);
 });
 
-test("one candidate outside the offered IDs blocks the whole map update", async ({ page }) => {
+test("one candidate outside the offered IDs blocks the whole map update", { tag: "@smoke" }, async ({ page }) => {
   const calls = track(page);
   const intercept = async route => {
     if (route.request().postDataJSON().phase !== "submit") return route.fallback();

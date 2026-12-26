@@ -9,6 +9,20 @@
 
 AWS 連携の変更は Stage 1、Stage 2 の順に確認し、実環境で確かめる項目は Stage 3 で扱います。 [ハーネス #3](https://github.com/nuance-sudo/buri-hackathon/issues/3) · [最小垂直スライス #9](https://github.com/nuance-sudo/buri-hackathon/issues/9) · [実環境の統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14)
 
+## PR の検証範囲
+
+個人開発での待ち時間を減らすため、[PR #172 の実行](https://github.com/nuance-sudo/buri-hackathon/actions/runs/51912486813) で約4分18秒かかった失敗検知の自己検査を、検証基盤の変更と手動実行に限定します。判定は [ci.py](../tools/loop/ci.py) で PR のマージ結果とベースを比較します。改名は削除と追加の両方を見ます。
+
+| 変更内容 | 実行する検証 |
+| --- | --- |
+| README・AGENTS・HANDOFF、docs 内の対象文書・画像のみ | `git diff --check` |
+| 単体テストや Stickler | 単体テスト・型検査・ビルドと必須 E2E（導入時30件） |
+| 会話・予測・地図・路面電車・個別の E2E | 上記に関連するブラウザテストを追加。複数領域の変更は和集合 |
+| 共通コード、未知のパス、main への push | `make verify` 全件 |
+| ワークフロー・ハーネス・自己検査対象の変更、手動実行 | 全件と `make verify-check-failure` |
+
+通常の PR で省いた回帰はマージ後の main で検出します。夜間の定期実行はありません。リリース前は Actions の Loop Engineering から手動実行できます。ローカルでは `LOOP_E2E_GREP=@smoke make verify` で必須分、`LOOP_E2E_GREP='@smoke|conversation' make verify` で会話関連を追加できます。指定を省くと全件です。自己検査はこの絞り込みを無視します。
+
 ## AWS 移行時に追加する検証
 
 以下は [ADR 0008](adr/0008-aws-hackathon.md) の受入計画です。現在の Make ターゲットが自動で確認する範囲は上表の Stage 1・2 です。旧 Fabric 形式のテストはローカルの独立実装を照合します。

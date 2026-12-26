@@ -28,7 +28,7 @@ function syntheticDay(day, previous, pending, publishedAs = "outlook", primary =
   };
 }
 
-test("shares a single calendar and map with published Chronos-3 Small and Mini, keeping missing, pending and zero distinct", async ({ page }, info) => {
+test("shares a single calendar and map with published Chronos-3 Small and Mini, keeping missing, pending and zero distinct", { tag: "@smoke" }, async ({ page }, info) => {
   const external = [];
   await page.route("**/*", route => {
     const url = new URL(route.request().url());

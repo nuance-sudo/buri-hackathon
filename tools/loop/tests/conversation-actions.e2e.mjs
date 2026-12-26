@@ -43,7 +43,7 @@ async function weeklyExample(page) {
   await expect(await send(page, "中央通りの13時を前週と比較")).toContainText("45件");
 }
 
-test("U01 U20: a proportion recomputes from the same reading and validates the full input", async ({ page }, info) => {
+test("U01 U20: a proportion recomputes from the same reading and validates the full input", { tag: "@smoke" }, async ({ page }, info) => {
   await weeklyExample(page);
   const answer = await send(page, "通過数の5%で試食を用意");
   const ratio = answer.getByLabel("割合（%）");
@@ -103,7 +103,7 @@ for (const [choice, result] of [
   });
 }
 
-test("U05 U06 U15 U18: switching baselines and units reuses each day and preserves the map", async ({ page }, info) => {
+test("U05 U06 U15 U18: switching baselines and units reuses each day and preserves the map", { tag: "@smoke" }, async ({ page }, info) => {
   await open(page, { usual: true });
   const card = await send(page, "総曲輪フェリオの50代を11〜15時台の合計で前週と比較");
   await expect(card).toContainText("71件");
@@ -165,7 +165,7 @@ for (const allMissing of [false, true]) {
   });
 }
 
-test("U09–U11: zero is a valid operand but neither a rate denominator nor an outage", async ({ page }) => {
+test("U09–U11: zero is a valid operand but neither a rate denominator nor an outage", { tag: "@smoke" }, async ({ page }) => {
   await open(page, {
     adjustCount(row) {
       if (row.locationId !== "09") return row;
@@ -200,7 +200,7 @@ test("U13: a chart selection supplies the next calculation without inventing a u
   await expect(answer).not.toContainText(/試食|12個/);
 });
 
-test("U19: invalid response fields cannot change the map or prevent manual recovery", async ({ page }) => {
+test("U19: invalid response fields cannot change the map or prevent manual recovery", { tag: "@smoke" }, async ({ page }) => {
   await open(page);
   await send(page, "マルート前の13時のグラフを見せて");
   const injected = [
@@ -233,7 +233,7 @@ test("U19: invalid response fields cannot change the map or prevent manual recov
 test.describe("mobile controls", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
-  test("U14 U17: confirm an interval and switch units by touch and keyboard", async ({ page }, info) => {
+  test("U14 U17: confirm an interval and switch units by touch and keyboard", { tag: "@smoke" }, async ({ page }, info) => {
     await open(page);
     await send(page, "マルート前の13時の30代は？");
     const ask = "12時から合計で";
@@ -276,7 +276,7 @@ test.describe("mobile controls", () => {
     expect(calls).toEqual([]);
   });
 
-  test("U12 U16: a two-series chart and its table select the same place and hour", async ({ page }, info) => {
+  test("U12 U16: a two-series chart and its table select the same place and hour", { tag: "@smoke" }, async ({ page }, info) => {
     await open(page);
     const ask = "マルート前と総曲輪フェリオの13時の30代をグラフで見せて";
     const chart = latest(page).locator('[data-kind="chart"]');
