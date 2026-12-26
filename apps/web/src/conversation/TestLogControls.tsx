@@ -36,7 +36,7 @@ export function TestLogControls({ state, stop, mark, dismiss, assist }: Props) {
     </div> : status !== "stopping" && <div className="test-log-actions">
       <details>
         <summary>記録内容</summary>
-        <p>{assist ? "AIへの送信文、候補、分析結果の冒頭、応答時間、失敗や取り消し、確定した地図条件"
+        <p>{assist ? "AIの判定・回答文、応答時間、失敗や取り消し、確定した地図条件、手動で送信した質問文"
           : "質問文、回答の冒頭、地図条件、判定経路、所要時間、エラー種別"}をAWSに保存し、開発者が改善に使います。個人情報は入力しないでください。</p>
         <p>最初の操作から最長60分、印を含めて100件までです。パネルを閉じても続き、再読み込みやログアウトで終了します。7日で閲覧期限を迎え、順次削除されます。終了を選ぶと、このタブでは再開しません。</p>
       </details>

@@ -105,7 +105,7 @@ export function PreviewLogin({
                   : "次の画面でチーム用アカウントを入力してください。"}
               </p>
               {mode === "public" && import.meta.env.VITE_CONVERSATION_TRACE === "true" &&
-                <p className="preview-cognito-note">改善のためAIへの送信文・候補・応答時間と確定操作をAWSに記録します。閲覧期限は7日です。「まちの動き」で停止できます。</p>}
+                <p className="preview-cognito-note">改善のため手動送信した質問・AIの判定や回答・応答時間と確定操作をAWSに記録します。閲覧期限は7日です。「まちの動き」で停止できます。</p>}
             </div>
           </div>
 

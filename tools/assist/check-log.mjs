@@ -31,6 +31,7 @@ const { outputFiles } = await build({
   define: {
     "import.meta.env": JSON.stringify({
       VITE_PUBLIC_SITE: "true",
+      VITE_ASSIST_ANSWERABILITY: "true",
       VITE_CONVERSATION_TRACE: "true",
       VITE_CONVERSATION_ORIGIN: "https://a.b.lambda-web.ap-northeast-1.on.aws",
     }),
@@ -165,6 +166,20 @@ try {
     assert.equal(await page.evaluate(()=>window.layouts.length),1);
     await field.fill("帰宅する時間に通る人、駅の北側で");
     await page.waitForFunction(()=>window.layouts.length===2);
+    await page.getByText("何時ごろですか？", { exact: true }).waitFor();
+    await page.waitForFunction(() => window.logs.some(r => r.payload?.answer === "何時ごろですか？"));
+    const records = await steps(2);
+    const layouts = records.filter(row => row.operation === "assist.layout");
+    assert.equal(layouts.length, 2);
+    assert.equal(layouts[0].provider, "Decisions");
+    assert(layouts[0].routes.includes("generation:none"));
+    assert.equal(layouts[1].provider, "Decisions+Responses");
+    assert.equal(layouts[1].answer, "何時ごろですか？");
+    for (const item of ["answerability:clarify", "generation:plan", "operation:clarify", "view:table"])
+      assert(layouts[1].routes.includes(item));
+    assert.doesNotMatch(JSON.stringify(records), /帰宅する時間|波が大きい/);
+    await button("直前に印").click();
+    assert.deepEqual((await steps(records.length + 1)).at(-1), { kind:"mark", target:records.length });
     await button("AI選択 C をオフ").click();
     await start("?guest");
     assert.equal(await button("AI選択 C をオン").count(),0);

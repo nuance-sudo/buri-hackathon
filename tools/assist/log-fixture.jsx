@@ -20,6 +20,11 @@ window.fetch = async (url, options) => {
   }
   if (url.endsWith("/conversation") && body.assistB) {
     window.layouts.push(body);
+    if (body.responses === "include_clarify") {
+      return Response.json({card:"single",readiness:"select",showLocation:"ask",showCalendar:"hide",
+        showAge:"hide",showGender:"hide",showTime:"ask",multiDay:"no",answerability:"clarify",
+        generation:{plan:{operation:"clarify",text:"何時ごろですか？",view:"table",threshold:null}}});
+    }
     return Response.json({card:"peak",readiness:"ready",showLocation:"show",showCalendar:"hide",
       showAge:"hide",showGender:"hide",showTime:"hide",multiDay:"no"});
   }
