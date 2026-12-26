@@ -45,6 +45,24 @@ export function placeGroups(text: string, sites: Location[]) {
   return matches.sort((a,b) => a.at - b.at).map(h => h.ids.flatMap(id => sites.filter(s => s.locationId === id)));
 }
 
+// Check what would be lost by applying this draft. Use the original time and
+// comparison scope, before the date default or a one-site peak can replace them.
+function reviewInput(text: string, card: Card, pair: boolean, multiple: boolean, week: boolean, inheritedTime: boolean) {
+  const q = text.replace(/\s/g, "");
+  const sales = /売り?上げ?|売れ(?:た|て|行き|筋)|販売数|客単価|購入者/.test(q);
+  const visits = /来店|入店|(?:店|店舗|お店|店内)(?:に|へ)入(?:っ|る|り)/.test(q);
+  if (sales || visits) return "unsupported";
+  const extreme = /最[大小]|一番|いちばん|もっとも|最も|ピーク/.test(q);
+  const asksWhen = /何時|いつ|どの時間|ピーク/.test(q) || (extreme && /時刻|時間帯|時間枠/.test(q));
+  const contrast = /差|開き|開いた|離れ|近[いか]|拮抗|同じくらい|逆転/.test(q);
+  const crossSite = pair && asksWhen && (contrast || /どっち|どちら|両方|それぞれ|各地点|2[かカヶ箇]所|2地点/.test(q));
+  const crossDay = multiple && (card === "peak" || card === "rank" || (extreme && /何日|どの日|日付|日と|日[はが]|時刻|時間帯/.test(q)));
+  if (week || crossDay || crossSite || /何(?:割|倍|%|パーセント)|増加率|減少率/.test(q) ||
+      /なぜ|どうして|理由|原因|要因|影響|おすすめ|お勧め|出店するなら/.test(q)) return "analysis";
+  if (inheritedTime && /(?:退勤|出勤|帰宅|通学|下校|終業|開店|閉店|放課後|ランチ|ラッシュ|(?:仕事|学校|勤務)(?:の|が)?(?:終わ[っりる]|済[みん]|上がり|帰り|後)|(?:会社|学校)帰り|帰り(?:がけ|際)|晩ご飯|晩ごはん)/.test(q))
+    return "time";
+}
+
 export function interpretDraft(raw: string, base: SharedSelection, sites: Location[], calendar: Calendar, layout?: Layout) {
   const q = activeTerms(raw.normalize("NFKC").trim()).replace(/きょう/g,"今日");
   const groups = placeGroups(q, sites);
@@ -94,6 +112,9 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
   const filtersOnly = !groups.length && specified && card === "single";
   const recognized = (!!layout && layout.card !== "none" && (card !== "single" || layout.readiness === "select")) || specified || groups.length > 0 || card !== "single";
   const scope = active && base.view !== "rank" ? base.places : [];
+  const weeklyComparison = "weeklyComparison" in period && !!period.weeklyComparison;
+  const review = reviewInput(q, card, named >= 2 || (!named && scope.length === 2),
+    !!days && days.length > 1, weeklyComparison, parsedTime.kind === "inherit");
   let replace = false;
   if (days && days.length > 1) plan.assistDates = days;
   if (active) {
@@ -127,16 +148,18 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
     : ageGiven ? "age" as const : period.explicit || /\d+月|\d+\/|日付|期間|カレンダー/.test(q) ? "date" as const : undefined;
   const incomplete = !/(?:にする|に変える|で見る)と$/.test(q) && /(?:[と、,~〜/-]|から|\d+月|\d+月\d+|[a-zA-Z])$/.test(q);
   return { plan, card, groups, named, comparePrior, preset, ageGiven, timeGiven, hasDate:period.hasDate, askTime, askAge, issue:issue || period.issue || "", nonDateIssue:issue,
-    recognized, filtersOnly, replace, picker, incomplete };
+    recognized, filtersOnly, replace, picker, incomplete, review, weeklyComparison };
 }
 
 // C only pays for a layout when the input cannot be settled locally.
 // A request to compare with the prior day is a map command in every mode.
 export type LayoutMode = "local" | "B" | "C";
-export function needsLayout(mode: LayoutMode, text: string, draft: ReturnType<typeof interpretDraft>) {
+export function needsLayout(mode: LayoutMode, text: string, draft: ReturnType<typeof interpretDraft>, assess = false) {
   if (mode === "local" || !text.trim() || draft.comparePrior) return false;
   if (mode === "B") return true;
-  if (draft.issue || draft.incomplete) return false;
+  if (draft.incomplete || draft.nonDateIssue) return false;
+  if (draft.issue && !(assess && draft.weeklyComparison)) return false;
+  if (assess && draft.review) return draft.review !== "unsupported";
   const count = draft.card === "rank" ? 0 : draft.card === "compare" ? 2 : 1;
   const exact = draft.groups.length === count && draft.groups.every(g => g.length === 1)
     && new Set(draft.groups.flat()).size === count;

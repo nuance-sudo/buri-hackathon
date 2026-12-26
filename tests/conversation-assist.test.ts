@@ -2,7 +2,7 @@
 import { dateRange } from "../apps/web/src/conversation/assist-calendar.js";
 import { expect, it, vi } from "vitest";
 import { suggest } from "../src/conversation/assist.js";
-import { continuePhrase, interpretDraft } from "../apps/web/src/conversation/assist-draft.js";
+import { continuePhrase, interpretDraft, needsLayout } from "../apps/web/src/conversation/assist-draft.js";
 import { initialSelection } from "../apps/web/src/conversation/selection-state.js";
 import type { DemoData } from "../apps/web/src/conversation/snapshot.js";
 // @ts-expect-error Synthetic fixture.
@@ -158,4 +158,26 @@ it("validates every day of a manually selected period including the last day", (
   expect(dateRange("2024-02-28","2024-03-01",leap).days).toEqual([...leap.observed]);
   leap.observed.delete("2024-02-29");
   expect(dateRange("2024-02-28","2024-03-01",leap).issue).toContain("2024-02-29");
+});
+
+it("only asks for the extra decision in the C trial and keeps invalid dates local", () => {
+  for (const [q,review] of [
+    ["6/12の退勤後、マルート前と地下道南口を比較して","time"],
+    ["この2か所の差が昨日一番小さかったのは何時？","analysis"],
+    ["フェリオで6/10から6/12に最も混んだのは何日の何時？","analysis"],
+    ["昨日の夕方、前週の同じ曜日と比べて通過数が一番増えたのはどこ？","analysis"],
+    ["昨日のマルート前の売上はいくら？","unsupported"],
+  ]) {
+    const d = live(q);
+    expect(d.review,q).toBe(review);
+    expect(needsLayout("local",q,d,true)).toBe(false);
+    expect(needsLayout("B",q,d,true)).toBe(true);
+    expect(needsLayout("C",q,d,true),q).toBe(review !== "unsupported");
+  }
+  for (const q of ["前日と比較して","6/12の夕方、マルート前と地下道南口ってどっちが人多い？",
+    "6/12の退勤後の18時台、マルート前の通過数は？","退勤後のマルート前と","6/31の退勤後、マルート前を見せて"]) {
+    expect(needsLayout("C",q,live(q),true),q).toBe(false);
+  }
+  const q = "昨日の退勤後のマルート前を見たい";
+  expect(needsLayout("C",q,live(q))).toBe(false);
 });

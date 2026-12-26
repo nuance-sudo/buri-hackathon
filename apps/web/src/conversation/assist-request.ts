@@ -1,4 +1,4 @@
-import { layoutReply, layoutRequest, type LayoutRequest } from "../../../../src/conversation/assist-b.js";
+import { parseLayoutReply, layoutRequest, type LayoutRequest } from "../../../../src/conversation/assist-b.js";
 import { assistRequest, suggestion } from "../../../../src/conversation/assist.js";
 import type { PreviewAuthValue } from "../api/client.js";
 import { requireReply, teamOrigin } from "./decision.js";
@@ -22,5 +22,5 @@ export async function requestSuggestion(auth: PreviewAuthValue, text: string, si
 }
 
 export async function requestLayout(auth: PreviewAuthValue, request: LayoutRequest, signal: AbortSignal) {
-  return layoutReply.parse(await post(auth,layoutRequest.parse(request),signal));
+  return parseLayoutReply(request,await post(auth,layoutRequest.parse(request),signal));
 }

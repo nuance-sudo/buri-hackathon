@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { DynamoDBClient, TransactWriteItemsCommand, UpdateItemCommand } from "@aws-sdk/client-dynamodb";
 import { EVENT_START_MS, EVENT_END_MS } from "../src/api/event-access.js";
 import * as router from "../src/conversation/router.js";
+import { parseLayoutReply } from "../src/conversation/assist-b.js";
 import { turn } from "../src/conversation/contract.js";
 import { handler, reserve } from "../src/conversation/lambda.js";
 import { createModels, createDirectDecider } from "../src/conversation/models.js";
@@ -441,21 +442,25 @@ it("limits assisted suggestions to explicit member submissions and reserves once
   expect(createModels).not.toHaveBeenCalled();
 });
 
-it("restricts B to daily members and bills all eight layout fields as one submission", async () => {
-  const payload = { assistB:true, phase:"submit", text:"帰りがけの駅北", current:"none", multiple:false };
+it.each([8, 9])("restricts %i layout questions to daily members and bills one submission", async count => {
+  const payload = { assistB:true, phase:"submit", text:"帰りがけの駅北", current:"none", multiple:false,
+    ...(count===9 && {answerability:true}) };
   const request = { ...member, body:JSON.stringify(payload) };
   const reply = { card:"single",readiness:"select",showLocation:"ask",showCalendar:"hide",
-    showTime:"ask",showAge:"hide",showGender:"hide",multiDay:"no" };
+    showTime:"ask",showAge:"hide",showGender:"hide",multiDay:"no",
+    ...(count===9 && {answerability:"clarify"}) };
   const clock = vi.spyOn(Date,"now").mockReturnValue(EVENT_START_MS-10000);
   enablePublic();
   vi.mocked(createDirectDecider).mockImplementation((_config,_arn,_signal,reserve) => async (input,questions) => {
     expect(input).toEqual({text:payload.text,current:"none",multiple:false});
     expect(questions.map(q=>q.name)).toEqual(Object.keys(reply));
+    if (count === 9) expect(questions[8].choices.map(c => c.value))
+      .toEqual(["direct", "clarify", "reasoning", "unsupported"]);
     await reserve();
     return Object.fromEntries(Object.entries(reply).map(([key,choice])=>[key,{choice,confidence:1}]));
   });
   expect((await handler({...request,requestContext:{}})).statusCode).toBe(401);
-  for (const patch of [{history:[]},{phase:"preview"},{current:"custom"},{questions:[]}])
+  for (const patch of [{history:[]},{phase:"preview"},{current:"custom"},{questions:[]},{answerability:false},{answerability:"direct"}])
     expect((await handler({...request,body:JSON.stringify({...payload,...patch})})).statusCode).toBe(400);
   clock.mockReturnValue(EVENT_START_MS);
   expect((await handler({...guest,body:request.body})).statusCode).toBe(403);
@@ -463,5 +468,22 @@ it("restricts B to daily members and bills all eight layout fields as one submis
   clock.mockReturnValue(EVENT_START_MS-10000);
   expect(await handler(request)).toMatchObject({statusCode:200,body:JSON.stringify(reply)});
   expect(DynamoDBClient.prototype.send).toHaveBeenCalledOnce();
+  expect(createDirectDecider).toHaveBeenCalledOnce();
   expect(createModels).not.toHaveBeenCalled();
+});
+
+it("requires the exact layout reply requested by the client", () => {
+  const legacy = {assistB:true,phase:"submit",text:"駅北の通行量",current:"none",multiple:false} as const;
+  const nine = {...legacy,answerability:true} as const;
+  const reply = {card:"single",readiness:"select",showLocation:"ask",showCalendar:"hide",
+    showTime:"hide",showAge:"hide",showGender:"hide",multiDay:"no"};
+  expect(parseLayoutReply(legacy,reply)).toEqual(reply);
+  expect(() => parseLayoutReply(nine,reply)).toThrow();
+  for (const value of ["direct","clarify","reasoning","unsupported"]) {
+    const extended = {...reply,answerability:value};
+    expect(parseLayoutReply(nine,extended)).toEqual(extended);
+    expect(() => parseLayoutReply(legacy,extended)).toThrow();
+  }
+  for (const value of [null,undefined,"unknown",true])
+    expect(() => parseLayoutReply(nine,{...reply,answerability:value})).toThrow();
 });

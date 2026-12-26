@@ -13,9 +13,17 @@ data.sites.forEach((site,i) => site.displayName = cameraNames[i]);
 data.calendar.observed = new Set(dates);
 data.calendar.predicted = new Set([day(14)]);
 for (const date of dates) data.days.set(date,data.days.get(day(13)));
-const home = revision => initialSelection(data.sites,day(13),data.version,revision);
-function initial(base) {
-  if (base === "N") return home(0);
+// Isolate the December experiment from the existing June test calendar.
+const december = fixture();
+december.sites = data.sites;
+const measured = Array.from({length:25}, (_,i)=>"2026-12-"+String(i+1).padStart(2,"0"));
+december.calendar = {today:"2026-12-26",latest:measured.at(-1),observed:new Set(measured),predicted:new Set()};
+december.days = december.measured = new Map(measured.map(date=>[date, data.days.get(day(13))]));
+december.predictions = new Map();
+function initial(base,home) {
+  if (base === "N" || base === "home") return home(0);
+  if (base === "pair") return {...home(0),view:"compare",metric:"sum",hour:5,
+    places:[data.sites[8],data.sites[7]]};
   const pair = base === "P";
   return {...home(0),view:pair?"compare":"chart",hour:13,age:pair?2:null,
     places:pair?[data.sites[8],data.sites[7]]:[data.sites[8]],
@@ -32,6 +40,8 @@ function project(p) {
 const root = createRoot(document.body.appendChild(document.createElement("div")));
 let serial = 0;
 window.start = (base,answers,delay,fault,mode) => {
+  const scenario = base === "home" || base === "pair" ? december : data;
+  const home = revision => initialSelection(scenario.sites,scenario.calendar.latest,scenario.version,revision);
   const actions = {current:null};
   const at = performance.now();
   const trace = window.trace = {calls:[],maps:[],events:[],ui:[],aborts:[],drift:false};
@@ -56,13 +66,13 @@ window.start = (base,answers,delay,fault,mode) => {
     return answer.reply;
   }
   function App() {
-    const [plan,set] = useState(()=>initial(base));
+    const [plan,set] = useState(()=>initial(base,home));
     const [open,show] = useState(true);
     function apply(p,_,done) {
       trace.maps.push(project(p)); mark("map",trace.maps.length);
       set({...p,revision:plan.revision+1}); done?.();
     }
-    return open ? <AssistPanel {...{plan,data,actions,layout,apply}} busy={false}
+    return open ? <AssistPanel {...{plan,data:scenario,actions,layout,apply}} busy={false}
       cancel={()=>{}} close={()=>show(false)} clear={()=>apply(home(plan.revision+1))}/> : null;
   }
   flushSync(()=>root.render(<App key={++serial}/>));
@@ -85,6 +95,7 @@ window.start = (base,answers,delay,fault,mode) => {
       if (el(".as-time-picker")) ui.add("時間");
       if (el(".as-daily")) ui.add("日別");
       if (el(".as-warn")) ui.add("注意");
+      if (scenario === december && el(".as-warn")) trace.warning = el(".as-warn").textContent;
       if (panel.textContent.includes("どちらを変更")) ui.add("変更先");
       if (panel.textContent.includes("年代か性別を1つ")) ui.add("属性確認");
       if (panel.textContent.includes("表示したい内容") ||
