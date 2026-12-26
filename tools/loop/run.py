@@ -183,9 +183,10 @@ def verify(probe):
                     if codes["build"] == codes["web-build"] == codes["fixture-build"] == 0:
                         with analytics_server(artifact, fixture, env, codes) as origin:
                             env["LOOP_ANALYTICS_URL"] = origin
-                            codes["playwright"] = run_step(
-                                "playwright", [str(HERE / "node_modules/.bin/playwright"), "test"], artifact, env,
-                            )
+                            command = [str(HERE / "node_modules/.bin/playwright"), "test"]
+                            if not probe and env.get("LOOP_E2E_GREP"):
+                                command.extend(["--grep", env["LOOP_E2E_GREP"]])
+                            codes["playwright"] = run_step("playwright", command, artifact, env)
                     else:
                         codes.update({"api-server": None, "playwright": None})
                 finally:

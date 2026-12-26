@@ -27,6 +27,8 @@ Git に含めないユーザー向け成果物（調査メモ、HTML レポー�
 
 ## 検証コマンド
 
+PR の検証範囲は [CI の選び方](docs/loop-harness.md#pr-の検証範囲) を参照する。入力の言い換えは評価データ、計算や状態遷移は単体テストに追加する。Playwright は画面・通信・複数操作の連携に使い、主要な利用経路や誤更新防止に必要なものに `@smoke` を付ける。既存の検証と重複しないか確認する。
+
 意図判定・条件抽出の方式比較は [Stickler による v3 評価](docs/stickler.md) を標準とする。`npm run conversation:eval -- --extraction` で自動採点する。新しい分類器は共通 JSONL で `conversation:stickler -- --intent` に渡す。調整50問で閾値を固定し、最終100問で再調整しない。模擬・実測、一次判定・タスク成功を分けて報告する。
 
 会話地図の一般操作は [`generated`](docs/conversation-eval.md#会話地図で目的を達成できるか) を使う。まず `npm run conversation:scenarios -- --family generated --trials 1` で固定発話と画面操作を確認する。試食・下見の `regression` は旧ケースの再現用。意図判定・条件抽出用の `kanburi-ja-2` / `kanburi-ja-3` とは別に扱う。

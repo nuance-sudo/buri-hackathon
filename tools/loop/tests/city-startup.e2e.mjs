@@ -7,7 +7,7 @@ const city = /\/assets\/toyama-city-[\da-f]+\.json$/;
 const startup = /\/(?:locations|map-bootstrap)(?:\?|$)/;
 test.use({ serviceWorkers: "block" });
 
-test("only the 3D view fetches the city, once and in parallel with the first API call", async ({ page }) => {
+test("only the 3D view fetches the city, once and in parallel with the first API call", { tag: "@smoke" }, async ({ page }) => {
   let requests = 0;
   page.on("request", request => { if (city.test(request.url())) requests++; });
   const map = page.locator(".map-frame");

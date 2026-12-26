@@ -58,7 +58,7 @@ test("camera hours run from 05:00 through the 23:00 slot", { tag: "@fullDay" }, 
   await page.screenshot({ path: info.outputPath("camera-hours.png") });
 });
 
-test("a draft leaves the map fixed, then time comparison and analysis use the same observations", async ({ page }) => {
+test("a draft leaves the map fixed, then time comparison and analysis use the same observations", { tag: "@smoke" }, async ({ page }) => {
   await openChat(page);
   const field = page.getByRole("textbox", { name: "メッセージ" });
   const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
@@ -167,7 +167,7 @@ async function delayAnswer(page, text) {
   return { release, waiting, completed };
 }
 
-test("a newer submitted question supersedes a delayed answer", async ({ page }) => {
+test("a newer submitted question supersedes a delayed answer", { tag: "@smoke" }, async ({ page }) => {
   await openChat(page);
   const field = page.getByRole("textbox", { name: "メッセージ" });
   const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
@@ -227,7 +227,7 @@ test("initially the map is wide and the input and normal-map controls are absent
   await expect(date).toHaveValue("2026-06-13");
 });
 
-test("clearing a conversation keeps the panel open and restores the initial map and next request", async ({ page }, testInfo) => {
+test("clearing a conversation keeps the panel open and restores the initial map and next request", { tag: "@smoke" }, async ({ page }, testInfo) => {
   await openChat(page);
   const field = page.getByRole("textbox", { name: "メッセージ" });
   const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
@@ -281,7 +281,7 @@ test("clearing on a phone restores the latest observation from a forecast", asyn
   await expect(marker).toHaveAccessibleName(/120$/);
 });
 
-test("clearing during a delayed answer ignores the stale response", async ({ page }) => {
+test("clearing during a delayed answer ignores the stale response", { tag: "@smoke" }, async ({ page }) => {
   await openChat(page);
   const field = page.getByRole("textbox", { name: "メッセージ" });
   const clock = page.getByRole("slider", { name: "地図の時刻", exact: true });
@@ -301,7 +301,7 @@ test("clearing during a delayed answer ignores the stale response", async ({ pag
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("conversation service failures preserve committed conditions and manual controls work", async ({ page }) => {
+test("conversation service failures preserve committed conditions and manual controls work", { tag: "@smoke" }, async ({ page }) => {
   await openChat(page);
   await send(page, "13時のグラフを見せて");
   const field = page.getByRole("textbox", { name: "メッセージ" });
@@ -364,13 +364,13 @@ test("a vague time or ambiguous referent asks only for the missing condition", a
   await expect(await send(page, "そっち")).toContainText("マルート前の延べ通過数は12件");
 });
 
-test("observed zeros count, while a missing hour invalidates the whole interval", async ({ page }) => {
+test("observed zeros count, while a missing hour invalidates the whole interval", { tag: "@smoke" }, async ({ page }) => {
   await openChat(page);
   await expect(await send(page, "中央通りの40代を12〜14時台の合計で")).toContainText("延べ通過数は0件");
   await expect(await send(page, "12〜15時台の合計で")).toContainText("未計測の値はゼロに含めていません");
 });
 
-test("an older observation and an issued forecast stay distinct on the map and in follow-ups", async ({ page }) => {
+test("an older observation and an issued forecast stay distinct on the map and in follow-ups", { tag: "@smoke" }, async ({ page }) => {
   await openChat(page);
   const date = page.getByLabel("表示日", { exact: true });
   async function selectDate(text) {
@@ -487,7 +487,7 @@ test.describe("same-weekday baseline", { tag: "@usual" }, () => {
   });
 });
 
-test("the city profile follows the selected location and radius without losing the chat", async ({ page }, info) => {
+test("the city profile follows the selected location and radius without losing the chat", { tag: "@smoke" }, async ({ page }, info) => {
   await openChat(page);
   await send(page, "中央通りの13時を前週と比較");
   await page.getByRole("button", { name: "都市プロファイル" }).click();
@@ -580,7 +580,7 @@ test("phone profile distinguishes unsupported attributes from missing counts", a
   await expect(profile.getByRole("table")).toHaveCount(0);
 });
 
-test("area comparison totals camera passages and keeps the scope for follow-ups", async ({ page }, info) => {
+test("area comparison totals camera passages and keeps the scope for follow-ups", { tag: "@smoke" }, async ({ page }, info) => {
   await openChat(page);
   const text = "駅前エリアと総曲輪エリアの13時の合計を比較";
   const field = page.getByRole("textbox", { name: "メッセージ" });
@@ -651,7 +651,7 @@ test("station south weekday averages skip the Saturday on the map", { tag: "@ful
   await page.screenshot({ path: info.outputPath("station-weekdays.png") });
 });
 
-test("only an analysis submission runs Strands and an invalid plan leaves the map usable", async ({ page }, info) => {
+test("only an analysis submission runs Strands and an invalid plan leaves the map usable", { tag: "@smoke" }, async ({ page }, info) => {
   test.skip(process.env.VITE_STRANDS_ANALYSIS !== "fixed", "Synthetic Harness build only");
   await openChat(page);
   await send(page, "中央通りの13時台");
@@ -781,7 +781,7 @@ test("keep both dates and the underground camera through comparison and explanat
   await expect(page.getByLabel("表示日", { exact: true })).toHaveValue("2026-06-12");
 });
 
-test("continue an implicit place comparison across date and age changes", { tag: "@fullDay" }, async ({ page }) => {
+test("continue an implicit place comparison across date and age changes", { tag: ["@fullDay", "@smoke"] }, async ({ page }) => {
   await openChat(page);
   await sendComparison(page, "マルート前");
   await sendComparison(page, "富山駅北口");

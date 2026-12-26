@@ -30,7 +30,7 @@ function nextTurn(page) {
     req.postDataJSON().phase === "submit", { timeout: 8000 }).then(req => req.postDataJSON());
 }
 
-test("S21/S22 – one location change preserves the chosen time and age until reset", async ({ page }, info) => {
+test("S21/S22 – one location change preserves the chosen time and age until reset", { tag: "@smoke" }, async ({ page }, info) => {
   await ask(page, "マルート前の17時の30代は？");
   await expect(clock(page)).toHaveValue("17");
   await page.keyboard.press("Escape");
@@ -105,7 +105,7 @@ test("S03 – a manual change discards an unfinished change of place and date", 
   expect((await request).base).toMatchObject({ places: ["09"], date: "2026-06-13", age: 3, hour: 14 });
 });
 
-test("K01 – changing just the view with text uses the current series locally", async ({ page }) => {
+test("K01 – changing just the view with text uses the current series locally", { tag: "@smoke" }, async ({ page }) => {
   await ask(page, "マルート前の14時台の30代をグラフで見せて");
   const active = answer(page);
   const calls = [];
@@ -124,7 +124,7 @@ test("K01 – changing just the view with text uses the current series locally",
   expect(calls).toEqual([]);
 });
 
-test("removing just the time or age restriction does not reset the other filters", async ({ page }) => {
+test("removing just the time or age restriction does not reset the other filters", { tag: "@smoke" }, async ({ page }) => {
   await ask(page, "6月6日の総曲輪フェリオの30代を12〜14時台の合計で");
   await expect(pin(page, "17")).toHaveAccessibleName(/30代 18$/);
   await ask(page, "時間の絞り込みを解除して");

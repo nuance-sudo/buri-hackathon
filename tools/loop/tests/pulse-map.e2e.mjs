@@ -35,7 +35,7 @@ async function open(page, target = upstream.href) {
   await expect(page.getByRole("button", { name: "Synthetic CAM 01 15", exact: true })).toBeVisible();
 }
 
-test("draws MapLibre offline and updates time, missing states, profiles and both display modes", async ({ page }, info) => {
+test("draws MapLibre offline and updates time, missing states, profiles and both display modes", { tag: "@smoke" }, async ({ page }, info) => {
   const traffic = await track(page, upstream.origin);
   await open(page);
   const frame = page.getByRole("region", { name: "観測地点の地図" });

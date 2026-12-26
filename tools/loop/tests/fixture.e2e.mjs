@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("renders fixed synthetic samples from the local HTTP fixture", async ({ page, baseURL }, testInfo) => {
+test("renders fixed synthetic samples from the local HTTP fixture", { tag: "@smoke" }, async ({ page, baseURL }, testInfo) => {
   const externalRequests = [];
   await page.route("**/*", (route) => {
     if (new URL(route.request().url()).origin === baseURL) return route.continue();
