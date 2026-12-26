@@ -158,7 +158,6 @@ try {
     assert.deepEqual(await page.evaluate(()=>window.layouts),[{
       assistB:true,phase:"submit",text:"マルート前で波が大きいのは",current:"none",multiple:false,
     }]);
-    assert(!JSON.stringify(await page.evaluate(()=>window.logs)).includes("波が大きい"));
     await button("AI選択 B をオフ").click();
     await button("AI選択 C をオン").click();
     await field.fill("30代");
@@ -172,12 +171,14 @@ try {
     const layouts = records.filter(row => row.operation === "assist.layout");
     assert.equal(layouts.length, 2);
     assert.equal(layouts[0].provider, "Decisions");
+    assert.equal(layouts[0].question, "マルート前で波が大きいのは");
     assert(layouts[0].routes.includes("generation:none"));
     assert.equal(layouts[1].provider, "Decisions+Responses");
+    assert.equal(layouts[1].question, "帰宅する時間に通る人、駅の北側で");
     assert.equal(layouts[1].answer, "何時ごろですか？");
     for (const item of ["answerability:clarify", "generation:plan", "operation:clarify", "view:table"])
       assert(layouts[1].routes.includes(item));
-    assert.doesNotMatch(JSON.stringify(records), /帰宅する時間|波が大きい/);
+    assert.doesNotMatch(JSON.stringify(records), /30代/);
     await button("直前に印").click();
     assert.deepEqual((await steps(records.length + 1)).at(-1), { kind:"mark", target:records.length });
     await button("AI選択 C をオフ").click();

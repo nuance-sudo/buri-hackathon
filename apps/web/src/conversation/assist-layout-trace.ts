@@ -1,5 +1,5 @@
 import type { Layout, LayoutRequest } from "../../../../src/conversation/assist-b.js";
-import type { TestStep } from "../../../../src/conversation/test-log.js";
+import { redact, type TestStep } from "../../../../src/conversation/test-log.js";
 import type { ChooseLayout } from "./use-assist-layout.js";
 
 type Step = Omit<TestStep, "before" | "after">;
@@ -61,6 +61,7 @@ export async function traceLayout(
     try {
       record({
         ...step,
+        ...(step.kind === "submit" ? { question: redact(request.text) } : {}),
         operation: "assist.layout",
         elapsedMs: Math.round(performance.now() - start),
         routes: ["current:" + request.current, "multiple:" + request.multiple, ...(step.routes ?? [])],

@@ -30,7 +30,7 @@ it("records the validated clarification and analysis plan through the existing l
   const step = record.mock.calls[0][0];
   expect(step).toEqual({
     kind: "submit", operation: "assist.layout", elapsedMs: 39,
-    provider: "Decisions+Responses", answer: plan.text,
+    provider: "Decisions+Responses", question: request.text, answer: plan.text,
     routes: [
       "current:compare", "multiple:false", "card:compare", "readiness:select",
       "showLocation:hide", "showCalendar:show", "showTime:ask", "showAge:hide",
@@ -49,9 +49,19 @@ it("records the eight decisions for B without a fabricated ninth answer", async 
   await traceLayout({ ...request, answerability: undefined, responses: undefined },
     signal, async () => layout, record);
   expect(record.mock.calls[0][0]).toMatchObject({
-    kind: "submit", provider: "Decisions", routes: expect.arrayContaining(["generation:none"]),
+    kind: "submit", provider: "Decisions", question: request.text,
+    routes: expect.arrayContaining(["generation:none"]),
   });
-  expect(JSON.stringify(record.mock.calls)).not.toMatch(/answerability|入力途中|undefined/);
+  expect(JSON.stringify(record.mock.calls)).not.toMatch(/answerability|undefined/);
+});
+
+it("redacts email addresses before handing the question to the recorder", async () => {
+  const record = vi.fn();
+  const input = { ...request, text: "test@example.com の近くは何時が混む？" };
+  const send = vi.fn(async () => layout);
+  await traceLayout(input, signal, send, record);
+  expect(send).toHaveBeenCalledWith(input, signal);
+  expect(record.mock.calls[0][0].question).toBe("[非表示] の近くは何時が混む?");
 });
 
 it.each(["limit", "unavailable"] as const)("keeps the decisions when generation returns %s", async error => {
@@ -61,6 +71,7 @@ it.each(["limit", "unavailable"] as const)("keeps the decisions when generation 
   expect(record.mock.calls[0][0]).toMatchObject({
     kind: "error", issue: error, routes: expect.arrayContaining(["answerability:reasoning", "generation:" + error]),
   });
+  expect(record.mock.calls[0][0]).not.toHaveProperty("question");
 });
 
 it("distinguishes cancellation from a failed request without copying exception details", async () => {
@@ -72,7 +83,19 @@ it("distinguishes cancellation from a failed request without copying exception d
   controller.abort();
   await expect(traceLayout(request, controller.signal, fail, record)).rejects.toBe(error);
   expect(record.mock.calls.map(([step]) => step.kind)).toEqual(["error", "cancel"]);
+  for (const [step] of record.mock.calls) expect(step).not.toHaveProperty("question");
   expect(JSON.stringify(record.mock.calls)).not.toMatch(/private|入力途中/);
+});
+
+it("discards the question when a reply arrives after cancellation", async () => {
+  const record = vi.fn();
+  const controller = new AbortController();
+  await traceLayout(request, controller.signal, async () => {
+    controller.abort();
+    return layout;
+  }, record);
+  expect(record.mock.calls[0][0].kind).toBe("cancel");
+  expect(record.mock.calls[0][0]).not.toHaveProperty("question");
 });
 
 it("preserves the original reply and failure when recording throws", async () => {
@@ -90,5 +113,5 @@ it("masks quoted draft fragments in the log only, including spaced names", async
     signal, async () => reply, record);
   expect(result).toBe(reply);
   expect(record.mock.calls[0][0].answer).toMatch(/^\[非表示\]はどこですか/);
-  expect(JSON.stringify(record.mock.calls)).not.toMatch(/山田|太郎|何時/);
+  expect(record.mock.calls[0][0].answer).not.toMatch(/山田|太郎|何時/);
 });
