@@ -5,7 +5,7 @@ import type { SharedSelection } from "./selection-state.js";
 import type { Aggregate, DemoData } from "./snapshot.js";
 
 export interface PanelActions {
-  pick(id: string): void;
+  pick(id: string, opensPanel?: boolean): void;
   seek(hour: number): void;
   day(date: string, forecast?: boolean): void;
   escape(): boolean;

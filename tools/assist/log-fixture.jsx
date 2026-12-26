@@ -1,0 +1,60 @@
+// Exercise the public panel with synthetic selections and an in-memory API.
+import { createRoot } from "react-dom/client";
+import { useRef, useState } from "react";
+import { fixture } from "../conversation-eval/replay.mjs";
+import { PreviewAuthProvider } from "../../apps/web/src/api/client.js";
+import { initialSelection } from "../../apps/web/src/conversation/selection-state.js";
+import { ConversationPanel } from "../../apps/web/src/conversation/ConversationPanel.js";
+
+const data = fixture();
+const guest = location.search.includes("guest");
+const auth = { token: guest ? "" : "fixture-token", guest, eventOpen: guest };
+const session = { id: "abcd1234ef56", startedAt: Date.now() };
+window.logs = [];
+window.fetch = async (url, options) => {
+  const body = JSON.parse(options.body);
+  if (url.endsWith("/test-log")) {
+    window.logs.push(body);
+    return Response.json(session);
+  }
+  if (!url.endsWith("/conversation") || !body.assist)
+    throw Error("unexpected request");
+  if (body.text === "失敗") return new Response(null, { status: 500 });
+  if (body.text === "取消")
+    await new Promise((resolve) =>
+      options.signal.addEventListener("abort", resolve),
+    );
+  return Response.json({ card: "single", first: "04", second: "none" });
+};
+function App() {
+  const [plan, move] = useState(() =>
+    initialSelection(data.sites, data.calendar.latest, data.version),
+  );
+  const bridge = useRef(null);
+  const [open, setOpen] = useState(!location.search.includes("pin"));
+  return (
+    <PreviewAuthProvider value={auth}>
+      {!open && (
+        <button
+          onClick={() => {
+            setOpen(true);
+            bridge.current.pick("09", true);
+          }}
+        >
+          ピンを選択
+        </button>
+      )}
+      <ConversationPanel
+        data={data}
+        committed={plan}
+        move={move}
+        open={open}
+        bridge={bridge}
+        camera={() => undefined}
+        onOpen={() => {}}
+        onClose={() => {}}
+      />
+    </PreviewAuthProvider>
+  );
+}
+createRoot(document.body).render(<App />);

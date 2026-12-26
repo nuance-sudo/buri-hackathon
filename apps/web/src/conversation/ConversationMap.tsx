@@ -139,7 +139,7 @@ function Demo({ data, actions, initial, cityPreload }: {
             activeEvents={activeEvents}
             selectSite={(id) => {
               if (!profile) showPanel("chat");
-              bridge.current?.pick(id);
+              bridge.current?.pick(id, !profile);
             }}
             readingKind={plan.forecast && !aggregate ? "予測" : undefined}
             synthetic={data.synthetic}
