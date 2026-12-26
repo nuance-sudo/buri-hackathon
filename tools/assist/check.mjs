@@ -94,8 +94,10 @@ try {
         const pin = await page.locator('[data-location="'+id+'"]').boundingBox();
         assert(pin && pin.y > 0 && pin.y + pin.height < panel.y, "both pins visible above the result");
       }
-      await button("前日との差も見る").click();
+      await button("前日と比較").click();
+      await wait(/-17件/);
       await wait(/17件縮ま/);
+      assert.equal(await page.locator(".as-deltas b").count(),2);
       assert.deepEqual(await map(),result);
       await button("‹ 前日").click();
       await wait(/157件多い/);

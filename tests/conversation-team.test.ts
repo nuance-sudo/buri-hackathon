@@ -440,3 +440,28 @@ it("limits assisted suggestions to explicit member submissions and reserves once
   expect(DynamoDBClient.prototype.send).toHaveBeenCalledOnce();
   expect(createModels).not.toHaveBeenCalled();
 });
+
+it("restricts B to daily members and bills all eight layout fields as one submission", async () => {
+  const payload = { assistB:true, phase:"submit", text:"帰りがけの駅北", current:"none", multiple:false };
+  const request = { ...member, body:JSON.stringify(payload) };
+  const reply = { card:"single",readiness:"select",showLocation:"ask",showCalendar:"hide",
+    showTime:"ask",showAge:"hide",showGender:"hide",multiDay:"no" };
+  const clock = vi.spyOn(Date,"now").mockReturnValue(EVENT_START_MS-10000);
+  enablePublic();
+  vi.mocked(createDirectDecider).mockImplementation((_config,_arn,_signal,reserve) => async (input,questions) => {
+    expect(input).toEqual({text:payload.text,current:"none",multiple:false});
+    expect(questions.map(q=>q.name)).toEqual(Object.keys(reply));
+    await reserve();
+    return Object.fromEntries(Object.entries(reply).map(([key,choice])=>[key,{choice,confidence:1}]));
+  });
+  expect((await handler({...request,requestContext:{}})).statusCode).toBe(401);
+  for (const patch of [{history:[]},{phase:"preview"},{current:"custom"},{questions:[]}])
+    expect((await handler({...request,body:JSON.stringify({...payload,...patch})})).statusCode).toBe(400);
+  clock.mockReturnValue(EVENT_START_MS);
+  expect((await handler({...guest,body:request.body})).statusCode).toBe(403);
+  expect(DynamoDBClient.prototype.send).not.toHaveBeenCalled();
+  clock.mockReturnValue(EVENT_START_MS-10000);
+  expect(await handler(request)).toMatchObject({statusCode:200,body:JSON.stringify(reply)});
+  expect(DynamoDBClient.prototype.send).toHaveBeenCalledOnce();
+  expect(createModels).not.toHaveBeenCalled();
+});

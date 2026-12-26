@@ -108,3 +108,21 @@ it("defaults a typed date to its observation day while preserving explicit times
   expect(fromHour("30代").plan).toMatchObject({metric:"hour",hour:13,age:3});
   expect(fromHour("実測").plan).toMatchObject({metric:"hour",hour:13});
 });
+
+it("anchors previous-day comparisons at the displayed observation with the same filters",()=>{
+  const one = {...pair,view:"chart" as const, places:[pair.places[0]],metric:"hour" as const,hour:13};
+  const fromOne = (text:string) => interpretDraft(text,one,data.sites,calendar);
+  for (const q of ["前日と比較","前日と比べて","前日との差を教えて","前日比"]) {
+    const d = fromOne(q);
+    expect(d.card).toBe("single");
+    expect(d.groups).toEqual([[one.places[0]]]);
+    expect(d.plan).toMatchObject({date:"2026-06-13",assistDates:["2026-06-12","2026-06-13"],metric:"hour",hour:13,age:2});
+  }
+  expect(fromOne("前日").plan).toMatchObject({date:"2026-06-12",metric:"sum"});
+  expect(fromOne("6/11を前日と比較").plan.assistDates).toEqual(["2026-06-10","2026-06-11"]);
+  expect(fromOne("前日と比較、終日").plan.metric).toBe("sum");
+  expect(live("前日と比較").groups).toEqual(pair.places.map(site=>[site]));
+  expect(interpretDraft("マルート前を前日と比較",plan,data.sites,calendar).plan).toMatchObject({metric:"sum",from:5,to:23});
+  expect(interpretDraft("前日と比較",one,data.sites,data.calendar).issue).toContain("2026-06-12");
+  expect(interpretDraft("前日と比較",{...one,forecast:true},data.sites,calendar).issue).toContain("実測");
+});

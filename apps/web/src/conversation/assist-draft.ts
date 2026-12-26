@@ -1,3 +1,4 @@
+import type { Layout } from "../../../../src/conversation/assist-b.js";
 import type { Location } from "../../../../src/contracts/models.js";
 import { cameraNames, type Card } from "../../../../src/conversation/assist.js";
 import type { Calendar } from "../../../../src/conversation/calendar.js";
@@ -43,8 +44,8 @@ export function placeGroups(text: string, sites: Location[]) {
   return matches.sort((a,b) => a.at - b.at).map(h => h.ids.flatMap(id => sites.filter(s => s.locationId === id)));
 }
 
-export function interpretDraft(raw: string, base: SharedSelection, sites: Location[], calendar: Calendar) {
-  const q = activeTerms(raw.normalize("NFKC").trim());
+export function interpretDraft(raw: string, base: SharedSelection, sites: Location[], calendar: Calendar, layout?: Layout) {
+  const q = activeTerms(raw.normalize("NFKC").trim()).replace(/きょう/g,"今日");
   const groups = placeGroups(q, sites);
   // Keep B visible between "マルート前と" and a complete second location.
   const join = q.lastIndexOf("と");
@@ -55,21 +56,25 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
   let card: Card = groups.length > 1 || partialPair || /と比較|比べ|どっち|比較|どちら|vs/i.test(q) ? "compare"
     : /ランキング|多い場所|多いところ|多い順|上位|どこが|どこに/.test(q) ? "rank"
     : /何時|いつ|ピーク|混む|混み|多い時間/.test(q) ? "peak" : "single";
+  const named = groups.length;
+  if (layout?.card && layout.card !== "none") card = layout.card;
   const dateText = q.replace(/ハロウ[ィイ]ー?ン/g, "10月31日");
   const period = assistPeriod(dateText, { date: base.date, forecast: !!base.forecast }, calendar);
   const active = base.view !== "home" && !base.areaIds && !base.all && !base.slots;
   const days = period.explicit ? period.days : selectedDays(base);
+  const comparePrior = "comparePrior" in period;
+  if (comparePrior) card = groups.length >= 2 ? "compare" : "single";
   if (period.days && groups.length < 2 && card === "compare") card = "single";
   const first = firstObservationHour(period.date);
   const parsedTime = readTime(q, base.hour, undefined, first);
-  const time = period.hasDate && parsedTime.kind === "inherit" && card !== "peak"
+  const time = period.hasDate && (!comparePrior || !active) && parsedTime.kind === "inherit" && card !== "peak"
     ? { kind: "range" as const, from: first, to: 23 }
     : parsedTime;
   const ageIds = [...new Set([...q.matchAll(/(?<!\d)([0-7])0代|70歳以上|男性|女性/g)].map(m =>
     m[1] ? Number(m[1]) : m[0] === "男性" ? 8 : m[0] === "女性" ? 9 : 7))];
-  const resetAge = clearsAttribute(q);
+  const resetAge = clearsAttribute(q.replace(/(年代|年齢|性別)は問わず/g,"$1を問わず"));
   const age = !resetAge && ageIds.length === 1 ? ageIds[0] : null;
-  const askAge = !resetAge && (ageIds.length > 1 || (age === null && /若い|若者|若年|高齢|シニア|年代|学生|\d代/.test(q)));
+  const askAge = !resetAge && (layout?.showAge === "ask" || layout?.showGender === "ask" || ageIds.length > 1 || (age === null && /若い|若者|若年|高齢|シニア|年代|学生|\d代/.test(q)));
   const issue = limitations(q) ? "このデータで調べられるのは観測地点の延べ通過数です。"
     : groups.length > 2 ? "比較する場所を2つまでに絞ってください。"
     : "";
@@ -81,12 +86,12 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
     metric: window ? (/平均/.test(q) ? "mean" : "sum") : "hour",
     version: base.version, revision: base.revision, view: "chart", area: null, zoom: 0, all: false, places: [],
   };
-  const askTime = time.kind === "ask" || time.kind === "pair";
+  const askTime = layout?.showTime === "ask" || time.kind === "ask" || time.kind === "pair";
   const ageGiven = askAge || age !== null || resetAge;
   const timeGiven = time.kind !== "inherit";
   const specified = period.explicit || ageGiven || timeGiven;
   const filtersOnly = !groups.length && specified && card === "single";
-  const recognized = specified || groups.length > 0 || card !== "single";
+  const recognized = (!!layout && layout.card !== "none" && (card !== "single" || layout.readiness === "select")) || specified || groups.length > 0 || card !== "single";
   const scope = active && base.view !== "rank" ? base.places : [];
   let replace = false;
   if (days && days.length > 1) plan.assistDates = days;
@@ -96,8 +101,8 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
       Object.assign(plan, observationWindow(base,plan.date));
       plan.metric = base.metric === "peak" ? "hour" : base.metric;
     }
-    if (!groups.length && (recognized || /日付|期間|カレンダー|\d+月|\d+\//.test(q)) && card !== "rank") {
-      if (base.view === "rank" && card === "single") card = "rank";
+    if (!groups.length && layout?.showLocation !== "ask" && (recognized || /日付|期間|カレンダー|\d+月|\d+\//.test(q)) && card !== "rank") {
+      if (base.view === "rank" && card === "single" && !comparePrior) card = "rank";
       else {
         const keep = card === "peak" ? scope.slice(0,1) : scope;
         if (keep.length === 2) card = "compare";
@@ -113,10 +118,29 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
       }
     }
   }
-  const picker = ageGiven ? "age" as const : period.explicit || /\d+月|\d+\/|日付|期間|カレンダー/.test(q) ? "date" as const : undefined;
-  const incomplete = /(?:[と、,~〜/-]|から|\d+月|\d+月\d+|[a-zA-Z])$/.test(q);
-  return { plan, card, groups, askTime, askAge, issue:issue || period.issue || "", nonDateIssue:issue,
+  // UI requests can open missing fields but never manufacture a valid selection.
+  if (layout?.showLocation === "ask" && !named && !groups.length && active && card === "compare" && scope.length === 1)
+    groups.push([scope[0]]);
+  const picker = layout && (layout.showAge !== "hide" || layout.showGender !== "hide") ? "age" as const
+    : layout && (layout.showCalendar !== "hide" || layout.multiDay === "yes") ? "date" as const
+    : ageGiven ? "age" as const : period.explicit || /\d+月|\d+\/|日付|期間|カレンダー/.test(q) ? "date" as const : undefined;
+  const incomplete = !/(?:にする|に変える|で見る)と$/.test(q) && /(?:[と、,~〜/-]|から|\d+月|\d+月\d+|[a-zA-Z])$/.test(q);
+  return { plan, card, groups, named, comparePrior, ageGiven, timeGiven, hasDate:period.hasDate, askTime, askAge, issue:issue || period.issue || "", nonDateIssue:issue,
     recognized, filtersOnly, replace, picker, incomplete };
+}
+
+// C only pays for a layout when the input cannot be settled locally.
+// A request to compare with the prior day is a map command in every mode.
+export type LayoutMode = "local" | "B" | "C";
+export function needsLayout(mode: LayoutMode, text: string, draft: ReturnType<typeof interpretDraft>) {
+  if (mode === "local" || !text.trim() || draft.comparePrior) return false;
+  if (mode === "B") return true;
+  if (draft.issue || draft.incomplete) return false;
+  const count = draft.card === "rank" ? 0 : draft.card === "compare" ? 2 : 1;
+  const exact = draft.groups.length === count && draft.groups.every(g => g.length === 1)
+    && new Set(draft.groups.flat()).size === count;
+  return !draft.recognized || draft.replace || draft.askAge || draft.askTime ||
+    (!exact && !draft.filtersOnly);
 }
 
 // After a pause a connector continues the previous phrase. A new value replaces the input.

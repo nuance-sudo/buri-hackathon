@@ -76,7 +76,7 @@ function usageCounters(usage) {
   if (Object.keys(counters).length) return counters;
 }
 
-async function connect(manifest) {
+export async function connect(manifest) {
   const {
     CONVERSATION_PROFILE: profile,
     OPENAI_SECRET_ARN: arn,

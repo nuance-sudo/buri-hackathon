@@ -1,6 +1,6 @@
 import { validateDays } from "./assist-calendar.js";
 import { AssistPanel } from "./AssistPanel.js";
-import { requestSuggestion } from "./assist-request.js";
+import { requestSuggestion, requestLayout } from "./assist-request.js";
 import { assistRequest } from "../../../../src/conversation/assist.js";
 import { B3Choices } from "./B3Choices.js";
 import { applyB3, b3Input, requestB3 } from "./b3-trial.js";
@@ -1439,6 +1439,8 @@ export function ConversationPanel({
     chat:publicSite ? undefined : () => {cancel(); setAssisted(false);},
     close:() => {cancel(); onClose?.();},
     analyze:assistAnalysis, recording:h(TestLogControls, { ...testLog.controls, assist: true }),
+    layout:open && dailyLimit && !auth.guest && auth.token && selectiveDecisionsEnabled() ?
+      (body,signal) => requestLayout(auth,body,signal) : undefined,
     suggest:dailyLimit && !auth.guest && auth.token && selectiveDecisionsEnabled() ?
       assistSuggestion : undefined,
   });

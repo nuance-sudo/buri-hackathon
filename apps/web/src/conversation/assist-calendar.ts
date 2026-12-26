@@ -20,6 +20,15 @@ export function validateDays(dates: string[], calendar: Calendar) {
 // Keep the dialogue resolver's week comparison semantics out of the live filter.
 export function assistPeriod(text: string, base: Period, calendar: Calendar) {
   const tokens = [...text.matchAll(TOKEN)];
+  // The comparison is anchored to the displayed day, not the system clock.
+  if (/前日(?:比|と(?:の)?(?:比較|比べ|くらべ|差|違い|どう)|より|からの増減)|前日[をも]?(?:比較|比べ|くらべ)|(?:比較|比べ).*前日/.test(text)) {
+    const anchor = resolveDate(text.replace(/前日/g,""), base, calendar);
+    const days = [shiftDate(anchor.date,-1),anchor.date];
+    const issue = anchor.issue || (anchor.forecast ? "前日との比較は実測のみです。"
+      : tokens.length > 1 || /翌日/.test(text) ? "前日と比べる日を1日選んでください。"
+      : validateDays(days,calendar));
+    return {...anchor, explicit:true, hasDate:true, comparePrior:true, issue, days:issue ? undefined : days};
+  }
   const relative = text.match(/前日|翌日/);
   const query = !tokens.length && relative ? text.replace(relative[0],shiftDate(base.date,relative[0] === "前日" ? -1 : 1)) : text;
   const single = resolveDate(query,base,calendar);

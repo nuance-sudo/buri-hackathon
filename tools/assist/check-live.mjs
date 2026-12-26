@@ -27,6 +27,22 @@ try {
     try {
       await button("入力サポート").click();
       await step("マルート前");
+      await step("6/12の13時");
+      assert.equal(await page.locator(".as-month").count(),0);
+      await button("結果の日付").click();
+      await button("2026-06-13").click();
+      await page.waitForFunction(()=>document.querySelector('[aria-label="表示日"]').value==="2026-06-13");
+      assert.equal(await page.locator(".as-month").count(),0);
+      await step("前日と比較");
+      assert.equal(await page.locator(".as-month").count(),0);
+      assert.equal(await page.locator(".as-daily button").count(),2);
+      assert.deepEqual((await map()).pins.map(([id])=>id),["09"]);
+      assert.equal((await map()).hour,"13");
+      assert.equal((await map()).date,"2026-06-13");
+      assert.match(await page.locator(".as-deltas").innerText(),/\+1件/);
+      await shot("prior");
+      await button("この日だけ表示").click();
+      await page.locator(".as-daily").waitFor({state:"hidden"});
       await step("地下道");
       const pair = (await map()).pins.map(([id])=>id).sort();
       assert.deepEqual(pair,["08","09"]);
@@ -47,11 +63,14 @@ try {
       await step("6/10〜6/13");
       const rows = page.locator(".as-daily button");
       assert.equal(await rows.count(),4);
+      assert.equal(await page.locator(".as-month").count(),0);
+      await button("結果の日付").click();
       assert.equal(await page.locator(".as-month [aria-pressed=true]").count(),4);
       await shot("calendar");
       await button("2026-06-11").click();
       await page.waitForFunction(()=>document.querySelectorAll(".as-daily button").length===3);
-      await button("選択欄を閉じる").click();
+      await button("完了").click();
+      assert.equal(await page.locator(".as-month").count(),0);
       await rows.last().click();
       await page.waitForFunction(()=>document.querySelector('[aria-label="表示日"]').value==="2026-06-13");
       await step("全年代");
@@ -85,6 +104,7 @@ try {
       await input.fill("〜6/12");
       await page.waitForFunction(()=>document.querySelector(".as-input input")?.placeholder==="6/10〜6/12");
       assert.equal((await map()).date,"2026-06-13");
+      assert.equal(await page.locator(".as-month").count(),0);
       await step("マルート前");
       assert.equal(await rows.count(),3);
       assert.match(await time.innerText(),/5〜23時台 合計/);

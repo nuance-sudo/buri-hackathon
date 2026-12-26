@@ -150,7 +150,25 @@ try {
     const [pin] = await steps(1);
     assert.equal(pin.kind, "manual");
     assert.deepEqual(pin.after.places, ["09"]);
+    await start("");
+    await button("AI選択 B をオン").click();
+    await field.fill("マルート前で波が大きいのは");
+    await page.locator(".as-result").getByText(/最多の時間帯/).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.layouts),[{
+      assistB:true,phase:"submit",text:"マルート前で波が大きいのは",current:"none",multiple:false,
+    }]);
+    assert(!JSON.stringify(await page.evaluate(()=>window.logs)).includes("波が大きい"));
+    await button("AI選択 B をオフ").click();
+    await button("AI選択 C をオン").click();
+    await field.fill("30代");
+    await page.waitForFunction(()=>document.querySelector('[aria-label="結果の属性"]')?.value==="3");
+    assert.equal(await page.evaluate(()=>window.layouts.length),1);
+    await field.fill("帰宅する時間に通る人、駅の北側で");
+    await page.waitForFunction(()=>window.layouts.length===2);
+    await button("AI選択 C をオフ").click();
     await start("?guest");
+    assert.equal(await button("AI選択 C をオン").count(),0);
+    assert.equal(await button("AI選択 B をオン").count(),0);
     await field.fill("マルート前");
     assert.equal(await button("AIで候補を補う").count(), 0);
     assert.equal(await button("記録を終了").count(), 0);
