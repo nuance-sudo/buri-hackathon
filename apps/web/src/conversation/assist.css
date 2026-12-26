@@ -177,3 +177,22 @@
   .as-panel .as-controls select {flex:1;min-width:60px}
   .as-panel .as-controls .as-time {flex:auto}
 }
+
+.as-panel .as-insight {margin:8px 0 2px;font-variant-numeric:tabular-nums}
+.as-insight [role=status] {border-left:3px solid var(--ac);padding:5px 11px}
+.as-insight strong {color:#113e87;font-size:15px}
+.as-insight p,.as-insight ol {margin:4px 0;padding:0}
+.as-insight small {display:block;color:var(--dim)}
+.as-insight-head,.as-insight li {display:flex;align-items:center;gap:10px;margin:6px 0}
+.as-insight-head {justify-content:space-between;margin-top:10px}
+.as-panel .as-insight button {font-size:12px;padding:4px 9px;margin-inline-start:4px}
+.as-insight li>span:first-child {width:38%;min-width:0}
+.as-insight li>b {min-width:5em;text-align:right}
+.as-insight-track {height:8px;background:#e6eefb;flex:1;border-radius:4px}
+.as-insight-track i {display:block;height:100%;background:#2968d6;border-radius:4px}
+.as-insight-track i[data-negative=true] {background:#bf5d1c}
+.as-insight table {border-collapse:collapse;width:100%;font-size:12px}
+.as-insight td,.as-insight th {padding:5px 4px;text-align:right;border-bottom:1px solid #e2e9f5}
+.as-insight th:first-child {text-align:left}
+.as-insight tbody th {font-weight:400}
+.as-insight thead {color:#415878;background:#f3f7fd}

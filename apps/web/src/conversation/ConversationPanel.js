@@ -1,5 +1,6 @@
 import { validateDays } from "./assist-calendar.js";
 import { AssistPanel } from "./AssistPanel.js";
+import { traceLayout } from "./assist-layout-trace.js";
 import { requestSuggestion, requestLayout } from "./assist-request.js";
 import { assistRequest } from "../../../../src/conversation/assist.js";
 import { B3Choices } from "./B3Choices.js";
@@ -1440,7 +1441,9 @@ export function ConversationPanel({
     close:() => {cancel(); onClose?.();},
     analyze:assistAnalysis, recording:h(TestLogControls, { ...testLog.controls, assist: true }),
     layout:open && dailyLimit && !auth.guest && auth.token && selectiveDecisionsEnabled() ?
-      (body,signal) => requestLayout(auth,body,signal) : undefined,
+      (body, signal) => traceLayout(body, signal,
+        (request, abort) => requestLayout(auth, request, abort),
+        step => testLog.record(committed, committed, step)) : undefined,
     suggest:dailyLimit && !auth.guest && auth.token && selectiveDecisionsEnabled() ?
       assistSuggestion : undefined,
   });

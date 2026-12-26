@@ -1,11 +1,11 @@
 import { build } from "esbuild";
 import { chromium } from "../../loop/node_modules/playwright/index.mjs";
 
-export async function panel(run) {
+export async function panel(run, {answerability=false}={}) {
   const bundle = await build({
     entryPoints:["tools/conversation-eval/assist-b/panel.jsx"],bundle:true,write:false,
     jsx:"automatic",nodePaths:["apps/web/node_modules"],minify:true,
-    define:{"import.meta.env":"{}"},loader:{".css":"text"},
+    define:{"import.meta.env":JSON.stringify({VITE_ASSIST_ANSWERABILITY:String(answerability)})},loader:{".css":"text"},
   });
   const browser = await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
   try {
@@ -37,6 +37,10 @@ export async function panel(run) {
         if (input.includes("変換中止")) {
           await field.fill(""); await field.dispatchEvent("compositionend"); return;
         }
+        if (input.includes("［分析を表に］")) return click('.as-insight-head button:has-text("表")');
+        if (input.includes("［分析を展開］")) return click('.as-insight button[aria-expanded]');
+        if (input.includes("［夕方を選択］")) return click('.as-presets button:has-text("夕方")');
+        if (input.includes("［Enter］")) return field.press("Enter");
         if (input.includes("［クリア］")) return button("クリア");
         if (input.includes("［全削除］")) return field.fill("");
         if (input.includes("［Esc］")) return page.evaluate(()=>window.escapeDraft());

@@ -49,7 +49,9 @@ export function assistPeriod(text: string, base: Period, calendar: Calendar) {
   const fail = (issue: string) => ({ ...base, explicit:true, hasDate, issue, days:undefined });
   if (tokens.length < 2) {
     const issue = single.issue || (single.pairedForecast || single.week ? "比較する実測日を指定してください。" : undefined);
-    return { ...single, hasDate, issue, days:undefined };
+    // A valid prior-week comparison needs another operation. Keep real date errors local.
+    const weeklyComparison = single.week && !single.issue && !single.pairedForecast && !single.forecast;
+    return { ...single, hasDate, issue, weeklyComparison, days:undefined };
   }
   if (/予測|予想|予報/.test(text)) return fail("複数日の比較は実測のみです。");
   const days: string[] = [];

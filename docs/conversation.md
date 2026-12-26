@@ -161,6 +161,12 @@ node tools/loop/conversation-smoke.mjs
 
 記録を読むときは、`operation=assist.suggest` の `question` と `elapsedMs` を確認する。時間は画面で送信を開始してから応答の検証、失敗、取り消しまでのミリ秒。`kind=submit` の `routes` にある `card`、`first`、`second` は AI の返答で、地点番号は[観測地点一覧](../src/conversation/assist.ts)の順に 01〜27、指定なしは `none`。同じ `request` が付いた `operation=assist` の `after` がその候補を表示した状態で確定した地図条件。分析ボタンの送信は `assist.best` と `assist.explain` で区別する。地図のピンでパネルを開いた操作は `kind=manual` で確認する。候補と確定値が同じでも、どのボタンを押したかまでは分からない。
 
+入力サポートの B・C で AI に送信した操作は `operation=assist.layout` で探す。記録の `before` と `after` は送信時の地図条件。地図の確定は別の `assist` 記録になる。端末だけで処理した操作には AI の回答記録はない。
+
+- `routes` の `card` や `showTime` が Decisions の選択、試験版 C の `answerability` が最初の判定。例えば `answerability:clarify` と `generation:plan` が同じ記録にあれば、条件確認から追加分析に進み、端末まで回答が届いた。
+- `answer` はモデルの短い説明や確認の文。集計方法は `routes` の `operation`、初期表示は `view`、件数条件は `threshold` で読める。端末が算出した人数や最終表示は含まない。自動送信文は保存せず、回答と入力に共通する連続3文字以上の文字列を空白や記号を除いて照合し、記録上で伏せる。短い名前や言い換えは残る場合がある。
+- `generation:none` は追加分析の返答なし、`limit` は枠切れ、`unavailable` は追加分析の取得失敗。`issue=request` は通信や応答検証の失敗、`kind=cancel` は端末での取り消し。記録がない場合や取り消した場合は、モデルを呼んだかどうかを記録だけで判断できない。
+
 AWS CLI で対象環境にログインし、[閲覧コマンド](../tools/conversation-eval/read-test-log.mjs)にプロファイルを明示する。次の例の日時・番号は実際の値に置き換える。
 
 ```sh
