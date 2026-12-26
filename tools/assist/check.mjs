@@ -21,7 +21,60 @@ try {
     try {
       await button("入力サポート").click();
       await field.waitFor();
+      await button("閉じる").click();
+      const launcher = button("まちの動き");
+      const centered = async locator => {
+        const box = await locator.boundingBox();
+        assert(box && Math.abs(box.x + box.width / 2 - width / 2) < 3, "centered search");
+      };
+      await centered(launcher);
+      await launcher.click();
+      await field.waitFor();
+      assert(await field.evaluate(el => document.activeElement === el));
+      await centered(page.locator(".as-panel"));
       const start = await map();
+      const anchor = (await field.boundingBox()).y;
+      const second = page.getByLabel("地点B");
+      await field.fill("マルート前");
+      assert.equal(await second.count(), 0);
+      await wait(/251件/);
+      await field.dispatchEvent("compositionstart");
+      await field.fill("マルート前とき");
+      assert.equal(await second.count(), 0);
+      await field.press("Enter");
+      await field.fill("マルート前と");
+      await field.dispatchEvent("compositionend");
+      await second.waitFor();
+      for (const phrase of ["マルート前と北", "マルート前と北口"]) {
+        await field.fill(phrase);
+        assert.equal(await second.inputValue(), "");
+        assert.equal(await page.getByLabel("地点A").inputValue(), "09");
+        assert(Math.abs((await field.boundingBox()).y - anchor) < 2, "stable search field");
+      }
+      await button("北口・西").waitFor();
+      await field.fill("マルート前");
+      assert.equal(await second.count(), 0);
+      await field.fill("総曲輪と");
+      await button("総曲輪フェリオ").click();
+      await field.fill("総曲輪と北口");
+      assert.equal(await page.getByLabel("地点A").inputValue(), "17");
+      await field.fill("マルート前と北口・中央の20代");
+      assert.equal(await page.getByLabel("入力の属性").inputValue(), "2");
+      assert.equal(await page.locator(".as-reading").count(), 2);
+      if (width === 390) {
+        // Simulate a keyboard reducing the visual viewport without resizing the map.
+        await page.evaluate(() => {
+          Object.defineProperty(visualViewport,"height",{configurable:true,value:490});
+          visualViewport.dispatchEvent(new Event("resize"));
+        });
+        const box = await field.boundingBox();
+        assert(box.y > 0 && box.y + box.height < 490);
+        await page.evaluate(() => {
+          delete visualViewport.height;
+          visualViewport.dispatchEvent(new Event("resize"));
+        });
+      }
+      assert.deepEqual(await map(),start);
       await field.fill("マルート前と駅の北側を比較");
       await button("北口・中央").waitFor();
       assert.deepEqual(await map(),start);
@@ -36,8 +89,15 @@ try {
       const result = await map();
       assert.deepEqual(result.pins.map(([id,tag]) => tag+id).sort(),["A09","B04"]);
       await shot("result");
-      await button("前日との差も見る").click();
+      const panel = await page.locator(".as-panel").boundingBox();
+      for (const id of ["04","09"]) {
+        const pin = await page.locator('[data-location="'+id+'"]').boundingBox();
+        assert(pin && pin.y > 0 && pin.y + pin.height < panel.y, "both pins visible above the result");
+      }
+      await button("前日と比較").click();
+      await wait(/-17件/);
       await wait(/17件縮ま/);
+      assert.equal(await page.locator(".as-deltas b").count(),2);
       assert.deepEqual(await map(),result);
       await button("‹ 前日").click();
       await wait(/157件多い/);
@@ -63,14 +123,20 @@ try {
       await wait(/収録|ありません/);
       await field.press("Escape");
       await field.fill("マルート前は何時が一番多い？");
-      await field.press("Enter");
+      await wait(/ピーク 13時台/);
+      await field.fill("マルート前は全年代で何時が一番多い？");
+      await wait(/ピーク 23時台/);
+      await button("地図に表示").click();
       await wait(/最多の時間帯/);
       assert.equal((await map()).hour,"23");
       await field.fill("通過数ランキング");
+      assert.equal(await page.locator(".as-reading").count(), 3);
       await field.press("Enter");
       await page.locator(".as-meter").nth(4).waitFor();
       await field.fill("明日の富山駅の人通り");
       await button("マルート前").click();
+      await wait(/マルート前　4,446件/); // 19 observation hours × 234
+      await field.fill("13時");
       await wait(/マルート前　234件/);
       assert.equal((await map()).forecast,true);
       await button("クリア").click();

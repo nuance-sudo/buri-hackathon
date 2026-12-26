@@ -309,14 +309,15 @@ function focusConversation(map: maplibre.Map, bounds: [Position, Position], maxZ
   const panel = conversationPanel(container);
   if (!panel) return false;
   const box = container.getBoundingClientRect();
-  const mobile = matchMedia("(max-width:790px)").matches;
-  const right = mobile ? 0 : Math.ceil(box.right - panel.left);
-  const bottom = mobile ? Math.ceil(box.bottom - panel.top) : 0;
+  const dock = container.closest(".conversation")?.querySelector(".assistant-slot:not([hidden]) .as-panel");
+  const below = !!dock || matchMedia("(max-width:790px)").matches;
+  const right = below ? 0 : Math.ceil(box.right - panel.left);
+  const bottom = below ? Math.max(0, Math.ceil(box.bottom - panel.top)) : 0;
   const inset = Math.max(0, Math.floor(Math.min(100, (box.width - right) * .23, (box.height - bottom) * .25)));
   map.fitBounds(bounds, { padding: { left: inset, top: inset, right: right + inset, bottom: bottom + inset },
     maxZoom, bearing: 0, duration: 0 });
-  if (mobile) {
-    const edge = container.parentElement?.querySelector(".map-attribution")?.getBoundingClientRect().top ?? panel.top;
+  if (below) {
+    const edge = dock ? panel.top : container.parentElement?.querySelector(".map-attribution")?.getBoundingClientRect().top ?? panel.top;
     map.easeTo({ center: [(bounds[0][0] + bounds[1][0]) / 2, (bounds[0][1] + bounds[1][1]) / 2],
       offset: [0, (edge - box.top + 40 - box.height) / 2], duration: 0 });
   }
@@ -624,9 +625,13 @@ export function PulseMap(props: Props) {
     });
     markerItems.current = items;
     const layout = () => placeLabels(map, items, tramItems.current, status.current.primaryId, status.current.comparisonId);
+    const slot = map.getContainer().closest(".conversation")?.querySelector(".assistant-slot");
+    const observer = slot && new ResizeObserver(layout);
+    if (slot) observer?.observe(slot);
     map.on("move", layout);
     map.on("resize", layout);
     return () => {
+      observer?.disconnect();
       map.off("move", layout);
       map.off("resize", layout);
       items.forEach(({ marker }) => marker.remove());

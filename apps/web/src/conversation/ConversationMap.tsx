@@ -30,6 +30,9 @@ export function ConversationMap() {
 function Demo({ data, actions, initial, cityPreload }: {
   data: DemoData; actions?: React.ReactNode; initial: Basemap; cityPreload: ReturnType<typeof useCityPreload>;
 }) {
+  const focusSearch = useRef(false);
+  const slot = useRef<HTMLDivElement>(null);
+  const pendingFrame = useRef<Readonly<DemoData["sites"]> | undefined>(undefined);
   const [panel, setPanel] = useState<"chat" | ProfileTab | null>(() =>
     new URLSearchParams(location.search).get("assist") === "1" ? "chat" : null);
   const profile = panel === "attributes" || panel === "context";
@@ -44,6 +47,35 @@ function Demo({ data, actions, initial, cityPreload }: {
   const playback = usePlayback(plan.hour, first, true);
   const { hour, seek, mode, setMode } = playback;
   const day = data.days.get(date)!;
+  // Measure the result, not the (often much shorter) draft that preceded it.
+  useLayoutEffect(() => {
+    if (focusSearch.current && panel === "chat") {
+      slot.current?.querySelector<HTMLInputElement>(".as-input input")?.focus({ preventScroll: true });
+      focusSearch.current = false;
+    }
+    if (pendingFrame.current) {
+      controls.current?.showPair(pendingFrame.current);
+      pendingFrame.current = undefined;
+    }
+  }, [panel, plan]);
+  // Mobile keyboards may shrink only the visual viewport, leaving 100dvh unchanged.
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    const dock = slot.current;
+    if (!viewport || !dock || panel !== "chat") return;
+    const update = () => {
+      const covered = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      dock.style.setProperty("--keyboard", (viewport.scale === 1 ? covered : 0) + "px");
+    };
+    update();
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+      dock.style.removeProperty("--keyboard");
+    };
+  }, [panel]);
   const ageLabel = age === null ? undefined : labels[age];
   const activeEvents = data.festival && date === data.festival.session.dateJst ? [data.festival] : [];
   const samples = data.sites.map((site) => ({
@@ -146,12 +178,19 @@ function Demo({ data, actions, initial, cityPreload }: {
             tram={{ stops: data.stops, network: data.network, feed: day.feed, date, hour }}
           />
           {!panel && (
-            <button type="button" className="launch-copilot" onClick={() => showPanel("chat")}>
-              まちの動き
+            <button type="button" className="launch-copilot" aria-label="まちの動き" onClick={() => {
+              focusSearch.current = true;
+              showPanel("chat");
+            }}>
+              <span className="as-launch">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
+                <b>まちの動き</b>場所や時間を入力して調べる
+              </span>
+              <span>まちの動き</span>
             </button>
           )}
         </div>
-        <div className="assistant-slot" hidden={panel !== "chat"}>
+        <div ref={slot} className="assistant-slot" hidden={panel !== "chat"}>
           <ConversationPanel
             data={data}
             open={panel === "chat"}
@@ -166,7 +205,10 @@ function Demo({ data, actions, initial, cityPreload }: {
               setAggregate(totals ?? null);
               seek(next.hour);
               if (view) controls.current?.jump(view);
-              else if (frame?.length) controls.current?.showPair(frame);
+              else if (frame?.length) {
+                if (slot.current?.querySelector(".as-panel")) pendingFrame.current = frame;
+                else controls.current?.showPair(frame);
+              }
             }}
           />
         </div>

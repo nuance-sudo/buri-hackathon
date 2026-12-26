@@ -1,0 +1,75 @@
+import { resolveDate, shiftDate, TOKEN, type Calendar, type Period } from "../../../../src/conversation/calendar.js";
+import { observationWindow, type SharedSelection } from "./selection-state.js";
+
+export const maxDays = 7;
+
+export function selectedDays(p: SharedSelection) {
+  return !p.forecast && p.assistDates?.includes(p.date) ? p.assistDates : [p.date];
+}
+
+export function onDay(p: SharedSelection, date: string, dates: string[], forecast = false): SharedSelection {
+  return { ...p, ...observationWindow(p,date), date, forecast, assistDates: dates.length > 1 ? dates : undefined };
+}
+
+export function validateDays(dates: string[], calendar: Calendar) {
+  if (dates.length > maxDays) return "一度に選べるのは7日までです。";
+  const missing = dates.find(d => !calendar.observed.has(d));
+  if (missing) return missing + " の実測がありません。複数日は実測のある日を選んでください。";
+}
+
+// Inclusive day ranges use the same limits as typed date lists.
+export function dateRange(start:string,end:string,calendar:Calendar) {
+  const days:string[] = [];
+  if (end < start) return {days,issue:"終了日は開始日以降を選んでください。"};
+  for (let d=start; d<=end; d=shiftDate(d,1)) {
+    if (days.length===maxDays) return {days:[],issue:"期間は7日以内にしてください。"};
+    days.push(d);
+  }
+  return {days,issue:validateDays(days,calendar)};
+}
+
+// Keep the dialogue resolver's week comparison semantics out of the live filter.
+export function assistPeriod(text: string, base: Period, calendar: Calendar) {
+  const tokens = [...text.matchAll(TOKEN)];
+  // The comparison is anchored to the displayed day, not the system clock.
+  if (/前日(?:比|と(?:の)?(?:比較|比べ|くらべ|差|違い|どう)|より|からの増減)|前日[をも]?(?:比較|比べ|くらべ)|(?:比較|比べ).*前日/.test(text)) {
+    const anchor = resolveDate(text.replace(/前日/g,""), base, calendar);
+    const days = [shiftDate(anchor.date,-1),anchor.date];
+    const issue = anchor.issue || (anchor.forecast ? "前日との比較は実測のみです。"
+      : tokens.length > 1 || /翌日/.test(text) ? "前日と比べる日を1日選んでください。"
+      : validateDays(days,calendar));
+    return {...anchor, explicit:true, hasDate:true, comparePrior:true, issue, days:issue ? undefined : days};
+  }
+  const relative = text.match(/前日|翌日/);
+  const query = !tokens.length && relative ? text.replace(relative[0],shiftDate(base.date,relative[0] === "前日" ? -1 : 1)) : text;
+  const single = resolveDate(query,base,calendar);
+  // A source switch ("実測" / "予測") is also explicit to resolveDate.
+  const hasDate = tokens.length > 0 || !!relative ||
+    (single.explicit && /曜|先週|前週|昨週|来週|翌週|最新|直近/.test(text));
+  const fail = (issue: string) => ({ ...base, explicit:true, hasDate, issue, days:undefined });
+  if (tokens.length < 2) {
+    const issue = single.issue || (single.pairedForecast || single.week ? "比較する実測日を指定してください。" : undefined);
+    return { ...single, hasDate, issue, days:undefined };
+  }
+  if (/予測|予想|予報/.test(text)) return fail("複数日の比較は実測のみです。");
+  const days: string[] = [];
+  let prior = base.date;
+  let end = 0;
+  for (const token of tokens) {
+    const next = resolveDate(token[0], {date:prior,forecast:false}, calendar);
+    if (next.issue) return fail(next.issue);
+    if (days.length && /から|[~〜−–—-]/.test(text.slice(end,token.index))) {
+      if (next.date < prior) return fail("期間の終了日は開始日以降を選んでください。");
+      for (let d = shiftDate(prior,1); d < next.date; d = shiftDate(d,1)) {
+        if (days.length >= maxDays) return fail("期間は7日以内にしてください。");
+        days.push(d);
+      }
+    }
+    days.push(next.date);
+    prior = next.date;
+    end = token.index! + token[0].length;
+  }
+  const unique = [...new Set(days)].sort();
+  const issue = validateDays(unique,calendar);
+  return { date:days[0], forecast:false, explicit:true, hasDate, issue, days:unique };
+}

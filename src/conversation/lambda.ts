@@ -1,3 +1,4 @@
+import { chooseLayout, layoutRequest } from "./assist-b.js";
 import { assistRequest, suggest } from "./assist.js";
 import { createHash } from "node:crypto";
 import { DynamoDBClient, TransactWriteItemsCommand, UpdateItemCommand, type Update } from "@aws-sdk/client-dynamodb";
@@ -187,13 +188,14 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
     return reply(result.statusCode, result.statusCode === 200 ? { id: result.id, startedAt: result.startedAt } : {});
   }
   const assist = assistRequest.safeParse(body);
-  if (assist.success && !publicDaily) return reply(403);
+  const layout = layoutRequest.safeParse(body);
+  if ((assist.success || layout.success) && !publicDaily) return reply(403);
   const b3 = b3Request.safeParse(body);
   if (b3.success && !publicDaily) return reply(403);
   const routing = dispatchRequest.safeParse(body);
   const direct = directRequest.safeParse(body);
   const parsed = turn.safeParse(body);
-  if (!parsed.success && !direct.success && !routing.success && !b3.success && !assist.success) return reply(400);
+  if (!parsed.success && !direct.success && !routing.success && !b3.success && !assist.success && !layout.success) return reply(400);
   if ((routing.success || direct.success) && process.env.PUBLIC_EVENT !== "burikaigi2027") return reply(400);
   const sub = event.requestContext.authorizer?.jwt?.claims?.sub;
   const subject = typeof sub === "string" && sub.length <= 128 ? sub : undefined;
@@ -217,7 +219,7 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
     await reserveCounter(dailyUpdate(table, key, limit, until), until, signal, new AgentLimit());
   }
   try {
-    if (direct.success || routing.success || b3.success || assist.success) {
+    if (direct.success || routing.success || b3.success || assist.success || layout.success) {
       let submitted = false;
       const decide = createDirectDecider(config, process.env.SECRET_ARN!, signal, async () => {
         if (publicDaily && subject) {
@@ -229,6 +231,7 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
         }
         submitted = true;
       }, () => checkDeadline(end, signal));
+      if (layout.success) return reply(200, await chooseLayout(layout.data, decide));
       if (assist.success) return reply(200, await suggest(assist.data, decide));
       if (b3.success) return reply(200, await chooseB3(b3.data, decide));
       if (routing.success) return reply(200, await dispatch(routing.data, decide, async input => {

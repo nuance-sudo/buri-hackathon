@@ -11,11 +11,17 @@ const guest = location.search.includes("guest");
 const auth = { token: guest ? "" : "fixture-token", guest, eventOpen: guest };
 const session = { id: "abcd1234ef56", startedAt: Date.now() };
 window.logs = [];
+window.layouts = [];
 window.fetch = async (url, options) => {
   const body = JSON.parse(options.body);
   if (url.endsWith("/test-log")) {
     window.logs.push(body);
     return Response.json(session);
+  }
+  if (url.endsWith("/conversation") && body.assistB) {
+    window.layouts.push(body);
+    return Response.json({card:"peak",readiness:"ready",showLocation:"show",showCalendar:"hide",
+      showAge:"hide",showGender:"hide",showTime:"hide",multiDay:"no"});
   }
   if (!url.endsWith("/conversation") || !body.assist)
     throw Error("unexpected request");

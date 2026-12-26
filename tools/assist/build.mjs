@@ -15,7 +15,9 @@ const bundle = await build({
     b.onLoad({filter:/.*/,namespace:"embedded"},()=>({contents:"export default URL.createObjectURL(new Blob(["+
       JSON.stringify(read(ml+"dist/maplibre-gl-worker.mjs"))+"],{type:'text/javascript'}))"}));
     b.onLoad({filter:/Conversation(Map\.tsx|Panel\.js)$/},args=>({
-      loader:"tsx",contents:read(args.path).replaceAll("new URLSearchParams(location.search)",'new URLSearchParams("assist=1&basemap=offline-grid")')
+      loader:"tsx",contents:read(args.path)
+        .replaceAll("new URLSearchParams(location.search)",'new URLSearchParams("basemap=offline-grid")')
+        .replace('const publicSite = import.meta.env.VITE_PUBLIC_SITE === "true";', 'const publicSite = true;')
         .replace("./assets/kanburi-header.png",logo).replace("富山駅 – 総曲輪・西町","操作デモ · 地点配置と数値は架空です"),
     }));
     b.onLoad({filter:/conversation\/snapshot\.ts$/},args=>({loader:"ts",
@@ -27,7 +29,7 @@ mkdirSync("walkthrough",{recursive:true});
 writeFileSync("walkthrough/kanburi-assist.html",`<!doctype html><html lang="ja"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' blob:; worker-src blob: data:; img-src blob: data:; connect-src blob:">
-<title>勘ぶり。｜入力サポート体験版</title><style>${part(".css")}
-.map-frame .map-canvas{position:absolute;inset:0}.map-frame .basemap-menu{display:none}.live-panel.as-panel header h2{font-size:0!important}.as-panel header h2:after{font-size:13px;content:"合成データ体験版"}
+<title>勘ぶり。｜地図から人通りを調べる</title><style>${part(".css")}
+.map-frame .map-canvas{position:absolute;inset:0}.map-frame .basemap-menu{display:none}.simple-top .simple-kind:before{content:"合成データ · "}
 </style><body><div id="root"></div><script>${part(".js").replaceAll(/<\/script/gi,"<\\/script")}</script>
 <!-- ${read(ml+"LICENSE.txt").replaceAll("--","—")} --></body></html>`);

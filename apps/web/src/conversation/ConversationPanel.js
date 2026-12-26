@@ -1,5 +1,6 @@
+import { validateDays } from "./assist-calendar.js";
 import { AssistPanel } from "./AssistPanel.js";
-import { requestSuggestion } from "./assist-request.js";
+import { requestSuggestion, requestLayout } from "./assist-request.js";
 import { assistRequest } from "../../../../src/conversation/assist.js";
 import { B3Choices } from "./B3Choices.js";
 import { applyB3, b3Input, requestB3 } from "./b3-trial.js";
@@ -578,7 +579,7 @@ export function ConversationPanel({
         setError("予測は全体のみです。属性を全体に戻してから選んでください。");
         return;
       }
-      return applyAssist({ ...next, view: committed.view });
+      return applyAssist({ ...next, assistDates:undefined, view: committed.view });
     }
     if (!(forecast ? index.predicted : index.observed).has(date)) {
       abortPending();
@@ -1358,9 +1359,15 @@ export function ConversationPanel({
   }
   // A confirmed map selection is the entire context for assisted exploration.
   // Never feed these operations into the dialogue router or replay partial text.
-  function applyAssist(next, requestRoute) {
+  function applyAssist(next, requestRoute, applied) {
     return runLatest("submit", async signal => {
       if (!(next.forecast ? index.predicted : index.observed).has(next.date)) return { issue: "この日のデータはありません。" };
+      if (next.assistDates) {
+        const issue = validateDays(next.assistDates, index);
+        if (issue) return { issue };
+        if (next.forecast || !next.assistDates.includes(next.date)) return { issue: "表示する実測日を選んでください。" };
+        await data.ensureMeasurements(next.assistDates, signal);
+      }
       await data.ensure(next.date, signal);
       signal.throwIfAborted();
       if (next.age !== null && (next.forecast || !days.get(next.date)?.hasAttributes))
@@ -1376,6 +1383,7 @@ export function ConversationPanel({
       const card = task.view === "rank" ? "rank" : task.view === "compare" ? "compare"
         : task.metric === "peak" ? "peak" : "single";
       const routes = requestRoute ? [requestRoute, "card:" + card] : ["card:" + card];
+      applied?.();
       testLog.record(committed, task, { kind: "manual", operation: "assist", routes });
       finish();
     });
@@ -1426,11 +1434,13 @@ export function ConversationPanel({
     }, "analysis:" + operation, trace);
   }
   if (assisted) return h(AssistPanel, {
-    key: committed.revision + ":" + open, plan:committed, data, actions:assistActions, busy:!!busy, error,
+    key: String(open), plan:committed, data, actions:assistActions, busy:!!busy, error,
     apply:applyAssist, day:chooseDay, clear, cancel:cancelPending,
     chat:publicSite ? undefined : () => {cancel(); setAssisted(false);},
     close:() => {cancel(); onClose?.();},
     analyze:assistAnalysis, recording:h(TestLogControls, { ...testLog.controls, assist: true }),
+    layout:open && dailyLimit && !auth.guest && auth.token && selectiveDecisionsEnabled() ?
+      (body,signal) => requestLayout(auth,body,signal) : undefined,
     suggest:dailyLimit && !auth.guest && auth.token && selectiveDecisionsEnabled() ?
       assistSuggestion : undefined,
   });
