@@ -37,6 +37,8 @@ export async function panel(run, {answerability=false}={}) {
         if (input.includes("変換中止")) {
           await field.fill(""); await field.dispatchEvent("compositionend"); return;
         }
+        if (input.includes("［分析を表に］")) return click('.as-insight-head button:has-text("表")');
+        if (input.includes("［分析を展開］")) return click('.as-insight button[aria-expanded]');
         if (input.includes("［夕方を選択］")) return click('.as-presets button:has-text("夕方")');
         if (input.includes("［Enter］")) return field.press("Enter");
         if (input.includes("［クリア］")) return button("クリア");

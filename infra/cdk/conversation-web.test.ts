@@ -58,6 +58,7 @@ test("public mode uses an independent stack with daily TTL and dedicated event b
   const [revision] = Object.values(template.findResources("AWS::Lambda::WebFunctionRevision"));
   const vars = revision.Properties.ServiceConfig.EnvironmentVariables;
   assert.equal(vars.PUBLIC_EVENT, "burikaigi2027");
+  assert.equal(vars.ASSIST_RESPONSES_MODEL, undefined);
   assert.equal(vars.TRIAL_END_MS, undefined);
   assert.notDeepEqual(vars.TRIAL_TABLE, vars.EVENT_TRIAL_TABLE);
   const policies = Object.values(template.findResources("AWS::IAM::Policy"));
@@ -67,6 +68,25 @@ test("public mode uses an independent stack with daily TTL and dedicated event b
     Resource: { "Fn::GetAtt": [vars.TRIAL_TABLE.Ref, "Arn"] } }]);
   assert.throws(() => conversationWebStack(new App(), { ...publicEnv, TRIAL_TABLE: env.TRIAL_TABLE }, dir), /dedicated counters/);
   assert.throws(() => conversationWebStack(new App(), { ...publicEnv, PUBLIC_EVENT: "unexpected" }, dir), /Invalid public event mode/);
+});
+
+test("Responses requires an explicit approved model on the public conversation stack", t => {
+  const dir = mkdtempSync(join(tmpdir(), "conversation-responses-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "index.js"), "// fixture");
+  const publicEnv = { ...env, PUBLIC_EVENT: "burikaigi2027", TRIAL_END_MS: undefined, TRIAL_TABLE: undefined };
+  const approved = { ASSIST_RESPONSES_MODEL: "gpt-6-luna" };
+  assert.throws(() => conversationWebStack(new App(), { ...env, ...approved }, dir), /ASSIST_RESPONSES_MODEL/);
+  for (const model of ["", "gpt-5.4-mini", "gpt-6-luna "]) {
+    assert.throws(() => conversationWebStack(new App(), { ...publicEnv, ASSIST_RESPONSES_MODEL: model }, dir),
+      /ASSIST_RESPONSES_MODEL/);
+  }
+  const template = Template.fromStack(conversationWebStack(new App(), { ...publicEnv, ...approved }, dir));
+  template.resourceCountIs("AWS::Lambda::WebFunction", 1);
+  template.resourceCountIs("AWS::DynamoDB::Table", 2);
+  template.hasResourceProperties("AWS::Lambda::WebFunctionRevision", {
+    ServiceConfig: { EnvironmentVariables: { ...approved, SECRET_ARN: env.OPENAI_SECRET_ARN } },
+  });
 });
 
 test("additional inference is opt-in with a validated review threshold", t => {

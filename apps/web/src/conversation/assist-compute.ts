@@ -1,0 +1,149 @@
+import type { AssistAnalysis } from "../../../../src/conversation/assist-analysis.js";
+import { shiftDate } from "../../../../src/conversation/calendar.js";
+import { smallNumber } from "../../../../src/conversation/time.js";
+import { selectedDays, validateDays } from "./assist-calendar.js";
+import { interpretDraft, nameOf } from "./assist-draft.js";
+import { activeTerms } from "./edits.js";
+import { readTools } from "./read-tools.js";
+import type { SharedSelection } from "./selection-state.js";
+import { labels, type DemoData } from "./snapshot.js";
+
+export class AssistComputeError extends Error {}
+export type AssistComputation = {
+  summary: string;
+  scope: string;
+  rows: { label: string; value: number; detail?: string }[];
+  note?: string;
+};
+
+const count = (n: number) => n.toLocaleString("ja-JP") + "件";
+const clarify = "集計の条件を確認できません。地点や時間帯、比べたい内容を指定してください。";
+
+// Never use a number provided only by the model as the user's threshold.
+function thresholdIn(q: string, threshold: number | null) {
+  const matches = [...q.matchAll(/(?<![\d,.万千百十一二三四五六七八九])([\d一二三四五六七八九]?千|\d{1,3}(?:,\d{3})+|\d+)(?:件|人)(以上|を?超|より多|を?上回)/g)];
+  if (matches.length !== 1 || threshold === null) throw new AssistComputeError("通過数の条件を「1,000件を超える」のように指定してください。");
+  const [,raw,comparison] = matches[0];
+  const n = raw.endsWith("千") ? smallNumber(raw.slice(0,-1) || "1") * 1000 : Number(raw.replaceAll(",",""));
+  if (threshold !== n) throw new AssistComputeError("指定した件数を確認できません。数字で再入力してください。");
+  return comparison === "以上"
+    ? {min:n,label:count(n)+"以上の地点"}
+    : {min:n+1,label:count(n)+"を超えた地点"};
+}
+
+// The provider suggests an operation. Bind every operand to the actual input,
+// committed selection and versioned snapshot. Never mutate the map selection.
+export async function computeAssist(data: DemoData, context: SharedSelection, text: string,
+  analysis: AssistAnalysis, signal: AbortSignal): Promise<AssistComputation> {
+  signal.throwIfAborted();
+  const {operation:op,threshold} = analysis;
+  const gap = op === "min_gap" || op === "max_gap";
+  const hourly = gap || op === "peak" || op === "low";
+  const week = op === "week_gain";
+  const minimum = op === "min_gap" || op === "low";
+  const q = activeTerms(text.normalize("NFKC").trim());
+  // A one-hour visit is a duration. Preserve the named window ("夕方に1時間だけ").
+  const query = hourly ? q.replace(/(?<![\d十])[1一]時間(?:だけ|のみ)/g,"") : q;
+  const draft = interpretDraft(query,context,data.sites,data.calendar);
+  const {plan,weeklyComparison} = draft;
+  if (draft.nonDateIssue || (draft.issue && !weeklyComparison)) throw new AssistComputeError(draft.issue);
+  if (draft.askTime || draft.review === "time" || (!draft.timeGiven && /退勤|仕事帰り|帰宅|ラッシュ|仕事を上が/.test(q))) throw new AssistComputeError("集計したい時間帯を指定してください。");
+  if (draft.askAge) throw new AssistComputeError("推定年代か性別を1つ指定してください。");
+  if (draft.review === "unsupported" || plan.forecast || /実人数|重複を除|食べた人/.test(q))
+    throw new AssistComputeError("追加集計は実測の延べ通過数が対象です。");
+  if (draft.incomplete || draft.comparePrior || op === "clarify" || op === "unsupported" ||
+      weeklyComparison !== week || plan.metric === "mean" || /平均|増加率|減少率|何割|%|パーセント|何倍/.test(q) ||
+      (op !== "above" && (threshold !== null || /(?:件|人)(?:以上|以下|を?超|未満)/.test(q)))) throw new AssistComputeError(clarify);
+
+  const contrast = /差|開き|開い|拮抗|近[いか]|同じくらい/.test(q);
+  const lower = /最小|最少|小さ|少な|空[いくき]|近[いか]|すい[てた]|拮抗|同じくらい/.test(q);
+  if ((!week && contrast !== gap) || (hourly && lower !== minimum) ||
+      (hourly && !/何時|いつ|ピーク|時刻|時間帯|1時間|一時間|時間枠/.test(q)) ||
+      (week && !/増え|増加|伸び|増減/.test(q)) ||
+      (op === "rank" && (lower || /何時|いつ|ピーク/.test(q)))) throw new AssistComputeError(clarify);
+  const cutoff = op === "above" ? thresholdIn(q.replace(/\s/g,""),threshold) : undefined;
+  const days = selectedDays(plan);
+  if (!hourly && days.length !== 1) throw new AssistComputeError("地点ごとの集計は基準日を1日指定してください。");
+  const prior = shiftDate(plan.date,-7);
+  const dates = week ? [prior,plan.date] : days;
+  const issue = validateDays(dates,data.calendar);
+  if (issue) throw new AssistComputeError(issue);
+
+  // A district ranking covers its complete camera pool, not just name suggestions.
+  const named = draft.named ? draft.groups.slice(-draft.named) : [];
+  const explicit = named.flat();
+  const active = context.view !== "home" && context.view !== "rank" && !context.areaIds && !context.all && !context.slots;
+  let sites = draft.named ? explicit : active ? context.places : [];
+  let area = "";
+  if (!hourly) {
+    const station = /富山駅|とやまえき|駅前/.test(q);
+    const downtown = /総曲輪|そうがわ|西町/.test(q);
+    if ((station && downtown) || draft.named > 1 || explicit.length === 1 || /北口|南口/.test(q))
+      throw new AssistComputeError(clarify);
+    const district = station ? "1" : downtown ? "2" : null;
+    if (!district && (!/全域|全地点|市内全体|どこ|全観測地点/.test(q) || /周辺|地域|エリア/.test(q)))
+      throw new AssistComputeError(clarify);
+    area = station ? "富山駅周辺" : downtown ? "総曲輪・西町" : "全地点";
+    sites = data.sites.filter(site => !district || site.areaId === district);
+  } else if (named.some(group => group.length !== 1) || sites.length > 2 ||
+      (gap && sites.length !== 2) || (op === "low" && sites.length !== 1) ||
+      new Set(sites.map(s=>s.locationId)).size !== sites.length) {
+    throw new AssistComputeError(gap ? "差を調べる2地点を指定してください。" : "比較する観測地点を指定してください。");
+  }
+  if (!sites.length) throw new AssistComputeError("対象の観測地点を指定してください。");
+  await data.ensureMeasurements(dates,signal);
+  signal.throwIfAborted();
+
+  const rows: AssistComputation["rows"] = [];
+  const single = plan.metric === "hour" && (!hourly || draft.timeGiven);
+  const from = single ? plan.hour : plan.from;
+  const to = single ? plan.hour : plan.to;
+  const {read} = readTools(data);
+  let skipped = 0;
+  if (hourly) {
+    for (const date of days) {
+      for (let h=from; h<=to; h++) {
+        const when = (days.length > 1 ? date.slice(5).replace("-","/")+" " : "") + h + "時台";
+        const values = sites.map(site=>read({...plan,date},site,h));
+        if (gap) {
+          const [a,b] = values;
+          if (a === null || b === null) { skipped++; continue; }
+          rows.push({label:when,value:Math.abs(a-b),detail:count(a)+" / "+count(b)});
+        } else {
+          values.forEach((value,i)=>{
+            if (value === null) { skipped++; return; }
+            rows.push({label:nameOf(sites[i])+" "+when,value});
+          });
+        }
+      }
+    }
+  } else {
+    for (const site of sites) {
+      const now = read(plan,site);
+      const before = week ? read({...plan,date:prior},site) : 0;
+      if (now === null || before === null) { skipped++; continue; }
+      if (cutoff && now < cutoff.min) continue;
+      rows.push({label:nameOf(site),value:now-before,...(week && {detail:count(before)+" → "+count(now)})});
+    }
+  }
+  if (!rows.length && (cutoff === undefined || skipped === sites.length))
+    throw new AssistComputeError("この条件で比較できる実測値がありません。");
+  rows.sort((a,b)=>minimum ? a.value-b.value : b.value-a.value);
+  const best = rows[0];
+  const ties = best ? rows.filter(r=>r.value === best.value).length : 0;
+  let summary: string;
+  if (cutoff) summary = cutoff.label+"は"+rows.length+"か所です。";
+  else if (week) summary = best.value > 0
+    ? best.label+"で最も増え、前週より"+count(best.value)+"多くなりました。"
+    : "前週より増えた地点はありません。";
+  else if (gap) summary = best.value === 0
+    ? best.label+"は両地点の通過数が同じで、差は0件です。"
+    : "差が最も"+(minimum?"小さい":"大きい")+"のは"+best.label+"で、差は"+count(best.value)+"です。";
+  else summary = "延べ通過数が最も"+(minimum?"少ない":"多い")+"のは"+best.label+"で、"+count(best.value)+"です。";
+  const time = from===to ? from+"時台" : from+"〜"+to+"時台";
+  const scope = [area || sites.map(nameOf).join(" / "),dates.join(week?" → ":"・"),time,
+    plan.age === null ? "全体" : "推定"+labels[plan.age]].join(" · ");
+  const note = [skipped ? "欠測を含む"+skipped+(hourly?"枠":"地点")+"を除いています。" : "",
+    ties>1 && cutoff===undefined && (!week || best.value>0) ? "同じ値が"+ties+(hourly?"枠":"地点")+"あります。" : ""].join("");
+  return {summary,scope,rows,note:note || undefined};
+}

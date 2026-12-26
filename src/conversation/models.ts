@@ -267,7 +267,7 @@ export async function liveModels(profile: string, arn: string, modelId: string,
 type ModelConfig = { region: string; maxAttempts: number; ignoreConfiguredEndpointUrls: boolean;
   credentials?: ReturnType<typeof fromIni> };
 
-async function readDecisionKey(config: ModelConfig, arn: string, signal?: AbortSignal) {
+export async function readDecisionKey(config: ModelConfig, arn: string, signal?: AbortSignal) {
   const secret = await new SecretsManagerClient(config).send(new GetSecretValueCommand({ SecretId: arn }), { abortSignal: signal });
   const raw = secret.SecretString?.trim() ?? "";
   const key = raw.startsWith("{") ? JSON.parse(raw).OPENAI_API_KEY : raw;
@@ -278,7 +278,8 @@ async function readDecisionKey(config: ModelConfig, arn: string, signal?: AbortS
 // Direct selection uses only the Decisions API, with the same request body as
 // the evaluation. A reservation is made before each attempted provider call.
 export function createDirectDecider(config: ModelConfig, arn: string, signal: AbortSignal,
-  reserve: () => Promise<void>, checkWindow: () => void) {
+  reserve: () => Promise<void>, checkWindow: () => void,
+  loadKey = () => readDecisionKey(config, arn, signal)) {
   let key: string | undefined;
   let attempts = 0;
   return async (input: unknown, questions: ReturnType<typeof purposeQuestion>[]) => {
@@ -286,7 +287,7 @@ export function createDirectDecider(config: ModelConfig, arn: string, signal: Ab
     if (attempts >= 2) throw new CallLimit("Decision limit");
     attempts++;
     await reserve();
-    key ??= await readDecisionKey(config, arn, signal);
+    key ??= await loadKey();
     checkWindow();
     const res = await fetch("https://api.openai.com/v1/decisions", {
       method: "POST", redirect: "error", signal,

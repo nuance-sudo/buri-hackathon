@@ -1,27 +1,41 @@
 import { z } from "zod";
 import { assistRequest, cardNames } from "./assist.js";
+import { assistAnalysis } from "./assist-analysis.js";
 import type { Decide } from "./dispatch.js";
 
 const card = z.enum(["single", "compare", "peak", "rank", "none"]);
 export const layoutRequest = z.strictObject({
   assistB: z.literal(true), phase: z.literal("submit"), text: assistRequest.shape.text,
   current: card, multiple: z.boolean(), answerability: z.literal(true).optional(),
-});
+  responses: z.literal(true).optional(),
+}).refine(req => !req.responses || req.answerability);
 const field = z.enum(["hide", "show", "ask"]);
 export const answerability = z.enum(["direct", "clarify", "reasoning", "unsupported"]);
+const generation = z.union([
+  z.strictObject({plan:assistAnalysis}),
+  z.strictObject({error:z.enum(["limit","unavailable"])}),
+]);
 export const layoutReply = z.strictObject({
   card, readiness: z.enum(["ready", "partial", "select", "unsupported"]),
   showLocation: field, showCalendar: field, showTime: field, showAge: field,
   showGender: field, multiDay: z.enum(["yes", "no"]), answerability: answerability.optional(),
+  generation: generation.optional(),
 });
 export type LayoutRequest = z.infer<typeof layoutRequest>;
 export type Layout = z.infer<typeof layoutReply>;
 
 // Do not silently downgrade a nine-question request or change the legacy wire format.
-const legacyReply = layoutReply.omit({ answerability: true });
+const legacyReply = layoutReply.omit({ answerability: true, generation:true });
 const nineReply = layoutReply.required({ answerability: true });
+export function mayGenerate(request: LayoutRequest, reply: Layout) {
+  return request.responses && request.answerability && reply.answerability === "reasoning" &&
+    reply.readiness !== "partial" && reply.readiness !== "unsupported";
+}
+
 export function parseLayoutReply(request: LayoutRequest, raw: unknown): Layout {
-  return (request.answerability ? nineReply : legacyReply).parse(raw);
+  const reply: Layout = (request.answerability ? nineReply : legacyReply).parse(raw);
+  if (reply.generation && !mayGenerate(request, reply)) throw Error("Unexpected analysis");
+  return reply;
 }
 
 const choice = (value: string, description: string) => ({ value, description });

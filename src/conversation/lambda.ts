@@ -1,15 +1,17 @@
-import { chooseLayout, layoutRequest } from "./assist-b.js";
+import { generateAnalysis, assistResponsesModel } from "./assist-responses.js";
+import { chooseLayout, layoutRequest, mayGenerate } from "./assist-b.js";
 import { assistRequest, suggest } from "./assist.js";
 import { createHash } from "node:crypto";
 import { DynamoDBClient, TransactWriteItemsCommand, UpdateItemCommand, type Update } from "@aws-sdk/client-dynamodb";
 import { checkPreviewAccess, type PreviewJwt } from "../api/preview-auth.js";
 import { EVENT_END_MS, isEventOpen } from "../api/event-access.js";
+import { redact } from "./test-log.js";
 import { saveTestLog } from "./test-log-store.js";
 import { agentRuns } from "./analysis.js";
 import { maxTurnBytes, turn } from "./contract.js";
 import { b3Request, chooseB3 } from "./b3.js";
 import { dispatch, dispatchRequest } from "./dispatch.js";
-import { interpretHistory, createModels, createDirectDecider, purposeQuestion } from "./models.js";
+import { readDecisionKey, interpretHistory, createModels, createDirectDecider, purposeQuestion } from "./models.js";
 import { directRequest, directReply } from "./direct-request.js";
 import { routeTurn, AgentLimit, CallLimit, type Models } from "./router.js";
 
@@ -24,6 +26,7 @@ interface Event {
 const config = { region: "ap-northeast-1", maxAttempts: 1, ignoreConfiguredEndpointUrls: true };
 const store = new DynamoDBClient(config);
 const limits = { decisions: 1000, bedrock: 200 } as const;
+const dailyResponsesLimit = 100;
 type Provider = keyof typeof limits;
 
 class TrialEnded extends CallLimit {}
@@ -190,6 +193,7 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
   const assist = assistRequest.safeParse(body);
   const layout = layoutRequest.safeParse(body);
   if ((assist.success || layout.success) && !publicDaily) return reply(403);
+  if (layout.success && layout.data.responses && redact(layout.data.text) !== layout.data.text) return reply(400);
   const b3 = b3Request.safeParse(body);
   if (b3.success && !publicDaily) return reply(403);
   const routing = dispatchRequest.safeParse(body);
@@ -220,6 +224,9 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
   }
   try {
     if (direct.success || routing.success || b3.success || assist.success || layout.success) {
+      // Share one Secrets Manager read for this submission only.
+      let key: Promise<string> | undefined;
+      const loadKey = () => key ??= readDecisionKey(config, process.env.SECRET_ARN!, signal);
       let submitted = false;
       const decide = createDirectDecider(config, process.env.SECRET_ARN!, signal, async () => {
         if (publicDaily && subject) {
@@ -230,8 +237,28 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
           await reserve("decisions", end, signal, table);
         }
         submitted = true;
-      }, () => checkDeadline(end, signal));
-      if (layout.success) return reply(200, await chooseLayout(layout.data, decide));
+      }, () => checkDeadline(end, signal), loadKey);
+      if (layout.success) {
+        const choice = await chooseLayout(layout.data, decide);
+        if (!publicDaily || process.env.ASSIST_RESPONSES_MODEL !== assistResponsesModel ||
+            !mayGenerate(layout.data, choice)) return reply(200, choice);
+
+        // The member and Decisions counters were reserved together above.
+        // Only a reasoning result may spend an additional provider call.
+        try {
+          const stop = AbortSignal.any([signal, AbortSignal.timeout(8000)]);
+          await reserveCounter(dailyUpdate(table!, window.day + "#responses", dailyResponsesLimit, end),
+            end, stop, new TrialEnded());
+          const {text,current,multiple} = layout.data;
+          const token = await loadKey();
+          checkDeadline(end, stop);
+          const plan = await generateAnalysis({text,current,multiple}, token, stop);
+          return reply(200, {...choice,generation:{plan}});
+        } catch (error) {
+          signal.throwIfAborted();
+          return reply(200, {...choice,generation:{error:error instanceof TrialEnded ? "limit" : "unavailable"}});
+        }
+      }
       if (assist.success) return reply(200, await suggest(assist.data, decide));
       if (b3.success) return reply(200, await chooseB3(b3.data, decide));
       if (routing.success) return reply(200, await dispatch(routing.data, decide, async input => {

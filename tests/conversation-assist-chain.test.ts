@@ -1,0 +1,96 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { DynamoDBClient, TransactWriteItemsCommand, UpdateItemCommand } from "@aws-sdk/client-dynamodb";
+import { SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
+import { handler } from "../src/conversation/lambda.js";
+import { parseLayoutReply } from "../src/conversation/assist-b.js";
+import { EVENT_START_MS } from "../src/api/event-access.js";
+
+const input = { text:"この2か所の差が一番小さかったのは昨日の何時台？",current:"compare",multiple:false } as const;
+const body = {assistB:true,phase:"submit",...input,answerability:true,responses:true} as const;
+const origin = "https://preview.example.org";
+const member = {
+  routeKey:"POST /conversation", headers:{ origin,"content-type":"application/json" },
+  requestContext:{authorizer:{jwt:{claims:{token_use:"access",client_id:"client",sub:"alice"},scopes:["toyama-preview/read"]}}},
+  body:JSON.stringify(body),
+};
+const layout = { card:"compare",readiness:"ready",showLocation:"hide",showCalendar:"hide",
+  showTime:"hide",showAge:"hide",showGender:"hide",multiDay:"no",answerability:"reasoning" };
+const plan = { operation:"min_gap",text:"同じ時間帯の通過数の差を比べます。",view:"bars",threshold:null };
+const send = vi.fn<typeof fetch>();
+function decisions(changes:object = {}) {
+  send.mockResolvedValueOnce(Response.json({answers:Object.entries({...layout,...changes})
+    .map(([name,choice])=>({name,type:"choice",choice}))}));
+}
+
+beforeEach(()=>{
+  vi.spyOn(Date,"now").mockReturnValue(EVENT_START_MS - 60_000);
+  vi.stubEnv("CLIENT_ID","client").stubEnv("WEB_ORIGIN",origin).stubEnv("PUBLIC_EVENT","burikaigi2027")
+    .stubEnv("TRIAL_TABLE","daily-table").stubEnv("EVENT_TRIAL_TABLE","event-table")
+    .stubEnv("SECRET_ARN","fixture").stubEnv("ASSIST_RESPONSES_MODEL","gpt-6-luna");
+  vi.spyOn(DynamoDBClient.prototype,"send").mockImplementation(async()=>({}));
+  vi.spyOn(SecretsManagerClient.prototype,"send").mockImplementation(async()=>({SecretString:"test-only"}));
+  vi.stubGlobal("fetch",send);
+});
+afterEach(()=>{ send.mockReset(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+it("uses one user slot, one secret read and two independently metered requests for analysis",async()=>{
+  decisions();
+  send.mockResolvedValueOnce(Response.json({status:"completed",output:[
+    {type:"message",status:"completed",role:"assistant",content:[{type:"output_text",text:JSON.stringify(plan)}]},
+  ]}));
+  const res = await handler(member);
+  expect(res.statusCode).toBe(200);
+  expect(parseLayoutReply(body,JSON.parse(res.body))).toEqual({...layout,generation:{plan}});
+  expect(SecretsManagerClient.prototype.send).toHaveBeenCalledOnce();
+  expect(send.mock.calls.map(([url])=>url)).toEqual(["https://api.openai.com/v1/decisions","https://api.openai.com/v1/responses"]);
+  for (const [,init] of send.mock.calls) {
+    const payload = JSON.parse(String(init?.body));
+    expect(payload.model).toBe("gpt-6-luna");
+    expect(JSON.parse(payload.input)).toEqual(input);
+  }
+  const db = vi.mocked(DynamoDBClient.prototype.send);
+  expect(db).toHaveBeenCalledTimes(2);
+  expect(db.mock.calls[0][0]).toBeInstanceOf(TransactWriteItemsCommand);
+  expect(db.mock.calls[1][0]).toBeInstanceOf(UpdateItemCommand);
+  expect(db.mock.calls[1][0]).toMatchObject({input:{TableName:"daily-table",
+    Key:{provider:{S:expect.stringMatching(/#responses$/)}},ExpressionAttributeValues:{":limit":{N:"100"}}}});
+});
+
+it("never generates on clarification, ordinary layouts, disallowed inputs or the old client",async()=>{
+  for (const change of [{answerability:"direct"},{answerability:"clarify"},{answerability:"unsupported"},
+    {readiness:"partial"},{readiness:"unsupported"}]) {
+    decisions(change);
+    expect(JSON.parse((await handler(member)).body)).toEqual({...layout,...change});
+    expect(()=>parseLayoutReply(body,{...layout,...change,generation:{plan}})).toThrow();
+  }
+  const old = {...body,responses:undefined};
+  decisions();
+  expect(JSON.parse((await handler({...member,body:JSON.stringify(old)})).body)).toEqual(layout);
+  expect(()=>parseLayoutReply(old,{...layout,generation:{plan}})).toThrow();
+  vi.stubEnv("ASSIST_RESPONSES_MODEL",undefined);
+  decisions();
+  expect(JSON.parse((await handler(member)).body)).toEqual(layout);
+  expect(send).toHaveBeenCalledTimes(7);
+  expect(DynamoDBClient.prototype.send).toHaveBeenCalledTimes(7);
+});
+
+it("rejects guest, missing identity and injected analysis before any call",async()=>{
+  for (const patch of [{responses:"yes"},{text:"test@example.com"},{answerability:undefined},{generation:{plan}},{model:"custom"},{observations:[25]}])
+    expect((await handler({...member,body:JSON.stringify({...body,...patch})})).statusCode).toBe(400);
+  expect((await handler({...member,requestContext:{}})).statusCode).toBe(401);
+  vi.spyOn(Date,"now").mockReturnValue(EVENT_START_MS);
+  expect((await handler({...member,routeKey:"POST /event/conversation",requestContext:{}})).statusCode).toBe(403);
+  expect(send).not.toHaveBeenCalled();
+  expect(DynamoDBClient.prototype.send).not.toHaveBeenCalled();
+});
+
+it("keeps the routing result when generation fails or its own counter is exhausted",async()=>{
+  decisions();
+  send.mockResolvedValueOnce(new Response("secret diagnostic",{status:429}));
+  expect(JSON.parse((await handler(member)).body)).toEqual({...layout,generation:{error:"unavailable"}});
+  decisions();
+  vi.mocked(DynamoDBClient.prototype.send).mockResolvedValueOnce({} as never)
+    .mockRejectedValueOnce(Object.assign(new Error(),{name:"ConditionalCheckFailedException"}));
+  expect(JSON.parse((await handler(member)).body)).toEqual({...layout,generation:{error:"limit"}});
+  expect(send).toHaveBeenCalledTimes(3);
+});

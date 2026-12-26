@@ -18,7 +18,14 @@ const december = fixture();
 december.sites = data.sites;
 const measured = Array.from({length:25}, (_,i)=>"2026-12-"+String(i+1).padStart(2,"0"));
 december.calendar = {today:"2026-12-26",latest:measured.at(-1),observed:new Set(measured),predicted:new Set()};
-december.days = december.measured = new Map(measured.map(date=>[date, data.days.get(day(13))]));
+// Deterministic hourly variation for the generated breakdown. No live counts.
+december.days = december.measured = new Map(measured.map((date,i)=>[date, {
+  hasAttributes:true,
+  observe({locationId},hour,age) {
+    const site = Number(locationId);
+    return 80 + (site*49 + hour*17 + i*site*3 + hour*hour*site) % 205 + (age??0);
+  },
+}]));
 december.predictions = new Map();
 function initial(base,home) {
   if (base === "N" || base === "home") return home(0);
@@ -81,6 +88,12 @@ window.start = (base,answers,delay,fault,mode) => {
     const el = s => document.querySelector(s);
     const ui = new Set();
     const panel = el(".as-panel");
+    const insight = el(".as-insight");
+    trace.insight = insight ? {
+      text:insight.textContent, summary:el(".as-insight strong").textContent,
+      view:el(".as-insight table")?"table":"bars",
+      rows:insight.querySelectorAll("li, tbody tr").length,
+    } : null;
     if (panel && !el(".as-status")) {
       const tab = [...document.querySelectorAll(".as-tabs button")].findIndex(b=>b.ariaPressed==="true");
       if (tab>=0) ui.add(["単一","比較","ピーク","順位"][tab]);

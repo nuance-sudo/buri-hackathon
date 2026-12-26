@@ -27,7 +27,7 @@ for (const arm of ["before","after"]) {
     for (const c of cases) {
       const {id,base,text} = c;
       const request = {assistB:true,phase:"submit",text,current:base==="pair"?"compare":"none",multiple:false,
-        ...(trial && {answerability:true})};
+        ...(trial && {answerability:true,responses:true})};
       // Only observe whether C requested a layout. Do not score a mock as a model answer.
       const reply = {...mock("n"),...(trial && {answerability:"clarify"})};
       const t = await probe({id,base,q:text},[{request,reply}],"C");
@@ -72,6 +72,37 @@ for (const arm of ["before","after"]) {
     assert.match((await simulate("Q05","r","unsupported")).warning,/延べ通過数/);
     assert((await simulate("Q05","r","clarify")).controls.includes("確認"));
     await simulate("Q05","r",undefined);
+    // Exercise the UI with a generated plan, separate from the gate measurements.
+    const caption = "観測した通過数を比較します。";
+    const analysis = async (id,generation,suffix="") => {
+      const {base,text} = cases.find(c=>c.id===id);
+      const reply = {...mock("s"),answerability:"reasoning",generation};
+      const t = await probe({id,base,q:text+suffix},[{reply}],"C");
+      assert(!t.drift && !t.missing && t.calls.length===1 && t.calls[0].responses,id);
+      assert.deepEqual(t.maps,[],id);
+      return t;
+    };
+    const operations = {Q05:"rank",Q14:"peak",Q15:"peak",Q16:"week_gain",Q17:"min_gap",Q18:"above"};
+    for (const [id,operation] of Object.entries(operations)) {
+      const plan = {operation,text:caption,view:id==="Q05"?"table":"bars",threshold:operation==="above"?1000:null};
+      const t = await analysis(id,{plan});
+      assert(t.insight?.text.includes(caption),id+" "+t.warning);
+      assert(t.insight.summary.includes("件"),id);
+      if (id === "Q05") assert.equal(t.insight.view,"table");
+      if (id === "Q17") {
+        assert.equal(t.insight.rows,3);
+        const expanded = await analysis(id,{plan}," ⇒ ［分析を表に］ ⇒ ［分析を展開］ ⇒ ［Enter］");
+        assert.equal(expanded.insight.view,"table");
+        assert.equal(expanded.insight.rows,19);
+        assert.equal(expanded.insight.summary,t.insight.summary);
+        const cleared = await analysis(id,{plan}," ⇒ ［全削除］");
+        assert.equal(cleared.insight,null);
+      }
+    }
+    for (const error of ["limit","unavailable"]) {
+      const t = await analysis("Q17",{error});
+      assert(!t.insight && t.warning?.includes("追加分析"));
+    }
     const q = "通行量が多かった順に見せて";
     const ranking = await probe({id:"rank",base:"home",q},[{reply:{...mock("r"),answerability:"direct"}}],"C");
     assert.equal(ranking.calls.length,1);

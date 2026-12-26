@@ -7,6 +7,7 @@ import { continuePhrase, interpretDraft, nameOf, needsLayout, type LayoutMode } 
 import { readTools, rangeMode } from "./read-tools.js";
 import { selectHour, type SharedSelection as Plan } from "./selection-state.js";
 import { labels, type DemoData } from "./snapshot.js";
+import { AssistInsight } from "./AssistInsight.js";
 import { AssistTimePicker, timeTitle } from "./AssistTimePicker.js";
 import { AssistFilters, DailyReadings, dateTitle, type Picker } from "./AssistFilters.js";
 import { onDay, selectedDays } from "./assist-calendar.js";
@@ -83,6 +84,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
   const unsupported = review === "unsupported" || outcome === "unsupported" || decision?.readiness === "unsupported";
   const analysis = review === "analysis" || outcome === "reasoning";
   const reviewHold = assess(ai.mode) && (analysis || unsupported);
+  const generation = analysis && !unsupported ? decision?.generation : undefined;
   const timePicker = !reviewHold && (review === "time" || draft.askTime ||
     (decision?.showTime === "show" && !draft.timeGiven && draft.card !== "peak"));
   useLayoutEffect(() => {
@@ -293,7 +295,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
   return <section data-mode={ai.mode} className="live-panel as-panel" aria-label="入力サポート" data-stage={stage}>
     <style>{styles}</style>
     <header>
-      <h2>{editing ? "プレビュー" : active ? "地図に表示中" : "人通りを調べる"}</h2>
+      <h2>{generation && "plan" in generation ? "追加分析" : editing ? "プレビュー" : active ? "地図に表示中" : "人通りを調べる"}</h2>
       {layout && <div className="as-modes" role="group" aria-label="AI選択">
         {(["B","C"] as const).map(option=><button key={option} className="as-mode"
           aria-label={"AI選択 "+option+(ai.mode===option?" をオフ":" をオン")} aria-pressed={ai.mode===option}
@@ -309,6 +311,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
       </button>
     </header>
     {layout && <small className="as-disclosure">{ai.mode==="local" ? "端末で判定中 · BとCは入力文と表示の種類をAIに送信（1回1枠）" :
+      assess(ai.mode) ? "必要に応じて入力文と表示の種類をAIに送信し、追加分析にも使います（1回1枠）" :
       (ai.mode==="C" ? "端末で決まらない場合に" : "入力が止まると")+"入力文と表示の種類をAIに送信（1回1枠）"}</small>}
     <div className="as-input">
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
@@ -324,7 +327,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
           if (e.key === "Enter" && !busy && editing && canShow &&
           !composing.current && !e.nativeEvent.isComposing && e.keyCode !== 229) show(used); }}/>
       {editing && <button aria-label="入力を取り消す" onClick={() => type("")}>×</button>}
-      {editing && !waiting && slot < 0 && <button className="lp-apply" title={cardNames[card]+"を見る"}
+      {editing && !waiting && !reviewHold && slot < 0 && <button className="lp-apply" title={cardNames[card]+"を見る"}
         disabled={!canShow || busy || composition !== undefined} onClick={() => show(used)}>地図に表示</button>}
     </div>
     <div ref={body} className="lp-body">
@@ -343,8 +346,12 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
       </div>
       {waiting ? <div className="as-status" role="status">
         {ai.failure ? <>{ai.failure} <button onClick={() => ai.request(text,assess(ai.mode))}>再試行</button></> : "入力に合う表示を選んでいます…"}
-      </div> : editing && reviewHold ?
-      <p className="as-warn" role="status">{problem}</p> : editing ? <>
+      </div> : editing && generation ? ("plan" in generation
+        ? <AssistInsight key={text} data={data} context={context} text={text} plan={generation.plan}/>
+        : <p className="as-warn" role="status">{generation.error === "limit"
+            ? "本日の追加分析の利用枠に達しました。"
+            : "追加分析を取得できませんでした。地図の条件は変更していません。"}</p>)
+      : editing && reviewHold ? <p className="as-warn" role="status">{problem}</p> : editing ? <>
         {partialInput && <p className="as-label">続きを入力してください</p>}
         {(uncertain || conflict) && !unsupported && <p className="as-label">表示したい内容を選んでください</p>}
         {askDate && <p className="as-label">日付を選んでください</p>}
