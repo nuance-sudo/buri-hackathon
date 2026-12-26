@@ -1,28 +1,42 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AssistAnalysis } from "../../../../src/conversation/assist-analysis.js";
-import { computeAssist, AssistComputeError, type AssistComputation } from "./assist-compute.js";
+import { breakdownFormat, computeAssist, displayedAnalysis, AssistComputeError, type AssistComputation } from "./assist-compute.js";
 import type { SharedSelection } from "./selection-state.js";
 import type { DemoData } from "./snapshot.js";
 
-type Props = { data: DemoData; context: SharedSelection; text: string; plan: AssistAnalysis };
+type Props = {
+  data: DemoData;
+  context: SharedSelection;
+  text: string;
+  plan: AssistAnalysis;
+  onDisplay?: (result: { answer: string; routes: string[]; comparisonDates?: string[] }) => void;
+};
 
-export function AssistInsight({data,context,text,plan}: Props) {
-  const [result,setResult] = useState<AssistComputation | string>();
+export function AssistInsight({data,context,text,plan,onDisplay}: Props) {
+  const [completed,setCompleted] = useState<{plan: AssistAnalysis; result: AssistComputation | string}>();
+  const notified = useRef<AssistAnalysis | typeof completed>(undefined);
   const informational = plan.operation === "clarify" || plan.operation === "unsupported";
+  const result = informational ? plan.text : completed?.plan === plan ? completed.result : undefined;
   useEffect(() => {
     if (informational) return;
     const ctrl = new AbortController();
-    setResult(undefined);
+    setCompleted(undefined);
     computeAssist(data,context,text,plan,ctrl.signal).then(value=>{
-      if (!ctrl.signal.aborted) setResult(value);
+      if (!ctrl.signal.aborted) setCompleted({plan,result:value});
     }, error=>{
-      if (!ctrl.signal.aborted) setResult(error instanceof AssistComputeError
-        ? error.message : "実測データを読み込めませんでした。条件を確認して、もう一度お試しください。");
+      if (!ctrl.signal.aborted) setCompleted({plan,result: error instanceof AssistComputeError
+        ? error.message : "実測データを読み込めませんでした。条件を確認して、もう一度お試しください。"});
     });
     return () => ctrl.abort();
   },[data,context,text,plan,informational]);
-  if (informational || typeof result === "string")
-    return <p className="as-warn" role="status">{informational ? plan.text : String(result)}</p>;
+  useEffect(() => {
+    const shown = informational ? plan : completed;
+    if (!onDisplay || result === undefined || notified.current === shown) return;
+    notified.current = shown;
+    onDisplay(displayedAnalysis(plan, result));
+  }, [completed, informational, onDisplay, plan, result]);
+  if (typeof result === "string")
+    return <p className="as-warn" role="status">{result}</p>;
   if (!result) return <p role="status">選んだ条件で通過数を集計しています…</p>;
   return <div className="as-insight" aria-label="追加分析の結果" role="region">
     <div role="status">
@@ -31,21 +45,17 @@ export function AssistInsight({data,context,text,plan}: Props) {
       <small>{result.scope}</small>
     </div>
     {result.note && <p className="as-note">{result.note}</p>}
-    {result.rows.length > 0 && <Breakdown plan={plan} rows={result.rows}/>}
+    {result.rows.length > 0 && <Breakdown key={plan.view} plan={plan} rows={result.rows}/>}
   </div>;
 }
 
 function Breakdown({plan,rows}: {plan:AssistAnalysis; rows:AssistComputation["rows"]}) {
   const [view,setView] = useState(plan.view);
   const [all,expand] = useState(false);
-  const week = plan.operation === "week_gain";
-  const gap = plan.operation === "min_gap" || plan.operation === "max_gap";
-  const measure = week ? "前週との差" : gap ? "地点間の差" : "延べ通過数";
+  const {week,gap,measure,initial,value} = breakdownFormat({...plan,view});
   const detail = week ? "前週 → 今回" : "地点別の通過数";
-  const initial = view === "bars" && (week || gap) ? 3 : 5;
   const shown = all ? rows : rows.slice(0,initial);
   const max = Math.max(1,...rows.map(r=>Math.abs(r.value)));
-  const value = (n:number) => (week && n > 0 ? "+" : "") + n.toLocaleString("ja-JP") + "件";
   return <>
     <div className="as-insight-head">
       <b>{measure}</b>

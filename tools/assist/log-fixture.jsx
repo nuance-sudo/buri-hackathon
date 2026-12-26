@@ -7,6 +7,8 @@ import { initialSelection } from "../../apps/web/src/conversation/selection-stat
 import { ConversationPanel } from "../../apps/web/src/conversation/ConversationPanel.js";
 
 const data = fixture();
+data.calendar.observed.add("2026-06-12");
+data.days.set("2026-06-12",data.days.get("2026-06-13"));
 const guest = location.search.includes("guest");
 const auth = { token: guest ? "" : "fixture-token", guest, eventOpen: guest };
 const session = { id: "abcd1234ef56", startedAt: Date.now() };
@@ -20,6 +22,16 @@ window.fetch = async (url, options) => {
   }
   if (url.endsWith("/conversation") && body.assistB) {
     window.layouts.push(body);
+    if (body.text.includes("上限テスト")) {
+      return Response.json({card:"single",readiness:"select",showLocation:"ask",showCalendar:"hide",
+        showAge:"hide",showGender:"hide",showTime:"ask",multiDay:"no",answerability:"clarify",
+        generation:{error:"limit"}});
+    }
+    if (body.text.includes("差が一番")) {
+      return Response.json({card:"compare",readiness:"select",showLocation:"hide",showCalendar:"hide",
+        showAge:"hide",showGender:"hide",showTime:"hide",multiDay:"no",answerability:"clarify",
+        generation:{plan:{operation:"min_gap",text:"差が最小の時間帯を調べます。",view:"bars",threshold:null}}});
+    }
     if (body.responses === "include_clarify") {
       return Response.json({card:"single",readiness:"select",showLocation:"ask",showCalendar:"hide",
         showAge:"hide",showGender:"hide",showTime:"ask",multiDay:"no",answerability:"clarify",

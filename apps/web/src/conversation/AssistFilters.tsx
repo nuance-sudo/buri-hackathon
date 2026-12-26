@@ -107,9 +107,7 @@ function CalendarPicker({p,calendar,rangeStart,change,close}:Props) {
   </div>;
 }
 
-export function DailyReadings({data,p,change}:{data:DemoData;p:Plan;change(next:Plan):void}) {
-  const dates = selectedDays(p);
-  if (dates.length < 2) return null;
+export function dailyValues(data:DemoData, p:Plan, dates:string[]) {
   const {read} = readTools(data);
   const unit = p.metric==="mean" ? "件/時" : "件";
   const adjacent = dates.length===2 && shiftDate(dates[0],1)===dates[1];
@@ -121,6 +119,13 @@ export function DailyReadings({data,p,change}:{data:DemoData;p:Plan;change(next:
   const gapChange = adjacent && gaps[0]!=null && gaps[1]!=null
     ? Math.round((gaps[1]-gaps[0])*10)/10 : null;
   const changes = adjacent ? values[1].map((n,i)=>compareValues(values[0][i],n)) : [];
+  return { unit, adjacent, values, gapChange, changes };
+}
+
+export function DailyReadings({data,p,change}:{data:DemoData;p:Plan;change(next:Plan):void}) {
+  const dates = selectedDays(p);
+  if (dates.length < 2) return null;
+  const { unit, adjacent, values, gapChange, changes } = dailyValues(data,p,dates);
   return <section className="as-daily" aria-label="日別の延べ通過数">
     <div className="lp-row"><b>{adjacent ? "前日との比較" : "日別の比較"}</b><small>日付を選ぶと地図を切り替え</small></div>
     <div><small>地図の日付</small>{p.places.map(site=><small key={site.locationId}>{nameOf(site)}</small>)}</div>

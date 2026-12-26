@@ -14,10 +14,41 @@ export type AssistComputation = {
   scope: string;
   rows: { label: string; value: number; detail?: string }[];
   note?: string;
+  routes: string[];
+  comparisonDates: string[];
 };
 
 const count = (n: number) => n.toLocaleString("ja-JP") + "件";
 const clarify = "集計の条件を確認できません。地点や時間帯、比べたい内容を指定してください。";
+
+export function breakdownFormat({ operation, view }: AssistAnalysis) {
+  const week = operation === "week_gain";
+  const gap = operation === "min_gap" || operation === "max_gap";
+  return {
+    week, gap,
+    measure: week ? "前週との差" : gap ? "地点間の差" : "延べ通過数",
+    initial: view === "bars" && (week || gap) ? 3 : 5,
+    value: (n: number) => (week && n > 0 ? "+" : "") + count(n),
+  };
+}
+
+export function displayedAnalysis(plan: AssistAnalysis, result: AssistComputation | string) {
+  const routes = ["operation:" + plan.operation, "view:" + plan.view];
+  if (typeof result === "string") {
+    if (plan.operation !== "clarify" && plan.operation !== "unsupported") routes.push("status:error");
+    return { answer: result, routes };
+  }
+  const { measure, initial, value } = breakdownFormat(plan);
+  const lines = [result.summary, result.scope];
+  if (result.note) lines.push(result.note);
+  if (result.rows.length) {
+    lines.push(measure);
+    for (const row of result.rows.slice(0, initial)) {
+      lines.push([row.label, row.detail, value(row.value)].filter(Boolean).join(" "));
+    }
+  }
+  return { answer: lines.join("\n"), routes: [...routes, ...result.routes], comparisonDates: result.comparisonDates };
+}
 
 // Never use a number provided only by the model as the user's threshold.
 function thresholdIn(q: string, threshold: number | null) {
@@ -164,5 +195,11 @@ export async function computeAssist(data: DemoData, context: SharedSelection, te
   const note = [commute ? (approximate ? "仕事帰りを仮に17〜20時台としました。" : "") +
     "通行の目的は判別できないため、延べ通過数を目安にしています。" : "", skipped ? "欠測を含む"+skipped+(hourly?"枠":"地点")+"を除いています。" : "",
     ties>1 && cutoff===undefined && (!week || best.value>0) ? "同じ値が"+ties+(hourly?"枠":"地点")+"あります。" : ""].join("");
-  return {summary,scope,rows,note:note || undefined};
+  // Each route holds at most 80 characters, including the prefix and separators.
+  const ids = sites.map(site => site.locationId);
+  const routes = ["from:" + from, "to:" + to, "places:" + ids.slice(0,24).join(".")];
+  if (ids.length > 24) routes.push("places2:" + ids.slice(24).join("."));
+  routes.push("age:" + (plan.age ?? "none"));
+  if (cutoff) routes.push("threshold:" + threshold, "minimum:" + cutoff.min);
+  return {summary,scope,rows,note:note || undefined,routes,comparisonDates:dates};
 }

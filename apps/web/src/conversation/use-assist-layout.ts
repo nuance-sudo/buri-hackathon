@@ -3,14 +3,17 @@ import { parseLayoutReply, type Layout, type LayoutRequest } from "../../../../s
 import type { LayoutMode } from "./assist-draft.js";
 import type { SharedSelection } from "./selection-state.js";
 
-export type ChooseLayout = (body: LayoutRequest, signal: AbortSignal) => Promise<Layout>;
+export type ChooseLayout = (body: LayoutRequest, signal: AbortSignal, requestRoute?: string) => Promise<Layout>;
+
+// Correlation is local to this page and is never sent to the model.
+let layoutSequence = 0;
 
 // One job per edit, independent of unrelated renders or the parent's data loader.
 export function useAssistLayout(send: ChooseLayout | undefined, plan: SharedSelection) {
   const [selected, select] = useState<LayoutMode>("local");
   const mode = send ? selected : "local";
   const on = mode !== "local";
-  const [job, start] = useState<{body: LayoutRequest; revision: number; at: number}>();
+  const [job, start] = useState<{body: LayoutRequest; revision: number; at: number; route: string}>();
   const [reply, receive] = useState<Layout>();
   const [failure, fail] = useState("");
   const active = useRef<AbortController | undefined>(undefined);
@@ -27,7 +30,7 @@ export function useAssistLayout(send: ChooseLayout | undefined, plan: SharedSele
       : plan.view === "compare" ? "compare" : plan.metric === "peak" ? "peak" : "single";
     start({body:{assistB:true,phase:"submit",text,current,multiple:!!plan.assistDates?.length,
       ...(assess && {answerability:true as const,responses:"include_clarify" as const})},
-      revision:plan.revision,at:performance.now()});
+      revision:plan.revision,at:performance.now(),route:"request:layout-"+(++layoutSequence)});
   }
   useEffect(() => {
     if (!on || !job || job.revision !== plan.revision) { reset(); return; }
@@ -35,7 +38,7 @@ export function useAssistLayout(send: ChooseLayout | undefined, plan: SharedSele
     active.current = ctrl;
     const timer = setTimeout(async () => {
       try {
-        const result = await latest.current!(job.body,ctrl.signal);
+        const result = await latest.current!(job.body,ctrl.signal,job.route);
         if (!ctrl.signal.aborted) receive(parseLayoutReply(job.body,result));
       } catch (e) {
         if (!ctrl.signal.aborted) fail(e instanceof Error && ["DailyLimit","TrialEnded"].includes(e.name)
@@ -44,5 +47,5 @@ export function useAssistLayout(send: ChooseLayout | undefined, plan: SharedSele
     },300);
     return () => { clearTimeout(timer); ctrl.abort(); };
   }, [job,on,plan.revision]);
-  return {on, mode, select, request, reset, failure, reply, at:job?.at};
+  return {on, mode, select, request, reset, failure, reply, at:job?.at, route:job?.route};
 }

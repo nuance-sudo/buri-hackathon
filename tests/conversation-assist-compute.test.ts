@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { expect, it, vi } from "vitest";
 import type { AssistAnalysis } from "../src/conversation/assist-analysis.js";
-import { AssistComputeError, computeAssist } from "../apps/web/src/conversation/assist-compute.js";
+import { AssistComputeError, computeAssist, displayedAnalysis } from "../apps/web/src/conversation/assist-compute.js";
 import { initialSelection } from "../apps/web/src/conversation/selection-state.js";
 import type { DemoData } from "../apps/web/src/conversation/snapshot.js";
 // @ts-expect-error Synthetic fixture.
@@ -40,9 +40,12 @@ it("Q05, Q18 use the whole district, a single attribute and the exact count boun
   expect(rank.rows).toHaveLength(13);
   expect(rank.rows[0]).toMatchObject({label:"パティオさくら",value:39});
   expect(rank.scope).toContain("推定女性");
+  expect(rank.routes).toContain("age:9");
   const q = "富山駅周辺で12月18日のお昼に通過数が千件を超えた地点を全部挙げて";
   const above = await run("above",q,base,1000);
   expect(above.rows).toEqual([{label:"アーバンプレイス",value:1001}]);
+  expect(above.routes).toEqual(expect.arrayContaining(["threshold:1000","minimum:1001"]));
+  expect(above.comparisonDates).toEqual(["2026-12-18"]);
   expect((await run("above",q.replace("千件を超えた","１，０００件以上の"),base,1000)).rows).toHaveLength(2);
   expect((await run("above",q.replace("千件","二千件"),base,2000)).rows).toEqual([]);
   await expect(run("above",q,base,999)).rejects.toBeInstanceOf(AssistComputeError);
@@ -56,6 +59,7 @@ it("Q14, Q15 search each hour and location across the requested window or dates"
   expect(evening.scope).toContain("16〜18時台");
   const peak = await run("peak","総曲輪フェリオで12月18日から20日までの3日間を通して一番混んだのは何日の何時？");
   expect(peak.rows).toHaveLength(57);
+  expect(peak.comparisonDates).toEqual(["2026-12-18","2026-12-19","2026-12-20"]);
   expect(peak.rows[0]).toEqual({label:"総曲輪フェリオ 12/19 21時台",value:2000});
 });
 
@@ -67,6 +71,16 @@ it("Q16 compares the same complete window exactly seven days apart",async()=>{
   expect(result.rows[0]).toEqual({label:"地下道南口",value:451,detail:"150件 → 601件"});
   expect(result.rows).toHaveLength(26);
   expect(result.note).toContain("欠測");
+  const display = displayedAnalysis({operation:"week_gain",view:"bars",threshold:null,text:"比較します。"},result);
+  expect(display).toMatchObject({
+    comparisonDates:["2026-12-18","2026-12-25"],
+    routes:expect.arrayContaining(["operation:week_gain","view:bars","from:16","to:18","age:none"]),
+  });
+  expect(display.answer.split("\n")).toEqual([
+    result.summary, result.scope, result.note, "前週との差",
+    "地下道南口 150件 → 601件 +451件",
+    "マルート前 300件 → 702件 +402件", "親水広場 300件 → 300件 0件",
+  ]);
 });
 
 it("Q17 keeps both selected sites, takes absolute gaps and preserves observed zeros",async()=>{
@@ -74,6 +88,11 @@ it("Q17 keeps both selected sites, takes absolute gaps and preserves observed ze
   const q = "この2か所の差が一番小さかったのは昨日の何時台？";
   const gap = await run("min_gap",q,pair);
   expect(gap.rows[0]).toEqual({label:"17時台",value:1,detail:"502件 / 501件"});
+  const display = displayedAnalysis({operation:"min_gap",view:"table",threshold:null,text:"比較します。"},gap);
+  expect(display.routes).toContain("places:09.08");
+  expect(display.answer).toContain("17時台 502件 / 501件 1件");
+  expect(display.answer.split("\n").slice(-5).map(line => line.split(" ")[0]))
+    .toEqual(gap.rows.slice(0,5).map(row => row.label));
   expect((await run("max_gap",q.replace("小さ","大き"),pair)).rows[0]).toMatchObject({label:"22時台",value:850});
   expect((await run("low","昨日の地下道南口、空いているのは何時？")).rows[0]).toMatchObject({label:"地下道南口 20時台",value:0});
   expect(pair.places.map(p=>p.locationId)).toEqual(["09","08"]);
@@ -103,8 +122,26 @@ it("uses a labelled proxy for after-work peaks, respecting an explicit window an
   expect(total.rows[0]).toEqual({label:"17時台",value:3503});
   expect(total.scope).toContain("27/27地点");
   expect(total.note).toContain("仮に17〜20時台");
+  expect(total.routes).toEqual(expect.arrayContaining(["from:17","to:20"]));
+  expect(total.routes.filter(route => route.startsWith("places"))).toEqual([
+    "places:01.02.03.04.05.06.07.08.09.10.11.12.13.14.15.16.17.18.19.20.21.22.23.24",
+    "places2:25.26.27",
+  ]);
+  expect(total.routes.every(route=>/^[a-zA-Z0-9_.:-]{1,80}$/.test(route))).toBe(true);
   const named = await run("peak","マルート前で夕方、"+q);
   expect(named.rows).toHaveLength(3);
   expect(named.scope).toContain("16〜18時台");
   expect(named.note).not.toContain("仮に");
+});
+
+it("reports the displayed message without inventing conditions for an unfinished analysis",()=>{
+  const plan = {operation:"clarify",view:"table",threshold:null,text:"何時ごろですか？"} as const;
+  expect(displayedAnalysis(plan,plan.text)).toEqual({
+    answer:plan.text,routes:["operation:clarify","view:table"],
+  });
+  expect(displayedAnalysis({...plan,operation:"unsupported"},plan.text).routes)
+    .toEqual(["operation:unsupported","view:table"]);
+  expect(displayedAnalysis({...plan,operation:"peak"},"実測値が不足しています。")).toEqual({
+    answer:"実測値が不足しています。",routes:["operation:peak","view:table","status:error"],
+  });
 });

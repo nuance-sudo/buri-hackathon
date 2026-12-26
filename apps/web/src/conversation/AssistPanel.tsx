@@ -9,7 +9,7 @@ import { selectHour, type SharedSelection as Plan } from "./selection-state.js";
 import { labels, type DemoData } from "./snapshot.js";
 import { AssistInsight } from "./AssistInsight.js";
 import { AssistTimePicker, timeTitle } from "./AssistTimePicker.js";
-import { AssistFilters, DailyReadings, dateTitle, type Picker } from "./AssistFilters.js";
+import { AssistFilters, dailyValues, DailyReadings, dateTitle, type Picker } from "./AssistFilters.js";
 import { onDay, selectedDays } from "./assist-calendar.js";
 import { useAssistLayout, type ChooseLayout } from "./use-assist-layout.js";
 import styles from "./assist.css?inline";
@@ -20,7 +20,9 @@ type Props = {
   data: DemoData; plan: Plan; busy: boolean; error?: string;
   recording?: ReactNode;
   layout?: ChooseLayout;
-  apply(next: Plan, requestRoute?: string, applied?: () => void): void;
+  onResult?(revision: number, answer: string): void;
+  onInsight?(question: string | undefined, route: string, result: {answer:string; routes:string[]; comparisonDates?:string[]}): void;
+  apply(next: Plan, requestRoute?: string, applied?: () => void, question?: string): void;
   day(date: string, forecast?: boolean): void;
   suggest?: (text: string, done: (s: Hint) => void) => void;
   analyze?: (op: "best" | "explain", done: (a: Answer) => void) => void;
@@ -51,7 +53,7 @@ function withTime(p: Plan, value: string): Plan {
 const ageOptions = <><option value="">全体</option>{labels.map((label,i) => <option key={i} value={i}>{label}</option>)}</>;
 const toAge = (s: string) => s === "" ? null : Number(s);
 
-export function AssistPanel({ data, plan, busy, error, actions, apply, day, suggest, analyze, cancel, close, chat, clear, recording, layout }: Props) {
+export function AssistPanel({ data, plan, busy, error, actions, apply, day, suggest, analyze, cancel, close, chat, clear, recording, layout, onResult, onInsight }: Props) {
   const [text, setText] = useState("");
   const [composition, setComposition] = useState<string>();
   const [editing, setEditing] = useState(false);
@@ -136,6 +138,24 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
     (analysis && (!issue || local.weeklyComparison) ? "この質問には追加の集計や分析が必要です。地図の条件は変更していません。" : "") ||
     (multiple && (rank || card === "peak") ? "複数日は「地点」か「比較」で確認できます。" : "") ||
     issue || (p.forecast && (askAge || age !== null) ? "予測は全体のみです。属性を全体に変更してください。" : "");
+  // Inline clarifications keep the controls mounted instead of rendering AssistInsight.
+  const promptText = !prompt ? "" : "plan" in prompt ? prompt.plan.text :
+    prompt.error === "limit" ? "追加分析の上限に達しました。条件を選んでください。" :
+      "追加分析を取得できませんでした。条件を選んでください。";
+  const generationError = generation && "error" in generation
+    ? generation.error === "limit" ? "本日の追加分析の利用枠に達しました。"
+      : "追加分析を取得できませんでした。地図の条件は変更していません。" : "";
+  const inlineAnswer = promptText || generationError || (reviewHold && !generation ? problem : "");
+  const reported = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!editing || !decision || !ai.route || !inlineAnswer || reported.current === ai.route) return;
+    reported.current = ai.route;
+    const failed = generated && "error" in generated;
+    onInsight?.(failed ? undefined : text,ai.route,{
+      answer:inlineAnswer, routes:failed ? ["status:error","generation:"+generated.error]
+        : ["operation:"+(unsupported ? "unsupported" : "clarify")],
+    });
+  },[editing,decision,ai.route,inlineAnswer,onInsight,text,unsupported,generated]);
   const ready = !blocked && !rangeStart && !askDate && !needsTarget && !problem && !askAge && !askTime;
   const used = places.filter((s): s is Location => !!s);
   const canShow = ready && used.length === count && new Set(used).size === count;
@@ -199,12 +219,12 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
     settled.current = true;
     setAuto(false);
     apply({ ...adjusted, places: chosen, view: rank ? "rank" : count === 2 ? "compare" : "chart",
-      metric: card === "peak" ? "peak" : adjusted.metric }, hint?.requestRoute, () => {
+      metric: card === "peak" ? "peak" : adjusted.metric }, hint?.requestRoute ?? (decision ? ai.route : undefined), () => {
         setLastInput(automatic && !last.date && last.age === undefined
           ? {text,revision:plan.revision+1} : undefined);
         if (!automatic || (picker === "date" && !last.date)) setPicker(undefined);
         input.current?.focus({preventScroll:true});
-      });
+      }, text.trim() ? text : undefined);
   }
   // Never settle a partial/ambiguous phrase, a cancelled request or an IME conversion.
   useEffect(() => {
@@ -339,9 +359,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
       {recording}
       {error && <p className="as-warn" role="alert">{error}</p>}
       {busy && <div className="lp-row" role="status">読み込み中…<button onClick={()=>{setAuto(false);cancel();}}>中止</button></div>}
-      {editing && prompt && <p className="as-label" role="status">{"plan" in prompt ? prompt.plan.text :
-        prompt.error === "limit" ? "追加分析の上限に達しました。条件を選んでください。" :
-          "追加分析を取得できませんでした。条件を選んでください。"}</p>}
+      {editing && prompt && <p className="as-label" role="status">{promptText}</p>}
       <div className="as-filters">
         {!waiting && !reviewHold && picker && (editing || active) &&
           <div className="as-picker-host" onClickCapture={pauseAuto} onPointerDownCapture={pauseAuto} onFocusCapture={pauseAuto} onKeyDownCapture={pauseAuto}>
@@ -355,10 +373,9 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
       {waiting ? <div className="as-status" role="status">
         {ai.failure ? <>{ai.failure} <button onClick={() => ai.request(text,assess(ai.mode))}>再試行</button></> : "入力に合う表示を選んでいます…"}
       </div> : editing && generation ? ("plan" in generation
-        ? <AssistInsight key={text} data={data} context={context} text={text} plan={generation.plan}/>
-        : <p className="as-warn" role="status">{generation.error === "limit"
-            ? "本日の追加分析の利用枠に達しました。"
-            : "追加分析を取得できませんでした。地図の条件は変更していません。"}</p>)
+        ? <AssistInsight key={ai.route} data={data} context={context} text={text} plan={generation.plan}
+            onDisplay={result => { if (ai.route) onInsight?.(text,ai.route,result); }}/>
+        : <p className="as-warn" role="status">{generationError}</p>)
       : editing && reviewHold ? <p className="as-warn" role="status">{problem}</p> : editing ? <>
         {partialInput && <p className="as-label">続きを入力してください</p>}
         {(uncertain || conflict) && !unsupported && <p className="as-label">表示したい内容を選んでください</p>}
@@ -405,7 +422,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
             {hint.card === "none" && hint.first === "none" && hint.second === "none" && "該当する候補なし"}</div>}
         </div>}
       </> : active ? <>
-        <div className="as-summary"><Results {...{data,plan,apply,day,editPlaces,picker,toggle}} /></div>
+        <div className="as-summary"><Results {...{data,plan,apply,day,editPlaces,picker,toggle,onResult}} /></div>
         {selectedDays(plan).length === 1 && !plan.forecast && analyze && plan.view !== "rank" && plan.metric !== "peak" &&
           <div className="as-ai"><b>詳しく調べる</b> <small>{data.synthetic ? "合成データ" : "AI利用枠を使用"}</small>
             <div className="as-options">{(["explain","best"] as const).map(op => <button key={op} disabled={busy}
@@ -455,8 +472,8 @@ function DraftReadout({data,p,places,card}: {
   </div>;
 }
 
-type ResultProps = Pick<Props,"plan"|"data"|"apply"|"day"> & {picker?:Picker; toggle(kind:Picker):void; editPlaces(s: (Location|undefined)[]): void};
-function Results({ plan: p, data, apply, day, editPlaces, picker, toggle }: ResultProps) {
+type ResultProps = Pick<Props,"plan"|"data"|"apply"|"day"|"onResult"> & {picker?:Picker; toggle(kind:Picker):void; editPlaces(s: (Location|undefined)[]): void};
+function Results({ plan: p, data, apply, day, editPlaces, picker, toggle, onResult }: ResultProps) {
   const { read, comparePlaces } = readTools(data);
   const ranked = p.view === "rank";
   const sites = ranked ? comparePlaces(p).slice(0,5) : p.places;
@@ -467,6 +484,8 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle }: Resu
   const delta = a != null && b != null ? Math.round((a-b)*10)/10 : null;
   const diff = delta === null ? "差を算出できません" : delta === 0 ? "両地点は同じ通過数" :
     nameOf(sites[delta > 0 ? 0 : 1]) + "が " + fmt(Math.abs(delta)) + unit + "多い";
+  const summary = !sites.length ? "集計できる地点なし" : ranked ? nameOf(sites[0])+" が最多" : sites.length === 2 ? diff
+        : a == null ? "この時間は欠測" : nameOf(sites[0])+"　"+fmt(a)+unit;
   const prev = shiftDate(p.date, -1), next = shiftDate(p.date, 1);
   const canDay = (d:string) => (p.forecast ? data.calendar.predicted : data.calendar.observed).has(d);
   const daily = selectedDays(p).length > 1;
@@ -474,6 +493,24 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle }: Resu
   const hourly = hours.map(h => sites.slice(0,2).map(s => read(p,s,h)));
   const high = Math.max(1,...hourly.flat().map(v => v ?? 0));
   const ageAvailable = !p.forecast && data.days.get(p.date)?.hasAttributes;
+  // Use the same readings as the rendered card. Never scrape user input or the page.
+  useLayoutEffect(() => {
+    if (!onResult) return;
+    const lines = [timeLabel(p)+" · "+ageLabel(p), summary,
+      ...sites.map((site,i) => nameOf(site)+" "+fmt(values[i])+(values[i] == null ? "" : unit))];
+    if (daily) {
+      const dates = selectedDays(p);
+      const rows = dailyValues(data,p,dates);
+      rows.values.forEach((row,i) => lines.push(dates[i]+" "+row.map(n=>fmt(n)+(n==null?"":unit)).join(" / ")));
+      if (rows.adjacent) {
+        const signed = (n:number) => n.toLocaleString("ja-JP",{signDisplay:"exceptZero",maximumFractionDigits:1});
+        lines.push("増減 "+rows.changes.map(({difference,percent}) => difference == null ? "比較不可" :
+          signed(difference)+unit+(percent == null ? "" : " ("+signed(percent)+"%)")).join(" / "));
+        if (rows.gapChange != null) lines.push("2地点の差の増減 "+signed(rows.gapChange)+unit);
+      }
+    }
+    onResult(p.revision,lines.join("\n"));
+  },[p.revision]);
   return <>
     <div className="as-summary-controls">
       <div className="lp-row as-sub"><b>{ranked ? "通過数ランキング" : sites.length === 2 ? "2地点の比較" : "時間別の人通り"}</b>
@@ -497,8 +534,7 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle }: Resu
           apply({...p,metric:p.metric==="peak" ? "hour" : p.metric,assistDates:daily ? undefined : [prev,p.date]});
         }}>{daily ? "この日だけ表示" : canDay(prev) ? "前日と比較" : "前日データなし"}</button>}
       <small>{p.metric === "peak" ? "最多の時間帯 · " : ""}{timeLabel(p)}の延べ通過数</small>
-      <strong>{!sites.length ? "集計できる地点なし" : ranked ? nameOf(sites[0])+" が最多" : sites.length === 2 ? diff
-        : a == null ? "この時間は欠測" : nameOf(sites[0])+"　"+fmt(a)+unit}</strong>
+      <strong>{summary}</strong>
       {sites.map((s,i) => <div className="as-meter" key={s.locationId}>
         <div className="lp-row">{ranked ? <button onClick={() => apply({...p,view:"chart",places:[s],area:null})}>{i+1}　{nameOf(s)}</button>
           : <button title={s.displayName} onClick={() => editPlaces(sites.map((v,j) => i === j ? undefined : v))}>{badge(i)}{nameOf(s)} ▾</button>}
