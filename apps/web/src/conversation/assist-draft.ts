@@ -2,7 +2,8 @@ import type { Layout } from "../../../../src/conversation/assist-b.js";
 import type { Location } from "../../../../src/contracts/models.js";
 import { cameraNames, type Card } from "../../../../src/conversation/assist.js";
 import type { Calendar } from "../../../../src/conversation/calendar.js";
-import { clearsAttribute, firstObservationHour, readTime } from "../../../../src/conversation/time.js";
+import { clearsAttribute, firstObservationHour } from "../../../../src/conversation/time.js";
+import { assistTime } from "./assist-time.js";
 import { aliases } from "./place-aliases.js";
 import { activeTerms } from "./edits.js";
 import { limitations } from "./read-tools.js";
@@ -66,7 +67,7 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
   if (comparePrior) card = groups.length >= 2 ? "compare" : "single";
   if (period.days && groups.length < 2 && card === "compare") card = "single";
   const first = firstObservationHour(period.date);
-  const parsedTime = readTime(q, base.hour, undefined, first);
+  const { parsed:parsedTime, preset } = assistTime(q,period.date,base.hour);
   const time = period.hasDate && (!comparePrior || !active) && parsedTime.kind === "inherit" && card !== "peak"
     ? { kind: "range" as const, from: first, to: 23 }
     : parsedTime;
@@ -86,7 +87,7 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
     metric: window ? (/平均/.test(q) ? "mean" : "sum") : "hour",
     version: base.version, revision: base.revision, view: "chart", area: null, zoom: 0, all: false, places: [],
   };
-  const askTime = layout?.showTime === "ask" || time.kind === "ask" || time.kind === "pair";
+  const askTime = (!preset && layout?.showTime === "ask") || time.kind === "ask" || time.kind === "pair";
   const ageGiven = askAge || age !== null || resetAge;
   const timeGiven = time.kind !== "inherit";
   const specified = period.explicit || ageGiven || timeGiven;
@@ -125,7 +126,7 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
     : layout && (layout.showCalendar !== "hide" || layout.multiDay === "yes") ? "date" as const
     : ageGiven ? "age" as const : period.explicit || /\d+月|\d+\/|日付|期間|カレンダー/.test(q) ? "date" as const : undefined;
   const incomplete = !/(?:にする|に変える|で見る)と$/.test(q) && /(?:[と、,~〜/-]|から|\d+月|\d+月\d+|[a-zA-Z])$/.test(q);
-  return { plan, card, groups, named, comparePrior, ageGiven, timeGiven, hasDate:period.hasDate, askTime, askAge, issue:issue || period.issue || "", nonDateIssue:issue,
+  return { plan, card, groups, named, comparePrior, preset, ageGiven, timeGiven, hasDate:period.hasDate, askTime, askAge, issue:issue || period.issue || "", nonDateIssue:issue,
     recognized, filtersOnly, replace, picker, incomplete };
 }
 

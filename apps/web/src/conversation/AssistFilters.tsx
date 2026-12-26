@@ -4,10 +4,10 @@ import { compareValues } from "../../../../src/conversation/operations.js";
 import { labels, type DemoData } from "./snapshot.js";
 import { readTools } from "./read-tools.js";
 import type { SharedSelection as Plan } from "./selection-state.js";
-import { maxDays, onDay, selectedDays } from "./assist-calendar.js";
+import { dateRange, maxDays, onDay, selectedDays } from "./assist-calendar.js";
 import { nameOf } from "./assist-draft.js";
 
-export type Picker = "age" | "date";
+export type Picker = "age" | "date" | "time";
 const short = (d:string) => d.slice(5).replace("-","/");
 export function dateTitle(p:Plan) {
   const count = selectedDays(p).length;
@@ -16,65 +16,93 @@ export function dateTitle(p:Plan) {
 
 type Props = {
   p: Plan; calendar: Calendar; picker: Picker;
+  rangeStart?: string;
   change(next: Plan): void; close(): void;
 };
 
-export function AssistFilters({p,calendar,picker,change,close}:Props) {
-  const yearMonth = p.date.slice(0,7);
-  const [month, setMonth] = useState(yearMonth);
-  const dates = selectedDays(p);
-  const [manualMulti,setMultiple] = useState(false);
-  const multiple = !p.forecast && (manualMulti || dates.length > 1);
-  useEffect(() => setMonth(yearMonth),[yearMonth]);
-  useEffect(() => { if (p.forecast) setMultiple(false); }, [p.forecast]);
-  const first = month + "-01";
-  const offset = (new Date(first+"T00:00:00Z").getUTCDay()+6)%7;
-  const cells = Array.from({length:31}, (_,i) => shiftDate(first,i)).filter(d => d.startsWith(month));
-  const last = cells.at(-1)!;
-  const age = picker === "age";
-  const key = (d: string) => d.slice(0,7);
-  const available = [...calendar.observed,...calendar.predicted];
-  function pick(d:string) {
-    if (!multiple) {
-      change(onDay(p,d,[d],!calendar.observed.has(d)));
-      close();
-      return;
-    }
-    setMultiple(true);
-    const next = dates.includes(d) ? dates.filter(v => v !== d) : [...dates,d].sort();
-    if (next.length && next.length <= maxDays) change(onDay(p,next.includes(p.date) ? p.date : next[0],next));
-  }
-  return <div className="as-picker" role="group" aria-label={age ? "年代と性別" : "日付の選択"}>
+export function AssistFilters(props:Props) {
+  const {p,change,close} = props;
+  if (props.picker === "date") return <CalendarPicker {...props}/>;
+  return <div className="as-picker" role="group" aria-label="年代と性別">
     <div className="lp-row">
-      {age ? <b>年代・性別を選ぶ</b> : <>
-        <button aria-label="前の月" disabled={!available.some(d=>d<first)} onClick={()=>setMonth(key(shiftDate(first,-1)))}>‹</button>
-        <b>{month.replace("-","年")}月</b>
-        <button aria-label="次の月" disabled={!available.some(d=>d>last)} onClick={()=>setMonth(key(shiftDate(last,1)))}>›</button>
-        <button title="複数選択を解除すると地図の日付だけを残します" aria-pressed={multiple} disabled={p.forecast} onClick={()=>{
-          if (multiple && dates.length > 1) change(onDay(p,p.date,[p.date]));
-          setMultiple(!multiple);
-        }}>{multiple ? "複数選択 "+dates.length+"/7" : "複数選択"}</button>
-      </>}
-      {!age && multiple ? <button className="as-done" onClick={close}>完了</button>
-        : <button aria-label="選択欄を閉じる" onClick={close}>×</button>}
+      <b>年代・性別を選ぶ</b>
+      <button aria-label="選択欄を閉じる" onClick={close}>×</button>
     </div>
-    {age ? <div className="as-ages">
+    <div className="as-ages">
       {["全体",...labels].map((label,i)=>{
         const value = i === 0 ? null : i-1;
         return <button key={label} aria-pressed={p.age === value} disabled={!!p.forecast && i > 0}
           onClick={()=>change({...p,age:value})}>{label}</button>;
       })}
-    </div> : <div className="as-month">
+    </div>
+  </div>;
+}
+
+type DateMode = "単日" | "期間" | "複数選択";
+function CalendarPicker({p,calendar,rangeStart,change,close}:Props) {
+  const yearMonth = p.date.slice(0,7);
+  const [month,setMonth] = useState(yearMonth);
+  const dates = selectedDays(p);
+  const [mode,setMode] = useState<DateMode>(rangeStart ? "期間" : dates.length>1 ? "複数選択" : "単日");
+  const [start,setStart] = useState(rangeStart);
+  const [end,setEnd] = useState<string>();
+  const multiple = mode==="複数選択";
+  const range = mode==="期間";
+  const preview = start && end ? dateRange(start,end,calendar) : undefined;
+  const selected = range ? preview?.days ?? (start ? [start] : []) : mode==="単日" ? [p.date] : dates;
+  useEffect(() => setMonth(yearMonth),[yearMonth]);
+  const first = month + "-01";
+  const offset = (new Date(first+"T00:00:00Z").getUTCDay()+6)%7;
+  const cells = Array.from({length:31}, (_,i) => shiftDate(first,i)).filter(d => d.startsWith(month));
+  const last = cells.at(-1)!;
+  const available = mode==="単日" ? [...calendar.observed,...calendar.predicted] : [...calendar.observed];
+  function pick(d:string) {
+    if (range) {
+      if (!start || end) { setStart(d); setEnd(undefined); }
+      else if (d<start) { setStart(d); setEnd(start); }
+      else setEnd(d);
+    } else if (multiple) {
+      const next = dates.includes(d) ? dates.filter(v => v !== d) : [...dates,d].sort();
+      if (next.length && next.length<=maxDays) change(onDay(p,next.includes(p.date) ? p.date : next[0],next));
+    } else {
+      change(onDay(p,d,[d],!calendar.observed.has(d)));
+      close();
+    }
+  }
+  const hint = !start ? "開始日を選択（最大7日）" : !end ? short(start)+" 〜 終了日を選択"
+    : preview?.issue ?? short(start)+" 〜 "+short(end)+" · "+selected.length+"日間";
+  return <div className="as-picker" role="group" aria-label="日付の選択">
+    <div className="as-date-modes">
+      {(["単日","期間","複数選択"] as const).map(m=><button key={m} aria-pressed={mode===m}
+        disabled={m!=="単日" && !!p.forecast} onClick={()=>{
+          setMode(m); setStart(undefined); setEnd(undefined);
+        }}>{m}{m==="複数選択" && multiple && " "+dates.length+"/7"}</button>)}
+      {multiple ? <button className="as-done" onClick={close}>完了</button>
+        : <button aria-label="選択欄を閉じる" onClick={close}>×</button>}
+    </div>
+    <div className="as-month-nav">
+      <button aria-label="前の月" disabled={!available.some(d=>d<first)} onClick={()=>setMonth(shiftDate(first,-1).slice(0,7))}>‹</button>
+      <b>{month.replace("-","年")}月</b>
+      <button aria-label="次の月" disabled={!available.some(d=>d>last)} onClick={()=>setMonth(shiftDate(last,1).slice(0,7))}>›</button>
+    </div>
+    <div className="as-month">
       {Array.from("月火水木金土日",d=><small key={d}>{d}</small>)}
       {cells.map((d,i)=>{
         const predicted = !calendar.observed.has(d) && calendar.predicted.has(d);
-        const chosen = dates.includes(d);
+        const chosen = selected.includes(d);
         return <button key={d} style={i === 0 ? {gridColumnStart:offset+1} : undefined}
-          disabled={(!calendar.observed.has(d) && (!predicted || multiple)) ||
+          disabled={(!calendar.observed.has(d) && (!predicted || mode!=="単日")) ||
             (multiple && (chosen ? dates.length === 1 : dates.length >= maxDays))}
           aria-label={d+(predicted?" 予測":"")} aria-pressed={chosen}
-          data-focus={p.date===d} onClick={()=>pick(d)}>{i+1}{predicted && <sup>予</sup>}</button>;
+          data-focus={range ? d===start || d===end : p.date===d} onClick={()=>pick(d)}>{i+1}{predicted && <sup>予</sup>}</button>;
       })}
+    </div>
+    {range && <div className="as-range-action">
+      <span role="status" data-error={!!preview?.issue}>{hint}</span>
+      <button className="as-done" disabled={!preview || !!preview.issue} onClick={()=>{
+        if (!preview || preview.issue) return;
+        change(onDay(p,preview.days[0],preview.days)); close();
+      }}>期間を反映</button>
     </div>}
   </div>;
 }

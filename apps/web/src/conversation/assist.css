@@ -147,3 +147,33 @@
 }
 .as-daily small {overflow-wrap:anywhere}
 .as-daily b {font-variant-numeric:tabular-nums}
+
+.as-panel .as-time::after {content:"⌄";margin-left:6px}
+.as-panel .as-time {font-variant-numeric:tabular-nums}
+.as-panel .as-time-picker {max-width:510px;margin-inline:auto;box-sizing:border-box}
+.as-time-picker .lp-row,.as-date-modes,.as-month-nav,.as-boundaries,.as-range-action {display:flex;align-items:center;justify-content:space-between;gap:5px}
+.as-panel .as-date-modes button:not(:last-child) {flex:1;white-space:nowrap}
+.as-panel .as-date-modes button:nth-child(3) {flex:1.65}
+.as-month-nav {margin-top:5px;font-size:13px}
+.as-month-nav button,.as-date-modes button:last-child,.as-time-picker .lp-row button {min-width:34px}
+.as-range-action {font-size:12px;color:#174eab;margin-top:6px}
+.as-range-action span[data-error=true] {color:#943c13}
+.as-panel .as-picker .as-done {flex:none;min-height:32px;white-space:nowrap;padding-inline:10px}
+.as-panel .as-picker .as-done:disabled {background:#e8eff9;color:#627493}
+.as-panel .as-presets {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:6px 0 10px}
+.as-panel .as-presets button {padding-block:6px}
+.as-panel .as-presets button[aria-pressed=true] {background:var(--ac);color:white}
+.as-panel .as-presets small {display:block;font-size:11px;color:inherit;white-space:nowrap;font-weight:400}
+.as-clock-line {display:flex;gap:2px;margin-block:8px}
+.as-clock-line i {flex:1;background:#e2eaf7;height:6px;border-radius:2px}
+.as-clock-line [data-on=true] {background:var(--ac)}
+.as-boundaries label {display:flex;white-space:nowrap;gap:5px;font-size:12px;align-items:center;color:var(--dim)}
+.as-panel .as-boundaries select {padding:6px 2px;font-variant-numeric:tabular-nums;background:white}
+.as-panel .as-picker button:focus-visible {outline:2px solid var(--ac);outline-offset:1px}
+@media(max-width:480px) {
+  .as-boundaries label {flex-direction:column;align-items:start}
+  .as-boundaries {align-items:end}
+  .as-boundaries>span {line-height:32px}
+  .as-panel .as-controls select {flex:1;min-width:60px}
+  .as-panel .as-controls .as-time {flex:auto}
+}

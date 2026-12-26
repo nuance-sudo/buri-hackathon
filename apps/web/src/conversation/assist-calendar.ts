@@ -17,6 +17,17 @@ export function validateDays(dates: string[], calendar: Calendar) {
   if (missing) return missing + " の実測がありません。複数日は実測のある日を選んでください。";
 }
 
+// Inclusive day ranges use the same limits as typed date lists.
+export function dateRange(start:string,end:string,calendar:Calendar) {
+  const days:string[] = [];
+  if (end < start) return {days,issue:"終了日は開始日以降を選んでください。"};
+  for (let d=start; d<=end; d=shiftDate(d,1)) {
+    if (days.length===maxDays) return {days:[],issue:"期間は7日以内にしてください。"};
+    days.push(d);
+  }
+  return {days,issue:validateDays(days,calendar)};
+}
+
 // Keep the dialogue resolver's week comparison semantics out of the live filter.
 export function assistPeriod(text: string, base: Period, calendar: Calendar) {
   const tokens = [...text.matchAll(TOKEN)];

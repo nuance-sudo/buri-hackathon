@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { dateRange } from "../apps/web/src/conversation/assist-calendar.js";
 import { expect, it, vi } from "vitest";
 import { suggest } from "../src/conversation/assist.js";
 import { continuePhrase, interpretDraft } from "../apps/web/src/conversation/assist-draft.js";
@@ -125,4 +126,36 @@ it("anchors previous-day comparisons at the displayed observation with the same 
   expect(interpretDraft("マルート前を前日と比較",plan,data.sites,calendar).plan).toMatchObject({metric:"sum",from:5,to:23});
   expect(interpretDraft("前日と比較",one,data.sites,data.calendar).issue).toContain("2026-06-12");
   expect(interpretDraft("前日と比較",{...one,forecast:true},data.sites,calendar).issue).toContain("実測");
+});
+
+it("uses editable dayparts for map inputs, including a date, two pins and an attribute", () => {
+  const evening = "6月12日の夕方、マルート前と地下道南口ってどっちが人多い？";
+  const ask = {card:"compare",readiness:"select",showLocation:"show",showCalendar:"show",showTime:"ask",
+    showAge:"hide",showGender:"hide",multiDay:"no"} as const;
+  for (const layout of [undefined,ask]) {
+    const result = interpretDraft(evening,plan,data.sites,calendar,layout);
+    expect(result.groups.map(g=>g.map(s=>s.locationId))).toEqual([["09"],["08"]]);
+    expect(result).toMatchObject({card:"compare",askTime:false,plan:{date:"2026-06-12",metric:"sum",from:16,to:18}});
+  }
+  expect(live("6月12日のお昼頃に中央通りを歩いてた20代ってどれくらい？")).toMatchObject({
+    askTime:false,plan:{age:2,from:11,to:13,metric:"sum"}});
+  expect(live("朝の通勤時間帯")).toMatchObject({plan:{from:7,to:9}});
+  expect(live("朝")).toMatchObject({plan:{from:6,to:9}});
+  expect(live("6/10から6/12までの夕方")).toMatchObject({plan:{from:16,to:18,assistDates:["2026-06-10","2026-06-11","2026-06-12"]}});
+});
+it("does not convert a peak question, clock or ambiguous range into a preset", () => {
+  expect(live("総曲輪で一番人通りが多くなるのって何時頃？")).toMatchObject({card:"peak",askTime:false});
+  expect(live("夕方の5時")).toMatchObject({plan:{hour:17,metric:"hour"}});
+  for (const text of ["お昼すぎ","夕方の5時半","朝から夕方","昼から","昼まで","夕方か朝"]) {
+    expect(live(text),text).toMatchObject({askTime:true});
+  }
+});
+it("validates every day of a manually selected period including the last day", () => {
+  expect(dateRange("2026-06-04","2026-06-10",calendar).days).toHaveLength(7);
+  expect(dateRange("2026-06-04","2026-06-11",calendar).issue).toContain("7日");
+  expect(dateRange("2026-06-11","2026-06-10",calendar).issue).toBeTruthy();
+  const leap = { ...calendar, observed:new Set(["2024-02-28","2024-02-29","2024-03-01"]) };
+  expect(dateRange("2024-02-28","2024-03-01",leap).days).toEqual([...leap.observed]);
+  leap.observed.delete("2024-02-29");
+  expect(dateRange("2024-02-28","2024-03-01",leap).issue).toContain("2024-02-29");
 });

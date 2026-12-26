@@ -82,7 +82,7 @@ window.start = (base,answers,delay,fault,mode) => {
       if (el(".as-pair + p")) ui.add("地点候補");
       if (el('.as-picker[aria-label="日付の選択"]')) ui.add("暦");
       if (el(".as-ages")) { ui.add("年代"); ui.add("性別"); }
-      if (el(".as-details .as-options")) ui.add("時間");
+      if (el(".as-time-picker")) ui.add("時間");
       if (el(".as-daily")) ui.add("日別");
       if (el(".as-warn")) ui.add("注意");
       if (panel.textContent.includes("どちらを変更")) ui.add("変更先");
