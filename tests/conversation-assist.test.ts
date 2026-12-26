@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { expect, it, vi } from "vitest";
 import { suggest } from "../src/conversation/assist.js";
-import { interpretDraft } from "../apps/web/src/conversation/assist-draft.js";
+import { continuePhrase, interpretDraft } from "../apps/web/src/conversation/assist-draft.js";
 import { initialSelection } from "../apps/web/src/conversation/selection-state.js";
 import type { DemoData } from "../apps/web/src/conversation/snapshot.js";
 // @ts-expect-error Synthetic fixture.
@@ -49,4 +49,46 @@ it("requests only a card and two optional cameras with no history", async () => 
   expect(await suggest(body,decide)).toEqual({card:"compare",first:"04",second:"none"});
   expect(decide).toHaveBeenCalledWith({text:body.text},expect.any(Array));
   await expect(suggest(body,async () => ({card:{choice:"single"},first:{choice:"28"},second:{choice:"none"}}))).rejects.toThrow();
+});
+
+const observed = new Set(Array.from({length:10},(_,i)=> "2026-06-"+String(i+4).padStart(2,"0")));
+const calendar = {...data.calendar,observed};
+const pair = { ...plan, places:[data.sites[8],data.sites[7]], view:"compare" as const,
+  age:2, metric:"sum" as const, from:5, to:23, hour:5 };
+const live = (q:string) => interpretDraft(q,pair,data.sites,calendar);
+
+it("patches only the named filter and never infers pins for unknown words",()=>{
+  expect(live("前日は？").plan).toMatchObject({date:"2026-06-12",age:2,metric:"sum",from:5,to:23});
+  expect(live("30代").groups).toEqual(pair.places.map(site=>[site]));
+  expect(live("30代").plan).toMatchObject({age:3,metric:"sum"});
+  expect(live("全年代").plan.age).toBeNull();
+  expect(live("13時").plan).toMatchObject({age:2,hour:13,metric:"hour"});
+  expect(live("北口").replace).toBe(true);
+  expect(live("未解釈")).toMatchObject({recognized:false,groups:[]});
+  expect(live("20代女性").askAge).toBe(true);
+  expect(live("6/10から").incomplete).toBe(true);
+  expect(continuePhrase("6/10","〜6/13")).toBe("6/10〜6/13");
+  expect(continuePhrase("20代","30代")).toBe("30代");
+});
+
+it("uses inclusive ranges, discrete dates and keeps the map day separate",()=>{
+  const days = ["2026-06-10","2026-06-11","2026-06-12","2026-06-13"];
+  for (const q of ["6/10〜6/13","６月１０日から１３日まで","6/10-6/13"]) {
+    expect(live(q)).toMatchObject({issue:"",card:"compare",plan:{date:days[0],assistDates:days}});
+  }
+  expect(live("6/10と6/13と6/10").plan.assistDates).toEqual([days[0],days[3]]);
+  expect(live("6/6と6/13").plan.assistDates).toHaveLength(2);
+  const base = {...pair,assistDates:days};
+  expect(interpretDraft("終日",base,data.sites,calendar).plan.assistDates).toEqual(days);
+  expect(interpretDraft("6/11",base,data.sites,calendar).plan.assistDates).toBeUndefined();
+  const single = interpretDraft("マルート前の6/10と6/12を比較",plan,data.sites,calendar);
+  expect(single.card).toBe("single");
+  expect(single.plan.assistDates).toHaveLength(2);
+});
+
+it("rejects reversed, unavailable, forecast and oversized day sets",()=>{
+  for (const q of ["6/13〜6/10","6/6〜6/13","6/10と6/14の予測","6/10と2/30"])
+    expect(live(q).issue).toBeTruthy();
+  const sparse = {...calendar,observed:new Set(["2026-06-10","2026-06-12"])};
+  expect(interpretDraft("6/10〜6/12",plan,data.sites,sparse).issue).toContain("06-11");
 });

@@ -98,3 +98,32 @@
   .as-fields .as-pair label,.as-preview,.as-options,.as-summary {animation:as-enter .16s ease-out}
   @keyframes as-enter {from {opacity:.35;transform:translateY(4px)}}
 }
+
+.as-panel .as-filter {font-size:12px;padding:6px 8px;background:#f4f8ff;color:#174eab;white-space:nowrap}
+.as-panel .as-filter[aria-expanded=true] {border-color:var(--ac)}
+.as-picker,.as-daily {grid-column:1/-1;border:1px solid #dce6f7;border-radius:12px;margin:6px 0;padding:7px 10px;background:#fff}
+.as-panel .as-picker button {padding:4px 7px;min-height:28px;border:0;background:#f1f5fb;border-radius:7px;color:#174eab;font-variant-numeric:tabular-nums}
+.as-ages,.as-month {display:grid;gap:3px;margin-top:6px;text-align:center;grid-template-columns:repeat(7,1fr)}
+.as-ages {grid-template-columns:repeat(auto-fit,minmax(62px,1fr))}
+.as-month small:nth-child(7) {color:#b43d39}
+.as-month small:nth-child(6) {color:#175ada}
+.as-panel .as-month button:disabled:not([aria-pressed=true]) {color:#92a0b5;background:transparent;opacity:.7}
+.as-panel .as-picker button[aria-pressed=true],.as-panel .as-daily button[aria-pressed=true] {background:#dfebff;color:#1049aa;font-weight:bold;opacity:1}
+.as-panel .as-ages button[aria-pressed=true],.as-panel .as-month button[data-focus=true] {background:var(--ac);color:white}
+.as-panel .as-daily button,.as-daily>div:not(.lp-row) {display:grid;grid-template-columns:100px;grid-auto-flow:column;grid-auto-columns:1fr;width:100%;padding:6px;border:0;background:none;text-align:right}
+.as-daily :is(small,span):first-child {text-align:left}
+.as-daily .lp-row {margin-bottom:4px}
+.as-panel .as-input input::placeholder {color:#6b7c96}
+@media(min-width:791px) {
+  .as-picker:has(.as-month) {max-width:390px;margin-inline:auto;width:100%;box-sizing:border-box}
+}
+@media(max-width:790px) {
+  .as-panel .as-picker {padding:6px}
+  .as-panel .as-picker button {padding-inline:3px;font-size:13px}
+  .as-ages {grid-template-columns:repeat(4,1fr)}
+}
+.as-filters:empty {display:none}
+@media(min-width:791px) {
+  .as-filters:has(.as-month):has(.as-daily) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .as-filters:has(.as-month)>* {grid-column:auto}
+}

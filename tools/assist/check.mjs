@@ -121,6 +121,8 @@ try {
       await wait(/収録|ありません/);
       await field.press("Escape");
       await field.fill("マルート前は何時が一番多い？");
+      await wait(/ピーク 13時台/);
+      await field.fill("マルート前は全年代で何時が一番多い？");
       await wait(/ピーク 23時台/);
       await button("地図に表示").click();
       await wait(/最多の時間帯/);

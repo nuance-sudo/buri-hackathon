@@ -1,11 +1,12 @@
 import type { Location } from "../../../../src/contracts/models.js";
 import { cameraNames, type Card } from "../../../../src/conversation/assist.js";
-import { resolveDate, type Calendar } from "../../../../src/conversation/calendar.js";
-import { firstObservationHour, readTime } from "../../../../src/conversation/time.js";
+import type { Calendar } from "../../../../src/conversation/calendar.js";
+import { clearsAttribute, firstObservationHour, readTime } from "../../../../src/conversation/time.js";
 import { aliases } from "./place-aliases.js";
 import { activeTerms } from "./edits.js";
 import { limitations } from "./read-tools.js";
-import type { SharedSelection } from "./selection-state.js";
+import { assistPeriod, selectedDays } from "./assist-calendar.js";
+import { observationWindow, type SharedSelection } from "./selection-state.js";
 
 export const nameOf = (p: Location) => cameraNames[Number(p.locationId) - 1] ?? p.displayName;
 const normalize = (q: string) => q.normalize("NFKC").toLowerCase().replace(/\s/g, "")
@@ -51,20 +52,24 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
   const partialPair = join > 0 && groups.length === 1 && placeGroups(q.slice(0, join), sites).length === 1 &&
     (!tail || sites.some(site => normalize(nameOf(site)).startsWith(tail)) ||
       regions.some(([words]) => words.split("|").some(word => normalize(word).startsWith(tail))));
-  const card: Card = groups.length > 1 || partialPair || /と比較|比べ|どっち|比較|どちら|vs/i.test(q) ? "compare"
+  let card: Card = groups.length > 1 || partialPair || /と比較|比べ|どっち|比較|どちら|vs/i.test(q) ? "compare"
     : /ランキング|多い場所|多いところ|多い順|上位|どこが|どこに/.test(q) ? "rank"
     : /何時|いつ|ピーク|混む|混み|多い時間/.test(q) ? "peak" : "single";
   const dateText = q.replace(/ハロウ[ィイ]ー?ン/g, "10月31日");
-  const period = resolveDate(dateText, { date: base.date, forecast: !!base.forecast }, calendar);
+  const period = assistPeriod(dateText, { date: base.date, forecast: !!base.forecast }, calendar);
+  const active = base.view !== "home" && !base.areaIds && !base.all && !base.slots;
+  const days = period.explicit ? period.days : selectedDays(base);
+  if (period.days && groups.length < 2 && card === "compare") card = "single";
   const first = firstObservationHour(period.date);
   const time = readTime(q, base.hour, undefined, first);
   const ageIds = [...new Set([...q.matchAll(/(?<!\d)([0-7])0代|70歳以上|男性|女性/g)].map(m =>
     m[1] ? Number(m[1]) : m[0] === "男性" ? 8 : m[0] === "女性" ? 9 : 7))];
-  const age = ageIds.length === 1 ? ageIds[0] : null;
-  const askAge = ageIds.length > 1 || (age === null && /若い|若者|若年|高齢|シニア|年代|学生|\d代/.test(q) && !/全年代/.test(q));
+  const resetAge = clearsAttribute(q);
+  const age = !resetAge && ageIds.length === 1 ? ageIds[0] : null;
+  const askAge = !resetAge && (ageIds.length > 1 || (age === null && /若い|若者|若年|高齢|シニア|年代|学生|\d代/.test(q)));
   const issue = limitations(q) ? "このデータで調べられるのは観測地点の延べ通過数です。"
     : groups.length > 2 ? "比較する場所を2つまでに絞ってください。"
-    : period.issue || (period.dates || period.pairedForecast || period.week ? "一度に表示する日付は1日です。" : "");
+    : "";
   const window = time.kind === "range" ? [time.from, time.to] : undefined;
   const hour = time.kind === "hour" ? time.hour : window?.[0] ?? Math.max(first, base.hour);
   const plan: SharedSelection = {
@@ -74,5 +79,49 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
     version: base.version, revision: base.revision, view: "chart", area: null, zoom: 0, all: false, places: [],
   };
   const askTime = time.kind === "ask" || time.kind === "pair";
-  return { plan, card, groups, askTime, askAge, issue };
+  const ageGiven = askAge || age !== null || resetAge;
+  const timeGiven = time.kind !== "inherit";
+  const specified = period.explicit || ageGiven || timeGiven;
+  const filtersOnly = !groups.length && specified && card === "single";
+  const recognized = specified || groups.length > 0 || card !== "single";
+  const scope = active && base.view !== "rank" ? base.places : [];
+  let replace = false;
+  if (days && days.length > 1) plan.assistDates = days;
+  if (active) {
+    if (!ageGiven) plan.age = base.age;
+    if (!timeGiven && card !== "peak") {
+      Object.assign(plan, observationWindow(base,plan.date));
+      plan.metric = base.metric === "peak" ? "hour" : base.metric;
+    }
+    if (!groups.length && (recognized || /日付|期間|カレンダー|\d+月|\d+\//.test(q)) && card !== "rank") {
+      if (base.view === "rank" && card === "single") card = "rank";
+      else {
+        const keep = card === "peak" ? scope.slice(0,1) : scope;
+        if (keep.length === 2) card = "compare";
+        for (const site of keep) groups.push([site]);
+      }
+    } else if (groups.length === 1 && scope.length && !partialPair &&
+        (card === "compare" || (card === "single" && !specified && !/変更|だけ|のみ/.test(q)))) {
+      if (scope.length === 1 && (groups[0].length !== 1 || groups[0][0] !== scope[0])) {
+        groups.unshift([scope[0]]);
+        card = "compare";
+      } else if (scope.length === 2 && !specified) {
+        replace = true;
+      }
+    }
+  }
+  const picker = ageGiven ? "age" as const : period.explicit || /\d+月|\d+\/|日付|期間|カレンダー/.test(q) ? "date" as const : undefined;
+  const incomplete = /(?:[と、,~〜/-]|から|\d+月|\d+月\d+|[a-zA-Z])$/.test(q);
+  return { plan, card, groups, askTime, askAge, issue:issue || period.issue || "", nonDateIssue:issue,
+    recognized, filtersOnly, replace, picker, incomplete };
+}
+
+// After a pause a connector continues the previous phrase. A new value replaces the input.
+export function continuePhrase(previous: string, value: string) {
+  if (!previous || !value || previous.length + value.length > 160) return value;
+  const suffix = value.normalize("NFKC");
+  return /^(?:と|の|から|まで|[、,〜~]|にしぼ|に絞)/.test(suffix) ||
+    (/\d+\/\d$/.test(previous.normalize("NFKC")) && /^\d$/.test(suffix)) ||
+    (/代$/.test(previous) && /^(女性|男性)/.test(suffix))
+    ? previous + value : value;
 }

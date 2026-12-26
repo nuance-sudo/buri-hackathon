@@ -130,7 +130,7 @@ try {
     await page
       .locator(".as-panel")
       .screenshot({ path: ".artifacts/assist/log-" + width + ".png" });
-    await field.fill("マルート前 未送信");
+    await field.fill("マルート前だけ 未送信");
     await field.press("Enter");
     const manual = (await steps(6))[5];
     assert.deepEqual(manual.after.places, ["09"]);

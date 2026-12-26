@@ -8,6 +8,7 @@ export type SharedSelection = Omit<Selection, "places"> & {
   places: Location[];
   version?: string;
   revision: number;
+  assistDates?: string[]; // Selected observed days. The map always shows date.
 };
 
 export function initialSelection(sites: Location[], date: string, version?: string, revision = 0): SharedSelection {
