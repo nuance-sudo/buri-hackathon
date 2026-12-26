@@ -21,6 +21,14 @@ it("keeps broad place names open without borrowing either default pin", () => {
   expect(ids("知らない場所")).toEqual([]);
   expect(draft("マルート前とマリエとフェリオ").issue).toBeTruthy();
 });
+it("keeps a pending comparison only while a second place is being entered", () => {
+  for (const input of ["マルート前と", "マルート前と北", "マルート前と北口", "北口・東と、"]) {
+    expect(draft(input).card).toBe("compare");
+  }
+  expect(draft("マルート前").card).toBe("single");
+  expect(draft("まるーと").card).toBe("single");
+  expect(draft("マルート前の人通りをもっと詳しく").card).toBe("single");
+});
 it("offers controls for ambiguity and leaves out unsupported filters", () => {
   expect(draft("若い人が多い場所")).toMatchObject({card:"rank", askAge:true});
   expect(draft("総曲輪の若い人の人通り")).toMatchObject({askAge:true,plan:{age:null}});

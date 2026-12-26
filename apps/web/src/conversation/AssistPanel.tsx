@@ -54,6 +54,7 @@ const toAge = (s: string) => s === "" ? null : Number(s);
 
 export function AssistPanel({ data, plan, busy, error, actions, apply, day, suggest, analyze, cancel, close, chat, clear, recording }: Props) {
   const [text, setText] = useState("");
+  const [composition, setComposition] = useState<string>();
   const [editing, setEditing] = useState(false);
   const [overrides, set] = useState<Edits>({});
   const [hint, setHint] = useState<Hint>();
@@ -79,23 +80,28 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
   const active = plan.view !== "home" && !plan.areaIds && !plan.all && !plan.slots;
   function edit(patch: Edits) { cancel(); set(old => ({ ...old, ...patch })); }
   function type(value: string) {
+    setComposition(undefined);
     cancel(); setText(value); setEditing(!!value.trim()); setHint(undefined); setAnswer(undefined);
     // Preserve a hand-picked camera while its phrase stays unchanged.
     const next = interpretDraft(value, plan, sites, calendar);
+    const continuing = value.trim() && (!text || value.startsWith(text) || text.startsWith(value));
     set(old => ({
-      ...(next.askAge && draft.askAge && {age:old.age}),
-      ...(next.askTime && draft.askTime && {time:old.time}),
+      ...(continuing && next.card === draft.card && {card:old.card}),
+      ...(continuing && next.askAge === draft.askAge && next.plan.age === draft.plan.age && {age:old.age}),
+      ...(continuing && next.askTime === draft.askTime && timeLabel(next.plan) === timeLabel(draft.plan) && {time:old.time}),
       places: old.places?.map((site,i) => {
-      if (!text && editing && !next.groups.length) return site;
-      const group = draft.groups[i];
-      return group && site && group.includes(site) && group.map(s => s.locationId).join() === next.groups[i]?.map(s => s.locationId).join()
-        ? site : undefined;
-    }) }));
+        if (!value.trim()) return undefined;
+        const group = draft.groups[i];
+        if (continuing && !group && !next.groups[i]) return site;
+        return group && site && group.includes(site) && group.map(s => s.locationId).join() === next.groups[i]?.map(s => s.locationId).join()
+          ? site : undefined;
+      }),
+    }));
   }
   function show(chosen: Location[], last: Edits = {}) {
     const next = last.time ? withTime(p,last.time) : p;
     const adjusted = last.age === undefined ? next : { ...next, age:last.age };
-    if (draft.issue || (adjusted.forecast && adjusted.age !== null) || (askAge && last.age === undefined) ||
+    if (composing.current || draft.issue || (adjusted.forecast && adjusted.age !== null) || (askAge && last.age === undefined) ||
         (askTime && !last.time) || chosen.length !== count || new Set(chosen).size !== count) return;
     apply({ ...adjusted, places: chosen, view: rank ? "rank" : count === 2 ? "compare" : "chart",
       metric: card === "peak" ? "peak" : adjusted.metric }, hint?.requestRoute);
@@ -137,74 +143,84 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
       time: rangeMode(plan) ? plan.from + "-" + plan.to : String(plan.hour) });
     input.current?.focus();
   };
-  const preview = !rank && card !== "peak" && ready && data.days.has(p.date) && used.length > 0;
-  const header = <header><h2>まちの動き</h2>{chat && <button onClick={chat}>会話に戻る</button>}
-    <button onClick={clear}>クリア</button><button className="lp-close" aria-label="閉じる" onClick={close}>×</button></header>;
-  return <section className="live-panel as-panel" aria-label="入力サポート">
+  const preview = ready && (rank || used.length > 0) &&
+    (p.forecast ? data.predictions.has(p.date) : data.days.has(p.date));
+  const stage = editing ? "draft" : active ? "result" : "start";
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { body.current?.scrollTo(0,0); }, [stage, error]);
+  return <section className="live-panel as-panel" aria-label="入力サポート" data-stage={stage}>
     <style>{styles}</style>
-    {header}
+    <header>
+      <h2>{editing ? "プレビュー" : active ? "地図に表示中" : "人通りを調べる"}</h2>
+      {editing && <small>確定すると地図に反映</small>}
+      {chat && <button onClick={chat}>会話に戻る</button>}
+      {(active || editing) && <button onClick={clear}>クリア</button>}
+      <button className="lp-close" aria-label="閉じる" onClick={close}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
+      </button>
+    </header>
     <div className="as-input">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
-      <input ref={input} value={text} maxLength={160} aria-label="人通りを調べる" placeholder="場所や気になることを入力"
-        onCompositionStart={() => { composing.current = true; }}
-        onCompositionEnd={() => { composing.current = false; }}
-        onChange={e => type(e.target.value)}
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
+      <input ref={input} value={composition ?? text} maxLength={160} aria-label="人通りを調べる"
+        placeholder={active && !editing ? "別の場所や時間を調べる" : "例　マルート前と北口の20代"}
+        onCompositionStart={() => { composing.current = true; cancel(); }}
+        onCompositionEnd={e => { composing.current = false; type(e.currentTarget.value); }}
+        onChange={e => composing.current ? setComposition(e.target.value) : type(e.target.value)}
         onKeyDown={e => { if (e.key === "Enter" && !busy && editing && canShow &&
           !composing.current && !e.nativeEvent.isComposing && e.keyCode !== 229) show(used); }}/>
       {editing && <button aria-label="入力を取り消す" onClick={() => type("")}>×</button>}
+      {editing && slot < 0 && <button className="lp-apply" title={cardNames[card]+"を見る"}
+        disabled={!canShow || busy || composition !== undefined} onClick={() => show(used)}>地図に表示</button>}
     </div>
-    <div className="lp-body">
+    <div ref={body} className="lp-body">
       {recording}
       {error && <p className="as-warn" role="alert">{error}</p>}
       {busy && <div className="lp-row" role="status">読み込み中…<button onClick={cancel}>中止</button></div>}
       {editing ? <>
-        <div className="lp-row as-sub"><b>プレビュー</b><small>地図は選択後に更新</small></div>
-        <div className="as-tabs">{cards.map(c => <button key={c} aria-pressed={card === c}
-          onClick={() => edit({ card: c })}>{({single:"地点",compare:"比較",peak:"ピーク",rank:"順位"})[c]}</button>)}</div>
-        {problem && <p className="as-warn">{problem}</p>}
-        {!rank && <div className="as-pair">{places.map((site,i) =>
-          <label key={i}>{badge(i)}<select aria-label={"地点" + (i ? "B" : "A")} value={site?.locationId ?? ""}
-            onChange={e => choose(sites.find(s => s.locationId === e.target.value)!, i)}>
-            <option value="" disabled>地点を選択</option>
-            {sites.map(s => <option key={s.locationId} value={s.locationId} disabled={used.includes(s) && site !== s}>{nameOf(s)}</option>)}
-          </select></label>)}</div>}
-        {slot >= 0 && <><p className="as-label">{count === 2 && slot ? "比較する地点" : "観測地点"}を選択 · 地図からも選べます</p>
-          <div className="as-options">{options.slice(0, picks.length || 4).map(s =>
-            <button key={s.locationId} onClick={() => choose(s,slot)}>{nameOf(s)}</button>)}</div></>}
-        {askAge && <><p className="as-label">年代か性別を1つ選択</p><div className="as-options">
-          {["10代","20代","30代","全体"].map(label => <button key={label} onClick={() => resolveField({age: label === "全体" ? null : labels.indexOf(label)})}>{label}</button>)}
-        </div></>}
-        {askTime && <><p className="as-label">集計する時間帯を選択</p><div className="as-options">
-          {[["午前",firstObservationHour(p.date)+"-11"],["午後","12-23"],["夕方","16-18"],["夜","19-23"]].map(([l,v]) =>
-            <button key={v} onClick={() => resolveField({ time:v })}>{l} {v.replace("-", "〜")}時台</button>)}
-        </div></>}
-        <div className="as-controls">
-          <span>{dateLabel(p)}</span>
-          <select aria-label="入力の時間帯" value={askTime ? "" : "current"} onChange={e => resolveField({time:e.target.value})}>
-            <option value={askTime ? "" : "current"} disabled>{askTime ? "時間帯" : timeLabel(p)}</option>{timeOptions(p)}
-          </select>
-          <select aria-label="入力の属性" value={askAge ? "?" : age ?? ""} onChange={e => resolveField({age:toAge(e.target.value)})}>
-            {askAge && <option value="?" disabled>属性</option>}{ageOptions}
-          </select>
+        <div className="as-builder">
+          <div className="as-fields">
+            <div className="as-tabs">{cards.map(c => <button key={c} aria-pressed={card === c}
+              onClick={() => edit({ card: c })}>{({single:"地点",compare:"比較",peak:"ピーク",rank:"順位"})[c]}</button>)}</div>
+            {problem && <p className="as-warn">{problem}</p>}
+            {!rank && <div className="as-pair">{places.map((site,i) =>
+              <label key={i}>{badge(i)}<select aria-label={"地点" + (i ? "B" : "A")} value={site?.locationId ?? ""}
+                onChange={e => choose(sites.find(s => s.locationId === e.target.value)!, i)}>
+                <option value="" disabled>地点を選択</option>
+                {sites.map(s => <option key={s.locationId} value={s.locationId} disabled={used.includes(s) && site !== s}>{nameOf(s)}</option>)}
+              </select></label>)}</div>}
+            {slot >= 0 && <><p className="as-label">{count === 2 && slot ? "比較する地点" : "観測地点"}を選択 · 地図からも選べます</p>
+              <div className="as-options">{options.slice(0, picks.length || 4).map(s =>
+                <button key={s.locationId} onClick={() => choose(s,slot)}>{nameOf(s)}</button>)}</div></>}
+          </div>
+          <div className="as-details">
+            {askAge && <><p className="as-label">年代か性別を1つ選択</p><div className="as-options">
+              {["10代","20代","30代","全体"].map(label => <button key={label} onClick={() => resolveField({age: label === "全体" ? null : labels.indexOf(label)})}>{label}</button>)}
+            </div></>}
+            {askTime && <><p className="as-label">集計する時間帯を選択</p><div className="as-options">
+              {[["午前",firstObservationHour(p.date)+"-11"],["午後","12-23"],["夕方","16-18"],["夜","19-23"]].map(([l,v]) =>
+                <button key={v} onClick={() => resolveField({ time:v })}>{l} {v.replace("-", "〜")}時台</button>)}
+            </div></>}
+            <div className="as-controls">
+              <span>{dateLabel(p)}</span>
+              <select aria-label="入力の時間帯" value={askTime ? "" : "current"} onChange={e => resolveField({time:e.target.value})}>
+                <option value={askTime ? "" : "current"} disabled>{askTime ? "時間帯" : timeLabel(p)}</option>{timeOptions(p)}
+              </select>
+              <select aria-label="入力の属性" value={askAge ? "?" : age ?? ""} onChange={e => resolveField({age:toAge(e.target.value)})}>
+                {askAge && <option value="?" disabled>属性</option>}{ageOptions}
+              </select>
+            </div>
+            {preview && <DraftReadout {...{data,p,places,card}}/>}
+          </div>
         </div>
-        {preview && <div className="as-result as-preview">
-          <small>延べ通過数 · {timeLabel(p)}</small>
-          {places.map((site,i) => {
-            const val = site && readTools(data).read(p,site);
-            return <div className="lp-row" key={i}><span>{badge(i)} {site ? nameOf(site) : "選択待ち"}</span>
-              <b>{val === undefined ? "—" : val === null ? "欠測" : fmt(val) + metricUnit(p)}</b></div>;
-          })}
-        </div>}
-        {slot < 0 && <button className="lp-apply as-go" disabled={!canShow || busy} onClick={() => show(used)}>{cardNames[card]}を見る</button>}
         {suggest && text.trim() && <div className="as-ai">
-          <button disabled={busy} onClick={() => { setHint(undefined); suggest(text, setHint); }}>AIで候補を補う</button> <small>入力文を送信 · 1回分</small>
+          <button disabled={busy} onClick={() => { if (!composing.current) { setHint(undefined); suggest(text, setHint); } }}>AIで候補を補う</button> <small>入力文を送信 · 1回分</small>
           {hint && <div className="as-options">{hint.card !== "none" && <button onClick={() => edit({card:hint.card as Card})}>{cardNames[hint.card]}</button>}
             {sites.filter(s => [hint.first,hint.second].includes(s.locationId)).map(s =>
               <button key={s.locationId} disabled={used.includes(s) || slot < 0} onClick={() => choose(s,slot)}>{nameOf(s)}</button>)}
             {hint.card === "none" && hint.first === "none" && hint.second === "none" && "該当する候補なし"}</div>}
         </div>}
       </> : active ? <>
-        <Results {...{data,plan,apply,day,editPlaces}} />
+        <div className="as-summary"><Results {...{data,plan,apply,day,editPlaces}} /></div>
         {!plan.forecast && analyze && plan.view !== "rank" && plan.metric !== "peak" &&
           <div className="as-ai"><b>詳しく調べる</b> <small>{data.synthetic ? "合成データ" : "AI利用枠を使用"}</small>
             <div className="as-options">{(["explain","best"] as const).map(op => <button key={op} disabled={busy}
@@ -213,13 +229,45 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
               {answer.facts?.map((f,i) => <p key={i}>{f}</p>)}<p>{answer.advice}</p></div>}
           </div>}
       </> : <>
-        <h3 className="as-intro">どこを見てみる？</h3>
-        <p className="as-label">言葉を入力するか、地図のピンを選んでください。</p>
-        <div className="as-samples">{samples.map(s => <button key={s} onClick={() => {type(s);input.current?.focus();}}>{s}<span>↗</span></button>)}</div>
-        <button className="as-go" onClick={() => editPlaces([undefined,undefined])}>地図から2地点を選ぶ</button>
+        <div className="as-samples">
+          <button onClick={() => editPlaces([undefined,undefined])}>地図から2地点を選ぶ</button>
+          {samples.map(s => <button key={s} onClick={() => {type(s);input.current?.focus();}}>{s}<span>↗</span></button>)}
+        </div>
       </>}
     </div>
   </section>;
+}
+
+// Only use local readings. Unloaded days wait for explicit confirmation.
+function DraftReadout({data,p,places,card}: {
+  data: DemoData; p: Plan; places: (Location | undefined)[]; card: Card;
+}) {
+  const {read, peak, comparePlaces} = readTools(data);
+  const ranked = card === "rank";
+  const first = places[0];
+  const best = card === "peak" && first ? peak({...p, places:[first]}) : undefined;
+  const rows = ranked ? comparePlaces(p).slice(0,3) : places;
+  const values = rows.map(site => {
+    if (!site) return undefined;
+    if (card !== "peak") return read(p,site);
+    return best === undefined ? null : read(p,site,best);
+  });
+  const max = Math.max(1, ...values.map(v => v ?? 0));
+  const label = card === "peak" ? best === undefined ? "ピークを算出できません" : "ピーク " + best + "時台"
+    : (ranked ? "上位3地点 · " : "") + timeLabel(p);
+  return <div className="as-preview" role="status">
+    <small>{label} · 延べ通過数{data.synthetic && "（合成）"}</small>
+    {rows.map((s,i) => {
+      const value = values[i];
+      return <div className="as-reading" key={i}>
+        {ranked ? <b>{i+1}位</b> : badge(i)}
+        <span>{s ? nameOf(s) : "選択待ち"}</span>
+        <i aria-hidden="true"><i style={{width: (values[i] ?? 0)/max*100+"%", background:!ranked && i ? "var(--as-b)" : "var(--ac)"}}/></i>
+        <b>{value === undefined ? "—" : value === null ? "欠測" : fmt(value)+(card === "peak" ? "件" : metricUnit(p))}</b>
+      </div>;
+    })}
+    {!rows.length && "集計できる地点なし"}
+  </div>;
 }
 
 type ResultProps = Pick<Props,"plan"|"data"|"apply"|"day"> & {editPlaces(s: (Location|undefined)[]): void};
@@ -241,17 +289,19 @@ function Results({ plan: p, data, apply, day, editPlaces }: ResultProps) {
   const high = Math.max(1,...hourly.flat().map(v => v ?? 0));
   const ageAvailable = !p.forecast && data.days.get(p.date)?.hasAttributes;
   return <>
-    <div className="lp-row as-sub"><b>{ranked ? "通過数ランキング" : sites.length === 2 ? "2地点の比較" : "時間別の人通り"}</b>
-      <small>{data.synthetic ? "合成データ · " : ""}{p.forecast ? "予測" : "実測"} · {ageLabel(p)}</small></div>
-    <div className="as-dates"><button disabled={!canDay(prev)} onClick={() => day(prev, !!p.forecast)}>‹ 前日</button>
-      <input type="date" aria-label="結果の日付" value={p.date} onChange={e => e.target.value && day(e.target.value)}/>
-      <button disabled={!canDay(next)} onClick={() => day(next, !!p.forecast)}>翌日 ›</button></div>
-    <div className="as-controls">
-      <select aria-label="結果の時間帯" value="current" onChange={e => apply(withTime(p,e.target.value))}>
-        <option value="current" disabled>{timeLabel(p)}</option>{timeOptions(p)}
-      </select>
-      <select aria-label="結果の属性" disabled={!ageAvailable} value={p.age ?? ""}
-        onChange={e => apply({...p,age:toAge(e.target.value)})}>{ageOptions}</select>
+    <div className="as-summary-controls">
+      <div className="lp-row as-sub"><b>{ranked ? "通過数ランキング" : sites.length === 2 ? "2地点の比較" : "時間別の人通り"}</b>
+        <small>{data.synthetic ? "合成データ · " : ""}{p.forecast ? "予測" : "実測"} · {ageLabel(p)}</small></div>
+      <div className="as-dates"><button disabled={!canDay(prev)} onClick={() => day(prev, !!p.forecast)}>‹ 前日</button>
+        <input type="date" aria-label="結果の日付" value={p.date} onChange={e => e.target.value && day(e.target.value)}/>
+        <button disabled={!canDay(next)} onClick={() => day(next, !!p.forecast)}>翌日 ›</button></div>
+      <div className="as-controls">
+        <select aria-label="結果の時間帯" value="current" onChange={e => apply(withTime(p,e.target.value))}>
+          <option value="current" disabled>{timeLabel(p)}</option>{timeOptions(p)}
+        </select>
+        <select aria-label="結果の属性" disabled={!ageAvailable} value={p.age ?? ""}
+          onChange={e => apply({...p,age:toAge(e.target.value)})}>{ageOptions}</select>
+      </div>
     </div>
     <div className="as-result" role="status">
       <small>{p.metric === "peak" ? "最多の時間帯 · " : ""}{timeLabel(p)}の延べ通過数</small>
@@ -264,7 +314,7 @@ function Results({ plan: p, data, apply, day, editPlaces }: ResultProps) {
         <div><i style={{width:((values[i] ?? 0)/max*100)+"%",background:i===1?"var(--as-b)":"var(--ac)"}}/></div>
       </div>)}
     </div>
-    {!ranked && <>
+    {!ranked && <div className="as-history">
       <div className="lp-row as-sub"><b>時間別の推移</b><small>棒を選んで時刻を変更</small></div>
       <div className="as-plot">{hours.map((h,i) => {
         const label = h+"時台 "+hourly[i].map((v,j) => nameOf(sites[j])+" "+fmt(v)+(v == null ? "" : "件")).join("、");
@@ -280,7 +330,7 @@ function Results({ plan: p, data, apply, day, editPlaces }: ResultProps) {
           : <button onClick={() => editPlaces([sites[0],undefined])}>＋ 比較地点を追加</button>}
         {!p.forecast && canDay(prev) && <Prior {...{p,prev,data}}/>}
       </div>
-    </>}
+    </div>}
     <p className="as-note">同じ人の往復も含みます。欠測は0件と区別します。{p.forecast && "予測は全体のみです。"}</p>
   </>;
 }

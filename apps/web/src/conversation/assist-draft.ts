@@ -45,7 +45,13 @@ export function placeGroups(text: string, sites: Location[]) {
 export function interpretDraft(raw: string, base: SharedSelection, sites: Location[], calendar: Calendar) {
   const q = activeTerms(raw.normalize("NFKC").trim());
   const groups = placeGroups(q, sites);
-  const card: Card = groups.length > 1 || /と$|と比較|比べ|どっち|比較|どちら|vs/i.test(q) ? "compare"
+  // Keep B visible between "マルート前と" and a complete second location.
+  const join = q.lastIndexOf("と");
+  const tail = normalize(q.slice(join + 1).replace(/^[、,]/, ""));
+  const partialPair = join > 0 && groups.length === 1 && placeGroups(q.slice(0, join), sites).length === 1 &&
+    (!tail || sites.some(site => normalize(nameOf(site)).startsWith(tail)) ||
+      regions.some(([words]) => words.split("|").some(word => normalize(word).startsWith(tail))));
+  const card: Card = groups.length > 1 || partialPair || /と比較|比べ|どっち|比較|どちら|vs/i.test(q) ? "compare"
     : /ランキング|多い場所|多いところ|多い順|上位|どこが|どこに/.test(q) ? "rank"
     : /何時|いつ|ピーク|混む|混み|多い時間/.test(q) ? "peak" : "single";
   const dateText = q.replace(/ハロウ[ィイ]ー?ン/g, "10月31日");
