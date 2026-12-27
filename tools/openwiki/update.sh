@@ -30,8 +30,28 @@ changed() {
   return 1
 }
 cd "$(git rev-parse --show-toplevel)"
+# Export only the published Wiki snapshot. A failed export can be retried
+# without generating pages again, even after the worktree has been removed.
+refresh_html() (
+  local revision=$1 wiki output snapshot
+  wiki=$(git rev-parse "$revision:openwiki")
+  output="$(dirname "$common")/walkthrough"
+  if [[ -s "$output/OpenWiki.html" && -f "$state/html-tree" && $(<"$state/html-tree") == "$wiki" ]]; then
+    exit 0
+  fi
+  echo "Exporting OpenWiki.html from $revision"
+  snapshot=$(mktemp -d)
+  trap 'rm -rf -- "$snapshot"' EXIT
+  git archive "$revision" openwiki | tar -x -C "$snapshot"
+  timeout -k 5s 120s python3 "$here/offline.py" "$snapshot/openwiki" \
+    "$output/openwiki-view/vendor" "$output/OpenWiki.html"
+  echo "$wiki" > "$state/html-tree"
+)
 base=$(wiki_base "$main")
-changed "$base" || exit 0
+if ! changed "$base"; then
+  refresh_html "$main"
+  exit 0
+fi
 pr=$(gh pr list --state open --base main --head "$branch" --json number --jq '.[0].number // empty')
 remote=$(git ls-remote --heads origin "refs/heads/$branch")
 parents=(-p "$main")
@@ -53,8 +73,10 @@ if [[ -n $remote ]]; then
     if ! changed "$prior"; then
       if [[ -z $pr ]]; then
         closed=$(gh pr list --state closed --base main --head "$branch" --json headRefOid --jq '.[].headRefOid')
-        if ! grep -Fxq "$old" <<<"$closed"; then publish; fi
+        if grep -Fxq "$old" <<<"$closed"; then exit 0; fi
+        publish
       fi
+      refresh_html "$old"
       exit 0
     fi
     parents+=(-p "$old")
@@ -99,3 +121,4 @@ git diff --quiet "$main" "$result" -- . ':(exclude)openwiki'
 git push origin "$result:refs/heads/$branch"
 publish
 git worktree remove "$tree" || echo "Inspect remaining files in $tree"
+refresh_html "$result"
