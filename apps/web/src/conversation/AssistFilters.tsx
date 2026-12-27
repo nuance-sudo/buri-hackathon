@@ -5,6 +5,8 @@ import { labels, type DemoData } from "./snapshot.js";
 import { readTools } from "./read-tools.js";
 import type { SharedSelection as Plan } from "./selection-state.js";
 import { dateRange, maxDays, onDay, selectedDays } from "./assist-calendar.js";
+import { editions, eventSelection, previousWeek } from "../event-history.js";
+import { noonWeather, useCalendarWeather } from "../calendar-weather.js";
 import { nameOf } from "./assist-draft.js";
 
 export type Picker = "age" | "date" | "time";
@@ -15,7 +17,7 @@ export function dateTitle(p:Plan) {
 }
 
 type Props = {
-  p: Plan; calendar: Calendar; picker: Picker;
+  data: DemoData; p: Plan; calendar: Calendar; picker: Picker;
   rangeStart?: string;
   change(next: Plan): void; close(): void;
 };
@@ -39,7 +41,7 @@ export function AssistFilters(props:Props) {
 }
 
 type DateMode = "単日" | "期間" | "複数選択";
-function CalendarPicker({p,calendar,rangeStart,change,close}:Props) {
+function CalendarPicker({data,p,calendar,rangeStart,change,close}:Props) {
   const yearMonth = p.date.slice(0,7);
   const [month,setMonth] = useState(yearMonth);
   const dates = selectedDays(p);
@@ -53,9 +55,12 @@ function CalendarPicker({p,calendar,rangeStart,change,close}:Props) {
   useEffect(() => setMonth(yearMonth),[yearMonth]);
   const first = month + "-01";
   const offset = (new Date(first+"T00:00:00Z").getUTCDay()+6)%7;
+  const weather = useCalendarWeather(month,data.version);
+  const events = editions.filter(e=>e.dates.some(d=>d.startsWith(month)))
+    .sort((a,b)=>Number(b.dates.includes(p.date))-Number(a.dates.includes(p.date)) || a.dates[0].localeCompare(b.dates[0]));
   const cells = Array.from({length:31}, (_,i) => shiftDate(first,i)).filter(d => d.startsWith(month));
   const last = cells.at(-1)!;
-  const available = mode==="単日" ? [...calendar.observed,...calendar.predicted] : [...calendar.observed];
+  const available = [...calendar.observed,...calendar.predicted,...editions.flatMap(e=>e.dates)];
   function pick(d:string) {
     if (range) {
       if (!start || end) { setStart(d); setEnd(undefined); }
@@ -89,14 +94,23 @@ function CalendarPicker({p,calendar,rangeStart,change,close}:Props) {
       {Array.from("月火水木金土日",d=><small key={d}>{d}</small>)}
       {cells.map((d,i)=>{
         const predicted = !calendar.observed.has(d) && calendar.predicted.has(d);
+        const sky = noonWeather(weather.days.get(d) ?? [],predicted && d>=calendar.today ? data.predictions.get(d)?.rain?.[12] : undefined);
+        const names = events.filter(e=>e.dates.includes(d)).map(e=>e.name);
         const chosen = selected.includes(d);
-        return <button key={d} style={i === 0 ? {gridColumnStart:offset+1} : undefined}
+        return <button key={d} title={[sky?.title,...names].filter(Boolean).join(" · ")}
+          data-event={names.length>0 || undefined} style={i === 0 ? {gridColumnStart:offset+1} : undefined}
           disabled={(!calendar.observed.has(d) && (!predicted || mode!=="単日")) ||
             (multiple && (chosen ? dates.length === 1 : dates.length >= maxDays))}
           aria-label={d+(predicted?" 予測":"")} aria-pressed={chosen}
-          data-focus={range ? d===start || d===end : p.date===d} onClick={()=>pick(d)}>{i+1}{predicted && <sup>予</sup>}</button>;
+          data-focus={range ? d===start || d===end : p.date===d} onClick={()=>pick(d)}>{i+1}{predicted && <sup>予</sup>}{sky && <span className="as-sky">{sky.icon}</span>}</button>;
       })}
     </div>
+    <small>{weather.error ? "天気を取得できません" : "12時の観測 · 予は降水予報"}　{p.date.startsWith(month) && noonWeather(weather.days.get(p.date) ?? [],p.forecast && p.date>=calendar.today ? data.predictions.get(p.date)?.rain?.[12] : undefined)?.title}</small>
+    {events.map(e=><button className="as-event" key={e.name+e.dates[0]} title={e.name}
+      disabled={!e.dates.every(d=>calendar.observed.has(d))}
+      onClick={()=>{change(onDay(p,e.dates[0],e.dates,false,e.name));close();}}>
+      {short(e.dates[0])}{e.dates.length>1 && "〜"+short(e.dates.at(-1)!)}　{e.name}{!e.dates.every(d=>calendar.observed.has(d)) && "（実測未収録）"}
+    </button>)}
     {range && <div className="as-range-action">
       <span role="status" data-error={!!preview?.issue}>{hint}</span>
       <button className="as-done" disabled={!preview || !!preview.issue} onClick={()=>{
@@ -118,17 +132,49 @@ export function dailyValues(data:DemoData, p:Plan, dates:string[]) {
   const gaps = values.map(([a,b])=>a==null || b==null ? null : Math.abs(a-b));
   const gapChange = adjacent && gaps[0]!=null && gaps[1]!=null
     ? Math.round((gaps[1]-gaps[0])*10)/10 : null;
-  const changes = adjacent ? values[1].map((n,i)=>compareValues(values[0][i],n)) : [];
-  return { unit, adjacent, values, gapChange, changes };
+  const selection = p.assistEvent ? eventSelection(dates,p.assistEvent) : undefined;
+  const totals = (period:string[]) => p.places.map(site=>{
+    const samples = period.flatMap(d=>{
+      const row = onDay(p,d,dates);
+      if (p.metric==="hour") return [read(row,site)];
+      return Array.from({length:row.to-row.from+1},(_,i)=>read(row,site,row.from+i));
+    });
+    if (samples.some(n=>n==null)) return null;
+    const sum = samples.reduce<number>((a,n)=>a+n!,0);
+    return p.metric==="mean" ? sum/samples.length : sum;
+  });
+  const current = selection ? totals(selection.event.dates) : [];
+  const prior = selection?.comparison ? totals(previousWeek(selection.event)) : [];
+  const changes = prior.length ? prior.map((n,i)=>compareValues(n,current[i])) : adjacent ? values[1].map((n,i)=>compareValues(values[0][i],n)) : [];
+  return { unit, adjacent, values, gapChange, changes, selection, current, prior };
 }
 
 export function DailyReadings({data,p,change}:{data:DemoData;p:Plan;change(next:Plan):void}) {
   const dates = selectedDays(p);
-  if (dates.length < 2) return null;
-  const { unit, adjacent, values, gapChange, changes } = dailyValues(data,p,dates);
+  if (dates.length < 2 && !(p.assistDates && p.assistEvent && eventSelection(dates,p.assistEvent))) return null;
+  const { unit, adjacent, values, gapChange, changes, selection, current, prior } = dailyValues(data,p,dates);
+  const format = (n:number|null)=>n==null ? "欠測" : n.toLocaleString("ja-JP",{maximumFractionDigits:1})+unit;
+  const week = selection ? previousWeek(selection.event) : [];
+  const available = week.every(d=>data.calendar.observed.has(d));
   return <section className="as-daily" aria-label="日別の延べ通過数">
-    <div className="lp-row"><b>{adjacent ? "前日との比較" : "日別の比較"}</b><small>日付を選ぶと地図を切り替え</small></div>
+    {selection && <div className="lp-row">
+      <a href={selection.event.source} target="_blank" rel="noreferrer">{selection.event.name}</a>
+      <button className="as-week" disabled={!available} onClick={()=>change(onDay(p,selection.event.dates[0],
+        selection.comparison ? selection.event.dates : [...week,...selection.event.dates]))}>
+        {selection.comparison ? "開催期間のみ" : available ? "前週と比較" : "前週データなし"}
+      </button>
+    </div>}
+    <div className="lp-row"><b>{selection ? "公表日程の通過数" : adjacent ? "前日との比較" : "日別の比較"}</b><small>日付を選ぶと地図を切り替え</small></div>
     <div><small>地図の日付</small>{p.places.map(site=><small key={site.locationId}>{nameOf(site)}</small>)}</div>
+    {selection && <div><span>開催期間</span>{current.map((n,i)=><b key={i}>{format(n)}</b>)}</div>}
+    {selection?.comparison && <div><span>前週同曜日</span>{prior.map((n,i)=><b key={i}>{format(n)}</b>)}</div>}
+    {(selection?.comparison || (adjacent && !selection)) && <div className="as-deltas" role="status">
+      <span>{selection ? "前週比" : short(dates[1])+"の増減"}</span>
+      {changes.map(({difference,percent},i)=><b key={p.places[i].locationId}>
+        {difference==null ? "比較不可" : difference.toLocaleString("ja-JP",{signDisplay:"exceptZero",maximumFractionDigits:1})+unit}
+        {percent!=null && <small>{percent.toLocaleString("ja-JP",{signDisplay:"exceptZero",maximumFractionDigits:1})}%</small>}
+      </b>)}
+    </div>}
     {dates.map((d,j)=>{
       return <button key={d} aria-pressed={p.date===d} onClick={()=>change(onDay(p,d,dates))}>
         <span>{short(d)}（{"日月火水木金土"[new Date(d+"T00:00:00Z").getUTCDay()]}）</span>
@@ -138,14 +184,7 @@ export function DailyReadings({data,p,change}:{data:DemoData;p:Plan;change(next:
         })}
       </button>;
     })}
-    {adjacent && <div className="as-deltas" role="status">
-      <span>{short(dates[1])}の増減</span>
-      {changes.map(({difference,percent},i)=><b key={p.places[i].locationId}>
-        {difference==null ? "比較不可" : difference.toLocaleString("ja-JP",{signDisplay:"exceptZero",maximumFractionDigits:1})+unit}
-        {percent!=null && <small>{percent.toLocaleString("ja-JP",{signDisplay:"exceptZero",maximumFractionDigits:1})}%</small>}
-      </b>)}
-    </div>}
-    {gapChange!=null && <small className="as-gap">2地点の差は前日から{gapChange===0 ? "変わりません" :
+    {!selection && gapChange!=null && <small className="as-gap">2地点の差は前日から{gapChange===0 ? "変わりません" :
       Math.abs(gapChange).toLocaleString("ja-JP")+unit+(gapChange>0?"広がりました":"縮まりました")}</small>}
   </section>;
 }

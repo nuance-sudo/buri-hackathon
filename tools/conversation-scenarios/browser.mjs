@@ -49,7 +49,7 @@ export async function open(context, scenario, events, comparison) {
       events.push({ fetch: pathname + search });
   });
   await loadConversation(page, origin, {
-    fullDay: true, passthrough, siteNames: scenario.siteNames, forecastValue: scenario.forecastValue,
+    extraDates: scenario.extraDates, fullDay: true, passthrough, siteNames: scenario.siteNames, forecastValue: scenario.forecastValue,
     adjustCount: scenario.adjustCount ?? (row => scenario.weekly && row.locationId === "20" && row.hourJst === 13
       ? { ...row, passingCount: row.observedDateJst === "2026-06-13" ? 298 : 253 } : row),
   });

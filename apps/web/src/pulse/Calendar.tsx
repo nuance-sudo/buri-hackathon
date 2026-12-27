@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Event, EventSession, Location, PedestrianDateSummary } from "../../../../src/contracts/models.js";
+import type { ForecastDay } from "../../../../src/contracts/forecast.js";
+import { noonWeather, useCalendarWeather } from "../calendar-weather.js";
+import { editions } from "../event-history.js";
 import { compactDayTotal, fmt, shortEventLabel } from "./analysis.js";
 import "./calendar.css";
 
@@ -12,6 +15,8 @@ export type DayEventEntry = {
 };
 
 interface Props {
+  forecasts?: readonly ForecastDay[];
+  version?: string;
   days: readonly PedestrianDateSummary[];
   events: readonly Event[];
   venues: readonly Location[];
@@ -33,7 +38,7 @@ function formatSessionWindow(session: EventSession): string {
   return "終日 / 時刻枠未記載";
 }
 
-export function Calendar({ days, events, venues, today, forecastDates, backtestDates = [], selectedDate, baselineDate, onSelect, onBrowseMonth, onFocusVenue }: Props) {
+export function Calendar({ forecasts, version, days, events, venues, today, forecastDates, backtestDates = [], selectedDate, baselineDate, onSelect, onBrowseMonth, onFocusVenue }: Props) {
   const byDate = useMemo(() => new Map(days.map((day) => [day.observedDateJst, day])), [days]);
   const forecastByDate = useMemo(() => new Set(forecastDates), [forecastDates]);
   const venueById = useMemo(() => new Map(venues.map((venue) => [venue.locationId, venue])), [venues]);
@@ -51,7 +56,7 @@ export function Calendar({ days, events, venues, today, forecastDates, backtestD
   }, [events, venueById]);
 
   const months = useMemo(() => {
-    const dates = [...byDate.keys(), ...eventsByDate.keys(), ...forecastByDate, today, selectedDate, baselineDate];
+    const dates = [...byDate.keys(), ...eventsByDate.keys(), ...editions.flatMap(e=>e.dates), ...forecastByDate, today, selectedDate, baselineDate];
     return [...new Set(dates.filter(Boolean).map((date) => date.slice(0, 7)))].sort();
   }, [byDate, eventsByDate, forecastByDate, today, selectedDate, baselineDate]);
   const selectedMonth = (selectedDate || today).slice(0, 7);
@@ -62,6 +67,13 @@ export function Calendar({ days, events, venues, today, forecastDates, backtestD
   }, [selectedMonth]);
 
   const month = months.includes(displayedMonth) ? displayedMonth : selectedMonth;
+  const weather = useCalendarWeather(month,version);
+  function sky(date:string) {
+    const rain = !backtestDates.includes(date) && date>=today ? forecasts?.find(f=>f.day===date)?.rain?.[12] : undefined;
+    return noonWeather(weather.days.get(date) ?? [],rain);
+  }
+  const extra = (date:string)=>editions.filter(e=>e.dates.includes(date) &&
+    !eventsByDate.get(date)?.some(row=>row.event.eventName===e.name));
   const browse = (next: string) => {
     setMonth(next);
     onBrowseMonth(next);
@@ -128,12 +140,14 @@ export function Calendar({ days, events, venues, today, forecastDates, backtestD
           const key = `${month}-${String(day).padStart(2, "0")}`;
           const entry = byDate.get(key);
           const dayEvents = eventsByDate.get(key) ?? [];
+          const names = [...dayEvents.map(e=>e.event.eventName),...extra(key).map(e=>e.name)];
+          const reading = sky(key);
           const isToday = key === today;
           const isSelected = key === selectedDate;
           const isBaseline = key === baselineDate;
           const hasForecast = forecastByDate.has(key);
           const backtest = backtestDates.includes(key);
-          if (!entry && !isToday && !isSelected && !isBaseline && !hasForecast && !dayEvents.length) {
+          if (!entry && !isToday && !isSelected && !isBaseline && !hasForecast && !names.length) {
             return (
               <span key={key} className="calendar-date calendar-empty">
                 <span className="day-number">{day}</span>
@@ -151,7 +165,7 @@ export function Calendar({ days, events, venues, today, forecastDates, backtestD
           const label = [
             `${key}（${entry?.dayOfWeekJa ?? WEEKDAYS[weekday]}${entry?.isNationalHoliday ? "・祝" : ""}）`,
             isToday ? "今日" : "",
-            ...dayEvents.map((e) => e.event.eventName),
+            ...names, reading?.title,
             isBaseline ? "比較基準日" : "",
             observationLabel,
             backtest ? "過去検証あり" : hasForecast ? "予測あり" : "",
@@ -162,7 +176,7 @@ export function Calendar({ days, events, venues, today, forecastDates, backtestD
               type="button"
               className="calendar-date"
               data-date={key}
-              data-event={dayEvents.length ? "" : undefined}
+              data-event={names.length ? "" : undefined}
               data-baseline={isBaseline ? "" : undefined}
               data-weekend={isWeekend || entry?.isNationalHoliday ? "" : undefined}
               data-holiday={entry?.isNationalHoliday ? "" : undefined}
@@ -176,14 +190,14 @@ export function Calendar({ days, events, venues, today, forecastDates, backtestD
               onClick={() => onSelect(key)}
             >
               <span className="day-number">
-                {day}
+                {day} {reading?.icon}
                 {entry?.isNationalHoliday && <i>祝</i>}
               </span>
               <span className="day-event">
-                {dayEvents.length > 0 && (
+                {names.length > 0 && (
                   <>
-                    <span className="day-event-name">{shortEventLabel(dayEvents[0].event.eventName)}</span>
-                    {dayEvents.length > 1 && <span className="day-event-more">+{dayEvents.length - 1}</span>}
+                    <span className="day-event-name">{shortEventLabel(names[0])}</span>
+                    {names.length > 1 && <span className="day-event-more">+{names.length - 1}</span>}
                   </>
                 )}
               </span>
@@ -201,6 +215,8 @@ export function Calendar({ days, events, venues, today, forecastDates, backtestD
         {forecastDates.length > backtestDates.length && <span><i className="forecast-key" aria-hidden="true" /> 予測あり</span>}
         {backtestDates.length > 0 && <span><i className="forecast-key backtest-key" aria-hidden="true" /> 過去検証</span>}
       </p>
+      <p className="calendar-key">{weather.error ? "天気を取得できません" : "12時の観測 · 予は降水予報"}　{selectedDate.startsWith(month) && sky(selectedDate)?.title}</p>
+      {extra(selectedDate).map(e=><div className="event-card" key={e.name}>{e.name}（公表日程）</div>)}
       {selectedEvents.length > 0 && (
         <div className="event-summary" aria-label="選択日のイベント">
           {selectedEvents.map(({ event, session, venue }) => (

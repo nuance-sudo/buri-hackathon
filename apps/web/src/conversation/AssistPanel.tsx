@@ -44,7 +44,7 @@ const ageLabel = (p: Plan) => p.age === null ? "全体" : "推定" + labels[p.ag
 const cards = Object.keys(cardNames) as Card[];
 const samples = ["マルート前を前日と比較", "マルート前と駅の北側を比較", "総曲輪の若い人の人通り", "マルート前の午後", "何時が一番多い？", "明日の富山駅の人通り"];
 
-type Edits = { date?: Pick<Plan,"date"|"forecast"|"assistDates">; card?: Card; age?: number | null; time?: string; places?: (Location | undefined)[] };
+type Edits = { date?: Pick<Plan,"date"|"forecast"|"assistDates"|"assistEvent">; card?: Card; age?: number | null; time?: string; places?: (Location | undefined)[] };
 function withTime(p: Plan, value: string): Plan {
   const [from, to] = value.split("-").map(Number);
   if (to == null) return { ...selectHour(p, from), from: firstObservationHour(p.date), to: 23 };
@@ -123,7 +123,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
     places[places.length-1] = undefined;
   const slot = places.findIndex(p => !p);
   const age = overrides.age === undefined ? draft.plan.age : overrides.age;
-  const base = overrides.date ? onDay(draft.plan,overrides.date.date,overrides.date.assistDates ?? [],overrides.date.forecast) : draft.plan;
+  const base = overrides.date ? onDay(draft.plan,overrides.date.date,overrides.date.assistDates ?? [],overrides.date.forecast,overrides.date.assistEvent ?? "") : draft.plan;
   const issue = overrides.date ? draft.nonDateIssue : draft.issue;
   const p = { ...(overrides.time ? withTime(base, overrides.time) : base), age };
   const multiple = selectedDays(p).length > 1;
@@ -217,7 +217,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
     }));
   }
   function show(chosen: Location[], last: Edits = {}, automatic = false) {
-    const changed = last.date ? onDay(p,last.date.date,last.date.assistDates ?? [],last.date.forecast) : p;
+    const changed = last.date ? onDay(p,last.date.date,last.date.assistDates ?? [],last.date.forecast,last.date.assistEvent ?? "") : p;
     const next = last.time ? withTime(changed,last.time) : changed;
     const adjusted = last.age === undefined ? next : { ...next, age:last.age };
     if (speaking || blocked || ((askDate || rangeStart) && !last.date) || composing.current || needsTarget || (selectedDays(adjusted).length > 1 && (rank || card === "peak")) ||
@@ -317,8 +317,8 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
     if (pendingFilters && !text && !used.length) {
       setPendingFilters(next); set({}); return;
     }
-    const {date,forecast,assistDates} = next;
-    const patch = picker === "age" ? {age:next.age} : {date:{date,forecast,assistDates}};
+    const {date,forecast,assistDates,assistEvent} = next;
+    const patch = picker === "age" ? {age:next.age} : {date:{date,forecast,assistDates,assistEvent}};
     edit(patch);
     if (slot < 0) show(used,patch,true);
   }
@@ -393,7 +393,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
           <div className="as-picker-host" onClickCapture={pauseAuto} onPointerDownCapture={pauseAuto} onFocusCapture={pauseAuto} onKeyDownCapture={pauseAuto}>
             {picker==="time"
               ? <AssistTimePicker key={text} p={editing ? p : plan} ask={editing && askTime} choose={pickTime} close={closePicker}/>
-              : <AssistFilters key={picker==="date" ? text : picker} picker={picker} p={editing ? p : plan} calendar={calendar}
+              : <AssistFilters data={data} key={picker==="date" ? text : picker} picker={picker} p={editing ? p : plan} calendar={calendar}
                   rangeStart={rangeStart} change={pickFilter} close={closePicker}/>}
           </div>}
         {!editing && active && <DailyReadings p={plan} data={data} change={next=>{setPicker(undefined); apply(next);}}/>}
@@ -461,6 +461,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
       </> : <>
         <div className="as-samples">
           <button onClick={() => editPlaces([undefined,undefined])}>地図から2地点を選ぶ</button>
+          <button onClick={() => { editPlaces([undefined]); set({card:"single",time:"5-23"}); toggle("date"); }}>天気・イベントから選ぶ</button>
           {samples.map(s => <button key={s} onClick={() => {type(s);input.current?.focus();}}>{s}<span>↗</span></button>)}
         </div>
       </>}
@@ -530,7 +531,7 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle, onResu
       const dates = selectedDays(p);
       const rows = dailyValues(data,p,dates);
       rows.values.forEach((row,i) => lines.push(dates[i]+" "+row.map(n=>fmt(n)+(n==null?"":unit)).join(" / ")));
-      if (rows.adjacent) {
+      if (rows.selection?.comparison || (rows.adjacent && !rows.selection)) {
         const signed = (n:number) => n.toLocaleString("ja-JP",{signDisplay:"exceptZero",maximumFractionDigits:1});
         lines.push("増減 "+rows.changes.map(({difference,percent}) => difference == null ? "比較不可" :
           signed(difference)+unit+(percent == null ? "" : " ("+signed(percent)+"%)")).join(" / "));
@@ -559,7 +560,7 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle, onResu
       {!ranked && !p.forecast && <button className="as-compare-day" disabled={!daily && !canDay(prev)}
         onClick={()=>{
           if (picker) toggle(picker);
-          apply({...p,metric:p.metric==="peak" ? "hour" : p.metric,assistDates:daily ? undefined : [prev,p.date]});
+          apply({...p,metric:p.metric==="peak" ? "hour" : p.metric,assistEvent:undefined,assistDates:daily ? undefined : [prev,p.date]});
         }}>{daily ? "この日だけ表示" : canDay(prev) ? "前日と比較" : "前日データなし"}</button>}
       <small>{p.metric === "peak" ? "最多の時間帯 · " : ""}{timeLabel(p)}の延べ通過数</small>
       <strong>{summary}</strong>

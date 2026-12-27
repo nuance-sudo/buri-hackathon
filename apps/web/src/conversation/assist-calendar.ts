@@ -1,4 +1,5 @@
 import { resolveDate, shiftDate, TOKEN, type Calendar, type Period } from "../../../../src/conversation/calendar.js";
+import { eventSelection, namedEvents, previousWeek } from "../event-history.js";
 import { observationWindow, type SharedSelection } from "./selection-state.js";
 
 export const maxDays = 7;
@@ -7,8 +8,9 @@ export function selectedDays(p: SharedSelection) {
   return !p.forecast && p.assistDates?.includes(p.date) ? p.assistDates : [p.date];
 }
 
-export function onDay(p: SharedSelection, date: string, dates: string[], forecast = false): SharedSelection {
-  return { ...p, ...observationWindow(p,date), date, forecast, assistDates: dates.length > 1 ? dates : undefined };
+export function onDay(p: SharedSelection, date: string, dates: string[], forecast = false, name = p.assistEvent): SharedSelection {
+  const assistEvent = !forecast && name && eventSelection(dates,name) ? name : undefined;
+  return { ...p, ...observationWindow(p,date), date, forecast, assistEvent, assistDates: dates.length > 1 || assistEvent ? dates : undefined };
 }
 
 export function validateDays(dates: string[], calendar: Calendar) {
@@ -29,8 +31,24 @@ export function dateRange(start:string,end:string,calendar:Calendar) {
 }
 
 // Keep the dialogue resolver's week comparison semantics out of the live filter.
-export function assistPeriod(text: string, base: Period, calendar: Calendar) {
+export function assistPeriod(text: string, base: Period & Pick<SharedSelection,"assistDates"|"assistEvent">, calendar: Calendar) {
+  const {matches,candidates} = namedEvents(text,calendar.today);
   const tokens = [...text.matchAll(TOKEN)];
+  const weekly = /前週|前の週|先週/.test(text) && /比較|比べ|くらべ|差|増減|より|対比/.test(text);
+  const priorEvent = weekly && !matches.length && !base.forecast && base.assistEvent && base.assistDates?.includes(base.date) && !tokens.length
+    ? eventSelection(base.assistDates,base.assistEvent) : undefined;
+  if (matches.length || priorEvent) {
+    const event = priorEvent?.event ?? candidates.sort((a,b)=>b.dates[0].localeCompare(a.dates[0]))[0];
+    const ambiguous = new Set(candidates.map(e=>e.name)).size>1 ||
+      candidates.filter(e=>e.dates[0].slice(0,4)===event?.dates[0].slice(0,4)).length>1;
+    const days = !event ? [] : weekly ? [...previousWeek(event),...event.dates] : event.dates;
+    const issue = !event ? "指定した年の開催日程が未登録です。" :
+      ambiguous ? "開催回をカレンダーで選んでください。" :
+      /予測|予想|予報/.test(text) ? "イベント期間の比較は実測のみです。" :
+      validateDays(days,calendar);
+    return {date:event?.dates[0] ?? base.date, forecast:false, explicit:true, hasDate:true,
+      eventPeriod:event?.name, ...(weekly ? {comparePrior:true} : {}), issue, days:issue ? undefined : days};
+  }
   // The comparison is anchored to the displayed day, not the system clock.
   if (/前日(?:比|と(?:の)?(?:比較|比べ|くらべ|差|違い|どう)|より|からの増減)|前日[をも]?(?:比較|比べ|くらべ)|(?:比較|比べ).*前日/.test(text)) {
     const anchor = resolveDate(text.replace(/前日/g,""), base, calendar);

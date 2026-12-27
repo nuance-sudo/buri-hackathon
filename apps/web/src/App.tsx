@@ -381,7 +381,7 @@ export function App() {
               {dayMode === "date" && (
                 <>
                   <Calendar days={dayList} events={eventList} venues={venues} selectedDate={date} baselineDate={daily ? "" : baselineDate}
-                    today={today} forecastDates={forecastDates}
+                    today={today} forecastDates={forecastDates} version={snapshot?.version} forecasts={days}
                     backtestDates={days.filter(isBacktestDay).map(day => day.day)}
                     onSelect={chooseDate} onBrowseMonth={prefetch} onFocusVenue={focusVenue} />
                   {!daily && dayList.length > 0 && <label>差分ピンの比較基準日<select aria-label="比較基準日" value={baselineDate} onChange={(event) => setBaselineChoice(event.target.value)}>
