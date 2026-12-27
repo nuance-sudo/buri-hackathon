@@ -135,7 +135,10 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
   const blocked = waiting || unsupported || analysis || partialInput || uncertain ||
     conflict || (!!decision && draft.incomplete && !overrides.places && !rangeFragment);
   const problem = (unsupported ? "このデータで調べられるのは観測地点の延べ通過数です。" : "") ||
-    (analysis && (!issue || local.weeklyComparison) ? "この質問には追加の集計や分析が必要です。地図の条件は変更していません。" : "") ||
+    (analysis && (!issue || local.weeklyComparison)
+      ? ai.responses ? "この質問には追加の集計や分析が必要です。地図の条件は変更していません。"
+        : "追加分析は休止中です。地点や時間帯を指定すると、通過数を確認できます。"
+      : "") ||
     (multiple && (rank || card === "peak") ? "複数日は「地点」か「比較」で確認できます。" : "") ||
     issue || (p.forecast && (askAge || age !== null) ? "予測は全体のみです。属性を全体に変更してください。" : "");
   // Inline clarifications keep the controls mounted instead of rendering AssistInsight.
@@ -323,7 +326,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
       </button>
     </header>
     {layout && <small className="as-disclosure">端末で判断できないときは入力文と表示の種類をAIに自動送信（1回1枠）
-      {assess && "。追加分析では選択条件と直前の集計方法・条件も送信します。"}</small>}
+      {assess && ai.responses && "。追加分析では選択条件と直前の集計方法・条件も送信します。"}</small>}
     <div className="as-input">
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
       <input ref={input} value={composition ?? text} maxLength={160} aria-label="人通りを調べる"

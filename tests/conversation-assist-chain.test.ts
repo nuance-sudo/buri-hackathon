@@ -26,6 +26,7 @@ beforeEach(()=>{
   vi.spyOn(Date,"now").mockReturnValue(EVENT_START_MS - 60_000);
   vi.stubEnv("CLIENT_ID","client").stubEnv("WEB_ORIGIN",origin).stubEnv("PUBLIC_EVENT","burikaigi2027")
     .stubEnv("TRIAL_TABLE","daily-table").stubEnv("EVENT_TRIAL_TABLE","event-table")
+    .stubEnv("ASSIST_RESPONSES_ENABLED","true")
     .stubEnv("SECRET_ARN","fixture").stubEnv("ASSIST_RESPONSES_MODEL","gpt-6-luna");
   vi.spyOn(DynamoDBClient.prototype,"send").mockImplementation(async()=>({}));
   vi.spyOn(SecretsManagerClient.prototype,"send").mockImplementation(async()=>({SecretString:"test-only"}));
@@ -133,4 +134,15 @@ it("keeps context out of Decisions and calls the read tool on a direct follow-up
   const inputs = send.mock.calls.map(([,init])=>JSON.parse(JSON.parse(String(init?.body)).input));
   expect(inputs[0]).not.toHaveProperty("context");
   expect(inputs[1].context).toEqual(context);
+});
+
+it("keeps Decisions without spending a Responses slot even for an older client with the model configured",async()=>{
+  vi.stubEnv("ASSIST_RESPONSES_ENABLED",undefined);
+  for (const answerability of ["clarify","reasoning"]) {
+    decisions({answerability});
+    const response = await handler(member);
+    expect(JSON.parse(response.body)).toEqual({...layout,answerability});
+  }
+  expect(send.mock.calls.map(([url])=>url)).toEqual(Array(2).fill("https://api.openai.com/v1/decisions"));
+  expect(DynamoDBClient.prototype.send).toHaveBeenCalledTimes(2);
 });

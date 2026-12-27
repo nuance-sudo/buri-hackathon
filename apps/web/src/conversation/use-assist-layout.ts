@@ -11,6 +11,7 @@ let layoutSequence = 0;
 // One job per edit, independent of unrelated renders or the parent's data loader.
 export function useAssistLayout(send: ChooseLayout | undefined, plan: SharedSelection) {
   const on = !!send;
+  const responses = on && import.meta.env.VITE_ASSIST_RESPONSES_ENABLED === "true";
   const last = useRef<LastAnalysis | undefined>(undefined);
   const forget = () => { last.current = undefined; };
   useEffect(() => { forget(); },[plan.revision,plan.version,on]);
@@ -32,7 +33,8 @@ export function useAssistLayout(send: ChooseLayout | undefined, plan: SharedSele
       : plan.view === "compare" ? "compare" : plan.metric === "peak" ? "peak" : "single";
     const currentTurn = turn(text);
     start({turn:currentTurn,body:{assistB:true,phase:"submit",text,current,multiple:!!plan.assistDates?.length,
-      ...(assess && {context:currentTurn.context,answerability:true as const,responses:"include_clarify" as const})},
+      ...(assess && {answerability:true as const}),
+      ...(assess && responses && {context:currentTurn.context,responses:"include_clarify" as const})},
       revision:plan.revision,at:performance.now(),route:"request:layout-"+(++layoutSequence)});
   }
   useEffect(() => {
@@ -50,5 +52,5 @@ export function useAssistLayout(send: ChooseLayout | undefined, plan: SharedSele
     },300);
     return () => { clearTimeout(timer); ctrl.abort(); };
   }, [job,on,plan.revision]);
-  return {on, request, forget, turn, activeTurn:job?.turn, remember:(value?:LastAnalysis)=>{last.current=value;}, reset, failure, reply, at:job?.at, route:job?.route};
+  return {on, responses, request, forget, turn, activeTurn:job?.turn, remember:(value?:LastAnalysis)=>{last.current=value;}, reset, failure, reply, at:job?.at, route:job?.route};
 }

@@ -87,6 +87,12 @@ test("Responses requires an explicit approved model on the public conversation s
   template.hasResourceProperties("AWS::Lambda::WebFunctionRevision", {
     ServiceConfig: { EnvironmentVariables: { ...approved, SECRET_ARN: env.OPENAI_SECRET_ARN } },
   });
+  assert(!JSON.stringify(template.toJSON()).includes("ASSIST_RESPONSES_ENABLED"));
+  const enabled = { ...approved, ASSIST_RESPONSES_ENABLED:"true" };
+  Template.fromStack(conversationWebStack(new App(), { ...publicEnv, ...enabled }, dir))
+    .hasResourceProperties("AWS::Lambda::WebFunctionRevision", {
+      ServiceConfig: { EnvironmentVariables: enabled },
+    });
 });
 
 test("additional inference is opt-in with a validated review threshold", t => {

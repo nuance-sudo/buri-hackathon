@@ -13,6 +13,10 @@ PR #170 を取り込んだ `1bc01653fff28a74e75decfaa673246cdb24843c` 用の小�
 
 入力途中なら保留。direct と既存の要確認判定が衝突したら確認に回す。9問目の欠落・未知値は無効として停止する。
 
+## 現在の動作
+
+追加分析は休止中。Decisions の設定は従来どおりで、回答可否の判定を使う場合も Responses への追加送信は行わない。旧設定のモデル名だけが残っていても会話 API は Decisions の結果を返し、追加枠を消費しない。Web は追加分析用の選択条件や直前の分析を送らない。固定応答での確認には `node tools/assist/check-log.mjs --decisions-only` を使う。
+
 ## 検証用の C
 
 Web ビルド時に `VITE_ASSIST_ANSWERABILITY=true` を指定する。ログイン後の入力サポートは自動で併用する。実際の通信には対応版の会話 API と既存の AI 利用設定が必要。通常ビルドは8問のまま。サーバーは8問と9問の両形式に対応する。依頼した形式と異なる応答は採用しない。
@@ -20,7 +24,7 @@ Web ビルド時に `VITE_ASSIST_ANSWERABILITY=true` を指定する。ログイ
 1. 日付と時刻が明確な2地点比較や、表示中の2地点を維持する「前日と比較」は端末で処理する。
 2. 日時の不正や入力途中の文を保留する。売上・入店など、延べ通過数から答えられないと分かる依頼では範囲を説明する。
 3. 時間帯が曖昧な語句、2地点の差を使う時刻探索、複数日を通したピーク、前週比較などを追加で Decisions に渡す。端末で時間の指定漏れや追加集計の必要性を検出したときは direct が返っても地図に反映しない。「退勤後」では時刻選択で復帰できる。
-4. 試験版 C は `responses: "include_clarify"` と `context` も送る。直前の集計に対する反転・前週・属性変更は、完了した `direct` でも追加分析する。9問目が `clarify` または `reasoning` で、入力途中・対象外の判定がなく、会話 API 側でも有効なら、[Responses API](../../../src/conversation/assist-responses.ts) を1回呼ぶ。端末だけが追加分析の必要性を検出した場合や、サーバー側で無効の場合は従来の案内まで。どちらも地図を維持する。旧 Web の `responses: true` は引き続き `reasoning` のみを送る。
+4. 追加分析を明示的に有効にした場合のみ、試験版 C は `responses: "include_clarify"` と `context` も送る。直前の集計に対する反転・前週・属性変更は、完了した `direct` でも追加分析する。9問目が `clarify` または `reasoning` で、入力途中・対象外の判定がなく、会話 API 側でも有効なら、[Responses API](../../../src/conversation/assist-responses.ts) を1回呼ぶ。端末だけが追加分析の必要性を検出した場合や、サーバー側で無効の場合は従来の案内まで。どちらも地図を維持する。旧 Web の `responses: true` は引き続き `reasoning` のみを送る。
 
 ## AWS で追加分析を試す
 
@@ -32,7 +36,7 @@ Web ビルド時に `VITE_ASSIST_ANSWERABILITY=true` を指定する。ログイ
 ```sh
 unset TRIAL_TABLE TRIAL_END_MS STRANDS_ANALYSIS
 export PUBLIC_EVENT=burikaigi2027
-export ASSIST_RESPONSES_MODEL=gpt-6-luna
+export ASSIST_RESPONSES_ENABLED=true ASSIST_RESPONSES_MODEL=gpt-6-luna
 npm run conversation:web
 npm --prefix infra/cdk run build
 (cd infra/cdk && ./node_modules/.bin/cdk diff --app 'node dist/conversation-web.js' ToyamaPulseEventConversationWeb)
@@ -42,7 +46,7 @@ npm --prefix infra/cdk run build
 3. `ConversationOrigin` を `VITE_CONVERSATION_ORIGIN` に設定する。既存の公開版の接続先・認証・記録の設定を維持し、以下のように Web をビルドして `apps/web/dist` の中身を Amplify の `preview` に配備する。
 
 ```sh
-VITE_ASSIST_ANSWERABILITY=true VITE_PUBLIC_SITE=true VITE_MAP_BOOTSTRAP=true VITE_DIRECT_SPANS=true npm --prefix apps/web run build
+VITE_ASSIST_RESPONSES_ENABLED=true VITE_ASSIST_ANSWERABILITY=true VITE_PUBLIC_SITE=true VITE_MAP_BOOTSTRAP=true VITE_DIRECT_SPANS=true npm --prefix apps/web run build
 ```
 
 4. 「まちの動き」を開き、「マルート前と地下道南口を比較」で2地点を表示する。昨日の実測がある状態で「この2か所の差が一番小さかったのは昨日の何時台？」と入力する。判定と集計が成功すると、差が最小の時刻、件数、比較範囲、グラフまたは表が表示される。2地点の地図は変わらない。
@@ -50,7 +54,7 @@ VITE_ASSIST_ANSWERABILITY=true VITE_PUBLIC_SITE=true VITE_MAP_BOOTSTRAP=true VIT
 
 初期画面から「仕事帰りの人が多そうな時間帯」も試す。`peak` なら、時刻の明示がない場合は仮に17〜20時台とし、地点未選択なら表示日の対象時間がすべてそろった観測地点の合計を時刻ごとに比較する。帰宅目的の識別はできない。通常の条件確認でモデルも `clarify` を返すか生成に失敗したら、従来の選択欄を残す。
 
-停止するときは `unset ASSIST_RESPONSES_MODEL` で会話 API を再配備する。9問目も止める場合は Web の `VITE_ASSIST_ANSWERABILITY` を外して再配備する。API を旧バージョンに戻す場合は先に Web を戻す。
+停止するときは `unset ASSIST_RESPONSES_ENABLED` で会話 API を再配備し、Web は `VITE_ASSIST_RESPONSES_ENABLED` を外して再配備する。9問目も止める場合は Web の `VITE_ASSIST_ANSWERABILITY` を外して再配備する。API を旧バージョンに戻す場合は先に Web を戻す。
 
 ## 追加分析で扱う内容
 

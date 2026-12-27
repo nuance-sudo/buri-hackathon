@@ -30,6 +30,10 @@ window.fetch = async (url, options) => {
       return Response.json({card:"peak",readiness:"ready",showLocation:"hide",showCalendar:"hide",
         showAge:"hide",showGender:"hide",showTime:"hide",multiDay:"no",answerability:"direct"});
     }
+    if (body.answerability && !body.responses) {
+      return Response.json({card:"compare",readiness:"select",showLocation:"hide",showCalendar:"hide",
+        showAge:"hide",showGender:"hide",showTime:"hide",multiDay:"no",answerability:"reasoning"});
+    }
     if (body.text.includes("上限テスト")) {
       return Response.json({card:"single",readiness:"select",showLocation:"ask",showCalendar:"hide",
         showAge:"hide",showGender:"hide",showTime:"ask",multiDay:"no",answerability:"clarify",

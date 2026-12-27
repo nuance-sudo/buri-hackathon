@@ -5,7 +5,7 @@ export async function panel(run, {answerability=false}={}) {
   const bundle = await build({
     entryPoints:["tools/conversation-eval/assist-b/panel.jsx"],bundle:true,write:false,
     jsx:"automatic",nodePaths:["apps/web/node_modules"],minify:true,
-    define:{"import.meta.env":JSON.stringify({VITE_ASSIST_ANSWERABILITY:String(answerability)})},loader:{".css":"text"},
+    define:{"import.meta.env":JSON.stringify({VITE_ASSIST_ANSWERABILITY:String(answerability),VITE_ASSIST_RESPONSES_ENABLED:String(answerability)})},loader:{".css":"text"},
   });
   const browser = await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
   try {

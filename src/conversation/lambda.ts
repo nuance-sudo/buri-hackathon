@@ -240,7 +240,8 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
       }, () => checkDeadline(end, signal), loadKey);
       if (layout.success) {
         const choice = await chooseLayout(layout.data, decide);
-        if (!publicDaily || process.env.ASSIST_RESPONSES_MODEL !== assistResponsesModel ||
+        if (!publicDaily || process.env.ASSIST_RESPONSES_ENABLED !== "true" ||
+            process.env.ASSIST_RESPONSES_MODEL !== assistResponsesModel ||
             !mayGenerate(layout.data, choice)) return reply(200, choice);
 
         // The member and Decisions counters were reserved together above.

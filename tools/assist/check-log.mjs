@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "../loop/node_modules/playwright/index.mjs";
 import { testLogRequest } from "../../dist/conversation/test-log.js";
 
+const decisionsOnly = process.argv.includes("--decisions-only");
 const { outputFiles } = await build({
   entryPoints: ["tools/assist/log-fixture.jsx"],
   nodePaths: ["apps/web/node_modules"],
@@ -32,6 +33,7 @@ const { outputFiles } = await build({
     "import.meta.env": JSON.stringify({
       VITE_PUBLIC_SITE: "true",
       VITE_ASSIST_ANSWERABILITY: "true",
+      ...(!decisionsOnly && {VITE_ASSIST_RESPONSES_ENABLED:"true"}),
       VITE_CONVERSATION_TRACE: "true",
       VITE_CONVERSATION_ORIGIN: "https://a.b.lambda-web.ap-northeast-1.on.aws",
     }),
@@ -91,6 +93,24 @@ try {
     };
     await start("");
     await button("記録を終了").waitFor();
+    if (decisionsOnly) {
+      await field.fill("マルート前とマリエ富山を比較");
+      await page.locator(".as-result .as-meter").nth(1).waitFor();
+      assert.deepEqual(await page.evaluate(()=>window.layouts),[]);
+      await field.fill("この２つって何時ごろに一番差が開くの？");
+      await page.getByText(/追加分析は休止中/).waitFor();
+      const calls = await page.evaluate(()=>window.layouts);
+      assert.equal(calls.length,1);
+      assert.equal(calls[0].answerability,true);
+      assert(!("responses" in calls[0]) && !("context" in calls[0]));
+      const records = await steps(3);
+      assert.deepEqual(records.at(-1).before, records.at(-1).after);
+      assert.equal(records[1].provider,"Decisions");
+      assert.deepEqual(errors,[]);
+      await page.close();
+      console.log(width,"Decisions only pass");
+      continue;
+    }
     await field.fill("未送信");
     assert.deepEqual(await page.evaluate(() => window.logs), []);
     assert.equal(await page.locator(".as-modes").count(),0);
