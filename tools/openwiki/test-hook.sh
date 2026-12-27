@@ -57,7 +57,24 @@ echo base >openwiki/page.md
 git add -A && git commit -qm "wiki baseline"
 git push -q -u origin main
 
-run() { bash "$absolute_tools/openwiki/update.sh"; }
+# Isolate the hook from external dependencies and track which Wiki it reads.
+cp "$absolute_tools/openwiki/update.sh" "$tmp/"
+cat > "$tmp/offline.py" <<'PYTHON'
+import os, sys
+from pathlib import Path
+wiki, vendor, output = map(Path, sys.argv[1:])
+stub = Path(os.environ["STUB_DIR"])
+assert vendor == output.parent / "openwiki-view/vendor"
+with (stub / "exports").open("a") as f:
+    print(wiki, file=f)
+if (stub / "export.fail").exists():
+    sys.exit(1)
+output.parent.mkdir(exist_ok=True)
+output.write_text((wiki / "page.md").read_text())
+PYTHON
+html=$clone/walkthrough/OpenWiki.html
+echo /walkthrough/ >> .git/info/exclude
+run() { bash "$tmp/update.sh"; }
 calls() { wc -l <"$STUB_DIR/openwiki.calls" | tr -d ' '; }
 creates() { wc -l <"$STUB_DIR/gh.creates" | tr -d ' '; }
 branch_sha() { git ls-remote "$origin" refs/heads/codex/openwiki-auto | cut -f1; }
@@ -77,6 +94,9 @@ echo more >>openwiki/page.md; git commit -qam "wiki only"; git push -q origin ma
 run
 eq "$(calls)" 0 "wikiのみでopenwiki呼び出し"
 eq "$(branch_sha)" "" "wikiのみでpush"
+cmp "$html" openwiki/page.md
+run
+eq "$(wc -l <"$STUB_DIR/exports")" 1 "同一Wikiの再出力"
 
 # 2) ソース変更 → wikiのみpush + PR作成
 src_change v1
@@ -87,11 +107,14 @@ run
 eq "$(calls)" 1 "openwiki呼び出し回数"
 b1="$(branch_sha)"; [ -n "$b1" ] || fail "ブランチ未push"
 only_wiki "初回"
+eq "$(cat "$html")" "generated 1" "自動PRのHTML"
+mv "$html" "$tmp/first.html"
 eq "$(creates)" 1 "PR作成数"
 eq "$(main_sha)" "$main1" "main変更(初回)"
 
 # 3) 同一再実行 → スキップ
 run
+cmp "$html" "$tmp/first.html"
 eq "$(calls)" 1 "再実行でopenwiki呼び出し"
 eq "$(branch_sha)" "$b1" "再実行でブランチ更新"
 eq "$(creates)" 1 "再実行でPR作成"
@@ -99,7 +122,13 @@ eq "$(creates)" 1 "再実行でPR作成"
 # 4) 次のソース変更 → 同一PRにfast-forward
 src_change v2
 main2="$(main_sha)"
+touch "$STUB_DIR/export.fail"
+if run; then fail "HTML出力エラーを検知できない"; fi
+cmp "$html" "$tmp/first.html"
+eq "$(git worktree list | wc -l)" 1 "HTMLエラー時のworktree"
+rm "$STUB_DIR/export.fail"
 run
+eq "$(cat "$html")" "generated 2" "HTMLのみ再試行"
 eq "$(calls)" 2 "2回目生成"
 b2="$(branch_sha)"
 [ "$b2" != "$b1" ] || fail "ブランチ未更新"
@@ -122,6 +151,7 @@ main3="$(main_sha)"
 touch "$STUB_DIR/openwiki.fail"
 if run; then fail "失敗を検知できない"; fi
 run
+eq "$(cat "$html")" "generated 2" "失敗時のHTML維持"
 eq "$(calls)" 3 "失敗時も呼び出しはされる"
 eq "$(branch_sha)" "$b2" "失敗時にpush"
 eq "$(main_sha)" "$main3" "main変更(失敗)"

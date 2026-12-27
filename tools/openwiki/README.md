@@ -8,7 +8,7 @@ Linux、Bash、Git、jq、flock、Node.js 22、OpenWiki 0.11.0、GitHub CLI を�
 
 ```sh
 install -d -m 700 ~/.codex/buri-openwiki
-install -m 600 tools/openwiki/{session-start.sh,update.sh,limit.cjs} ~/.codex/buri-openwiki/
+install -m 600 tools/openwiki/{session-start.sh,update.sh,limit.cjs,offline.py} ~/.codex/buri-openwiki/
 # 既存の hooks.json がある場合は SessionStart の項目だけ手動で統合する
 (set -C; umask 077; cat tools/openwiki/hooks.json > ~/.codex/hooks.json)
 ```
@@ -27,4 +27,25 @@ Codex を起動し、`/hooks` で SessionStart のコマンドを確認して信
 
 ```sh
 touch "$(git rev-parse --git-common-dir)/openwiki-auto/$(git rev-parse origin/main).resume"
+```
+
+## オフライン版を開く
+
+自動更新 PR の作成・更新後、メイン作業ディレクトリの `walkthrough/OpenWiki.html` をブラウザで開く。HTML にはグラフ、本文、JavaScript、日本語フォントを埋め込む。Git には含めない。既にダウンロードしたコピーは、更新後にもう一度ダウンロードする。
+
+- PR 作成直後はその PR の Wiki を使う。main に Wiki だけの変更が入ったときも、次の開始時に HTML を更新する。手元の未コミット変更は取り込まない。
+- 同じ Wiki で HTML が残っていれば再出力を省く。出力に失敗しても以前の HTML と作成済みの PR は残る。ログを確認し、原因を解消すると、次回開始時に同じ Wiki から HTML だけ再試行できる。
+- Python 3.10 以上、FontTools の `pyftsubset` と Brotli、tar が必要。既存の `walkthrough/openwiki-view/vendor/` を利用する。新しい環境では、ここに Noto Sans JP の `NotoSansJP-VF.ttf` と `OFL.txt`、以下の npm パッケージ内のファイルを用意する。OpenWiki 0.11.0 の出力に記載されたハッシュと照合する。
+
+| パッケージ | vendor からの相対パス |
+| --- | --- |
+| force-graph@1.49.5 | force-graph/dist/force-graph.min.js |
+| marked@12.0.2 | marked/marked.min.js |
+| dompurify@3.4.12 | dompurify/dist/purify.min.js |
+| mermaid@11.16.0 | mermaid/dist/mermaid.min.js |
+
+手動で初期化した Wiki を確認する場合は、メイン作業ディレクトリで以下を実行する。現在のファイルを使い、Git への書き込みやモデルの呼び出しは行わない。
+
+```sh
+python3 ~/.codex/buri-openwiki/offline.py openwiki walkthrough/openwiki-view/vendor walkthrough/OpenWiki.html
 ```
