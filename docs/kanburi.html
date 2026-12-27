@@ -199,7 +199,48 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
---><footer></footer></section><nav aria-label="スライド操作"><button id="full" title="全画面 (F)" aria-label="全画面 (F)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button><button id="prev" title="前へ (←)" aria-label="前へ (←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span id="count" aria-live="polite"></span><button id="next" title="次へ (→)" aria-label="次へ (→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></nav><div id="progress"></div></main><script>(() => {
+--><footer></footer></section><nav aria-label="スライド操作"><button id="full" title="全画面 (F)" aria-label="全画面 (F)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button><button id="prev" title="前へ (←)" aria-label="前へ (←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span id="count" aria-live="polite"></span><button id="next" title="次へ (→)" aria-label="次へ (→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></nav><div id="progress"></div></main>
+<template id="speaker-view">
+<style>
+*{box-sizing:border-box}
+body{height:100dvh;margin:0;display:flex;flex-direction:column;background:#0a192b;color:#f5f9ff;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header,footer,.meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,footer{background:#112840;padding:14px 4vw}
+header{border-bottom:4px solid #294662;position:relative}
+#bar{position:absolute;bottom:-4px;left:0;height:4px;background:#ffdb12}
+button{font:inherit;font-weight:650;background:#213e5b;color:inherit;border:1px solid #42617d;border-radius:9px;min-height:44px;padding:8px 16px;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button:enabled:hover{filter:brightness(1.15)}
+#toggle{background:#ffdb12;color:#102139;border-color:transparent}
+#left{font-size:clamp(36px,6vw,58px);line-height:1.1;letter-spacing:.01em}
+#status,#left{color:#ffdf37}
+body.over #status,body.over #left{color:#ff927c}
+body.over #bar{background:#ff927c}
+.grow{margin-right:auto}
+small,#upcoming,.meta{font-size:16px;color:#b8cee2}
+#elapsed{display:block;color:white;font-size:21px}
+.meta{margin:24px 4vw 6px}
+#page{font-weight:750;color:#8cd4ff;letter-spacing:.06em}
+h1{font-size:clamp(22px,3.4vw,34px);margin:0 4vw 12px;line-height:1.35}
+main{overflow:auto;flex:1;min-height:0;padding:0 4vw 24px;font-size:clamp(19px,min(2.5vw,2.85vh),26px);line-height:1.55}
+p{margin:0 0 .44em}
+.cue{border-left:4px solid #ffdb12;color:#ffdf65;padding-left:12px;font-size:.85em}
+footer{border-top:1px solid #294662}
+#upcoming{flex:1;min-width:110px}
+@media(max-width:600px){header,footer{gap:6px;padding:8px 3vw}button{padding:6px 9px}.meta{margin-top:12px}#upcoming{font-size:14px}}
+</style>
+<header>
+  <b id="status">残り</b><strong id="left" role="timer">5:00</strong>
+  <small class="grow">経過<b id="elapsed">0:00</b></small>
+  <button id="toggle">開始</button><button id="reset">リセット</button>
+  <div id="bar"></div>
+</header>
+<div class="meta"><span id="page" class="grow"></span><span id="plan"></span></div>
+<h1 id="topic"></h1>
+<main id="script" tabindex="0" aria-label="発表用台本"></main>
+<footer><span id="upcoming"></span><button id="back">← 前へ</button><button id="forward">次へ →</button></footer>
+</template>
+<script>(() => {
   const slides = [...document.querySelectorAll('section.slide')];
   const prev = document.getElementById('prev');
   const next = document.getElementById('next');
@@ -225,6 +266,131 @@ SOFTWARE.
     img.src = URL.createObjectURL(recordings.get(img));
   }
 
+  // 冒頭からの開始秒、見出し、発表者用の台本。各行を段落として表示する。
+  const notes = [
+    [0, 'タイトル', `こんにちは。
+今回、富山市のオープンデータを活用して、「勘ぶり。」というアプリを作りました。
+経験や直感の「勘」と、街のにぎわい「ぶり」、そして富山の冬の味覚「寒ブリ」を掛け合わせた名前です。`],
+    [15, '富山市のオープンデータ', `皆さん、富山市がこんなデータを公開しているのをご存じでしょうか。
+富山駅周辺や総曲輪・西町周辺にはAIカメラが設置されていて、時間ごとにどれくらいの人が通ったのかを調べることができます。
+しかも、通行量に加えて、AIが推定した年代や性別まで公開されています。
+今回は、富山市内の27地点のデータを活用しました。`],
+    [45, '開発のきっかけ', `これだけ面白いデータが公開されているので、もっと身近に、誰でも簡単に活用できるようにしたいと思いました。
+そこで今回は、街の様子を見る、明日の人通りを予測する、そして普段の言葉で尋ねる。
+この3つの機能を作りました。`],
+    [65, '想定する利用者', `例えば、富山で試しにお店を出してみたいとき、どこに、何時ごろ出店するのがよさそうか。
+そんな判断に活用できると考えています。
+では、実際に街の様子を見てみましょう。`],
+    [80, '見る', `まず1つ目の機能、「見る」です。
+こちらは富山駅周辺を3D地図で再現したものです。
+（デモを見せながら）
+画面の中で、人が歩いたり、路面電車が走ったりしているのが分かると思います。
+時間を早送りすることで、朝の通勤時間帯やお昼、夕方の帰宅時間帯など、一日の中で街の様子がどう変わるのかを確認できます。
+歩行者の動きは、AIカメラで集計された時間ごとの通過数をもとに再現しています。
+また、公共交通のオープンデータを活用して、時刻表に合わせて路面電車も走らせています。`],
+    [125, '予測する', `続いて2つ目の機能、「予測する」です。
+過去の人通りが分かるなら、明日の人通りも予測できるんじゃないかと思い、試してみました。
+今回使用したのは、Amazonの時系列基盤モデル、Chronos-3です。
+過去28日間のデータをもとに、翌日24時間分の人通りを予測します。
+さらに、雨の影響は場所によって異なるので、降水予報を使って地点ごとに補正しています。
+これを毎晩、AWS LambdaのCPU環境で実行しています。`],
+    [160, '予測精度の検証', `では、実際にどれくらい当たるのか。
+過去のデータを使って、3つの方法を比較しました。
+右側のWAPEという指標に注目してください。数字が小さいほど予測精度が高くなります。
+過去4週間の平均を使った場合は約29％、Chronos-3単体では約26％。
+さらに天気予報などを組み合わせることで、約22％まで誤差を抑えることができました。`],
+    [190, '意思決定モデル × Generative UI', `最後に3つ目の機能、「尋ねる」です。
+ここでは、意思決定モデルとGenerative UIを活用しました。
+例えば、
+「12月18日の夕方、マルート前と地下道南口ってどっちが人多い？」
+と入力してみます。
+（入力中の画面の変化を見せる）
+質問を書いている途中から、カレンダーや時間帯、比較する地点を選ぶUIが表示されていきます。
+そして、入力が終わると、地図とグラフに比較結果が反映されます。
+アプリの操作方法を覚えなくても、普段使っている言葉でデータを調べられるようにしました。`],
+    [230, '質問から地図の更新まで', `この機能を作るにあたっては、LLMや形態素解析、BERTなど、いろいろな方法を試しました。
+最終的に採用したのが、こちらの構成です。
+まず、ルールベースで質問から地点や日時などの条件を抽出します。
+それだけでは判断が難しい場合に、OpenAI Decisionsという意思決定モデルを使います。
+条件が足りなければ、画面上でユーザーに選んでもらいます。
+条件が確定したら、ブラウザ側でデータを集計して、地図とグラフを更新します。
+AIを使う場面を絞ることで、応答速度と操作性の両立を目指しました。`],
+    [270, 'AWS構成・まとめ', `最後に、全体のシステム構成です。
+せっかくのハッカソンなので、最近発表された技術も積極的に取り入れてみました。
+フロントエンドにはAmplify、人流予測にはChronos-3、データ分析にはDuckDB、バックエンドの処理にはLambda Web Functionsを活用しています。
+以上、「勘ぶり。」の紹介でした。
+ありがとうございました。`]
+  ];
+  const duration = 300;
+  const clock = seconds => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  let presenter, started = null, banked = 0;
+  function showNote() {
+    if (!presenter || presenter.closed) return;
+    const doc = presenter.document;
+    const [start, title, script] = notes[current];
+    const following = notes[current + 1];
+    const end = following ? following[0] : duration;
+    doc.getElementById('page').textContent = '勘ぶり。　' + count.textContent;
+    doc.getElementById('topic').textContent = title;
+    doc.getElementById('plan').textContent = `目安　${clock(start)} 〜 ${clock(end)}（${end - start}秒）`;
+    doc.getElementById('upcoming').textContent = following ? '次　' + following[1] : '最後のスライド';
+    doc.getElementById('back').disabled = current === 0;
+    doc.getElementById('forward').disabled = current === last;
+    const body = doc.getElementById('script');
+    body.replaceChildren(...script.split('\n').map(line => {
+      const paragraph = doc.createElement('p');
+      if (line.startsWith('（')) paragraph.className = 'cue';
+      paragraph.textContent = line;
+      return paragraph;
+    }));
+    body.scrollTop = 0;
+  }
+
+  function openPresenter() {
+    if (presenter && !presenter.closed) return presenter.focus();
+    const win = window.open('', '_blank', 'popup,width=960,height=860');
+    if (!win) {
+      alert('発表者画面を開けませんでした。ポップアップを許可して N キーを押してください。');
+      return;
+    }
+    presenter = win;
+    const doc = win.document;
+    doc.documentElement.lang = 'ja';
+    doc.title = '勘ぶり。｜発表者ノート';
+    doc.body.append(doc.importNode(document.getElementById('speaker-view').content, true));
+    const el = id => doc.getElementById(id);
+    function tick() {
+      const seconds = Math.floor((banked + (started === null ? 0 : Date.now() - started)) / 1000);
+      doc.body.classList.toggle('over', seconds >= duration);
+      el('elapsed').textContent = clock(seconds);
+      el('status').textContent = seconds > duration ? '超過' : '残り';
+      el('left').textContent = clock(Math.abs(duration - seconds));
+      el('bar').style.width = Math.min(100, seconds * 100 / duration) + '%';
+      el('toggle').textContent = started !== null ? '一時停止' : banked ? '再開' : '開始';
+    }
+    el('toggle').onclick = () => {
+      if (started === null) started = Date.now();
+      else {
+        banked += Date.now() - started;
+        started = null;
+      }
+      tick();
+    };
+    el('reset').onclick = () => {
+      started = null;
+      banked = 0;
+      tick();
+    };
+    el('back').onclick = () => go(current - 1);
+    el('forward').onclick = () => go(current + 1);
+    doc.addEventListener('keydown', handleKey);
+    win.addEventListener('pagehide', () => { if (presenter === win) presenter = null; });
+    showNote();
+    tick();
+    win.setInterval(tick, 250);
+  }
+  window.addEventListener('pagehide', () => presenter?.close());
+
   function render(index) {
     current = Math.max(0, Math.min(index, last));
     slides.forEach((slide, i) => {
@@ -238,6 +404,7 @@ SOFTWARE.
     count.textContent = [current + 1, slides.length]
       .map(value => String(value).padStart(2, '0')).join(' / ');
     progress.style.width = `${100 * (current + 1) / slides.length}%`;
+    showNote();
   }
 
   function readHash() {
@@ -273,7 +440,8 @@ SOFTWARE.
   window.addEventListener('popstate', readHash);
   window.addEventListener('hashchange', readHash);
 
-  document.addEventListener('keydown', event => {
+  document.addEventListener('keydown', handleKey);
+  function handleKey(event) {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
         event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
     if (event.target.closest('a, button, [role="button"]') &&
@@ -289,12 +457,14 @@ SOFTWARE.
       case ' ': go(current + (event.shiftKey ? -1 : 1)); break;
       case 'Home': go(0); break;
       case 'End': go(last); break;
+      case 'n':
+      case 'N': if (!event.repeat) openPresenter(); break;
       case 'f':
       case 'F': if (!event.repeat) toggleFullscreen(); break;
       default: return;
     }
     event.preventDefault();
-  });
+  }
 
   document.addEventListener('touchstart', event => {
     touchStart = undefined;
