@@ -22,7 +22,7 @@ export function TestLogControls({ state, stop, mark, dismiss, assist }: Props) {
   const finished = status === "stopped" || status === "failed";
   return <section className="test-log-controls" aria-label="テスト記録">
     <div className="test-log-status" role="status">
-      <strong>{active ? (assist ? "AIへの送信と確定操作を記録中" : "質問・回答を改善用に記録中")
+      <strong>{active ? (assist ? "質問文・集計条件・表示結果を記録中" : "質問・回答を改善用に記録中")
         : status === "starting" ? "テスト記録を準備中…"
         : status === "stopping" ? "保存中…" : status === "stopped" ? "記録終了" : "記録を中断"}</strong>
       {id && <span>番号 <code>{id}</code></span>}
@@ -36,8 +36,9 @@ export function TestLogControls({ state, stop, mark, dismiss, assist }: Props) {
     </div> : status !== "stopping" && <div className="test-log-actions">
       <details>
         <summary>記録内容</summary>
-        <p>{assist ? "AIへの送信文、候補、分析結果の冒頭、応答時間、失敗や取り消し、確定した地図条件"
+        <p>{assist ? "質問文、AIの判定・回答文、応答時間、失敗や取り消し、確定した集計条件、画面の結論と主な数値"
           : "質問文、回答の冒頭、地図条件、判定経路、所要時間、エラー種別"}をAWSに保存し、開発者が改善に使います。個人情報は入力しないでください。</p>
+        {assist && <p>端末だけで処理した文も、地図に反映すると保存します。端末で判断できない場合は入力途中でもAIに自動送信し、応答が届いた質問文を保存します。取り消しや失敗の場合、自動送信した文は保存しません。</p>}
         <p>最初の操作から最長60分、印を含めて100件までです。パネルを閉じても続き、再読み込みやログアウトで終了します。7日で閲覧期限を迎え、順次削除されます。終了を選ぶと、このタブでは再開しません。</p>
       </details>
       {active && <button type="button" onClick={mark} disabled={marked || saved + pending === 0}>

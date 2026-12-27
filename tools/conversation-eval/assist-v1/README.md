@@ -35,7 +35,7 @@ node tools/conversation-eval/assist-v1/run.mjs live .artifacts/assist-live
 ## 読み方
 
 - [cases.jsonl](cases.jsonl) の各配列の先頭が代表正解、全要素が許容正解。exact は一意、suggest は妥当な一候補で可、confirm は地点や属性などの確認が必要、reject は対象外。曖昧な場所の先頭には現行画面の順を参考にしたものがある。方言や相対位置の解釈は合成評価用の仮説。
-- [panel.jsx](panel.jsx) は合成 fixture の初期状態から毎回実際の AssistPanel を描画する。A の選択中のタブと確定済み地点を優先し、空欄は先頭ボタンを順次選ぶ。C は B の同じ順序の応答を「AIで候補を補う」に渡す。モデルが返しただけの無効な地点ボタンは採点しない。
+- [panel.jsx](panel.jsx) は合成 fixture の初期状態から毎回実際の AssistPanel を描画する。A の選択中のタブと確定済み地点を優先し、空欄は先頭ボタンを順次選ぶ。C は B の同じ順序の応答をオフライン専用の replayHint に渡す。モデルが返しただけの無効な地点ボタンは採点しない。
 - [score_assist.py](score_assist.py) は Stickler の same で代表正解と条件を照合する。accepted は先頭3項目の許容一致、covered は正解カードが初期選択か AI ボタンにあり、必要な地点が確定済みか有効な候補から順に選べる割合。未指定は空欄維持を許す。B の covered は返答自体の一致だけを表す。manual はタブとプルダウンの有効な選択肢まで含めた到達可能性。全操作の完遂率は測らない。
 - system は covered に明示条件と確認・警告の一致を加える。usable は警告の出た入力をさらに除く。条件にない地図の初期時刻・日付は採点しない。pair は2地点を指定した比較で地点の順を問わない。invented は未指定の必要枠に地点を確定、または AI が具体的な候補を返す場合。汎用ボタンは含めず、extra では許容外のボタンが1つでもあれば数える。
 - manifest.json は入力と送信本文・評価コードのハッシュ、実行環境、予算予約を記録する。calls.jsonl は全200枠の状態、panel.jsonl は画面観測、results.jsonl は100問の方式別判定、comparison.csv は横並び比較、summary.json は集計。null と空欄は未測定または分母なし。救済と悪化は A と C の両方がある問題だけを集計する。

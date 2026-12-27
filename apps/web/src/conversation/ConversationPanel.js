@@ -1,7 +1,7 @@
-import { validateDays } from "./assist-calendar.js";
+import { selectedDays, validateDays } from "./assist-calendar.js";
 import { AssistPanel } from "./AssistPanel.js";
-import { requestSuggestion, requestLayout } from "./assist-request.js";
-import { assistRequest } from "../../../../src/conversation/assist.js";
+import { traceLayout } from "./assist-layout-trace.js";
+import { requestLayout } from "./assist-request.js";
 import { B3Choices } from "./B3Choices.js";
 import { applyB3, b3Input, requestB3 } from "./b3-trial.js";
 import { useTestRecorder } from "./test-recorder.js";
@@ -19,7 +19,7 @@ import { presentationFor } from "./presentation.js";
 import { acceptsReply, initialSelection, selectDay, selectHour, selectSite } from "./selection-state.js";
 import { asksEvent, createConversation } from "./conversation.js";
 import { applyAutomatic } from "./automatic.js";
-import { assertPlan, resolveTurn, selectiveDecisionsEnabled } from "./decision.js";
+import { assertPlan, resolveTurn, selectiveDecisionsEnabled, teamOrigin } from "./decision.js";
 
 const PREVIEW_DEBOUNCE_MS = 220;
 
@@ -44,6 +44,7 @@ export function ConversationPanel({
   const publicSite = import.meta.env.VITE_PUBLIC_SITE === "true";
   const [assisted,setAssisted] = useState(() => publicSite || new URLSearchParams(location.search).get("assist") === "1");
   const assistActions = useRef(null);
+  const pendingResult = useRef(null);
   const selectionRef = useRef(committed);
   const requestId = useRef(0);
   const [draft, write] = useState(""),
@@ -1359,7 +1360,7 @@ export function ConversationPanel({
   }
   // A confirmed map selection is the entire context for assisted exploration.
   // Never feed these operations into the dialogue router or replay partial text.
-  function applyAssist(next, requestRoute, applied) {
+  function applyAssist(next, requestRoute, applied, question) {
     return runLatest("submit", async signal => {
       if (!(next.forecast ? index.predicted : index.observed).has(next.date)) return { issue: "この日のデータはありません。" };
       if (next.assistDates) {
@@ -1379,12 +1380,15 @@ export function ConversationPanel({
       return { task };
     }, ({ task, issue }) => {
       if (issue) { if (!open) onOpen(); setError(issue); return; }
-      move(task, frameKey(task) !== frameKey(committed) || committed.view === "home" ? previewFrame(task) : undefined);
+
       const card = task.view === "rank" ? "rank" : task.view === "compare" ? "compare"
         : task.metric === "peak" ? "peak" : "single";
       const routes = requestRoute ? [requestRoute, "card:" + card] : ["card:" + card];
+      routes.push("source:" + (requestRoute ? "ai" : question ? "local" : "control"));
+      // Record only after Results renders this revision, with its resolved peak and readings.
+      pendingResult.current = { before: committed, revision: task.revision, routes, question };
+      move(task, frameKey(task) !== frameKey(committed) || committed.view === "home" ? previewFrame(task) : undefined);
       applied?.();
-      testLog.record(committed, task, { kind: "manual", operation: "assist", routes });
       finish();
     });
   }
@@ -1395,23 +1399,6 @@ export function ConversationPanel({
       operation, question, routes: [requestRoute],
       elapsedMs: Math.round(performance.now() - started),
     });
-  }
-  function assistSuggestion(text, done) {
-    const input = assistRequest.safeParse({ assist: true, phase: "submit", text });
-    if (!input.success) {
-      setError("入力文を確認してください。");
-      return;
-    }
-    const trace = assistTrace("assist.suggest", input.data.text);
-    return runLatest("submit", signal => requestSuggestion(auth, input.data.text, signal), suggestion => {
-      const step = trace();
-      const { card, first, second } = suggestion;
-      testLog.record(committed, committed, {
-        kind: "submit", ...step, provider: "Decisions",
-        routes: [...step.routes, "card:" + card, "first:" + first, "second:" + second],
-      });
-      done({ ...suggestion, requestRoute: step.routes[0] });
-    }, "assist:" + input.data.text, trace);
   }
   function assistAnalysis(operation, done) {
     const text = operation === "best" ? "出店の候補時間を教えて" : "前週との差の理由を教えて";
@@ -1427,7 +1414,8 @@ export function ConversationPanel({
       return { ...result, provider:answer.provider };
     }, result => {
       testLog.record(committed, committed, {
-        ...trace(), mode: "agent", provider: result.provider, answer: result.body,
+        ...trace(), mode: "agent", provider: result.provider,
+        answer: [result.title, result.body, ...(result.facts ?? []), result.advice].filter(Boolean).join("\n"),
         ...(result.unavailable ? { kind: "error", issue: "unavailable" } : { kind: "submit" }),
       });
       done(result);
@@ -1436,13 +1424,29 @@ export function ConversationPanel({
   if (assisted) return h(AssistPanel, {
     key: String(open), plan:committed, data, actions:assistActions, busy:!!busy, error,
     apply:applyAssist, day:chooseDay, clear, cancel:cancelPending,
+    onResult(revision, answer) {
+      const pending = pendingResult.current;
+      if (!pending || pending.revision !== revision) return;
+      pendingResult.current = null;
+      testLog.record(pending.before, committed, {
+        kind:"manual", operation:"assist", routes:pending.routes, question:pending.question,
+        comparisonDates:selectedDays(committed), answer,
+      });
+    },
+    onInsight(question, route, result) {
+      testLog.record(committed, committed, {
+        kind:"submit", operation:"assist.display", question, answer:result.answer,
+        routes:[route, ...result.routes], comparisonDates:result.comparisonDates,
+      });
+    },
     chat:publicSite ? undefined : () => {cancel(); setAssisted(false);},
     close:() => {cancel(); onClose?.();},
     analyze:assistAnalysis, recording:h(TestLogControls, { ...testLog.controls, assist: true }),
-    layout:open && dailyLimit && !auth.guest && auth.token && selectiveDecisionsEnabled() ?
-      (body,signal) => requestLayout(auth,body,signal) : undefined,
-    suggest:dailyLimit && !auth.guest && auth.token && selectiveDecisionsEnabled() ?
-      assistSuggestion : undefined,
+    layout:open && dailyLimit && !auth.guest && auth.token && selectiveDecisionsEnabled() &&
+      teamOrigin.test(import.meta.env.VITE_CONVERSATION_ORIGIN ?? "") ?
+      (body, signal, route) => traceLayout(body, signal,
+        (request, abort) => requestLayout(auth, request, abort),
+        step => testLog.record(committed, committed, { ...step, routes:[route, ...step.routes] })) : undefined,
   });
   const compose = h(
     "form",

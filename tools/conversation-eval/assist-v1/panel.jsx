@@ -29,7 +29,7 @@ window.probe = async (item, hint, primary = false) => {
     apply(p) {
       applied = p;
     },
-    suggest: (_, done) => done(hint),
+    replayHint: hint,
   };
   flushSync(() => root.render(<AssistPanel key={++serial} {...props} />));
   const input = document.querySelector("input");
@@ -41,7 +41,6 @@ window.probe = async (item, hint, primary = false) => {
     ).set.call(input, item.text);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  if (hint) click(document.querySelector(".as-ai > button"));
   await frame();
   await frame();
   const renderMs = performance.now() - start;

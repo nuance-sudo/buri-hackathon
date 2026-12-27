@@ -7,6 +7,8 @@ import { initialSelection } from "../../apps/web/src/conversation/selection-stat
 import { ConversationPanel } from "../../apps/web/src/conversation/ConversationPanel.js";
 
 const data = fixture();
+data.calendar.observed.add("2026-06-12");
+data.days.set("2026-06-12",data.days.get("2026-06-13"));
 const guest = location.search.includes("guest");
 const auth = { token: guest ? "" : "fixture-token", guest, eventOpen: guest };
 const session = { id: "abcd1234ef56", startedAt: Date.now() };
@@ -20,17 +22,38 @@ window.fetch = async (url, options) => {
   }
   if (url.endsWith("/conversation") && body.assistB) {
     window.layouts.push(body);
+    if (body.text === "失敗") return new Response(null,{status:500});
+    if (body.text === "取消") {
+      await new Promise((_,reject)=>options.signal.addEventListener("abort",()=>reject(options.signal.reason)));
+    }
+    if (body.text.includes("いちばんにぎわうのは")) {
+      return Response.json({card:"peak",readiness:"ready",showLocation:"hide",showCalendar:"hide",
+        showAge:"hide",showGender:"hide",showTime:"hide",multiDay:"no",answerability:"direct"});
+    }
+    if (body.answerability && !body.responses) {
+      return Response.json({card:"compare",readiness:"select",showLocation:"hide",showCalendar:"hide",
+        showAge:"hide",showGender:"hide",showTime:"hide",multiDay:"no",answerability:"reasoning"});
+    }
+    if (body.text.includes("上限テスト")) {
+      return Response.json({card:"single",readiness:"select",showLocation:"ask",showCalendar:"hide",
+        showAge:"hide",showGender:"hide",showTime:"ask",multiDay:"no",answerability:"clarify",
+        generation:{error:"limit"}});
+    }
+    if (body.text.includes("差が一番") || body.text.includes("差が開く") || body.context?.followUp) {
+      const max = body.text.includes("差が開く");
+      return Response.json({card:"compare",readiness:"select",showLocation:"hide",showCalendar:"hide",
+        showAge:"hide",showGender:"hide",showTime:"hide",multiDay:"no",answerability:"clarify",
+        generation:{plan:{operation:max?"max_gap":"min_gap",text:"時間ごとの通過数の差を比べます。",view:"bars",threshold:null}}});
+    }
+    if (body.responses === "include_clarify") {
+      return Response.json({card:"single",readiness:"select",showLocation:"ask",showCalendar:"hide",
+        showAge:"hide",showGender:"hide",showTime:"ask",multiDay:"no",answerability:"clarify",
+        generation:{plan:{operation:"clarify",text:"何時ごろですか？",view:"table",threshold:null}}});
+    }
     return Response.json({card:"peak",readiness:"ready",showLocation:"show",showCalendar:"hide",
       showAge:"hide",showGender:"hide",showTime:"hide",multiDay:"no"});
   }
-  if (!url.endsWith("/conversation") || !body.assist)
-    throw Error("unexpected request");
-  if (body.text === "失敗") return new Response(null, { status: 500 });
-  if (body.text === "取消")
-    await new Promise((resolve) =>
-      options.signal.addEventListener("abort", resolve),
-    );
-  return Response.json({ card: "single", first: "04", second: "none" });
+  throw Error("unexpected request");
 };
 function App() {
   const [plan, move] = useState(() =>

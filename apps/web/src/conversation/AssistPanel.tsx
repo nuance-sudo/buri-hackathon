@@ -3,25 +3,29 @@ import type { Location } from "../../../../src/contracts/models.js";
 import { cardNames, type Card, type Suggestion } from "../../../../src/conversation/assist.js";
 import { shiftDate } from "../../../../src/conversation/calendar.js";
 import { firstObservationHour } from "../../../../src/conversation/time.js";
-import { continuePhrase, interpretDraft, nameOf, needsLayout, type LayoutMode } from "./assist-draft.js";
+import { continuePhrase, interpretDraft, nameOf, needsLayout } from "./assist-draft.js";
 import { readTools, rangeMode } from "./read-tools.js";
 import { selectHour, type SharedSelection as Plan } from "./selection-state.js";
 import { labels, type DemoData } from "./snapshot.js";
+import { AssistInsight } from "./AssistInsight.js";
 import { AssistTimePicker, timeTitle } from "./AssistTimePicker.js";
-import { AssistFilters, DailyReadings, dateTitle, type Picker } from "./AssistFilters.js";
+import { AssistFilters, dailyValues, DailyReadings, dateTitle, type Picker } from "./AssistFilters.js";
 import { onDay, selectedDays } from "./assist-calendar.js";
 import { useAssistLayout, type ChooseLayout } from "./use-assist-layout.js";
 import styles from "./assist.css?inline";
 
 type Answer = { title?: string; body: string; advice?: string; facts?: string[]; provider?: string };
-type Hint = Suggestion & { requestRoute?: string };
 type Props = {
   data: DemoData; plan: Plan; busy: boolean; error?: string;
   recording?: ReactNode;
   layout?: ChooseLayout;
-  apply(next: Plan, requestRoute?: string, applied?: () => void): void;
+  // The offline evaluation harness can replay historical request policies.
+  requestWhen?: typeof needsLayout;
+  onResult?(revision: number, answer: string): void;
+  onInsight?(question: string | undefined, route: string, result: {answer:string; routes:string[]; comparisonDates?:string[]}): void;
+  apply(next: Plan, requestRoute?: string, applied?: () => void, question?: string): void;
   day(date: string, forecast?: boolean): void;
-  suggest?: (text: string, done: (s: Hint) => void) => void;
+  replayHint?: Suggestion;
   analyze?: (op: "best" | "explain", done: (a: Answer) => void) => void;
   cancel(): void; close(): void; chat?(): void; clear(): void;
   actions: RefObject<{ pick(site: Location): boolean; escape(): boolean } | null>;
@@ -48,12 +52,11 @@ function withTime(p: Plan, value: string): Plan {
 const ageOptions = <><option value="">全体</option>{labels.map((label,i) => <option key={i} value={i}>{label}</option>)}</>;
 const toAge = (s: string) => s === "" ? null : Number(s);
 
-export function AssistPanel({ data, plan, busy, error, actions, apply, day, suggest, analyze, cancel, close, chat, clear, recording, layout }: Props) {
+export function AssistPanel({ data, plan, busy, error, actions, apply, day, replayHint: hint, analyze, cancel, close, chat, clear, recording, layout, requestWhen = needsLayout, onResult, onInsight }: Props) {
   const [text, setText] = useState("");
   const [composition, setComposition] = useState<string>();
   const [editing, setEditing] = useState(false);
   const [overrides, set] = useState<Edits>({});
-  const [hint, setHint] = useState<Hint>();
   const [answer, setAnswer] = useState<Answer>();
   const [picker,setPicker] = useState<Picker>();
   const [lastInput,setLastInput] = useState<{text:string;revision:number}>();
@@ -68,15 +71,29 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
   const { sites, calendar } = data;
   const context = pendingFilters ?? plan;
   const ai = useAssistLayout(layout,context);
+  const assess = ai.on && import.meta.env.VITE_ASSIST_ANSWERABILITY === "true";
   const local = interpretDraft(text,context,sites,calendar);
-  const deciding = needsLayout(ai.mode,text,local);
+  const followUp = assess && ai.activeTurn?.context.followUp;
+  const review = followUp ? "analysis" : assess ? local.review : undefined;
+  const deciding = ai.on && (!!followUp || requestWhen(text,local,assess));
   const decision = deciding ? ai.reply : undefined;
   const waiting = deciding && !decision;
   const draft = decision ? interpretDraft(text, context, sites, calendar, decision) : local;
   const rangeFragment = draft.hasDate && !draft.issue && !draft.plan.forecast &&
     /(?:日|\d)[〜~−–—-]$|(?:日|\d)から$/.test(text.trim());
   const rangeStart = rangeFragment && !overrides.date ? draft.plan.date : undefined;
-  const timePicker = draft.askTime || (decision?.showTime === "show" && !draft.timeGiven && draft.card !== "peak");
+  const outcome = decision?.answerability;
+  const unsupported = review === "unsupported" || outcome === "unsupported" || decision?.readiness === "unsupported";
+  const generated = decision?.generation;
+  // An ordinary clarification must keep its interactive controls on a second
+  // clarification, rate limit or provider failure. Never apply an analysis as a map edit.
+  const prompt = outcome === "clarify" && review !== "analysis" && generated &&
+    ("error" in generated || generated.plan.operation === "clarify") ? generated : undefined;
+  const generation = !unsupported && !prompt ? generated : undefined;
+  const analysis = review === "analysis" || outcome === "reasoning" || !!generation;
+  const reviewHold = assess && (analysis || unsupported);
+  const timePicker = !reviewHold && (review === "time" || draft.askTime ||
+    (decision?.showTime === "show" && !draft.timeGiven && draft.card !== "peak"));
   useLayoutEffect(() => {
     if (decision) setPicker(timePicker ? "time" : draft.picker);
   },[decision,draft.picker,timePicker]);
@@ -105,21 +122,43 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
   const askAge = (draft.askAge || (!!decision && !draft.ageGiven &&
     (decision.showAge === "show" || decision.showGender === "show"))) && overrides.age === undefined;
   const askTime = timePicker && !overrides.time;
-  const unsupported = decision?.readiness === "unsupported";
   const uncertain = !!decision && !overrides.card && (decision.card === "none" ||
-    (decision.readiness === "select" && !askDate && !askAge && !askTime && !(draft.preset && decision.showTime === "ask") && !needsTarget && target === undefined && slot < 0 &&
+    ((outcome === "clarify" || (decision.readiness === "select" && !(draft.preset && decision.showTime === "ask"))) &&
+      !askDate && !askAge && !askTime && !needsTarget && target === undefined && slot < 0 &&
       !overrides.places && overrides.age === undefined && !overrides.time && !overrides.date));
   const conflict = !!decision && !overrides.card && ((draft.named >= 2 && card !== "compare") ||
     (card === "rank" && (draft.named > 0 || decision.showLocation === "ask")));
-  // C may resolve an AI "partial" by explicit choices, never by a timer alone.
-  const partialInput = decision?.readiness === "partial" && !rangeFragment && (ai.mode !== "C" ||
+  // Users can resolve an AI "partial" by explicit choices, never by a timer alone.
+  const partialInput = decision?.readiness === "partial" && !rangeFragment &&
     (slot < 0 && !askAge && !askTime && !askDate && !overrides.places?.some(Boolean) &&
-      overrides.age === undefined && !overrides.time && !overrides.date));
-  const blocked = waiting || unsupported || partialInput || uncertain ||
+      overrides.age === undefined && !overrides.time && !overrides.date);
+  const blocked = waiting || unsupported || analysis || partialInput || uncertain ||
     conflict || (!!decision && draft.incomplete && !overrides.places && !rangeFragment);
   const problem = (unsupported ? "このデータで調べられるのは観測地点の延べ通過数です。" : "") ||
+    (analysis && (!issue || local.weeklyComparison)
+      ? ai.responses ? "この質問には追加の集計や分析が必要です。地図の条件は変更していません。"
+        : "追加分析は休止中です。地点や時間帯を指定すると、通過数を確認できます。"
+      : "") ||
     (multiple && (rank || card === "peak") ? "複数日は「地点」か「比較」で確認できます。" : "") ||
     issue || (p.forecast && (askAge || age !== null) ? "予測は全体のみです。属性を全体に変更してください。" : "");
+  // Inline clarifications keep the controls mounted instead of rendering AssistInsight.
+  const promptText = !prompt ? "" : "plan" in prompt ? prompt.plan.text :
+    prompt.error === "limit" ? "追加分析の上限に達しました。条件を選んでください。" :
+      "追加分析を取得できませんでした。条件を選んでください。";
+  const generationError = generation && "error" in generation
+    ? generation.error === "limit" ? "本日の追加分析の利用枠に達しました。"
+      : "追加分析を取得できませんでした。地図の条件は変更していません。" : "";
+  const inlineAnswer = promptText || generationError || (reviewHold && !generation ? problem : "");
+  const reported = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!editing || !decision || !ai.route || !inlineAnswer || reported.current === ai.route) return;
+    reported.current = ai.route;
+    const failed = generated && "error" in generated;
+    onInsight?.(failed ? undefined : text,ai.route,{
+      answer:inlineAnswer, routes:failed ? ["status:error","generation:"+generated.error]
+        : ["operation:"+(unsupported ? "unsupported" : "clarify")],
+    });
+  },[editing,decision,ai.route,inlineAnswer,onInsight,text,unsupported,generated]);
   const ready = !blocked && !rangeStart && !askDate && !needsTarget && !problem && !askAge && !askTime;
   const used = places.filter((s): s is Location => !!s);
   const canShow = ready && used.length === count && new Set(used).size === count;
@@ -130,22 +169,16 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
   if (revision !== plan.revision) {
     setRevision(plan.revision); setPendingFilters(undefined); setEditingSlot(undefined);
     setText(""); setEditing(false); set({}); setTarget(undefined);
-    setHint(undefined); setAnswer(undefined); setAuto(false);
+    setAnswer(undefined); setAuto(false);
     if (plan.view === "home") { setLastInput(undefined); setPicker(undefined); }
   }
   function edit(patch: Edits) { cancel(); settled.current = false; setAuto(true); set(old => ({ ...old, ...patch })); }
-  function route(value: string, next: typeof local, mode: LayoutMode) {
-    if (needsLayout(mode,value,next)) {
-      ai.request(value); setPicker(undefined);
+  function route(value: string, next: typeof local) {
+    if (ai.on && ((assess && ai.turn(value).context.followUp) || requestWhen(value,next,assess))) {
+      ai.request(value,assess); setPicker(undefined);
     } else {
       ai.reset(); setPicker(next.askTime ? "time" : next.picker);
     }
-  }
-  function toggleMode(option: "B" | "C") {
-    const mode = ai.mode === option ? "local" : option;
-    ai.select(mode);
-    route(text,local,mode);
-    setHint(undefined); setAuto(mode !== "local" && !!text);
   }
   function type(raw: string) {
     settled.current = false;
@@ -153,17 +186,17 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
     if (!value) { setPendingFilters(undefined); setEditingSlot(undefined); }
     setComposition(undefined);
     setLastInput(undefined); setTarget(undefined); setAuto(!!value.trim());
-    cancel(); setText(value); setEditing(!!value.trim()); setHint(undefined); setAnswer(undefined);
+    cancel(); setText(value); setEditing(!!value.trim()); setAnswer(undefined);
     // Preserve a hand-picked camera while its phrase stays unchanged.
     const next = interpretDraft(value, context, sites, calendar);
     if (editingSlot !== undefined && next.groups.length > 1) setEditingSlot(undefined);
-    route(value,next,ai.mode);
+    route(value,next);
     const continuing = value.trim() && (!text || value.startsWith(text) || text.startsWith(value));
     set(old => ({
       ...(continuing && next.plan.date === draft.plan.date && {date:old.date}),
       ...(continuing && next.card === draft.card && {card:old.card}),
       ...(continuing && next.askAge === draft.askAge && next.plan.age === draft.plan.age && {age:old.age}),
-      ...(continuing && next.askTime === draft.askTime && timeLabel(next.plan) === timeLabel(draft.plan) && {time:old.time}),
+      ...(continuing && (!assess || next.review === local.review) && next.askTime === draft.askTime && timeLabel(next.plan) === timeLabel(draft.plan) && {time:old.time}),
       places: old.places?.map((site,i) => {
         if (!value.trim()) return undefined;
         const group = draft.groups[i];
@@ -183,12 +216,12 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
     settled.current = true;
     setAuto(false);
     apply({ ...adjusted, places: chosen, view: rank ? "rank" : count === 2 ? "compare" : "chart",
-      metric: card === "peak" ? "peak" : adjusted.metric }, hint?.requestRoute, () => {
+      metric: card === "peak" ? "peak" : adjusted.metric }, decision ? ai.route : undefined, () => {
         setLastInput(automatic && !last.date && last.age === undefined
           ? {text,revision:plan.revision+1} : undefined);
         if (!automatic || (picker === "date" && !last.date)) setPicker(undefined);
         input.current?.focus({preventScroll:true});
-      });
+      }, text.trim() ? text : undefined);
   }
   // Never settle a partial/ambiguous phrase, a cancelled request or an IME conversion.
   useEffect(() => {
@@ -221,7 +254,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
   useLayoutEffect(() => {
     actions.current = {
       pick(site) {
-        if (waiting) return true;
+        if (waiting || (editing && reviewHold)) return true;
         if (!editing || slot < 0) return false;
         if (!composing.current) choose(site, slot);
         return true;
@@ -281,26 +314,19 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
   const stage = editing ? "draft" : active ? "result" : "start";
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { body.current?.scrollTo(0,0); }, [stage, error, picker]);
-  return <section data-mode={ai.mode} className="live-panel as-panel" aria-label="入力サポート" data-stage={stage}>
+  return <section className="live-panel as-panel" aria-label="入力サポート" data-stage={stage}>
     <style>{styles}</style>
     <header>
-      <h2>{editing ? "プレビュー" : active ? "地図に表示中" : "人通りを調べる"}</h2>
-      {layout && <div className="as-modes" role="group" aria-label="AI選択">
-        {(["B","C"] as const).map(option=><button key={option} className="as-mode"
-          aria-label={"AI選択 "+option+(ai.mode===option?" をオフ":" をオン")} aria-pressed={ai.mode===option}
-          disabled={busy || composition!==undefined} onClick={()=>toggleMode(option)}>
-          {option==="B" ? "B · AI" : "C · 併用"}
-        </button>)}
-      </div>}
+      <h2>{generation && "plan" in generation ? "追加分析" : editing ? "プレビュー" : active ? "地図に表示中" : "人通りを調べる"}</h2>
       {editing && !layout && <small>条件がそろうと自動で反映</small>}
       {chat && <button onClick={chat}>会話に戻る</button>}
-      {(active || editing) && <button onClick={clear}>クリア</button>}
+      {(active || editing) && <button onClick={() => { ai.forget(); clear(); }}>クリア</button>}
       <button className="lp-close" aria-label="閉じる" onClick={close}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
       </button>
     </header>
-    {layout && <small className="as-disclosure">{ai.mode==="local" ? "端末で判定中 · BとCは入力文と表示の種類をAIに送信（1回1枠）" :
-      (ai.mode==="C" ? "端末で決まらない場合に" : "入力が止まると")+"入力文と表示の種類をAIに送信（1回1枠）"}</small>}
+    {layout && <small className="as-disclosure">端末で判断できないときは入力文と表示の種類をAIに自動送信（1回1枠）
+      {assess && ai.responses && "。追加分析では選択条件と直前の集計方法・条件も送信します。"}</small>}
     <div className="as-input">
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
       <input ref={input} value={composition ?? text} maxLength={160} aria-label="人通りを調べる"
@@ -315,15 +341,16 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
           if (e.key === "Enter" && !busy && editing && canShow &&
           !composing.current && !e.nativeEvent.isComposing && e.keyCode !== 229) show(used); }}/>
       {editing && <button aria-label="入力を取り消す" onClick={() => type("")}>×</button>}
-      {editing && !waiting && slot < 0 && <button className="lp-apply" title={cardNames[card]+"を見る"}
+      {editing && !waiting && !reviewHold && slot < 0 && <button className="lp-apply" title={cardNames[card]+"を見る"}
         disabled={!canShow || busy || composition !== undefined} onClick={() => show(used)}>地図に表示</button>}
     </div>
     <div ref={body} className="lp-body">
       {recording}
       {error && <p className="as-warn" role="alert">{error}</p>}
       {busy && <div className="lp-row" role="status">読み込み中…<button onClick={()=>{setAuto(false);cancel();}}>中止</button></div>}
+      {editing && prompt && <p className="as-label" role="status">{promptText}</p>}
       <div className="as-filters">
-        {!waiting && picker && (editing || active) &&
+        {!waiting && !reviewHold && picker && (editing || active) &&
           <div className="as-picker-host" onClickCapture={pauseAuto} onPointerDownCapture={pauseAuto} onFocusCapture={pauseAuto} onKeyDownCapture={pauseAuto}>
             {picker==="time"
               ? <AssistTimePicker key={text} p={editing ? p : plan} ask={editing && askTime} choose={pickTime} close={closePicker}/>
@@ -333,8 +360,13 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
         {!editing && active && <DailyReadings p={plan} data={data} change={next=>{setPicker(undefined); apply(next);}}/>}
       </div>
       {waiting ? <div className="as-status" role="status">
-        {ai.failure ? <>{ai.failure} <button onClick={() => ai.request(text)}>再試行</button></> : "入力に合う表示を選んでいます…"}
-      </div> : editing ? <>
+        {ai.failure ? <>{ai.failure} <button onClick={() => ai.request(text,assess)}>再試行</button></> : "入力に合う表示を選んでいます…"}
+      </div> : editing && generation ? ("plan" in generation
+        ? <AssistInsight key={ai.route} data={data} context={ai.activeTurn?.selection ?? context} text={ai.activeTurn?.text ?? text} plan={generation.plan}
+            expected={ai.activeTurn?.expected} remember={ai.remember}
+            onDisplay={result => { if (ai.route) onInsight?.(text,ai.route,result); }}/>
+        : <p className="as-warn" role="status">{generationError}</p>)
+      : editing && reviewHold ? <p className="as-warn" role="status">{problem}</p> : editing ? <>
         {partialInput && <p className="as-label">続きを入力してください</p>}
         {(uncertain || conflict) && !unsupported && <p className="as-label">表示したい内容を選んでください</p>}
         {askDate && <p className="as-label">日付を選んでください</p>}
@@ -372,15 +404,14 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
             {preview && <DraftReadout {...{data,p,places,card}}/>}
           </div>
         </div>
-        {!ai.on && suggest && text.trim() && <div className="as-ai">
-          <button disabled={busy} onClick={() => { if (!composing.current) { setAuto(false); setHint(undefined); suggest(text, setHint); } }}>AIで候補を補う</button> <small>入力文を送信 · 1回分</small>
-          {hint && <div className="as-options">{hint.card !== "none" && <button onClick={() => edit({card:hint.card as Card})}>{cardNames[hint.card]}</button>}
+        {hint && <div className="as-ai">
+          <div className="as-options">{hint.card !== "none" && <button onClick={() => edit({card:hint.card as Card})}>{cardNames[hint.card]}</button>}
             {sites.filter(s => [hint.first,hint.second].includes(s.locationId)).map(s =>
               <button key={s.locationId} disabled={used.includes(s) || slot < 0} onClick={() => choose(s,slot)}>{nameOf(s)}</button>)}
-            {hint.card === "none" && hint.first === "none" && hint.second === "none" && "該当する候補なし"}</div>}
+            {hint.card === "none" && hint.first === "none" && hint.second === "none" && "該当する候補なし"}</div>
         </div>}
       </> : active ? <>
-        <div className="as-summary"><Results {...{data,plan,apply,day,editPlaces,picker,toggle}} /></div>
+        <div className="as-summary"><Results {...{data,plan,apply,day,editPlaces,picker,toggle,onResult}} /></div>
         {selectedDays(plan).length === 1 && !plan.forecast && analyze && plan.view !== "rank" && plan.metric !== "peak" &&
           <div className="as-ai"><b>詳しく調べる</b> <small>{data.synthetic ? "合成データ" : "AI利用枠を使用"}</small>
             <div className="as-options">{(["explain","best"] as const).map(op => <button key={op} disabled={busy}
@@ -430,8 +461,8 @@ function DraftReadout({data,p,places,card}: {
   </div>;
 }
 
-type ResultProps = Pick<Props,"plan"|"data"|"apply"|"day"> & {picker?:Picker; toggle(kind:Picker):void; editPlaces(s: (Location|undefined)[]): void};
-function Results({ plan: p, data, apply, day, editPlaces, picker, toggle }: ResultProps) {
+type ResultProps = Pick<Props,"plan"|"data"|"apply"|"day"|"onResult"> & {picker?:Picker; toggle(kind:Picker):void; editPlaces(s: (Location|undefined)[]): void};
+function Results({ plan: p, data, apply, day, editPlaces, picker, toggle, onResult }: ResultProps) {
   const { read, comparePlaces } = readTools(data);
   const ranked = p.view === "rank";
   const sites = ranked ? comparePlaces(p).slice(0,5) : p.places;
@@ -442,6 +473,8 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle }: Resu
   const delta = a != null && b != null ? Math.round((a-b)*10)/10 : null;
   const diff = delta === null ? "差を算出できません" : delta === 0 ? "両地点は同じ通過数" :
     nameOf(sites[delta > 0 ? 0 : 1]) + "が " + fmt(Math.abs(delta)) + unit + "多い";
+  const summary = !sites.length ? "集計できる地点なし" : ranked ? nameOf(sites[0])+" が最多" : sites.length === 2 ? diff
+        : a == null ? "この時間は欠測" : nameOf(sites[0])+"　"+fmt(a)+unit;
   const prev = shiftDate(p.date, -1), next = shiftDate(p.date, 1);
   const canDay = (d:string) => (p.forecast ? data.calendar.predicted : data.calendar.observed).has(d);
   const daily = selectedDays(p).length > 1;
@@ -449,6 +482,24 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle }: Resu
   const hourly = hours.map(h => sites.slice(0,2).map(s => read(p,s,h)));
   const high = Math.max(1,...hourly.flat().map(v => v ?? 0));
   const ageAvailable = !p.forecast && data.days.get(p.date)?.hasAttributes;
+  // Use the same readings as the rendered card. Never scrape user input or the page.
+  useLayoutEffect(() => {
+    if (!onResult) return;
+    const lines = [timeLabel(p)+" · "+ageLabel(p), summary,
+      ...sites.map((site,i) => nameOf(site)+" "+fmt(values[i])+(values[i] == null ? "" : unit))];
+    if (daily) {
+      const dates = selectedDays(p);
+      const rows = dailyValues(data,p,dates);
+      rows.values.forEach((row,i) => lines.push(dates[i]+" "+row.map(n=>fmt(n)+(n==null?"":unit)).join(" / ")));
+      if (rows.adjacent) {
+        const signed = (n:number) => n.toLocaleString("ja-JP",{signDisplay:"exceptZero",maximumFractionDigits:1});
+        lines.push("増減 "+rows.changes.map(({difference,percent}) => difference == null ? "比較不可" :
+          signed(difference)+unit+(percent == null ? "" : " ("+signed(percent)+"%)")).join(" / "));
+        if (rows.gapChange != null) lines.push("2地点の差の増減 "+signed(rows.gapChange)+unit);
+      }
+    }
+    onResult(p.revision,lines.join("\n"));
+  },[p.revision]);
   return <>
     <div className="as-summary-controls">
       <div className="lp-row as-sub"><b>{ranked ? "通過数ランキング" : sites.length === 2 ? "2地点の比較" : "時間別の人通り"}</b>
@@ -472,8 +523,7 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle }: Resu
           apply({...p,metric:p.metric==="peak" ? "hour" : p.metric,assistDates:daily ? undefined : [prev,p.date]});
         }}>{daily ? "この日だけ表示" : canDay(prev) ? "前日と比較" : "前日データなし"}</button>}
       <small>{p.metric === "peak" ? "最多の時間帯 · " : ""}{timeLabel(p)}の延べ通過数</small>
-      <strong>{!sites.length ? "集計できる地点なし" : ranked ? nameOf(sites[0])+" が最多" : sites.length === 2 ? diff
-        : a == null ? "この時間は欠測" : nameOf(sites[0])+"　"+fmt(a)+unit}</strong>
+      <strong>{summary}</strong>
       {sites.map((s,i) => <div className="as-meter" key={s.locationId}>
         <div className="lp-row">{ranked ? <button onClick={() => apply({...p,view:"chart",places:[s],area:null})}>{i+1}　{nameOf(s)}</button>
           : <button title={s.displayName} onClick={() => editPlaces(sites.map((v,j) => i === j ? undefined : v))}>{badge(i)}{nameOf(s)} ▾</button>}
