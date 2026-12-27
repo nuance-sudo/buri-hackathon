@@ -193,7 +193,7 @@ it("keeps a single selected camera and commute window when asking for the count"
   const selected={...base,view:"chart" as const,places:[data.sites[8]],metric:"sum" as const,from:7,to:9};
   const q="どれくらい人とおるの？";
   const draft=interpretDraft(q,selected,data.sites,data.calendar);
-  expect(needsLayout("C",q,draft,true)).toBe(false);
+  expect(needsLayout(q,draft,true)).toBe(false);
   expect(draft.groups).toEqual([selected.places]);
   expect(draft.plan).toMatchObject({from:7,to:9,metric:"sum"});
   expect(analysisTurn(q,base).context.selection.places).toEqual([]);

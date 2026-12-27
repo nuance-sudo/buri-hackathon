@@ -79,11 +79,12 @@ window.start = (base,answers,delay,fault,mode) => {
       trace.maps.push(project(p)); mark("map",trace.maps.length);
       set({...p,revision:plan.revision+1}); done?.();
     }
-    return open ? <AssistPanel {...{plan,data:scenario,actions,layout,apply}} busy={false}
+    return open ? <AssistPanel {...{plan,data:scenario,actions,apply}}
+      layout={mode==="local" ? undefined : layout}
+      requestWhen={mode==="B" ? (q,d)=>!!q.trim() && !d.comparePrior : undefined} busy={false}
       cancel={()=>{}} close={()=>show(false)} clear={()=>apply(home(plan.revision+1))}/> : null;
   }
   flushSync(()=>root.render(<App key={++serial}/>));
-  if (mode!=="local") flushSync(()=>document.querySelectorAll(".as-mode")[mode==="C"?1:0].click());
   window.capture = () => {
     const el = s => document.querySelector(s);
     const ui = new Set();

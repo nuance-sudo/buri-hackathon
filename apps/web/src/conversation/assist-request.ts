@@ -1,5 +1,4 @@
 import { parseLayoutReply, layoutRequest, type LayoutRequest } from "../../../../src/conversation/assist-b.js";
-import { assistRequest, suggestion } from "../../../../src/conversation/assist.js";
 import type { PreviewAuthValue } from "../api/client.js";
 import { requireReply, teamOrigin } from "./decision.js";
 
@@ -15,10 +14,6 @@ async function post(auth: PreviewAuthValue, body: unknown, signal: AbortSignal) 
   const answer: unknown = await response.json();
   signal.throwIfAborted();
   return answer;
-}
-
-export async function requestSuggestion(auth: PreviewAuthValue, text: string, signal: AbortSignal) {
-  return suggestion.parse(await post(auth,assistRequest.parse({assist:true,phase:"submit",text}),signal));
 }
 
 export async function requestLayout(auth: PreviewAuthValue, request: LayoutRequest, signal: AbortSignal) {

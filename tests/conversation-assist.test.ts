@@ -160,7 +160,7 @@ it("validates every day of a manually selected period including the last day", (
   expect(dateRange("2024-02-28","2024-03-01",leap).issue).toContain("2024-02-29");
 });
 
-it("only asks for the extra decision in the C trial and keeps invalid dates local", () => {
+it("uses the hybrid gate for additional decisions and keeps invalid dates local", () => {
   for (const [q,review] of [
     ["6/12の退勤後、マルート前と地下道南口を比較して","time"],
     ["この2か所の差が昨日一番小さかったのは何時？","analysis"],
@@ -170,14 +170,12 @@ it("only asks for the extra decision in the C trial and keeps invalid dates loca
   ]) {
     const d = live(q);
     expect(d.review,q).toBe(review);
-    expect(needsLayout("local",q,d,true)).toBe(false);
-    expect(needsLayout("B",q,d,true)).toBe(true);
-    expect(needsLayout("C",q,d,true),q).toBe(review !== "unsupported");
+    expect(needsLayout(q,d,true),q).toBe(review !== "unsupported");
   }
   for (const q of ["前日と比較して","6/12の夕方、マルート前と地下道南口ってどっちが人多い？",
     "6/12の退勤後の18時台、マルート前の通過数は？","退勤後のマルート前と","6/31の退勤後、マルート前を見せて"]) {
-    expect(needsLayout("C",q,live(q),true),q).toBe(false);
+    expect(needsLayout(q,live(q),true),q).toBe(false);
   }
   const q = "昨日の退勤後のマルート前を見たい";
-  expect(needsLayout("C",q,live(q))).toBe(false);
+  expect(needsLayout(q,live(q))).toBe(false);
 });

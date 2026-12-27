@@ -126,10 +126,6 @@
   .as-filters:has(.as-month):has(.as-daily) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
   .as-filters:has(.as-month)>* {grid-column:auto}
 }
-.as-panel .as-modes {display:flex;gap:4px;margin-left:auto}
-.as-panel header .as-modes ~ button {margin-left:0}
-.as-panel header .as-mode {font-size:12px;border:1px solid #bed0e7;border-radius:16px;padding:3px 9px}
-.as-panel .as-mode[aria-pressed=true] {background:#e5efff;color:#134ca3}
 .as-panel .as-disclosure {font-size:11px;color:var(--dim);margin:0 14px 5px}
 .as-panel .as-status {padding:10px 0;color:var(--dim)}
 

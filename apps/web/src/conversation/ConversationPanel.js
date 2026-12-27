@@ -1,8 +1,7 @@
 import { selectedDays, validateDays } from "./assist-calendar.js";
 import { AssistPanel } from "./AssistPanel.js";
 import { traceLayout } from "./assist-layout-trace.js";
-import { requestSuggestion, requestLayout } from "./assist-request.js";
-import { assistRequest } from "../../../../src/conversation/assist.js";
+import { requestLayout } from "./assist-request.js";
 import { B3Choices } from "./B3Choices.js";
 import { applyB3, b3Input, requestB3 } from "./b3-trial.js";
 import { useTestRecorder } from "./test-recorder.js";
@@ -20,7 +19,7 @@ import { presentationFor } from "./presentation.js";
 import { acceptsReply, initialSelection, selectDay, selectHour, selectSite } from "./selection-state.js";
 import { asksEvent, createConversation } from "./conversation.js";
 import { applyAutomatic } from "./automatic.js";
-import { assertPlan, resolveTurn, selectiveDecisionsEnabled } from "./decision.js";
+import { assertPlan, resolveTurn, selectiveDecisionsEnabled, teamOrigin } from "./decision.js";
 
 const PREVIEW_DEBOUNCE_MS = 220;
 
@@ -1401,23 +1400,6 @@ export function ConversationPanel({
       elapsedMs: Math.round(performance.now() - started),
     });
   }
-  function assistSuggestion(text, done) {
-    const input = assistRequest.safeParse({ assist: true, phase: "submit", text });
-    if (!input.success) {
-      setError("入力文を確認してください。");
-      return;
-    }
-    const trace = assistTrace("assist.suggest", input.data.text);
-    return runLatest("submit", signal => requestSuggestion(auth, input.data.text, signal), suggestion => {
-      const step = trace();
-      const { card, first, second } = suggestion;
-      testLog.record(committed, committed, {
-        kind: "submit", ...step, provider: "Decisions",
-        routes: [...step.routes, "card:" + card, "first:" + first, "second:" + second],
-      });
-      done({ ...suggestion, requestRoute: step.routes[0] });
-    }, "assist:" + input.data.text, trace);
-  }
   function assistAnalysis(operation, done) {
     const text = operation === "best" ? "出店の候補時間を教えて" : "前週との差の理由を教えて";
     const req = { mode:"agent", task:committed, operation, q:text };
@@ -1460,12 +1442,11 @@ export function ConversationPanel({
     chat:publicSite ? undefined : () => {cancel(); setAssisted(false);},
     close:() => {cancel(); onClose?.();},
     analyze:assistAnalysis, recording:h(TestLogControls, { ...testLog.controls, assist: true }),
-    layout:open && dailyLimit && !auth.guest && auth.token && selectiveDecisionsEnabled() ?
+    layout:open && dailyLimit && !auth.guest && auth.token && selectiveDecisionsEnabled() &&
+      teamOrigin.test(import.meta.env.VITE_CONVERSATION_ORIGIN ?? "") ?
       (body, signal, route) => traceLayout(body, signal,
         (request, abort) => requestLayout(auth, request, abort),
         step => testLog.record(committed, committed, { ...step, routes:[route, ...step.routes] })) : undefined,
-    suggest:dailyLimit && !auth.guest && auth.token && selectiveDecisionsEnabled() ?
-      assistSuggestion : undefined,
   });
   const compose = h(
     "form",

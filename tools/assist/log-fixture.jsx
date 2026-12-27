@@ -22,6 +22,14 @@ window.fetch = async (url, options) => {
   }
   if (url.endsWith("/conversation") && body.assistB) {
     window.layouts.push(body);
+    if (body.text === "失敗") return new Response(null,{status:500});
+    if (body.text === "取消") {
+      await new Promise((_,reject)=>options.signal.addEventListener("abort",()=>reject(options.signal.reason)));
+    }
+    if (body.text.includes("いちばんにぎわうのは")) {
+      return Response.json({card:"peak",readiness:"ready",showLocation:"hide",showCalendar:"hide",
+        showAge:"hide",showGender:"hide",showTime:"hide",multiDay:"no",answerability:"direct"});
+    }
     if (body.text.includes("上限テスト")) {
       return Response.json({card:"single",readiness:"select",showLocation:"ask",showCalendar:"hide",
         showAge:"hide",showGender:"hide",showTime:"ask",multiDay:"no",answerability:"clarify",
@@ -41,14 +49,7 @@ window.fetch = async (url, options) => {
     return Response.json({card:"peak",readiness:"ready",showLocation:"show",showCalendar:"hide",
       showAge:"hide",showGender:"hide",showTime:"hide",multiDay:"no"});
   }
-  if (!url.endsWith("/conversation") || !body.assist)
-    throw Error("unexpected request");
-  if (body.text === "失敗") return new Response(null, { status: 500 });
-  if (body.text === "取消")
-    await new Promise((resolve) =>
-      options.signal.addEventListener("abort", resolve),
-    );
-  return Response.json({ card: "single", first: "04", second: "none" });
+  throw Error("unexpected request");
 };
 function App() {
   const [plan, move] = useState(() =>

@@ -3,7 +3,7 @@ import type { Location } from "../../../../src/contracts/models.js";
 import { cardNames, type Card, type Suggestion } from "../../../../src/conversation/assist.js";
 import { shiftDate } from "../../../../src/conversation/calendar.js";
 import { firstObservationHour } from "../../../../src/conversation/time.js";
-import { continuePhrase, interpretDraft, nameOf, needsLayout, type LayoutMode } from "./assist-draft.js";
+import { continuePhrase, interpretDraft, nameOf, needsLayout } from "./assist-draft.js";
 import { readTools, rangeMode } from "./read-tools.js";
 import { selectHour, type SharedSelection as Plan } from "./selection-state.js";
 import { labels, type DemoData } from "./snapshot.js";
@@ -15,22 +15,21 @@ import { useAssistLayout, type ChooseLayout } from "./use-assist-layout.js";
 import styles from "./assist.css?inline";
 
 type Answer = { title?: string; body: string; advice?: string; facts?: string[]; provider?: string };
-type Hint = Suggestion & { requestRoute?: string };
 type Props = {
   data: DemoData; plan: Plan; busy: boolean; error?: string;
   recording?: ReactNode;
   layout?: ChooseLayout;
+  // The offline evaluation harness can replay historical request policies.
+  requestWhen?: typeof needsLayout;
   onResult?(revision: number, answer: string): void;
   onInsight?(question: string | undefined, route: string, result: {answer:string; routes:string[]; comparisonDates?:string[]}): void;
   apply(next: Plan, requestRoute?: string, applied?: () => void, question?: string): void;
   day(date: string, forecast?: boolean): void;
-  suggest?: (text: string, done: (s: Hint) => void) => void;
+  replayHint?: Suggestion;
   analyze?: (op: "best" | "explain", done: (a: Answer) => void) => void;
   cancel(): void; close(): void; chat?(): void; clear(): void;
   actions: RefObject<{ pick(site: Location): boolean; escape(): boolean } | null>;
 };
-// The experiment changes C only. B and ordinary builds retain the eight-question contract.
-const assess = (mode: LayoutMode) => mode === "C" && import.meta.env.VITE_ASSIST_ANSWERABILITY === "true";
 const fmt = (v: number | null) => v == null ? "欠測" : v.toLocaleString("ja-JP");
 const badge = (i: number) => <b className="as-letter" data-b={!!i}>{i ? "B" : "A"}</b>;
 const hoursOf = (plan: Plan) => {
@@ -53,12 +52,11 @@ function withTime(p: Plan, value: string): Plan {
 const ageOptions = <><option value="">全体</option>{labels.map((label,i) => <option key={i} value={i}>{label}</option>)}</>;
 const toAge = (s: string) => s === "" ? null : Number(s);
 
-export function AssistPanel({ data, plan, busy, error, actions, apply, day, suggest, analyze, cancel, close, chat, clear, recording, layout, onResult, onInsight }: Props) {
+export function AssistPanel({ data, plan, busy, error, actions, apply, day, replayHint: hint, analyze, cancel, close, chat, clear, recording, layout, requestWhen = needsLayout, onResult, onInsight }: Props) {
   const [text, setText] = useState("");
   const [composition, setComposition] = useState<string>();
   const [editing, setEditing] = useState(false);
   const [overrides, set] = useState<Edits>({});
-  const [hint, setHint] = useState<Hint>();
   const [answer, setAnswer] = useState<Answer>();
   const [picker,setPicker] = useState<Picker>();
   const [lastInput,setLastInput] = useState<{text:string;revision:number}>();
@@ -73,10 +71,11 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
   const { sites, calendar } = data;
   const context = pendingFilters ?? plan;
   const ai = useAssistLayout(layout,context);
+  const assess = ai.on && import.meta.env.VITE_ASSIST_ANSWERABILITY === "true";
   const local = interpretDraft(text,context,sites,calendar);
-  const followUp = assess(ai.mode) && ai.activeTurn?.context.followUp;
-  const review = followUp ? "analysis" : assess(ai.mode) ? local.review : undefined;
-  const deciding = !!followUp || needsLayout(ai.mode,text,local,assess(ai.mode));
+  const followUp = assess && ai.activeTurn?.context.followUp;
+  const review = followUp ? "analysis" : assess ? local.review : undefined;
+  const deciding = ai.on && (!!followUp || requestWhen(text,local,assess));
   const decision = deciding ? ai.reply : undefined;
   const waiting = deciding && !decision;
   const draft = decision ? interpretDraft(text, context, sites, calendar, decision) : local;
@@ -92,7 +91,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
     ("error" in generated || generated.plan.operation === "clarify") ? generated : undefined;
   const generation = !unsupported && !prompt ? generated : undefined;
   const analysis = review === "analysis" || outcome === "reasoning" || !!generation;
-  const reviewHold = assess(ai.mode) && (analysis || unsupported);
+  const reviewHold = assess && (analysis || unsupported);
   const timePicker = !reviewHold && (review === "time" || draft.askTime ||
     (decision?.showTime === "show" && !draft.timeGiven && draft.card !== "peak"));
   useLayoutEffect(() => {
@@ -129,10 +128,10 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
       !overrides.places && overrides.age === undefined && !overrides.time && !overrides.date));
   const conflict = !!decision && !overrides.card && ((draft.named >= 2 && card !== "compare") ||
     (card === "rank" && (draft.named > 0 || decision.showLocation === "ask")));
-  // C may resolve an AI "partial" by explicit choices, never by a timer alone.
-  const partialInput = decision?.readiness === "partial" && !rangeFragment && (ai.mode !== "C" ||
+  // Users can resolve an AI "partial" by explicit choices, never by a timer alone.
+  const partialInput = decision?.readiness === "partial" && !rangeFragment &&
     (slot < 0 && !askAge && !askTime && !askDate && !overrides.places?.some(Boolean) &&
-      overrides.age === undefined && !overrides.time && !overrides.date));
+      overrides.age === undefined && !overrides.time && !overrides.date);
   const blocked = waiting || unsupported || analysis || partialInput || uncertain ||
     conflict || (!!decision && draft.incomplete && !overrides.places && !rangeFragment);
   const problem = (unsupported ? "このデータで調べられるのは観測地点の延べ通過数です。" : "") ||
@@ -167,22 +166,16 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
   if (revision !== plan.revision) {
     setRevision(plan.revision); setPendingFilters(undefined); setEditingSlot(undefined);
     setText(""); setEditing(false); set({}); setTarget(undefined);
-    setHint(undefined); setAnswer(undefined); setAuto(false);
+    setAnswer(undefined); setAuto(false);
     if (plan.view === "home") { setLastInput(undefined); setPicker(undefined); }
   }
   function edit(patch: Edits) { cancel(); settled.current = false; setAuto(true); set(old => ({ ...old, ...patch })); }
-  function route(value: string, next: typeof local, mode: LayoutMode) {
-    if ((assess(mode) && ai.turn(value).context.followUp) || needsLayout(mode,value,next,assess(mode))) {
-      ai.request(value,assess(mode)); setPicker(undefined);
+  function route(value: string, next: typeof local) {
+    if (ai.on && ((assess && ai.turn(value).context.followUp) || requestWhen(value,next,assess))) {
+      ai.request(value,assess); setPicker(undefined);
     } else {
       ai.reset(); setPicker(next.askTime ? "time" : next.picker);
     }
-  }
-  function toggleMode(option: "B" | "C") {
-    const mode = ai.mode === option ? "local" : option;
-    ai.select(mode);
-    route(text,local,mode);
-    setHint(undefined); setAuto(mode !== "local" && !!text);
   }
   function type(raw: string) {
     settled.current = false;
@@ -190,17 +183,17 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
     if (!value) { setPendingFilters(undefined); setEditingSlot(undefined); }
     setComposition(undefined);
     setLastInput(undefined); setTarget(undefined); setAuto(!!value.trim());
-    cancel(); setText(value); setEditing(!!value.trim()); setHint(undefined); setAnswer(undefined);
+    cancel(); setText(value); setEditing(!!value.trim()); setAnswer(undefined);
     // Preserve a hand-picked camera while its phrase stays unchanged.
     const next = interpretDraft(value, context, sites, calendar);
     if (editingSlot !== undefined && next.groups.length > 1) setEditingSlot(undefined);
-    route(value,next,ai.mode);
+    route(value,next);
     const continuing = value.trim() && (!text || value.startsWith(text) || text.startsWith(value));
     set(old => ({
       ...(continuing && next.plan.date === draft.plan.date && {date:old.date}),
       ...(continuing && next.card === draft.card && {card:old.card}),
       ...(continuing && next.askAge === draft.askAge && next.plan.age === draft.plan.age && {age:old.age}),
-      ...(continuing && (!assess(ai.mode) || next.review === local.review) && next.askTime === draft.askTime && timeLabel(next.plan) === timeLabel(draft.plan) && {time:old.time}),
+      ...(continuing && (!assess || next.review === local.review) && next.askTime === draft.askTime && timeLabel(next.plan) === timeLabel(draft.plan) && {time:old.time}),
       places: old.places?.map((site,i) => {
         if (!value.trim()) return undefined;
         const group = draft.groups[i];
@@ -220,7 +213,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
     settled.current = true;
     setAuto(false);
     apply({ ...adjusted, places: chosen, view: rank ? "rank" : count === 2 ? "compare" : "chart",
-      metric: card === "peak" ? "peak" : adjusted.metric }, hint?.requestRoute ?? (decision ? ai.route : undefined), () => {
+      metric: card === "peak" ? "peak" : adjusted.metric }, decision ? ai.route : undefined, () => {
         setLastInput(automatic && !last.date && last.age === undefined
           ? {text,revision:plan.revision+1} : undefined);
         if (!automatic || (picker === "date" && !last.date)) setPicker(undefined);
@@ -318,17 +311,10 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
   const stage = editing ? "draft" : active ? "result" : "start";
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { body.current?.scrollTo(0,0); }, [stage, error, picker]);
-  return <section data-mode={ai.mode} className="live-panel as-panel" aria-label="入力サポート" data-stage={stage}>
+  return <section className="live-panel as-panel" aria-label="入力サポート" data-stage={stage}>
     <style>{styles}</style>
     <header>
       <h2>{generation && "plan" in generation ? "追加分析" : editing ? "プレビュー" : active ? "地図に表示中" : "人通りを調べる"}</h2>
-      {layout && <div className="as-modes" role="group" aria-label="AI選択">
-        {(["B","C"] as const).map(option=><button key={option} className="as-mode"
-          aria-label={"AI選択 "+option+(ai.mode===option?" をオフ":" をオン")} aria-pressed={ai.mode===option}
-          disabled={busy || composition!==undefined} onClick={()=>toggleMode(option)}>
-          {option==="B" ? "B · AI" : "C · 併用"}
-        </button>)}
-      </div>}
       {editing && !layout && <small>条件がそろうと自動で反映</small>}
       {chat && <button onClick={chat}>会話に戻る</button>}
       {(active || editing) && <button onClick={() => { ai.forget(); clear(); }}>クリア</button>}
@@ -336,9 +322,8 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
       </button>
     </header>
-    {layout && <small className="as-disclosure">{ai.mode==="local" ? "端末で判定中 · BとCは入力文と表示の種類をAIに送信（1回1枠）" :
-      assess(ai.mode) ? "入力文と表示の種類をAIに送信。追加判定では選択条件と直前の集計方法・条件も送信（最大2回・1枠）" :
-      (ai.mode==="C" ? "端末で決まらない場合に" : "入力が止まると")+"入力文と表示の種類をAIに送信（1回1枠）"}</small>}
+    {layout && <small className="as-disclosure">端末で判断できないときは入力文と表示の種類をAIに自動送信（1回1枠）
+      {assess && "。追加分析では選択条件と直前の集計方法・条件も送信します。"}</small>}
     <div className="as-input">
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
       <input ref={input} value={composition ?? text} maxLength={160} aria-label="人通りを調べる"
@@ -372,7 +357,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
         {!editing && active && <DailyReadings p={plan} data={data} change={next=>{setPicker(undefined); apply(next);}}/>}
       </div>
       {waiting ? <div className="as-status" role="status">
-        {ai.failure ? <>{ai.failure} <button onClick={() => ai.request(text,assess(ai.mode))}>再試行</button></> : "入力に合う表示を選んでいます…"}
+        {ai.failure ? <>{ai.failure} <button onClick={() => ai.request(text,assess)}>再試行</button></> : "入力に合う表示を選んでいます…"}
       </div> : editing && generation ? ("plan" in generation
         ? <AssistInsight key={ai.route} data={data} context={ai.activeTurn?.selection ?? context} text={ai.activeTurn?.text ?? text} plan={generation.plan}
             expected={ai.activeTurn?.expected} remember={ai.remember}
@@ -416,12 +401,11 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
             {preview && <DraftReadout {...{data,p,places,card}}/>}
           </div>
         </div>
-        {!ai.on && suggest && text.trim() && <div className="as-ai">
-          <button disabled={busy} onClick={() => { if (!composing.current) { setAuto(false); setHint(undefined); suggest(text, setHint); } }}>AIで候補を補う</button> <small>入力文を送信 · 1回分</small>
-          {hint && <div className="as-options">{hint.card !== "none" && <button onClick={() => edit({card:hint.card as Card})}>{cardNames[hint.card]}</button>}
+        {hint && <div className="as-ai">
+          <div className="as-options">{hint.card !== "none" && <button onClick={() => edit({card:hint.card as Card})}>{cardNames[hint.card]}</button>}
             {sites.filter(s => [hint.first,hint.second].includes(s.locationId)).map(s =>
               <button key={s.locationId} disabled={used.includes(s) || slot < 0} onClick={() => choose(s,slot)}>{nameOf(s)}</button>)}
-            {hint.card === "none" && hint.first === "none" && hint.second === "none" && "該当する候補なし"}</div>}
+            {hint.card === "none" && hint.first === "none" && hint.second === "none" && "該当する候補なし"}</div>
         </div>}
       </> : active ? <>
         <div className="as-summary"><Results {...{data,plan,apply,day,editPlaces,picker,toggle,onResult}} /></div>

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { parseLayoutReply, type Layout, type LayoutRequest } from "../../../../src/conversation/assist-b.js";
 import { analysisTurn, type LastAnalysis } from "./assist-context.js";
-import type { LayoutMode } from "./assist-draft.js";
 import type { SharedSelection } from "./selection-state.js";
 
 export type ChooseLayout = (body: LayoutRequest, signal: AbortSignal, requestRoute?: string) => Promise<Layout>;
@@ -11,12 +10,10 @@ let layoutSequence = 0;
 
 // One job per edit, independent of unrelated renders or the parent's data loader.
 export function useAssistLayout(send: ChooseLayout | undefined, plan: SharedSelection) {
-  const [selected, select] = useState<LayoutMode>("local");
-  const mode = send ? selected : "local";
-  const on = mode !== "local";
+  const on = !!send;
   const last = useRef<LastAnalysis | undefined>(undefined);
   const forget = () => { last.current = undefined; };
-  useEffect(() => { forget(); },[plan.revision,plan.version,mode]);
+  useEffect(() => { forget(); },[plan.revision,plan.version,on]);
   const turn = (text:string) => analysisTurn(text,plan,last.current);
   const [job, start] = useState<{body: LayoutRequest; turn:ReturnType<typeof analysisTurn>; revision: number; at: number; route: string}>();
   const [reply, receive] = useState<Layout>();
@@ -53,5 +50,5 @@ export function useAssistLayout(send: ChooseLayout | undefined, plan: SharedSele
     },300);
     return () => { clearTimeout(timer); ctrl.abort(); };
   }, [job,on,plan.revision]);
-  return {on, mode, select, request, forget, turn, activeTurn:job?.turn, remember:(value?:LastAnalysis)=>{last.current=value;}, reset, failure, reply, at:job?.at, route:job?.route};
+  return {on, request, forget, turn, activeTurn:job?.turn, remember:(value?:LastAnalysis)=>{last.current=value;}, reset, failure, reply, at:job?.at, route:job?.route};
 }

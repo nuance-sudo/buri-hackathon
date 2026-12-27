@@ -154,12 +154,9 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
     recognized, filtersOnly, replace, picker, incomplete, review, weeklyComparison, inheritedTime:parsedTime.kind === "inherit" };
 }
 
-// C only pays for a layout when the input cannot be settled locally.
-// A request to compare with the prior day is a map command in every mode.
-export type LayoutMode = "local" | "B" | "C";
-export function needsLayout(mode: LayoutMode, text: string, draft: ReturnType<typeof interpretDraft>, assess = false) {
-  if (mode === "local" || !text.trim() || draft.comparePrior) return false;
-  if (mode === "B") return true;
+// Keep unambiguous inputs and previous-day comparisons on the device.
+export function needsLayout(text: string, draft: ReturnType<typeof interpretDraft>, assess = false) {
+  if (!text.trim() || draft.comparePrior) return false;
   if (draft.incomplete || draft.nonDateIssue) return false;
   if (draft.issue && !(assess && draft.weeklyComparison)) return false;
   if (assess && draft.review) return draft.review !== "unsupported";
