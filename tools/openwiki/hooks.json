@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "^(startup|resume)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.codex/buri-openwiki/session-start.sh\"",
+            "async": true,
+            "timeout": 4000
+          }
+        ]
+      }
+    ]
+  }
+}
