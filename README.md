@@ -107,49 +107,29 @@
 
 </details>
 
-### 質問の意図をどう判定するか
+### 質問から地図の更新まで
 
-入力サポートは端末内での判定が基本です。通常日のログイン時には、原則毎回 AI に判定を依頼する「B · AI」と、端末で判断しきれない場合に依頼する「C · 併用」も選べます。
-
-以下は、開発用の会話地図で質問に答える流れです。
-
-OpenAI Decisions が質問の目的・時刻の関係・集計方法を判定します。**条件が足りないときは確認し、判定が曖昧なときは再判定します。**
+**まず端末で質問を読み取り、判断が難しいときだけ OpenAI Decisions に判定を依頼します。** 地点や時間帯が足りないときは、画面に出た候補から選べます。
 
 ```mermaid
 flowchart TD
-    Q["自由文の質問"] --> D["Decisions"]
-    D --> A{"必要な情報が<br/>揃っている？"}
-
-    A -->|不足| Ask["ユーザーに確認"]
-    A -->|揃っている| B{"確信度が閾値を超え<br/>原文とも一致？"}
-
-    B -->|はい| Execute["実行計画を確定"]
-    B -->|いいえ| LLM["LLMによる再判定"]
-
-    LLM --> C{"矛盾を解消できた？"}
-    C -->|はい| Execute
-    C -->|いいえ| Ask
-
-    Ask --> Answer["確認への回答"]
-    Answer --> A
-
-    style D fill:#dbeafe,stroke:#2563eb,color:#111
-    style LLM fill:#fef3c7,stroke:#d97706,color:#111
-    style Execute fill:#dcfce7,stroke:#16a34a,color:#111
-    style Ask fill:#fce7f3,stroke:#db2777,color:#111
+    Q["質問を入力"] --> R["端末で条件を読み取る"]
+    R -->|条件がそろう| C["条件を確定"]
+    R -->|判断が難しい| D["OpenAI Decisions で判定"]
+    D -->|条件がそろう| C
+    D -->|条件が足りない| A["画面で候補を選ぶ"]
+    A --> C
+    C --> S["ブラウザで通過数を集計"]
+    S --> M["地図とグラフを更新"]
+    M -->|条件を引き継ぐ| Q
 ```
 
-図は再判定を有効にした場合の基本の流れです。Amazon Bedrock（Nova 2 Lite）による再判定は、質問の送信ごとに最大 1 回です。
+地図とグラフは同じ条件を共有します（**Shared State**）。上の例で「前日と比較」を押すと、マルート前と地下道南口、16〜18 時台という条件を保ったまま、12 月 17 日と 18 日を比べられます。
 
-地図や会話から条件を引き継いでも情報が足りない場合、画面に候補があれば、Decisions を通さずに [Bedrock が候補から条件を補います](docs/conversation-routing.md#聞き返す場合の補完)。補った条件は回答に表示します。
+- **AI への送信**　通常日のログイン時に限り、判定が必要な入力文と表示の種類を自動送信します。ゲストやイベント当日は端末で処理します。
+- **追加分析**　Responses API を使う追加分析は休止中です。追加分析が必要なときは、地図を変えずに案内を表示します。
 
-実行計画が決まると、ブラウザが地図と同じデータを集計し、回答カードに数値と根拠を表示します。
-
-**合成データで検証中**　人通りの増減理由の分析と出店候補の提案に [Lambda Web Functions と Strands Harness](docs/adr/0008-aws-hackathon.md#会話地図の増減理由と出店提案に-strands-harness-を使う) を使います。通過数が最も多い時間帯は既存の集計で求めます。公開版では国内推論を維持しています。
-
-**評価**　日本語 150 問のうち 50 問で調整し、残る 100 問で「初回に意図を読み取れたか」「正しい回答や必要な聞き返しができたか」を別々に採点します。
-
-詳細: [会話の仕組みと質問例](docs/conversation.md) · [意図判定と再判定](docs/conversation-routing.md) · [意図判定の評価](docs/conversation-eval.md)
+[入力サポートの使い方](docs/conversation.md#入力サポートを試す) · [判定の評価方法](docs/conversation-eval.md)
 
 ---
 
@@ -165,7 +145,7 @@ flowchart TD
 | --- | --- |
 | **予測・配信** | EventBridge Scheduler で CPU Lambda を 1 日 6 回起動して非公開 S3 台帳へ保存。毎朝 `08:40` に別 Lambda が検証し、公開用 ZIP へ反映 |
 | **地図・分析 API** | AWS Amplify で画面配信、Amazon Cognito（マネージドログイン）で認証。Lambda Web Functions の DuckDB で S3 ZIP 内の Parquet を検索し、通常日の初回取得は 1 GET・gzip 再利用 |
-| **会話 API** | 別の Lambda Web Function が OpenAI Decisions v2 を呼び出して意図を判定。条件の補完・再判定・分析ツールの選択には必要に応じて Amazon Bedrock（Nova 2 Lite）を使用。利用回数は DynamoDB で管理 |
+| **会話 API** | 入力サポートで判定が必要なときに Lambda Web Function が OpenAI Decisions v2 を呼び出す。利用回数は DynamoDB で管理。開発用の[会話地図](docs/conversation-routing.md)では Amazon Bedrock（Nova 2 Lite）も使用 |
 
 詳細: [公開版の配信と運用](docs/aws-preview.md) · [設計方針](docs/adr/0008-aws-hackathon.md) · [Web Functions の性能比較](docs/duckdb-web-test.md)
 
