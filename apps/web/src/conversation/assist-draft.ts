@@ -79,7 +79,7 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
   const named = groups.length;
   if (layout?.card && layout.card !== "none") card = layout.card;
   const dateText = q.replace(/ハロウ[ィイ]ー?ン/g, "10月31日");
-  const period = assistPeriod(dateText, { date: base.date, forecast: !!base.forecast }, calendar);
+  const period = assistPeriod(dateText, { date: base.date, forecast: !!base.forecast, assistDates:base.assistDates, assistEvent:base.assistEvent }, calendar);
   const active = base.view !== "home" && !base.areaIds && !base.all && !base.slots;
   const days = period.explicit ? period.days : selectedDays(base);
   const comparePrior = "comparePrior" in period;
@@ -119,7 +119,11 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
   const review = reviewInput(q, card, named >= 2 || (!named && scope.length === 2),
     !!days && days.length > 1, weeklyComparison, parsedTime.kind === "inherit");
   let replace = false;
-  if (days && days.length > 1) plan.assistDates = days;
+  const eventName = "eventPeriod" in period ? period.eventPeriod : !period.explicit ? base.assistEvent : undefined;
+  if (days && (days.length > 1 || eventName)) {
+    plan.assistDates = days;
+    if (eventName) plan.assistEvent = eventName;
+  }
   if (active) {
     if (!ageGiven) plan.age = base.age;
     if (!timeGiven && card !== "peak") {
@@ -150,13 +154,13 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
     : layout && (layout.showCalendar !== "hide" || layout.multiDay === "yes") ? "date" as const
     : ageGiven ? "age" as const : period.explicit || /\d+月|\d+\/|日付|期間|カレンダー/.test(q) ? "date" as const : undefined;
   const incomplete = !/(?:にする|に変える|で見る)と$/.test(q) && /(?:[と、,~〜/-]|から|\d+月|\d+月\d+|[a-zA-Z])$/.test(q);
-  return { plan, card, groups, named, comparePrior, preset, ageGiven, timeGiven, hasDate:period.hasDate, askTime, askAge, issue:issue || period.issue || "", nonDateIssue:issue,
+  return { eventPeriod:"eventPeriod" in period, plan, card, groups, named, comparePrior, preset, ageGiven, timeGiven, hasDate:period.hasDate, askTime, askAge, issue:issue || period.issue || "", nonDateIssue:issue,
     recognized, filtersOnly, replace, picker, incomplete, review, weeklyComparison, inheritedTime:parsedTime.kind === "inherit" };
 }
 
 // Keep unambiguous inputs and previous-day comparisons on the device.
 export function needsLayout(text: string, draft: ReturnType<typeof interpretDraft>, assess = false) {
-  if (!text.trim() || draft.comparePrior) return false;
+  if (!text.trim() || draft.comparePrior || draft.eventPeriod) return false;
   if (draft.incomplete || draft.nonDateIssue) return false;
   if (draft.issue && !(assess && draft.weeklyComparison)) return false;
   if (assess && draft.review) return draft.review !== "unsupported";

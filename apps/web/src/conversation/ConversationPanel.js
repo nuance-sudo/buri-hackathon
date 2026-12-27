@@ -1,4 +1,5 @@
 import { selectedDays, validateDays } from "./assist-calendar.js";
+import { HeaderDate } from "./HeaderDate.js";
 import { AssistPanel } from "./AssistPanel.js";
 import { traceLayout } from "./assist-layout-trace.js";
 import { requestLayout } from "./assist-request.js";
@@ -43,6 +44,7 @@ export function ConversationPanel({
   const { places: pair, date } = committed;
   const publicSite = import.meta.env.VITE_PUBLIC_SITE === "true";
   const [assisted,setAssisted] = useState(() => publicSite || new URLSearchParams(location.search).get("assist") === "1");
+  const [calendarSeed,setCalendarSeed] = useState();
   const assistActions = useRef(null);
   const pendingResult = useRef(null);
   const selectionRef = useRef(committed);
@@ -580,7 +582,7 @@ export function ConversationPanel({
         setError("予測は全体のみです。属性を全体に戻してから選んでください。");
         return;
       }
-      return applyAssist({ ...next, assistDates:undefined, view: committed.view });
+      return applyAssist({ ...next, assistDates:undefined, assistEvent:undefined, view: committed.view });
     }
     if (!(forecast ? index.predicted : index.observed).has(date)) {
       abortPending();
@@ -1421,7 +1423,21 @@ export function ConversationPanel({
       done(result);
     }, "analysis:" + operation, trace);
   }
+  function chooseCalendar(next) {
+    if (!next.assistDates) return chooseDay(next.date, next.forecast);
+    cancelPending();
+    setAssisted(true);
+    if (!open) onOpen();
+    if (committed.view==="home" || (committed.view==="when" && committed.places.length===2) || hasAreas(committed) || committed.all || committed.slots) {
+      setCalendarSeed({...next,view:"home",places:[],areaIds:undefined,area:null,all:false,slots:undefined,
+        baseline:undefined,metric:"sum",from:firstObservationHour(next.date),to:23});
+    } else {
+      applyAssist({...next,view:next.places.length===2?"compare":"chart",baseline:undefined,
+        metric:next.metric==="peak"?"hour":next.metric});
+    }
+  }
   if (assisted) return h(AssistPanel, {
+    calendarSeed, consumeSeed:()=>setCalendarSeed(undefined), chooseCalendar,
     key: String(open), plan:committed, data, actions:assistActions, busy:!!busy, error,
     apply:applyAssist, day:chooseDay, clear, cancel:cancelPending,
     onResult(revision, answer) {
@@ -1535,6 +1551,7 @@ export function ConversationPanel({
   return h(
     "section",
     { className: "live-panel messages", "aria-label": "まちの動き" },
+    h(HeaderDate, { data,plan:committed,day:chooseDay,change:chooseCalendar }),
     h(
       "header",
       null,

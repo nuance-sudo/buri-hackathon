@@ -9,6 +9,7 @@ import { selectHour, type SharedSelection as Plan } from "./selection-state.js";
 import { labels, type DemoData } from "./snapshot.js";
 import { AssistInsight } from "./AssistInsight.js";
 import { AssistTimePicker, timeTitle } from "./AssistTimePicker.js";
+import { HeaderDate } from "./HeaderDate.js";
 import { AssistFilters, dailyValues, DailyReadings, dateTitle, type Picker } from "./AssistFilters.js";
 import { onDay, selectedDays } from "./assist-calendar.js";
 import { useAssistLayout, type ChooseLayout } from "./use-assist-layout.js";
@@ -18,6 +19,9 @@ import styles from "./assist.css?inline";
 type Answer = { title?: string; body: string; advice?: string; facts?: string[]; provider?: string };
 type Props = {
   data: DemoData; plan: Plan; busy: boolean; error?: string;
+  calendarSeed?: Plan;
+  consumeSeed?(): void;
+  chooseCalendar?(next:Plan): void;
   recording?: ReactNode;
   layout?: ChooseLayout;
   // The offline evaluation harness can replay historical request policies.
@@ -44,7 +48,7 @@ const ageLabel = (p: Plan) => p.age === null ? "全体" : "推定" + labels[p.ag
 const cards = Object.keys(cardNames) as Card[];
 const samples = ["マルート前を前日と比較", "マルート前と駅の北側を比較", "総曲輪の若い人の人通り", "マルート前の午後", "何時が一番多い？", "明日の富山駅の人通り"];
 
-type Edits = { date?: Pick<Plan,"date"|"forecast"|"assistDates">; card?: Card; age?: number | null; time?: string; places?: (Location | undefined)[] };
+type Edits = { date?: Pick<Plan,"date"|"forecast"|"assistDates"|"assistEvent">; card?: Card; age?: number | null; time?: string; places?: (Location | undefined)[] };
 function withTime(p: Plan, value: string): Plan {
   const [from, to] = value.split("-").map(Number);
   if (to == null) return { ...selectHour(p, from), from: firstObservationHour(p.date), to: 23 };
@@ -53,18 +57,25 @@ function withTime(p: Plan, value: string): Plan {
 const ageOptions = <><option value="">全体</option>{labels.map((label,i) => <option key={i} value={i}>{label}</option>)}</>;
 const toAge = (s: string) => s === "" ? null : Number(s);
 
-export function AssistPanel({ data, plan, busy, error, actions, apply, day, replayHint: hint, analyze, cancel, close, chat, clear, recording, layout, requestWhen = needsLayout, onResult, onInsight }: Props) {
+export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan, busy, error, actions, apply, day, replayHint: hint, analyze, cancel, close, chat, clear, recording, layout, requestWhen = needsLayout, onResult, onInsight }: Props) {
   const [typed, setText] = useState("");
   const [composition, setComposition] = useState<string>();
   const [typing, setEditing] = useState(false);
   const [edits, set] = useState<Edits>({});
   const [answer, setAnswer] = useState<Answer>();
-  const [chosenPicker,setPicker] = useState<Picker>();
+  const [chosenPicker,setPicker] = useState<Picker | "date-preview">();
   const [lastInput,setLastInput] = useState<{text:string;revision:number}>();
   const ghost = lastInput?.revision === plan.revision ? lastInput.text : "";
   const [editingSlot,setEditingSlot] = useState<number>();
   const [target,setTarget] = useState<number>();
   const [pendingFilters,setPendingFilters] = useState<Plan>();
+  useLayoutEffect(()=>{
+    if (!calendarSeed) return;
+    setPendingFilters(calendarSeed);
+    setEditing(true);
+    set({card:"single",time:calendarSeed.from+"-"+calendarSeed.to});
+    consumeSeed?.();
+  },[calendarSeed,consumeSeed]);
   const [auto,setAuto] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
@@ -103,9 +114,13 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
   const reviewHold = assess && (analysis || unsupported);
   const timePicker = !reviewHold && (review === "time" || draft.askTime ||
     (decision?.showTime === "show" && !draft.timeGiven && draft.card !== "peak"));
-  const picker = voice.partial ? (timePicker ? "time" : draft.picker) : chosenPicker;
+  const picker = voice.partial ? (timePicker ? "time" : draft.picker)
+    : chosenPicker==="date-preview" ? "date" : chosenPicker;
+  function suggestPicker(next:Picker | undefined) {
+    setPicker(next==="date" ? "date-preview" : next);
+  }
   useLayoutEffect(() => {
-    if (decision) setPicker(timePicker ? "time" : draft.picker);
+    if (decision) suggestPicker(timePicker ? "time" : draft.picker);
   },[decision,draft.picker,timePicker]);
   const replacing = editingSlot === undefined && draft.replace && !overrides.card;
   const card = overrides.card ?? (replacing ? "compare" : draft.card);
@@ -123,7 +138,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
     places[places.length-1] = undefined;
   const slot = places.findIndex(p => !p);
   const age = overrides.age === undefined ? draft.plan.age : overrides.age;
-  const base = overrides.date ? onDay(draft.plan,overrides.date.date,overrides.date.assistDates ?? [],overrides.date.forecast) : draft.plan;
+  const base = overrides.date ? onDay(draft.plan,overrides.date.date,overrides.date.assistDates ?? [],overrides.date.forecast,overrides.date.assistEvent ?? "") : draft.plan;
   const issue = overrides.date ? draft.nonDateIssue : draft.issue;
   const p = { ...(overrides.time ? withTime(base, overrides.time) : base), age };
   const multiple = selectedDays(p).length > 1;
@@ -187,7 +202,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
     if (ai.on && ((assess && ai.turn(value).context.followUp) || requestWhen(value,next,assess))) {
       ai.request(value,assess); setPicker(undefined);
     } else {
-      ai.reset(); setPicker(next.askTime ? "time" : next.picker);
+      ai.reset(); suggestPicker(next.askTime ? "time" : next.picker);
     }
   }
   function type(raw: string) {
@@ -217,7 +232,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
     }));
   }
   function show(chosen: Location[], last: Edits = {}, automatic = false) {
-    const changed = last.date ? onDay(p,last.date.date,last.date.assistDates ?? [],last.date.forecast) : p;
+    const changed = last.date ? onDay(p,last.date.date,last.date.assistDates ?? [],last.date.forecast,last.date.assistEvent ?? "") : p;
     const next = last.time ? withTime(changed,last.time) : changed;
     const adjusted = last.age === undefined ? next : { ...next, age:last.age };
     if (speaking || blocked || ((askDate || rangeStart) && !last.date) || composing.current || needsTarget || (selectedDays(adjusted).length > 1 && (rank || card === "peak")) ||
@@ -229,7 +244,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
       metric: card === "peak" ? "peak" : adjusted.metric }, decision ? ai.route : undefined, () => {
         setLastInput(automatic && !last.date && last.age === undefined
           ? {text,revision:plan.revision+1} : undefined);
-        if (!automatic || (picker === "date" && !last.date)) setPicker(undefined);
+        if (!automatic) setPicker(undefined);
         input.current?.focus({preventScroll:true});
       }, text.trim() ? text : undefined);
   }
@@ -244,7 +259,6 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
       setAuto(false);
       if (hold) {
         // A date or age may come first. Never borrow the two home pins.
-        if (picker === "date") setPicker(undefined);
         ai.reset(); setPendingFilters(p); setLastInput({text,revision}); setText(""); set({});
       } else show(used,{},true);
     }, decision && ai.at !== undefined ? Math.max(0,500-(performance.now()-ai.at)) : 500);
@@ -317,8 +331,8 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
     if (pendingFilters && !text && !used.length) {
       setPendingFilters(next); set({}); return;
     }
-    const {date,forecast,assistDates} = next;
-    const patch = picker === "age" ? {age:next.age} : {date:{date,forecast,assistDates}};
+    const {date,forecast,assistDates,assistEvent} = next;
+    const patch = picker === "age" ? {age:next.age} : {date:{date,forecast,assistDates,assistEvent}};
     edit(patch);
     if (slot < 0) show(used,patch,true);
   }
@@ -327,6 +341,13 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
   useLayoutEffect(() => { body.current?.scrollTo(0,0); }, [stage, error, picker]);
   return <section className="live-panel as-panel" aria-label="入力サポート" data-stage={stage}>
     <style>{styles}</style>
+    <HeaderDate data={data} plan={plan} preview={editing ? p : plan} rangeStart={rangeStart}
+      requested={picker==="date" && !waiting && !reviewHold}
+      autoHideKey={chosenPicker==="date-preview" && !speaking && !rangeStart && !askDate && !busy && !composition
+        ? [text,p.date,plan.revision].join("/") : undefined}
+      pause={()=>{pauseAuto();setPicker("date");}}
+      dismiss={()=>setPicker(undefined)} day={day}
+      change={next=>editing ? pickFilter(next) : (chooseCalendar ?? apply)(next)}/>
     <header>
       <h2>{generation && "plan" in generation ? "追加分析" : editing ? "プレビュー" : active ? "地図に表示中" : "人通りを調べる"}</h2>
       {!speaking && editing && !layout && <small>条件がそろうと自動で反映</small>}
@@ -389,11 +410,11 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
       {busy && <div className="lp-row" role="status">読み込み中…<button onClick={()=>{setAuto(false);cancel();}}>中止</button></div>}
       {editing && prompt && <p className="as-label" role="status">{promptText}</p>}
       <div className="as-filters">
-        {!waiting && !reviewHold && picker && (editing || active) &&
+        {!waiting && !reviewHold && picker && picker!=="date" && (editing || active) &&
           <div className="as-picker-host" onClickCapture={pauseAuto} onPointerDownCapture={pauseAuto} onFocusCapture={pauseAuto} onKeyDownCapture={pauseAuto}>
             {picker==="time"
               ? <AssistTimePicker key={text} p={editing ? p : plan} ask={editing && askTime} choose={pickTime} close={closePicker}/>
-              : <AssistFilters key={picker==="date" ? text : picker} picker={picker} p={editing ? p : plan} calendar={calendar}
+              : <AssistFilters data={data} key={picker} picker={picker} p={editing ? p : plan} calendar={calendar}
                   rangeStart={rangeStart} change={pickFilter} close={closePicker}/>}
           </div>}
         {!editing && active && <DailyReadings p={plan} data={data} change={next=>{setPicker(undefined); apply(next);}}/>}
@@ -431,7 +452,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
           <div className="as-details">
             {askAge && <p className="as-label">年代か性別を1つ選択</p>}
             <div className="as-controls">
-              <button className="as-filter" aria-label="入力の日付" aria-expanded={picker==="date"} onClick={()=>toggle("date")}>{dateTitle(p)}</button>
+              <button className="as-filter" aria-controls="map-date-picker" aria-label="入力の日付" aria-expanded={picker==="date"} onClick={()=>toggle("date")}>{dateTitle(p)}</button>
               <button className="as-filter as-time" aria-label="入力の時間帯" aria-expanded={picker==="time"} onClick={()=>toggle("time")}>
                 {askTime ? "時間帯を選択" : timeTitle(p)}
               </button>
@@ -461,6 +482,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
       </> : <>
         <div className="as-samples">
           <button onClick={() => editPlaces([undefined,undefined])}>地図から2地点を選ぶ</button>
+          <button onClick={() => { editPlaces([undefined]); set({card:"single",time:"5-23"}); toggle("date"); }}>天気・イベントから選ぶ</button>
           {samples.map(s => <button key={s} onClick={() => {type(s);input.current?.focus();}}>{s}<span>↗</span></button>)}
         </div>
       </>}
@@ -530,7 +552,7 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle, onResu
       const dates = selectedDays(p);
       const rows = dailyValues(data,p,dates);
       rows.values.forEach((row,i) => lines.push(dates[i]+" "+row.map(n=>fmt(n)+(n==null?"":unit)).join(" / ")));
-      if (rows.adjacent) {
+      if (rows.selection?.comparison || (rows.adjacent && !rows.selection)) {
         const signed = (n:number) => n.toLocaleString("ja-JP",{signDisplay:"exceptZero",maximumFractionDigits:1});
         lines.push("増減 "+rows.changes.map(({difference,percent}) => difference == null ? "比較不可" :
           signed(difference)+unit+(percent == null ? "" : " ("+signed(percent)+"%)")).join(" / "));
@@ -544,7 +566,7 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle, onResu
       <div className="lp-row as-sub"><b>{ranked ? "通過数ランキング" : sites.length === 2 ? "2地点の比較" : "時間別の人通り"}</b>
         <small>{data.synthetic ? "合成データ · " : ""}{p.forecast ? "予測" : "実測"} · {ageLabel(p)}</small></div>
       <div className="as-dates"><button disabled={!canDay(prev)} onClick={() => day(prev, !!p.forecast)}>‹ 前日</button>
-        <button aria-label="結果の日付" className="as-filter" aria-expanded={picker==="date"} onClick={()=>toggle("date")}>{dateTitle(p)}</button>
+        <button aria-controls="map-date-picker" aria-label="結果の日付" className="as-filter" aria-expanded={picker==="date"} onClick={()=>toggle("date")}>{dateTitle(p)}</button>
         <button disabled={!canDay(next)} onClick={() => day(next, !!p.forecast)}>翌日 ›</button></div>
       <div className="as-controls">
         <button className="as-filter as-time" aria-label="結果の時間帯" aria-expanded={picker==="time"} onClick={()=>toggle("time")}>
@@ -559,7 +581,7 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle, onResu
       {!ranked && !p.forecast && <button className="as-compare-day" disabled={!daily && !canDay(prev)}
         onClick={()=>{
           if (picker) toggle(picker);
-          apply({...p,metric:p.metric==="peak" ? "hour" : p.metric,assistDates:daily ? undefined : [prev,p.date]});
+          apply({...p,metric:p.metric==="peak" ? "hour" : p.metric,assistEvent:undefined,assistDates:daily ? undefined : [prev,p.date]});
         }}>{daily ? "この日だけ表示" : canDay(prev) ? "前日と比較" : "前日データなし"}</button>}
       <small>{p.metric === "peak" ? "最多の時間帯 · " : ""}{timeLabel(p)}の延べ通過数</small>
       <strong>{summary}</strong>

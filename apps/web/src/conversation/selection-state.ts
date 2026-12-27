@@ -8,6 +8,7 @@ export type SharedSelection = Omit<Selection, "places"> & {
   places: Location[];
   version?: string;
   revision: number;
+  assistEvent?: string; // Name plus selected days identifies the published edition.
   assistDates?: string[]; // Selected observed days. The map always shows date.
 };
 

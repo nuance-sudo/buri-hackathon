@@ -2,7 +2,7 @@ const current = "2026-06-13",
   previous = "2026-06-06";
 const observed = ["2025-04-01", previous, current];
 
-export function fixtureResponses({ usual = false, fullDay = false, adjustCount, siteNames, forecastValue } = {}) {
+export function fixtureResponses({ extraDates = [], usual = false, fullDay = false, adjustCount, siteNames, forecastValue } = {}) {
   // Synthetic coordinates, totals and classifications. No live data or external tiles.
   const sites = Array.from({ length: 27 }, (_, i) => ({
     locationType: "camera",
@@ -21,7 +21,7 @@ export function fixtureResponses({ usual = false, fullDay = false, adjustCount, 
     [previous]: [14, 14, 14, 14, 15],
     [current]: [16, 16, 16, 16, 16],
   };
-  const available = fullDay ? [...observed, "2026-06-08", "2026-06-09", "2026-06-10", "2026-06-11", "2026-06-12"] : observed;
+  const available = fullDay ? [...observed, ...extraDates, "2026-06-08", "2026-06-09", "2026-06-10", "2026-06-11", "2026-06-12"] : observed;
   const hours = fullDay ? Array.from({ length: 19 }, (_, i) => i + 5) : [11, 12, 13, 14];
   const venue = { ...sites[16], locationId: "event", locationType: "event_venue", displayName: "Synthetic venue" };
   const events = [
@@ -93,6 +93,7 @@ export function fixtureResponses({ usual = false, fullDay = false, adjustCount, 
       {
         "/pedestrian-dates": available.map(observedDateJst => ({ observedDateJst, validLocationCount: 27 })),
         "/events": events,
+        "/weather-hourly": extraDates.length ? dates.map(observedDateJst=>({observedDateJst, hourJst:12, metricKey:"weather_label", isPrimarySource:true, qualityFlag:"normal", rawValue:"晴"})) : [],
         "/location-context": sites.map(({ locationId }) => ({
           locationId, radiusM: Number(searchParams.get("radiusM")), populationSeries: [], mesh: null,
           urban: { poiTotalCount: Number(searchParams.get("radiusM")), poiFoodDrinkCount: 40, poiRetailCount: 60,
