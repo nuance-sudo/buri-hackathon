@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:7476f2215aa1737760a296b1e9b7f5530c7f7cced0f25c369cb3a0093692c96f",
+  "claims": [
+    {
+      "id": "claim_f5e0da51ce5b4a6a9ec97fad9ddaa025",
+      "statement": "CDK の `deployMode` は `aws`、`emulator`、`preview`、`public` に限定され、`public` は preview を含む。エミュレータは `us-east-1` の `BootstraplessSynthesizer` を使い、preview/public は `ap-northeast-1` に配置される。",
+      "evidence": [
+        {
+          "resource": "repo://infra/cdk/app.ts#L4-L21",
+          "version": "repo-lines-v1:sha256:56fc3d1fc759a451d189245ab801acb887115f86eafdc52bccf24e119f1689a8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY1NTM3YTc4ZTg2ODVlMmNiNWI4MjgzZjg3ZWEyNjJjZjNhOTU3YjVhOTdjZDY1NWM0M2MyMmIyYTBkZDA3ODgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFkZjYzYzRjYTViZDkwMjMwYTRhMGExMDYwYjcxZDhiYjZmYTk2MTFjZWJiZGEwM2MwODA5MmFmOTk0MTMwOTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU0MWY2ZGIyOWM5ZjU5YTU1MjVmMmU0MDdhOGY3NTk1ODgwMmM2MzBlNWJlNDQzMThkMGRiZTBlY2M2OTlkZmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY2ZjViNDBiMTU4NDU3ZDE3ODY0ZjIxNzkwNzg2ZGQ1YTJlY2RiNjRiNjZhNjUxZjc4OGQ0ZTI1Y2QzMzAzZDIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7481f350d3c5454799d55b8c9b5fac40",
+      "statement": "`ToyamaPulseApiStack` は、固定アーカイブの SHA-256 を non-emulator preview にだけ許可し、日次バケットにはそのハッシュを要求する。公開サイトには preview と固定アーカイブの両方を必須とするため、これらの前提を欠く公開デプロイは失敗する。",
+      "evidence": [
+        {
+          "resource": "repo://infra/cdk/toyama-pulse-api-stack.ts#L37-L54",
+          "version": "repo-lines-v1:sha256:5dd4c7d996a8aa78f4bdca12cd8a8111ce12acf45aa1258e00f0f5745b31df57:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYwZDNjNDI5MGFhMDE0MTkxNjJlNDhiMzBhYWFlMTM3Y2ZiNzQ2YjNkOGU4ODY2Y2E0ZWM1MGYyOTQ2MWJlMTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIyMDg4ZjIxYzU5MWU4MjYwMzhkMTljM2IyMmMxYTQ0ODM0ZTg4MjAyYzM4NzBhYjUwNmFiMjE1ZjIxNTY5YmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhjMzMwYzkyYzgxMTE1Njc4MDQ0YjI1M2FjODE0NjVjYmIyMjhjZmYxMDIxNDJiZjliMjVjYmFkYTdlMGFiOGUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7c1eafbcaf67419e9801ecfc4c7d9d3f",
+      "statement": "preview の作成では Amplify の `preview` ブランチ（自動ビルドなし）と Cognito の `toyama-preview/read` scope を作り、authorization code grant のクライアントは access/ID token を10分、refresh tokenを1時間とする。",
+      "evidence": [
+        {
+          "resource": "repo://infra/cdk/preview.ts#L18-L27",
+          "version": "repo-lines-v1:sha256:98a4fb8c083c4d38193d66ab6815141ae58220793fe18c19a7ba3fcd1ab1327c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMTJmZTY4YWQ1M2ZhMjk1ODNiMmQ1NGIwYjA4YWIyMDMzNWRjODAwZjdhYmM3MDgyMjJmN2RiNjM1NDFkOTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIyNThlN2NiODY3YjQwMTM0ZTE0YmFiZTE3MzdlYTFkNzYxMTllMGU1NmY3Y2IyZmY3ZjE3NzUxMTBjMzIwMWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ1NmQyOWZjOGI3MTdjYmFlNjJiYjI3MjA1ZWFlNTkxZjFjZjQyZDQyNjNhYTRkZmNlY2E3OTI4Y2ZiZjljZTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY5MWMxMmFkZjA1ZGRjODI3YzU5NjRjOGNmMjFkYzI5YTdiMmRhNDU2MzFiOWExM2U0ZTNhMGIzZDBiYjlkNTMifQ"
+        },
+        {
+          "resource": "repo://infra/cdk/preview.ts#L47-L68",
+          "version": "repo-lines-v1:sha256:fe639d05d52bed30912f81a812fe34182ab81cfe64438d0a83c481f7442bce79:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlmYWUzNDBkYmZjZDNlMTRlZGRlNTJlNjM4ODE2ZDZmODBkOGIyYWYwMzIzNzcxMTU0ZTZjYTZkOTgxZjE2ODYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4ZmZjOWIzZTY3M2JhOTRhOTU4OGZhMDIyZTU3OTA5MGIwMDYwZjEyNzQxMTRhYzdhNWJkZmNkYzQ2NzI5MTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJjMThhMmEwZDE2YWRhOTU1MGQwMDgyZGU0MjdiMTkwODRmMzNlZTE4MmJlNzJiMTRmOTIzMjgzNjk1ZTliZTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlkZGRhMzgyYjRkMjQ1MjQ1YmMwMGYzZDZmMDgxZDlhYTViMTQ1ZDcwMmU0MzM0MjZjNTM5YTgwNjE4N2QzYzIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_58bfe89cef8942aba707025a53f83330",
+      "statement": "preview の HTTP API は Cognito user pool/client の authorizer と `toyama-preview/read` をデフォルト認可にし、Lambda 側も許可 Origin、一致する access token の client ID、同 scope を検査する。アプリ内チェックはゲートウェイまたは Cognito verifier によるトークン検証後を前提とする。",
+      "evidence": [
+        {
+          "resource": "repo://infra/cdk/toyama-pulse-api-stack.ts#L203-L216",
+          "version": "repo-lines-v1:sha256:5d7f27a74840c0bd76a66d16ee8afad67125f5eeefe79b9e87abb824a81e8fb9:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjczMTQwMDJjNjE1NzQwOTc2YWVkZTI5YjVkMTM0ZTI2NzQzMTExNmU0N2Y4YjJiMTUwZTgyNDNkYjc3NWQyNTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYxYTc3OWZjMDFhYTNjMGZlZWNhOGI0ZmRhZWQ3Yzc5MWFhNzMwOGMxYzlhZmZjOGU1ZWRhZTc1ZThlNTY4NWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMyOTcyZjZmMjA3NGFjMGYxNmM2ZDY5ZTVkYTM4MGQ3OGUyMWJkMzU2ODliOTFmMThiZDIxYTVkMTc2ZTMyYTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMwZDU3Y2UyN2NlMDcxMjhkM2YxZGE1ZTlhYWMwMTk4MTAyODI5ZjY4ZjljZmQzYjY3Y2FlMzdhMGY3YzdiMGIifQ"
+        },
+        {
+          "resource": "repo://src/api/preview-auth.ts#L9-L25",
+          "version": "repo-lines-v1:sha256:0782fcee09ad2ac1e765f6b4bc5116dbcdadfda401e8a32a9a5aed7b5dd7307d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIyYzYxYzM0OGM4OTUxOGFjYWI1MGU4OTFlNjFmNDEyNWMwNjZiOTJiYTVkOWJkM2NhZjAwZjZiMjAwZjU3OWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZlMWYyODJlZWY1MWQ3OTgwZTE3MTJkNjg5MmMwMzMyMGU0NTAyM2RlZDEyN2MwYzZjYTU3N2Y5MGVkNDRhY2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b042e678aefb48b8a32a3a030f09925b",
+      "statement": "通常の会話 API は Cognito JWT authorizer と `toyama-preview/read` scope で `POST /conversation` を保護し、CORS を preview origin の POST に、ステージのスロットルを burst 6・rate 3 に制限する。",
+      "evidence": [
+        {
+          "resource": "repo://infra/cdk/conversation.ts#L63-L78",
+          "version": "repo-lines-v1:sha256:dcdfd45042189fb4abdf622c9a4752fa2dfe59476678cdc823244d0fcdeadb5f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRjODY2YjZmZDYyOTI0NzkxZTY5OGIxYzc0ZDEyYzgzMWVkNzQ4YmVkMjE4YWJhZjBlZjliNTZmZDU0OGE4ODgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQxNmQxOWRhNjVjMzBiOTkxYjRlNTZmZDI4Njc2MTQ2N2VmMTVkMDU3OTk0YTU2YTQ3ODRjN2JhMTg2MjRhOTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVlMDQwM2RmNzA0YzllYjdmZmFjN2U3YTY4OGU0MzNkOGI5MDFjZDhkMDhkYTg2ZjU2M2MwNjRmMzdiNWNiMGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQyZjY0MTlmMTBkMjM3M2EzMTU1YjUxZjE5YWY5NjgwYjI0ZjA4NmNlYjJiOWVlODZhNzlmZjk0OTNhODUxOTMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_925cbfc0034547309330884c2f9e2488",
+      "statement": "会話スタックは東京リージョンの特定 Secrets Manager ARN、承認済み preview origin、Cognito pool/client、24時間以内の試行終了を検証し、モデルを `jp.amazon.nova-2-lite-v1:0` に固定する。Lambda の権限は指定 secret、カウンターテーブル、および東京・大阪の許可された Bedrock モデル資源に絞られる。",
+      "evidence": [
+        {
+          "resource": "repo://infra/cdk/conversation.ts#L13-L34",
+          "version": "repo-lines-v1:sha256:894ea278a8d3755b98efc4aa8cf52568a3894baf83a3be512815f30e02a95362:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkNDZiZDFjODM3OTkzNmZiMzYwZTkyYWY1MDQ1MWFhMjhhOWI3YTA0NDg2NjAzODZkYjRiNDEwNmQ2NDEzYzciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlkZTAxOGE1MzE1ZmFjYmUwY2MyMjZjMWYxYzkxMzYxODBhZjk3Njg5MGZiZjQ1OTU4ODM2NTMzOWYyMGM5MTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI4Y2FjMzgzZTliZTJlMTg4YWYyNzIxN2RkZTRlNGFmYmUwNTNiOTYxYWUzZTRkMTRjZjk1YjhiMjliMGUyMTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIwMTJlMDIxY2JiYWIzZTcyOTU5YjQyYjQ0ZjlmNzgzZGUxZTMwYTY5Nzk3Y2IxZGQ1M2JmZWFhYTE3MzA4MzUifQ"
+        },
+        {
+          "resource": "repo://infra/cdk/conversation.ts#L36-L46",
+          "version": "repo-lines-v1:sha256:6e43c13f036eccc6ce5eb0366f123362ebefb70b003dbf9dda5d562c32a7ec33:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE2NGZmM2YzMjRhYmNkMTE3ZmQ2ZmFjZDBiNjdiZDA0OGFmZWEyMDFiZDg3OWM1MGZhZTNlZWM4ZjZmMmRhNjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJlMTBiMmU0YmNmMWM4MGE2YWVmYzg3MjYwYjNiZjdjZjI5MGZlZDIyMGIxZDg3ZGI0MWI1YTliNmRkNWM5MzkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNlNDgzMWU4ZWVmZTE3MmE1MTY4ZjZlNWJiZGI1ODU4YzhkZjdhMDI2YmFlMDFkODdkNWE0YzMwZWExOWQ3MWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU2NjIxMTY3YjZkMmJjNTk5YTdiOTZkMmViNDAxM2VhMTJmYzEzYmYzZGMzNzljZTRhNzg2OTYxNjU0OGY2MWMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_cde801938ae245f0ae9643132f68dff6",
+      "statement": "WebFunction 版会話は 19 秒 timeout、環境あたり同時実行4、最大環境数2、rate limit 100 を設定し、public event 時には共有テーブルではなく TTL 付き専用カウンターを作る。",
+      "evidence": [
+        {
+          "resource": "repo://infra/cdk/conversation-web.ts#L18-L25",
+          "version": "repo-lines-v1:sha256:810e7422015ac0da8f64bb55910166ae71e2c15ec7ab3649b8b121a632de3039:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGE4MGU1ZjY1YzAzMzk5NzQyNTA1ZTI4OTM4YTcwMmNjMDYxNzdhMzJkMmQzMmI5ZGFlNDBkYmE3YWUxYjM0MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDUxMjQ0OWUwNjA2MzEzMDcyNjA5ZTZmMzQ3MWIwMzM0NzlkMzY5Y2M0ODBiYTllOWU4ODQ4MmY3NWI5NmY5OCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTk4MjdiMzJhNjA4NmM3MGIxMTJlZDQyMTQ0YmJkNjJlYjk1MDdlMjdmM2M1MzgyYzM3NTI1MDA1MzY0ODFlZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDQ4Nzc5Yjk2NmJjYjgyNDY4MWFlZmUyZDczOWY1ODEzMTIyNGZkNWIzNzcyZGNjOGNlNjYwYzU4MDFmNmU5OSJ9"
+        },
+        {
+          "resource": "repo://infra/cdk/conversation-web.ts#L30-L55",
+          "version": "repo-lines-v1:sha256:11498497641956b71e5f9435a5eeab1b97ffa391cd96a9ac018dbc7cdf9b347e:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY2YTIzMGUxZmI0NGUwOGFiOWQwNjg3NDhmZDZlYjY4NDlkNTk1N2E5ZGZkZjNjNWU5NTI2NWU1MDcyYmM1OTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNmN2U0MTI4MDUyMDY4ZjM2ZTBhODYzZjFlMmFkOTgwODNhZDEwYTk0MTVjYTcyYTY4NTFlNWE2YWY5ZWYwNTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJjZjdhZDYwZjM1MmZjNWM0MDlkNjJkNmE5YjQ3YzU0NjU5NWNjNWVlMjY3Y2I2NDQ5MmFjN2ZiMDgwM2EyMDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZkYzI0N2JkYmI5ZTZiOGI1YjEzMTMxYmMyMmQ2NTY2ZjdlMWQ1MDQ5MTMwMTZiZWNiNzQzNWFkZDBlZDQwZWMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0f466bedf6314c658c021d67a01f2849",
+      "statement": "イベント会話は `PUBLIC_EVENT=burikaigi2027` と 2027-01-09 00:00 JST から翌日 00:00 JST 未満の期間でのみ開き、ハンドラは event route の Origin、開場状態、専用イベントテーブルを確認して満たさなければ 403 または410を返す。",
+      "evidence": [
+        {
+          "resource": "repo://src/api/event-access.ts#L1-L6",
+          "version": "repo-lines-v1:sha256:07f4921c51b413c971e102eb8d9cc69b60900e7cc7cc6770cabb155c12dcc571:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjIxMTlkYmNiNGU2MGFiNzUyMWIyYzA3ZWQzYTVjNjBiYjRjNGE5NjE5ZTY4MzQyYmUzNjQ4OTBjNTc1ZmRkMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://src/conversation/lambda.ts#L146-L162",
+          "version": "repo-lines-v1:sha256:54a3db57d268bf605992b16639850c3d6ce32cfcfc5eb0165c4be54034e02dd8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhlZGJmODM4NzUzNjg5NjZmMzEzYWU2Mzk1MzljNDAzNzAwNDViYTUzZTJlMmNlZTkzYmI2N2Q1ZGExN2I5ODAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk5Y2Y0MzE0M2RkY2JlZTY0Zjk5ZTk2MDQxODkxMDU3OWE1NjU3MDM5MTMzZTk1NjkwYTkwMGVmN2M2ZmQxNTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImExMGQ0ZjdlMTFmYjIyZDFjY2IyZWZkY2EzNTM5YjQ0MTJhOGY1OGFiNWI0MTIyNmFiYTVlZGNhZjdhNGNjYTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ3YTRhNjVlOWRjZDFiNjg3NDg1Yzc4NmRjYjRhOGVjOWQ3MjBkZmE0ZWJkNzNhNjQ4MzM3OTAzNGQ3MDE0MWYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_745e713d79a4476ba3f704dbc0848b3b",
+      "statement": "会話の利用枠は DynamoDB の条件付き更新で先に予約され、通常試行の provider 全体上限は decisions 1000・bedrock 200 である。public daily では JST 日ごとのユーザー上限30と全体上限を同時に適用し、明示的に exempt されたユーザーだけ個人上限を越えられる。",
+      "evidence": [
+        {
+          "resource": "repo://src/conversation/lambda.ts#L164-L173",
+          "version": "repo-lines-v1:sha256:502c4be9c2eaa5eed204e3ba9aceb72ad5445ef637d09afc06e8dbe948effc06:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAzMzVjZTVjNjUxMjM1YzJjMDk4NDRkN2JkY2M5ZjUyN2JjMTgwODk4MDkwYmJmN2NmZjQ0MDBlY2MxZWNjOTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgwZDY4ZmYyYmVhOTk0YzYyNzFhZjc3NjAxNzc4YzBiYWI2M2FhNGUzODA4MjVlNjY2MGI0YWUxNTZiZmNjN2MiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE3MTQ1NGZkZmVjZTA2MzVlNTg2MTNiNmFlM2QwYTViZDI2YjU5YWNhZTQ2YmRmZTUzY2NjYzJiM2YxOGQ5MjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBjMDE1YzNmYjBlZDIyZmY2ZWVhYTQ1NzQzOTM5N2MzODNkYmIwNjgzODczODhlNzkxODI1MmE1ZTZlMzJlOGYifQ"
+        },
+        {
+          "resource": "repo://src/conversation/lambda.ts#L23-L25",
+          "version": "repo-lines-v1:sha256:eb3cbcd29392ab9e848a76d9c6260ca989c6a4bb0e1bf98653d3023bbbc7112f:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjc2ZDkyMWYzNTQ2OTNlZGJlMTgwMzJjNDgwMjcxYjhlYWZhMzhhYWU5NDJmYzFjNjllYjE5ZmVmOWE3ODQyNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDcxOWQxNDhjMjcyZmQzNzc2NDU1YzE3ZmI2Mjg5MDcyZmUzODA0YzU3ZDA0ODhjZDlmNjNkYTU0MDMwM2U0NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzZiNTU2NWFiY2U4NDhlYzFhZjA3MjcwNjAzNmI2MjU4N2NlMzI1Zjc2NDk1ZWE1NTI4YjA0YTY5NDQ5NGI3YyJ9"
+        },
+        {
+          "resource": "repo://src/conversation/lambda.ts#L67-L105",
+          "version": "repo-lines-v1:sha256:edb72f0bf124e130aea719a36f345640bf3dcfbfb1f01efe0c28d17371cb3622:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFlMzEzMGMyZGVlMmQzZmYwYmIxNDc3MjgxNjhiMmM0Y2QxZmFiZjBmOGYxY2E5YWU1ODYyMjllNGU0MjI1N2EiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRmZDA3ODhjMDVlM2MzOTU1M2UyNTFmNjNmNTc5ZDJmMDYxYjA3MTA0NGVkYzg0ODJjMjIxYTM5Yjk0M2E5YjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFjMDI0MmQzMDBmOWQxZjJjYzJhM2M3NWRlNTdmNzM3ODFhZTE1ZTVjZWVmMTc3OTRiNmY2NzM2OWViNTQxOTIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d81d0ebe1bd442198fb081d6fe72f112",
+      "statement": "analytics 基盤は API/preview と独立し、バケットで Block Public Access、TLS 強制、S3 管理暗号化を有効にする。Athena workgroup はクエリ当たりのスキャンを100,000,000 bytesに制限し、collector の毎日03:30 JSTスケジュールは既定で無効である。",
+      "evidence": [
+        {
+          "resource": "repo://infra/cdk/analytics.ts#L12-L24",
+          "version": "repo-lines-v1:sha256:1727e85287dcd6f4d29f317ac86bec831139a7e754003c15aba8534d01d37f57:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJlMGQyMDEwNjY1MjY0ODUxYTFjNWZlYjUyMDE5ODlhYzQ4MmM3MDc3YTQwNWJlNjgwZjhiZDE1ODk3YzMyZWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFmMGNkYjk3MmE3YmZiN2VkMjQ2ZjlmZjY3MjM4NWU1NWY0OTY4ZmMxMTA0M2RjNWI2ODRkNTFkZmEzMWRiY2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjlkODc0Y2UyOTU0ZjNkYTY2NDEwN2U2YzE5OWRkZTM2N2ZhMmRkNTE3NjhlYjU1MDRmNmY3NmEwNTIxMjY2M2QiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjczMjZiOTU0ZTNiMmRiZWM2YzVlNGNiNjI0OTQ3NDE4YWY0ZDEzNDhlMDAwNTY3NWQxNjk2MjI5ZmQwMGJmOWMifQ"
+        },
+        {
+          "resource": "repo://infra/cdk/analytics.ts#L42-L53",
+          "version": "repo-lines-v1:sha256:5ff670cd382a1a3ad2d0d188db9a38e1c268767646ef1396fae470648df8f5d7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA1N2NjMWQyNjIxMjcyMmFhYmY5YzRiYTY0Zjg0MWMyZjZkMzRiZDNiOTdiNDEwZTdjZDMwMjJmYjQwYWU1MmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlYWVhZTdkOGFmZDA3NjNkNzlhYzllNTMzZGI1NDhjMzUxMzc5N2NmZTAzMjYwNjNlODUxZTFmMWFlOWI3MWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgyODFlNzU0MjdlZTQwMTczMzMxOTljNmZhYmFjOTZmMmRkOTUzMTJjMDFjNjBlZWZhMzFiYWE2ZjUzNTFlNzUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNhM2E0OTEwN2MzYTcwYWI1NjY3MDA2M2I3ODE3OGU1ZGE4YTU2MDg2MDc2ZGY3Y2M4N2RjZWEzYTI1N2JmNTYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2ebed1f652c74c7ba64392e85a184abc",
+      "statement": "日次 analytics ジョブは既存の forecast/analytics バケットをパラメータ参照してストレージを作らず、既定で無効な Scheduler から有効時だけ毎日09:10 JSTに起動する。ジョブの retry は0回である。",
+      "evidence": [
+        {
+          "resource": "repo://infra/cdk/analytics-daily.ts#L10-L24",
+          "version": "repo-lines-v1:sha256:914bf6a3d3070ab27f6c2dad33b1ef7709b7f98456ba97ef6bf99e7aa2c5bef3:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFlMTVjYTI3NmUwNGZmZmE5OTc2ODliYmEwOWMyNGFiY2Q1ODhhNDcwYTgxMWIzNWY3N2QwYmMwMzczMmVlZjEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEzMjMzOGU3ZTRkYzc1NTgxNDU4ZTMyM2RiZGRmY2E4YTJmZTc0YTU3MjVlZWMxODcyMTRlZjExYjE0NDdjYTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUwMmI2ZTdiNjQ5NTFiZGRiZTMxOWM0OWMxMTQ1ZmRmMWE5OWU2OGM5ZTQ3NDUxYTkyM2E4ZmJkZTQzYzliYzEifQ"
+        },
+        {
+          "resource": "repo://infra/cdk/analytics-daily.ts#L31-L37",
+          "version": "repo-lines-v1:sha256:8ee66248abc0394d1ad4c45a8b4466dfec9ba14dc6d6f2d43fcd70cc665ab37e:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTQyZDI2MDZiY2YxOGYxMDkxNGYxYTlhZWM3YmJlMGU5N2E2Y2YzYmU2MTg5ZTMyMDIwZjQ0YTk3YWVjOGI4NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDJhYzhkYTMwOTA0OTg1MTk5MjMxYzdhZTEwZWY5YjA4NWY2MjIwZjkwMjc2MzJlMWUzMDc3YWYzNzdjNjViZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjgyNjI2OTljYzcwYzRkYzM4MzgwNGMxNDRjZTZjOGMwMzE3NmQyOTEwNzNhOGU0NjkwNjY0OWRkMmE3YTJlZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2I3YmNlMDQzZjc4N2IwNWIwYTdlMDdlZjE2ZGEwOWYwOWU2N2E1MTBhYWRiMjljYTUwNDFhZmE2NWI2YTk4OCJ9"
+        },
+        {
+          "resource": "repo://infra/cdk/analytics-daily.ts#L79-L94",
+          "version": "repo-lines-v1:sha256:61992765a639d4a7640a8b6b2c271ceff48a1780d133fe20132c4b29a86e9950:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVkZmY0YWUyOTRiM2I0NWYxYzEzYWZhZTViOWU4Y2RkM2IwZDE4MDA1YzA0MGExYWMzMzMxN2NiYzkxMGFlZWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNmNDVlZGIwMmNmMWNlNGI1Mjg3MmMyMTlhY2ViOTZkYTg5N2Q5MDVlYTY3MTJjZTNhMzE1NGFmMWQ5NDJhOTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIzYjIwNmRiYjg5ZWE0NTc4N2IwNGJjMmNjOGFiODEyYTA4OTEzNTEzMmE4NWE4OWU3ZDFkOTJmMjg1MGU0MmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVhMDMzMjc1YTA3ZjkzZmY5OGEwZTQyZDM3Nzc4YWViODBhNTc3NzJhY2FiZmExZmU5OGNmYmZhNGQwODIyZGQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b247a3a0ec3d4612ad5d76c80fa9b067",
+      "statement": "固定アーカイブと日次バケットを備えた preview では、refresh Lambda は forecast state、固定 preview ZIP、snapshot bucket の `daily/preview.zip` に必要な最小 S3 権限だけを持ち、毎日08:40 JSTの Scheduler で更新される。public map の読み取りも固定 ZIP と任意の日次 ZIP に限定される。",
+      "evidence": [
+        {
+          "resource": "repo://infra/cdk/toyama-pulse-api-stack.ts#L136-L165",
+          "version": "repo-lines-v1:sha256:8badcde165a9f29508d712a1f2a3bfcd38427dcec62e04188afbe989486ec36c:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUwOWMwNjM4NGI0NDJkZGY2ZDg5NTk0Y2IzNmM4MzBmMzZlMGNjZmRiNTY2ZjU2Y2M0ODFhZmZiYzhhODBiNzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdiMTVkYWZkOGFiNDk2YTY2MzQwYWY3ZGUzYjAwMmUxZTgyYjE1YzQwNjQzNmNhODFlNGU1ODVlNzQ5ZTE5NDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdhMmU1ZTZhNDRkOWY0MzM1OThjMGQ1NWFhYWM0MzE4NjQ4MTFhMmJlNWQ4YzZjODBlZmIxZDZhMWFlZGZhZjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImViY2JiZmY5NjVjYmQ5Y2UwYWMwZjY1ZTQwNWZiNzA2Y2ViNjlkZmEzYjJhZWRhMWU1ZjFkYTgzODczYWU0YzgifQ"
+        },
+        {
+          "resource": "repo://infra/cdk/toyama-pulse-api-stack.ts#L77-L128",
+          "version": "repo-lines-v1:sha256:0c06e2b6b45d61e6bf9a84c36fed61fb28b10cc93ddfec4f3ab0ea36cf4792c0:eyJzZWxlY3RlZExpbmVDb3VudCI6NTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyMjkyYThmYjliN2YwMTFhMDU5OTVlZTQ5NzVlOGU0NWQ4NDcxZGYzYTllOWYzM2RlZWE3NzA0N2YwZTZiZWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjNDUxYTBjYzczMmMwZGQ0OTQ5YzVmYTNiMmU4NjdlNzE5ZmQ1MGRkYjk2Y2ExYTE2MDE5MjE1MmYxYTUyMWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU1MWY0OGQyM2ZiZjFmNDFmMDY1ZWUxN2VhMjA0MmI4MzFiMTk4ZmU5YWVmMDE5YWY0Nzg5MWQ2MWZhZGZlZWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE3N2MwM2I0ZDA0NWRmY2Q1MDM5ZGJmNDBkYzU3OGFhZDJkYTVkOWRhNGE3ZjY0ODAxMWNlZjkyMjA3NzAwNTgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c8bfb3d3285e47568c270e67032a6c90",
+      "statement": "一般公開の配信では、公開 API は固定 ZIP と日次 ZIP のみを読み、原本と非公開台帳を配布しない。日次更新は予測ジョブと分離され、検証後に配信用データを作る。",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0009-public-access.md#L27-L31",
+          "version": "repo-lines-v1:sha256:fdc6c6ba7289f43ab5e0bee1ccb86cc45a801b0cecad4b0d7ea979f493e72eaf:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMmJkZWIxZmY4OGJmYTRiODA5ZmViOTlmNTZiNzNmOTQ5Y2JmM2ViYjQzMDg3NGQ4MmQxNjk5MTZhOTY0YzUwNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjAzNmJhMGI2OWZlM2FhM2FmNzY2ZTE2NzY1M2NjZjdiMjg5Njc1NmYyNjE3Y2Y1ZDExY2IwNWZiNGU1NjVjYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZGJjZWE2MDZmYjc5N2M1MjI3ZDdhZWIxODA4YWZmOTk3ZmMzNjIxNTlmMzhiNGIyODA0NThkY2QyMDRhNjhiNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmE4ZDE0YzYyMTg3YWFkNTY3OTBkOWJhZGYyZDIwZTBlMWY0MjYyM2YzN2UyNzNjYmVlYmI5OWEwYzM4ZjhiMiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_00b2cb07a1ca4d459d605c4d2254bd01",
+      "statement": "公開版の通常日はメール確認済み Cognito 利用者向けで、2027年1月9日だけゲスト入口を設ける。イベント後は新しい取得と質問を拒否し、クライアント時刻や Origin だけでは公開期間を延長できない。",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0009-public-access.md#L5-L12",
+          "version": "repo-lines-v1:sha256:22d92f53b2862410c68df986571ffcc9be17085afee4e99e4eafeaed64e639e9:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjcxMzk3NzdiNzVmMDgyZDc4MzY5N2Q0MzExMjU0MTE1MzdiMDJlZjFiYWJmMzIwNTZlYzU3NzkwNmI0ZjdjYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTViMzE0NmU5YWM1M2YxNDAwMTJlZDNlYzllMTJmOWMzMmU2OTlmODA5ZmZjOWEyOTM3OTgwOWJmOWE2MmVlMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmEyMTZhNDkwYThkMjkzOTY2YjdiNjkyZjdiOTNlMDA2MWMwNzQxMjQ4ODY2NDIzNDI4MTQ5NzRjN2E4Y2ExYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTQwMjBhYzkzZGE3YTBiNmExNTYzMTZiMTg5YTUyNzY2MzkwYjRiYTM4ZjBmNDNmNTVkNzExMGYyN2U2MmQyNiJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-27T00:06:47.290Z"
+  }
+}

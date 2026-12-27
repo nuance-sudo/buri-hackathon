@@ -1,9 +1,9 @@
 {
-  "updatedAt": "2026-12-26T22:47:49.339Z",
+  "updatedAt": "2026-12-27T00:56:25.877Z",
   "command": "init",
-  "gitHead": "d9b0ac27155b17b7937b84886e192e749119b9f4",
-  "model": "host-agent/codex",
+  "gitHead": "bc6ab8a4bf72437b7940e2cc41b5c394ba872628",
+  "model": "gpt-6.2-sol",
   "status": "complete",
-  "layoutFingerprint": "de139725d51f5723f3c62c34bc058d5df4258e9216375912ed572a245132a366",
+  "layoutFingerprint": "c33bd29a65d3b306d70916b6c4ed690c75d5b441af9ff48ae03e2369f2684ad1",
   "language": "ja"
 }

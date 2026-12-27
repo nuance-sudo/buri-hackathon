@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:4f758375bf58bc31f4111d04d45fc69f7f338eefeda0bbf8a42e069f69779935",
+  "claims": [
+    {
+      "id": "claim_3a46227ae4914b92b2c96780b50abce4",
+      "statement": "リポジトリの検証は、決定的な合成 fixture のローカル Stage 1、AWS Emulator の Stage 2、接続先と認証を明示的に切り替える実 AWS の Stage 3、会場端末での Stage 4 という段階モデルであり、AWS 連携の変更は Stage 1 と Stage 2 を順に確認する。",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L58-L78",
+          "version": "repo-lines-v1:sha256:72efb83f55b5eb6c25f2d1719b68bddbd672b0dd72f2f882a91d4a42cfb608a0:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFkYjQ2MDY2MGY0ZDUwYTI1YWNhNzc5NjEwMDJkMzk3MDVjNjQ2ZGMyNmE4YmZhNjZhZTZmNjkwOTU5YzY5NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYxYmUxODJkMTU4ZjQxZjZhZGIxMTA3MzVhZjcwMzM1MDcyMzIxNTFjYmQ4MTBlM2E4ZjY1ZjBjNmQwZTNjNTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJkMjNiMzhlY2UzZDA3MWJkOTE3YzgxZjM1NjhiNmI0OTg3YTZhN2QzNGQ0ZTVmMTk1ODM0YmZkNzRlY2U4MWQifQ"
+        },
+        {
+          "resource": "repo://docs/loop-harness.md#L3-L20",
+          "version": "repo-lines-v1:sha256:050b83d7d12dfa7bed1b41fe404ede11f11532d8b47dd2fea047a5b5d9d0655b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIyZDY1YzcwN2JiNTFkNjVjMTUzYjNlMWI2YjYxMzFkZThkNzM4YzkwMWFjNjA2ZTk1MWRkYzNhZTJjYzhmOWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhlMGFmMjRjN2YyZWI3YjUxYmJjYWQ0ZTg2MzcwMjFiYTZjYjRhYmEzM2ZmMmEwYzVlNDg0YTVhYzlkN2Y1MmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNiZDM2MDA5M2U3NGZmMTE1MjQzNjdjMjBlZDU5OWE4ZjZkNDYzNmI2ZDNlYWY3MjBhYWZlZDFiOThlZGU3M2IifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_67391804959e42e98401751dbfaf1170",
+      "statement": "Stage 1 の `make verify` は一時 fixture と同一 loopback origin を用意し、pytest、Vitest、型検査、ビルド、fixture 生成を実行し、build・Web build・fixture build がすべて成功した場合だけローカル API と Playwright を実行する。失敗検知プローブは、Playwright の意図的失敗とスクリーンショット・trace・終了コードの保存を検証する。",
+      "evidence": [
+        {
+          "resource": "repo://Makefile#L14-L17",
+          "version": "repo-lines-v1:sha256:6e868aebd5f890ebc5c506fb1eb64bdbe64550f115ad63c1d7fe9afb61c4bbac:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWNkODVhNWE4MmU2MjVlZTQ0OTc1OGRiMGIwNGYwMzA2NjY0Njg0ODkyNmMzMDM4Yjg2NzZlNzFjZDZiOWMwNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZGE4Yzk1MzQ0ZGQxNmY5ZTc2MWU2NjEwNTg5ZTFlZGNkZmZmMDE3MjIyMjVmZjgwYzI1YTg2ZjBkYjRhNmEzYSJ9"
+        },
+        {
+          "resource": "repo://tools/loop/run.py#L124-L193",
+          "version": "repo-lines-v1:sha256:fc0c0f7aec47b0675ca68e357f1a4d3af2176bf5b6c20bc9f4dcc50be2cbbbf2:eyJzZWxlY3RlZExpbmVDb3VudCI6NzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ4MTA3MTc1MjY0ZmNiZTQ0Y2JhMWQzZGEzMWYzZDBhMDRhYTE1ZDIzNjM5OThmZDRlNzViMGI1MGFkYjk1MmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE3MjY2OGU0ZjgzOGI0OWEwZjMwNmNmMDJiMjY2YWU1OGRhZDNkZTMxNmVlMDg3MWQwMmY1NGZlNDUyZWJkMDEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJkZjM3NTc5MzUzMDA2ZmVlY2UwNWM0Njc1NDMwNjE5NmM1MDI2ZmRkYTAxYmEwNzVkOTBiZDZlMTgzNjBhNWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRkYzRjODUyOGZkNGIxYjlmYmE5NTczZTc0ZGUxODQyODE4YjlhYWEyODYyN2ZmZThiZmNjNWVkNDBmM2U4NDcifQ"
+        },
+        {
+          "resource": "repo://tools/loop/run.py#L195-L239",
+          "version": "repo-lines-v1:sha256:3eeebb7c4af73b8ec51ae5fcca51b32114c0a1ad7ff63490d75bc3e041818687:eyJzZWxlY3RlZExpbmVDb3VudCI6NDUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ5MGYzZDQ0NzZjYTZkMjg4MDUwZTdkZWM5NTYyNmQzYzZjNDcwZjNhNWI4NDZmMGE2MzBmM2MzOGE4OGE0ZWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ0NGJiYTZhNzU4YjQzMWZkNTA5MDk5ZmYyMjQxZWIxZDUxZWJlNWZhNTBlYjkxOGViNmUzOTYxNDk4NTE2M2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNhNDc5Zjg2NzIyYTVhMjk3Y2E2MjM1ZDc0NDE4YzIxZWFjZmFmOTVhZjNhNjlmMzI0NTFiMTFlZWQzNmJlNmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM0ZjcxMDI0NjIyNDQ0NDQ0MjVmODkyZGQzZDA0MTkzMTQ0OWE1NzdmNTI0NjcwY2JiNGU1MDk2MDM1ZWYxMTMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f340b45595924d5389baa8b949c59daf",
+      "statement": "Fabric parity テストは、構築したローカル fixture と Fabric snapshot の比較が正常なら空の diff と passed report を生成し、値・スキーマ・ガバナンスの意図的ドリフトでは report を failed にし、変更 snapshot に対する CLI は終了コード 1 と詳細 JSON report を返すことを検証する。",
+      "evidence": [
+        {
+          "resource": "repo://tests/fabric-parity.test.ts#L17-L74",
+          "version": "repo-lines-v1:sha256:dde29b9dcb452b142803c5b04ada6279728f1c38179ea661a0bdf579d4069d00:eyJzZWxlY3RlZExpbmVDb3VudCI6NTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVjYTcyYzYwNWU2MTA4YTMwMTFjNDg1NTc3OWYyZjM3MzQ4ZDRhMjRjMmE0ZWU4ZWRiNGJkNjY3YmUwZmFlZDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2YjlhYmYwYmEyZTFiOTFjN2Q4N2EyODM2NDE3MTU1NzU2NjIyYjBlZjljYzEzNmFlYTY4NWU3NGIzYjE4MjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk1NGZkZWIxMmQ2ZTQxZDdlZWU0ZjU3MTY0YzkwOTkyZDE1OWFiOTc4NjNhM2Q1ZmRkOTc2ZjAwZjk0MWVjYTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ5Zjg4ZTU3Y2NlZWNhZTk3M2E2MmRlYzRkOTAwZjEzMzM1NDM5ZmQ3ZGE5ZGRhNmY0YjkyYTJlMDU5OWUwNTIifQ"
+        },
+        {
+          "resource": "repo://tests/fabric-parity.test.ts#L76-L184",
+          "version": "repo-lines-v1:sha256:aaf358b19a54a0b70f51b4afb416dfc5156948a89bdc7f2adde8e1017e09cfb8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTA5LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIyN2U1Nzg4ZDVkOWQ3M2QyNGE4MWRiYzBhNWE3NGJmYTgyYzljM2IzYWY5OWU1MmFmNzk2ZTkwYjQ2OGE4YTNkIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJmNmY1YjQwYjE1ODQ1N2QxNzg2NGYyMTc5MDc4NmRkNWEyZWNkYjY0YjY2YTY1MWY3ODhkNGUyNWNkMzMwM2QyIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJjODlmZmQ3NmI1YWEyZmUzZjYzNzViMjNhYzkxMTNjZjI4MGFkNGM3N2NiN2U5ZjNmZjMxYmVlZTk1NDZiNzFkIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+        }
+      ]
+    },
+    {
+      "id": "claim_4a756ec28a3a4f74ba7117c00ae23ba6",
+      "statement": "会話 scenario テストは actor 入力を現在の目的と可視 controls に限定し、表示・意思決定・条件を別個に採点し、集計では環境障害、未訪問経路、失敗を区別する。",
+      "evidence": [
+        {
+          "resource": "repo://tests/conversation-scenarios.test.ts#L10-L73",
+          "version": "repo-lines-v1:sha256:4fb181e7f6a927480348e6c1ddfcc07a0d48c747cd9efe7fe9614f1c35cbdd08:eyJzZWxlY3RlZExpbmVDb3VudCI6NjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE1ZDkyMTI4ZGQxMDMwZTZjZmZkYzYyMjNhMGI1NjdlZTQ2ODQyMWZhMjM1YmFlNmY0YTQxZmM1YmE2OWE5MjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2ZjViNDBiMTU4NDU3ZDE3ODY0ZjIxNzkwNzg2ZGQ1YTJlY2RiNjRiNjZhNjUxZjc4OGQ0ZTI1Y2QzMzAzZDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhlYTE2MDhlYjMxYTNjOGQ0Nzg4MTZmZDQwMzkwODMzZTUzYmJhN2NkMjI3MjMyNjViZDM4YjhjYjE0OWNjYzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_eff3ed12ad214c03b29c9610f0016e92",
+      "statement": "Preview CDK テストは、API route の JWT 認可と synthetic version 限定の S3 read を確認し、observed-data preview では選択 archive のみに読む IAM と全 route の JWT を検証する。また daily bucket を指定した場合にだけ独立 refresh function と schedule を追加する。",
+      "evidence": [
+        {
+          "resource": "repo://infra/cdk/preview.test.ts#L117-L201",
+          "version": "repo-lines-v1:sha256:6e6a91913b55208a49ecb7de5dfd20c3570709a478680f238737cc5e8756e6b4:eyJzZWxlY3RlZExpbmVDb3VudCI6ODUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ1ZGQ3ZWE3ODZhYTY2Y2JhOTQ5NDBhYmIwMDhlYmMwNTEwMmFjY2RiOTdhNzM1MmUxMGFiYmU3ZTEyYmUyZDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIyNWZkMmE4YTBhZTU5MGI5NjcxNjQxMDQ4YzNhMWM1M2NiZGEzNGQ4OGQ3Njg5OThiNTZmOTUwNDkzZjcwMWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc1MDE1MmQwNDgwNjVkMThkYTY1ZTVjODE2Y2JkODZkNjk4OGM3OGFhMzFlOWQ3MzEwMzlkNjkxODYyZTI4MTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYwYzRmNjkzNjVhM2QzMTM3OTRmNTg2Zjc4MDU5NjFlMWY2NWY4ZDY3ZGU5NjA1NTU5NGEzYmI4NmFiNGJhOWIifQ"
+        },
+        {
+          "resource": "repo://infra/cdk/preview.test.ts#L25-L114",
+          "version": "repo-lines-v1:sha256:84d426c03ced0452b8cb70df70404625574fc3b194bfde264bd6d5717cb8e630:eyJzZWxlY3RlZExpbmVDb3VudCI6OTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlkOTgzNTQ5OWU1YmE5MWY4NzI2N2M5NTJiNzhlYWVkZDZjNDY2Zjk1YjY4ODFiMDdiNDZjY2FlYzBjZGYxNDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5ZTZhOTI0NWRjNDYwOGI4ZDJlMzBkYzVjMDkyMmE5YzdjY2Q5MzJjYzJjOTY0OThiZDk3YjY0MWI5MTBjZDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJlZmQ1NWY1NGRhZDhkNWNmZmU3YWYwY2YxNmY1MmM0NzEyNmY2NDRmNmZiYWMyOGM0OWQ1YjYxYzJmM2ViYmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc5NWZiYzFjZWRhNDMwMmQxMmY5ZjYxNWY2YTk3NTZiZWJkZjBlNjI5OTRkMWRkNmI2NzY4MDNhYzQ3MGIwZGEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_749e8afe3820479ebc867a7687201a31",
+      "statement": "AWS Emulator ハーネスは子プロセス環境から親の AWS・Emulator・CDK・proxy 関連変数を除外し、AWS 設定/共有資格情報を無効化する。Emulator は 127.0.0.1 に bind され、起動通知 endpoint の loopback 性とその回の CA による HTTPS health check を確認してから後続の検証を進める。",
+      "evidence": [
+        {
+          "resource": "repo://docs/aws-emulator-spike.md#L33-L45",
+          "version": "repo-lines-v1:sha256:f2080302e251bb026de4b1cb46902cb58e91d0c9f7c53d3d8954d3f9d2a2d8fc:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY1MTQ4M2U4ZGFkNWI4Yzc0MzY3ZWUzYzkzMmE1ZDExYjU1NDE3N2FkMGU4MGUyMWFkMDQ1NDcwODk2Y2Q5MTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE3NDc5MGZmNDJmMjA0OTAzNDJmODI2Yjk5NDZiMDM3OWFhODBhZjcyY2JmNTNlNzQ5ZTMyZDg1MWRkMjgzOGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRjOGYzOTIyMjQ0N2MwMWQ4OGMzMjJkYWQ3ZjI3MDczNDQ2ZDgzMjhjMDkyOThmMGI1ZTg4YjA5ODg3NDQyMjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE3YTVkYWQ4NzZhMzQ3OTkxYTdjOThlZTE0NDlkOWI3OWQyYzBjZTBhMzc2NzU5NTRmZWE2ODViZWQwZmFmNzQifQ"
+        },
+        {
+          "resource": "repo://tools/aws-emulator/run.py#L101-L145",
+          "version": "repo-lines-v1:sha256:6d22749ecc41bdeac8236bd6add42bbf586150914ea099e3011a2a8353579df1:eyJzZWxlY3RlZExpbmVDb3VudCI6NDUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYwNzJjMjgzNmM5YjVhOTRhMzlhMmRkMjk0MTBiZGFmMWE5MDgwMmRjYzRlNjY4MmEzYjYyMTg4ZWIyYmZlNDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmZDJlNWFiODg2Mjc1MTRmZjA4ZGExZmEyYjIxMDAxZTg0ZTJjNjBjZDBhMDE5MmY5NzRjNTM2MjdlZTI2OTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMwMTNiNjlhM2IyYmQ0ZDFiNGFlMTIyODFhNTk0OWZjMzAzNzgyOTk4ZWNmZDIxNWE5NDY0NDM4ZmI1MDA5OTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU0NmUxMjkzMTJkNTI1YzYzZmUxMzdlZWU1OTM2Njg5NzJlNWFhNWY0YjZjZDQ3ZjlmNzBiNWE4MjcxYTA5ZmQifQ"
+        },
+        {
+          "resource": "repo://tools/aws-emulator/run.py#L20-L23",
+          "version": "repo-lines-v1:sha256:20fcf683436a43f3433757b5c6d14f54bc833defcd1cd4bfa7f96c0b98f4470b:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiN2ExYzUwYTRkMGVmZGM4YWEwMTgzMDI0M2NmY2I2ZTgyZDA5OGY1ZmRhZGUzZDg4MWRkZDhiM2NlYmViNDMwZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDYyZDMxNGIwMzdiNmQ1YWIzNDdiZGZmZTViOTFjNThjYTU1Nzg2MzNjNDY5YzA3MDNkNDVhMjU2N2Y0M2I1NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTU5ZTc0YTRjMmEyOTZkNWQ3MGM5OWVjYWNmNjU0MWY3NDYwOWRmNTAwN2ZhMmFkOWZkNWI1YTA3YTk0ZDY2MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzM1YTQyZmJkZTczYTYxYjJmYzExN2M0Y2VjOGZmM2Y0NWE3NmNhZGNiMzcyMDNmOWI4OTk3Y2RhODc3NDEzMyJ9"
+        },
+        {
+          "resource": "repo://tools/aws-emulator/run.py#L43-L60",
+          "version": "repo-lines-v1:sha256:f8d7b1d989dd85e0f4208274abec59f3d3bb6aba947f69c25b650526ca4c949d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI1NjljYjA5MjgwZWUwNzgxOTQ1ZTQ4ZDQwNDFiZDJkZmFhZTY5MWFkMmVhYmY1ZDNjYmEwODQ2YzcyMTZjYWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjczMzhiOGNhZWZkMzJjYjlmNzdkZDdiNDVhN2VmYTgwZmEyNGZkZmRlYjJlNWM3ZTdhNWJjNjY2ZTA0OTRkYTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ0NmFhMzE3MWE1ZWE5ZDFmNmRhNWY3Yzc5NTFkZTJlMGM2MzA0OGE5ZjAxMmVhYWZhYmQ0YjBlODM0Yjc4NTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFjN2FmZjg3ZmE1NzkwY2I5NmRiYTVlYmQwMzJiMWIzNzM2NmY0NzE0ZWQ5NWMwNzJkYjU0NTNkZmQ1MzE2MjgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e24e15e7e8a742fbace22693236e6be9",
+      "statement": "AWS Emulator の verify は v1/v2 fixture と snapshot、Lambda/CDK build と synth、API version switch、Web revision/local S3、collector と analytics の synth/build/compare を実行し、実行ごとのステップログと終了コードを `.artifacts/emulator` に記録する。ログ保存前には run 固有の Emulator access key ID を redact する。",
+      "evidence": [
+        {
+          "resource": "repo://tools/aws-emulator/run.py#L164-L250",
+          "version": "repo-lines-v1:sha256:4b32ec49a36d0db4b2861730c49b2dd81d72744299b77af1a2f5809f6532b85a:eyJzZWxlY3RlZExpbmVDb3VudCI6ODcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAwMGRlZTYyZGMwYWJlZmNkYWJjMzIyOWNmYWMzMWRhZjQyN2MyMzczNmVmM2VlNmE0MzAyY2M4NDRlNTM1NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJlNGYwYmEzYTI2MTY0N2NhYTBiZmRkMTBjNGRjMmFhYTIzMjdlMmY0YjY1NTZmOThlZTE1MWEzZWRlMzU1MDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdiZDg1ODUzNjlmNzdiZGJmNDY2YWM2YzdjNDVhMmI0ZDk0NjExN2ViM2ZmYzdjNjUyYmI2MmYwNzE4YzMwYWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY3Yjg2ZGIyZWJhMTQ4MGE0ZGFkZWY1MmRmNTc0ZjYyMzUxNGM2OTgwMWNjOWNkYzEyZGZlODBlNzVjNjkyNjQifQ"
+        },
+        {
+          "resource": "repo://tools/aws-emulator/run.py#L24-L28",
+          "version": "repo-lines-v1:sha256:a70e8f361dfe6c66d8bbfe9a5de900ecdc5019dce498b7558bb727eeacbe3e1f:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjJjYTQ2NjJhOWFjYmYxNWNjZGFhZDljOWQ2YzM0ZDdjOWMxYzY5OWZkMGEwZGUwNzM1ZDE2YWYxNWY1MjRiOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjM3NjM3NjliZmQwYzIzMDg0MTcwZjQ2MjUzYmY5ODhlNjM5NTIwMTdhMzQ0Y2IwOTFkMjRhMTQ0ZjczMWMyZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDBmZjBlZjA2YjY5MDliMmZlNTc0NzVkMjkzZWQ0Y2M1NDQ3MDRkNzc5MTE1YjVjNDYxZDRlZmYwNTY3MDE5NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGM3NGQ0ODllN2ViMjI1OGE2ZWZjYWI4YjRkZGIzM2VjOWU0ZGNlNGM3MDE5MTIxMWZmYTNjYTBjODgxODAxZiJ9"
+        },
+        {
+          "resource": "repo://tools/aws-emulator/run.py#L253-L288",
+          "version": "repo-lines-v1:sha256:779d063f2def28a9f02676de1194639e9bfc0a778dd652716d8b896244c06e8c:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyNjk3ODAwOWExZWFhNTFhYTBjODU3MGM3YzZkZDk1MjAxZTA1NWVlMzNmNTk2NTY1OGE2NjNiN2JmZjEzNzIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFhMWFiMDYzMzI2MjM4YzIxZWUzNWUwZWUyOWRjOWUyNGQ4ODFhMWJiMGVjNGE2ODY4NmIyNGY2ZDQwYzllYTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdlMmI4MWI1ODM3NTc1MTUxNjAwNzVkYzNkMjkxM2NhOTJlM2FmMjljYjkxZTIwYzNlMWE1YjA2MGMyZmUyY2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM4YTE3MDQ5YTI5NjEyMWM5OTE5NTAyZWYzZTZiYWZhNDA2MjM4NjFjNmVhNGZiMTEzOTNhNDc0NDQ3NzE5MTgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ad571f24f93b4bc6ab1702f842e2d63d",
+      "statement": "実 AWS の Stage 3 では、承認範囲・予算・対象アカウント/リージョン、Athena と DuckDB の照合、認証/CORS・性能・ログ・旧版への切戻しを確認し、一時環境を撤収する。実 AWS の CDK 配備では S3 IAM、API 認証、アクセスログ、コストも確認対象である。",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0004-analytics-api-and-s3-snapshot.md#L15-L18",
+          "version": "repo-lines-v1:sha256:fe3164a265405ba26a03ac52aff6db7e175c767ebb5a5a7c9ef774ebc69f83ea:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzRkMzcyNzdiOTViMTZiYjc5MDNjYThiZDg0OWUwOTQ4ODQ2ZTkwNzVlMzJlNjQ3MTIwYWFhNTNiYjI2YzdjZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzc3YTM1ZTY5M2EzOGJjNjlkNDIzMTdkYTc3M2VjZDk0MjU4MzlkM2ExYzgwYjllMjg1NzU5NzQzYmFhN2NlZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZGRiMjI5YTJkN2EwODc1ZTI2OTJjMjFiYTFmNzI3OTVlZTQ4YTFkYWIyNTdjNjUxOTA0NDdkMDA1ZTJmZWFiYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://docs/loop-harness.md#L12-L20",
+          "version": "repo-lines-v1:sha256:5e5f4b2f3851a180ea114928c1239d5ac3d04108fc367fb87cf6326df0542e81:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTExMjA5NzEwZjMxMWMzMzIxNjEzNjgyOTUyODZjYTBlNmY2OGQ4NjFjOGU2ZWRiNWMzZDJlNmIwMzg2OGE0OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTUwZTU3ZTkxN2JkMzJkYjM0YjZiNTAzZWMzNzVjMGU2MWEyZTQyMzUwN2IwZmZkYzZkMWY5Mzc0ODYwYTc5NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2JkMzYwMDkzZTc0ZmYxMTUyNDM2N2MyMGVkNTk5YThmNmQ0NjM2YjZkM2VhZjcyMGFhZmVkMWI5OGVkZTczYiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_94de0ec1851744259ab913529e286e86",
+      "statement": "CDK パッケージの `synth` は、lookup、notice、version report を抑止する `cdk synth --no-lookups --no-notices --no-version-reporting` として定義されている。",
+      "evidence": [
+        {
+          "resource": "repo://infra/cdk/package.json#L1-L15",
+          "version": "repo-lines-v1:sha256:944b692f9d7f6d6acf98b20f3f7e074eaa83f5d323a10467ea20aa7660bff3af:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE2ZmIwOGZkYTFhY2I5NTdiNjExNmJkMzc4MTFhMWZlNDFhMDE2MTFjMDYzMWVkYmY3ODZkNjg4OWEyN2E1NWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-27T00:06:47.290Z"
+  }
+}

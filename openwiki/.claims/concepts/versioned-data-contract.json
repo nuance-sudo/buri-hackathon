@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:53d7f2b1a3ebdfaae96fc16c52846eff8f8d3cabc42c22f17ac03aefda7fabd8",
+  "claims": [
+    {
+      "id": "claim_6617f0a5da8143938c26dfcd5160870c",
+      "statement": "分析表の契約は logical type、null 許容性、主キー、分類規則を定義し、JSON Schema では required 列・追加プロパティ禁止と、JST・CRS・主キーなどのメタデータを出力する。人流の数値列は unavailable を NULL、記録済みのゼロを 0 として区別する。",
+      "evidence": [
+        {
+          "resource": "repo://src/contracts/schemas.ts#L194-L199",
+          "version": "repo-lines-v1:sha256:5ccabef5861583e0d64f565f4399619d04c4f60ff54a53216655269e6b7e82a7:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDZjOGYwNmVjZGI0YmRkYTk5MWRiZjgwZmIwNjA1YWMxMGRhMzIyNDFiYzNhYWMxMWY2NTFlYWZmNGM0ZTZlMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDQyM2I0M2Q1ZWMzYmQzY2U2M2RkNDhiNjViN2I4MWE2YzJjODM3YmNhODYzNTk5ZTIwNmM5ZDNmMTRkZmVmNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODA3Mjc0NDFmYjliMDkwOTI3N2M3OWZmN2I5ZTBlMWZhZTdhYzg3NzE2MGE5N2I2NDIwOWY4NWRkYmYzODM4MCJ9"
+        },
+        {
+          "resource": "repo://src/contracts/schemas.ts#L30-L41",
+          "version": "repo-lines-v1:sha256:66cec578b5bff3d94e3594b965db256d14e2d306b4ff7f594c7cca12aa881bc9:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNmMmZjMzc1N2U5ODdlMGNhMWRkMzkzMWMwY2I2NzY0OGQ5Njc5ODRlYzNmMDViMzZiZmUyZmViYmQ5YWZmOTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY2N2IwNTczNTBmODM2NGU5ODY3MmM0OTRhZDAxYzZmYjY4NjVlOGZlOGU2Zjc0MjUzYWFiMTI2ZTBmNTVlMzMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBkN2NhYTEyNTRlZWY5NzUzNjU2OTlhNWZlNWE5YzhkNjc3NmFjYmZkMTdhY2M5NTE2MGQwZWIwZTRiNzBlNTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI5ZWQyN2RiZTVjNzU0OTNkMDgzODkxZDZkZmRjZjQ5MGE1ODdkNDlkMTg1NDBiMTA0N2U0ZThiMTk2MDE3MjMifQ"
+        },
+        {
+          "resource": "repo://src/contracts/schemas.ts#L73-L121",
+          "version": "repo-lines-v1:sha256:872b70c473e6ae0e5356985668faece22ba521d4c56227147b51fa097d290fd9:eyJzZWxlY3RlZExpbmVDb3VudCI6NDksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJlNjhmMjAwNjA1NzMzMDA0NDRkN2VlMGNmM2I1ZmQxY2U0NGE3MDVmMjg1MmJjNDY1ZTg3ZTA0MDUxMjdmM2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIxMzM2ZjRjMDk2ZDZhZWQwMTcyMDk0MDZkOGJkZTkxNGE0MmI4OTk2ZmYyZTE3OGMwMzliZjY0N2RiMzkyMzYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIxOThkMThhOTVjYzVmN2Q2ZDVhYzY1NGRmYTg4ZTJhYTM0OTk2OWVhY2Q4Yzg2ZmY0MjQ1NGExNWMzNzQxZWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY4YzYyNTYzYmM2YWJjOTQ3YzA5ODA3OThmOGVjYmE1ZjRlY2IyNmEwZDY5ODdlZWQyMDg4NjllMDRhNDk3NzgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9e268cb0f9c4412ab0f5a7bdfea89127",
+      "statement": "データの来歴は source_id と dataset_version を含む provenance レコードで、原典 URL、ライセンス、attribution、取得時刻、content SHA-256、メモを保持する。主要な事実・次元表には source_id、dataset_version、fetched_at_jst、data_classification を含め、表ごとに許可する分類を契約する。",
+      "evidence": [
+        {
+          "resource": "repo://src/contracts/models.ts#L11-L25",
+          "version": "repo-lines-v1:sha256:6fa64aff224a4421549c7642a21ae2fd2c73c1b7e39f24425be1b30196474a8f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBmNGNhZWI3MjRlZDcyOTkyYzRmMTNmNzViZDQwNmFkMWI3NmY4ZWM1MjEzYzk1MmIzNTgyMjQ3YmE1MmQxM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI4OTFhMTgxNjkzOTQzMzZiNzRjMWEyYjMwMDY4OTQxMzIwODBmNDk2Mjk2MmI5ZDIzZDA2MjdiMmVjNTc5MDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImViNzI4YTY2MmM2Njc0MzA4Y2U1YjYyNGRhZDAzZWM1ODY5NmE1MGYwMjhkZmY2YzRjOGJjODM0YjQxZTY2YTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRiOTJjNzJhMzkwOTlmNWY0NjFmZjdmNmUwMTI4ZjY2ZjAwNjFlNzNhNTgwMWRmYTNiZjExYTcyMjZjNGZmNDcifQ"
+        },
+        {
+          "resource": "repo://src/contracts/schemas.ts#L182-L199",
+          "version": "repo-lines-v1:sha256:3cb526d636c64b64cabe83d221f5b565ecfde7af1195ac5b6515e81a672ed833:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyMTg0Y2YzYzA2Y2ExNzkzMTRjYmJkNjYzNTA1MjVjYTVhYTZmNDkzZTI0YWQzZjcwY2JiNDE0ZmY3MWY3NzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA2YzhmMDZlY2RiNGJkZGE5OTFkYmY4MGZiMDYwNWFjMTBkYTMyMjQxYmMzYWFjMTFmNjUxZWFmZjRjNGU2ZTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY0ODRmZjU3ZjYyNWI1NzY5MTljNzVlOTllNWIyNTAyNmQwNzIzNTRhNGVjYjdlYzY4ZjQxOWI2MjdkM2RmOWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgwNzI3NDQxZmI5YjA5MDkyNzdjNzlmZjdiOWUwZTFmYWU3YWM4NzcxNjBhOTdiNjQyMDlmODVkZGJmMzgzODAifQ"
+        },
+        {
+          "resource": "repo://src/contracts/schemas.ts#L216-L260",
+          "version": "repo-lines-v1:sha256:4e90e863c9ddd1c82f85082f6439530100454779944959edbc28bd072e738205:eyJzZWxlY3RlZExpbmVDb3VudCI6NDUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM2ODc0NmE1MGYwYWE2ZDhmMzUzZGI1NzVhNjQyYjUyNGNjNjNiM2IyODRlN2UwMzI0OTdhZWFlMGJmYTg5NTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkxZmU3NzRkMzJhNmM3ZTMyYWJiNjliMzAyZWMyNTAxMjg5NDE2OWI2YTQzNDVhYTBmNDQwM2VmY2RhZmEzYzMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYxNzIyYjA5OGJhM2U0YzgzMGJlNmJlZTAwYWRmOTcyNzNiZWFmMGE1NTMzZjYyYjZmNzI3M2UxMDUxODQ1YWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJjNzZkOGUzZmI3MDJkM2JlMGVlZWJjYTNjMmFmMTY2NDA4YjdjNDI0ZmNmZTEyY2ViMDAyNzlhYTVmNjQxMGIifQ"
+        },
+        {
+          "resource": "repo://tests/data-contracts.test.ts#L76-L89",
+          "version": "repo-lines-v1:sha256:38a10ea3fac5a2679681f10de7d4279f20a6267b2137e21f1ab48edd9dc7f856:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRjNGE2MWE5MDNkMTJmYjhiZGVjYThiNWQ3YTU1YWU0MTgwNDljZGE4Mzg2Nzc5NTQ5YTYyMGIyZmNlNTE1OTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdmYmZiNDNjMDk0MjFjZWExYmMwYmY0ODhmMDJlNGJlMWM3YWVkZmM3YjIyN2RkNmFjNmQ1MzE0OWFmN2ZjNjQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRiZmI4ZTRkYjdhNmFkNzk5NzQ1ODBmNDZmMTg1YzNjOTA2MGM3OGY0NzQ4YmRlZTk4MjI5NTJjZWM4ZWUwODEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVmNDJhZjc4ZjMzNjU5NmU3MTBlMDAwNGQ3Y2JlM2NiNGI0NzQ4M2JmYzUzZTFlNzdlNjg1MWIyZjQzNTUwYTMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_94cc716f39794b209f8238a9f9e65a44",
+      "statement": "配信 pointer は version とその version 固有の manifest key、および JST 公開時刻を要求する。manifest は format、schema version、timezone、CRS、分類、生成メタデータ、全必須表の固定集合を検証し、各表エントリは固定 key、行数、SHA-256 を持つ。",
+      "evidence": [
+        {
+          "resource": "repo://src/adapters/delivery-repository.ts#L114-L153",
+          "version": "repo-lines-v1:sha256:f1f1cb73c5a092b0e128ceb55aac2024ca0c1a00d9adf37fb40f93e8dc8337db:eyJzZWxlY3RlZExpbmVDb3VudCI6NDAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwOGM2YjE1MzhiODM3MDYxODJmZTEwNGFiNzFjMzZiMjhlNDgwYzQ5NDNmYzUzZjdmODQ5NTFkM2E3NDBhNGMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgxNTk2OWQ2NWJmYzg1NWRiM2I4ODFmY2UxNWQzMjMxNGVhNTUxMmJlZGU5NjllZjFjZDBkMGJkMTljYmEyMWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjljODAwNmYzY2MwNTIwNDcwZmI4MmUzNDlkNjk2MGM0MmViNzI0YjE0NTZiNDJjYWU2OGVmZmYwZmM4YzFjNzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg5ZmM3ZDg1MTYzMTQ5OGIyM2JhMDI4NTQ3OThiNTI1YjBjYTJiZTkyZjllMTBiZDEwNjU3ZWZmNTViNmRmZGYifQ"
+        },
+        {
+          "resource": "repo://src/adapters/delivery-repository.ts#L20-L46",
+          "version": "repo-lines-v1:sha256:9a4a24b19b10db49d871f90a4f9f58bb671b490934888b4913cb8535691784c6:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1MzlkYmY5NTkxOWIxNmM4YjdiOWJmM2I5Y2E0ZmJmMDMyOWIzZmViMTUzMTRiNDc4ZThlNTFlNDU1YjM4NDQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUyNDdiNWFkYjdhOTM3NTk0NTg3ZmVjMGRjNTJmNzI2ZjdkNDhlZmQ2ZDY2NmQyNjAzZmJmM2YzN2I5YjM2MzciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIzM2NmYTNlODFmNmE3NTk0ZmQ2YmJmYzZiODhmOGMxYzJmNmQyMDkyNWIxNzQ4ZjFhMDk5YjZkNmMxYTAzZjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk5OTQ3ZjczMmJhOGViOTRjYmFmMzUyYzc2NzAzMDBhODBhNWZmYTA5YmI2MGZlYTE5ZmNjNGIyNjdlNTlkMWMifQ"
+        },
+        {
+          "resource": "repo://src/adapters/delivery-repository.ts#L65-L75",
+          "version": "repo-lines-v1:sha256:efe08460df0d6938a26a887192c6658edb63e0aceda7830da5e807a0899f891a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU4NzQ5NjRhZTZhMDUwOGE4YjliYmQwZWI0NGU0NTY1MWQwMmRkZTVjMjE1YzdkYzMzYmU1NDFhZDQwZTg5OTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ1Yzk2YzA5ODQ4Nzg4ZDYzMDVhNzM2Yzg5ODhhNGY1ZGM5ZTE3OWEyZjMwNDhmN2QwMDZiZjI1MDJmMTJlYjUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_71fa884f12b84076ad47b399e7a4a14d",
+      "statement": "配信 snapshot のロードは各オブジェクトの SHA-256、JSON 配列と行数、正確な列集合、行契約、自然キーの一意性を検証し、失敗時には SnapshotIntegrityError を送出する。",
+      "evidence": [
+        {
+          "resource": "repo://src/adapters/delivery-repository.ts#L180-L240",
+          "version": "repo-lines-v1:sha256:ac8672be97a302b8309f2d3c2c992323f70917c61e2d387b900370dab75c750e:eyJzZWxlY3RlZExpbmVDb3VudCI6NjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIxOTUxZTBiOWRmNzU0MTE2MDAzNjIwYzQ2ZDVmYjdmYmI1ZDNkYzRjNzk3Y2U5YTRlZjMyMWU5NTlhYzgzYTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJhYThkOGIzYzU4ODE0MTdjY2FlYjZlYzIyNWQzMzc3YTNlNjI3M2RhOTdmMGJlM2QwODE5ZTliNzYxY2IwOGMifQ"
+        },
+        {
+          "resource": "repo://src/adapters/delivery-repository.ts#L241-L245",
+          "version": "repo-lines-v1:sha256:7f3bfe69d87de710659837792a26623998bc8a1dea7ce6e0bedc3176ea4eddca:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTExNDY2MzYyYzQ0ODIxNzI5MGVjNmI2MzExMjU1YzdiYzY3ZGQyZTlhNWU3YmU4MTU0MWMyOWM1ZGU5ZDU4MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDk4MTdhYjkyNmNjMDA1NjkwYjM2N2UzMGViMmQ0NzVhY2UyYTAxYmJiOTYwZDZhMmE0NjEzMzk4ODc1MTM1NyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzIyMTMxYzMzNTRhNDI2ZmRlODRlMGU4YTdjOTBiZDAzNGNlNDA1OTA4NmJiOTBhMWNhOTBhYTViOWFkZDE3YyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_1aefcae2a0944e11a3fabcb2f7e54b9c",
+      "statement": "エクスポータは source の宣言済み Parquet part と行数を確認して versioned JSON と manifest を作成し、stage を DeliverySnapshotAdapter で自己検証してから pointer を書き、最後に stage を出力先へ rename する。既存出力との衝突時は全ファイルのハッシュ一致を要求する。",
+      "evidence": [
+        {
+          "resource": "repo://src/adapters/delivery-snapshot.ts#L59-L68",
+          "version": "repo-lines-v1:sha256:44bc95dce3d861660bd990053b0c5afce4b749f251a66202172ee7f10fb20d7c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFhMjJjYzY1Mzg3YWM0ZDE0Y2JiNzU4ZTJkMWMwYWI1MDljOWM3NTUwODg1ZDUzMmE5MTIxODhkMjZkNjY5MDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY3ZjkxZTc0NzIxOWRlYzYxYjdkNGIyNDdiMjg4MDI1ZDI1NWY2NDU1YTU1MDU2NmZmOWZiZjI1MmRmODBlMTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk1MDdiYTlhODRmYTZiMDQxZWU0NmRiMTM3ZDg3NzkxNDdiMDQ4YzgyOGE1M2NkYWYwNzFlYTEyNjlkNWMwNDkifQ"
+        },
+        {
+          "resource": "repo://src/adapters/delivery-snapshot.ts#L83-L136",
+          "version": "repo-lines-v1:sha256:b4c44e0f7b59b7375c33e209249688428cedb85556cd9b560d4fe70c898fdf10:eyJzZWxlY3RlZExpbmVDb3VudCI6NTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE0ODljOTQwYjFmYTQ0ZDI0YzgxZGExMmE3M2RjOWI3MGVlOWZlMTQ4MzY0MzM1NjY3OGI2ZGY5MWJmZmM4YjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM0MGU2NDJmZTYxYmE1MDdjOTE0Y2MzNjA3ODU5ZmQyYzY4NGRhNjdmYjUyMjBiZWVlNjVlMDI0MDNlNzdhNjgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc3NDc3MWNiZmQ0ZDBiMmFjNGM0ODcyYTQyMWMwYTc4ODVhN2U4ZGMyOTZkYjU5YzBmMWQ5MjMyZThkMTgwZTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNlZWM5MzRkMzAwZjAxNmRlODFhMGVjYTA5OThiYWIxYzAzNmNmNDA3ZDc1YzY5YmQ1N2Y5NDc2MjMyMjUwZWUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7bf2a6f0d04e4b64a9bff18a96ff87da",
+      "statement": "S3SnapshotRepositoryProvider は各取得で pointer を読み、version ごとの検証済み repository をキャッシュし、同じ manifest の進行中ロードを共有する。遅い旧リクエストは後に観測した version のキャッシュを置換できない。",
+      "evidence": [
+        {
+          "resource": "repo://src/adapters/s3-snapshot.ts#L35-L64",
+          "version": "repo-lines-v1:sha256:c44b45780806368fe1cee1283c4ef667dc6ed4d3060bc28f2091f872a05efa5d:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI1OTViMjUyMTQzOWMyNjZhMGFlZjk3MzI1MGJjZTEzYjExNmJkZGE5MTgzNjc1MzgxYWNkZDUzODIwYWI4NTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://tests/s3-snapshot-adapter.test.ts#L139-L181",
+          "version": "repo-lines-v1:sha256:a21e1f241ea6b1887ce425e6febc277dd8765e2043a4de58823a06767a3f7236:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg0ZTFhY2FlYzBlMWQ0ZWIwNjAzNzQzNWJhMzg3ZTFlYTVlOGFhYTY2ZGM2MDlkMTQwNzhmYzQzMGUyYTMzZjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFjODZiNTc2YjUwZDBlNzg5YmZhMTM5MjRkY2ExNzkwNzdlYWI0MGY1ZjcxNzJhMTE5ZGMxODM1YWUxN2Y2MWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZlZTBkYTA2Y2Q3ODFkYzM2MGVhZmViOTI4YzNiZGUyYzQxMGIxYWVmMjY2Mjk0YTQwOTQzODNhMmQzMjQ5NWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY1Yjc2MTU0OTQ3NTcyYWZmN2E0MjdlMWU2OGYyNWQ5Yjc1ZjczNzFjYzViMjhkMmRlYzdjYjExMTcyZjk4N2UifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_abba2547e82141bba3af81c86de141d6",
+      "statement": "preview archive は archive 全体のハッシュを検証し、Fabric manifest が列挙する既知の Parquet part のハッシュも確認して private temporary directory にだけ書き出す。そこから repository と ForecastResponse を同じ archive の結果として返す。",
+      "evidence": [
+        {
+          "resource": "repo://src/api/toyama-archive.ts#L20-L31",
+          "version": "repo-lines-v1:sha256:4cbe7a31fb43389f1024568a52b385ad44d4654cba79a651dfa63747b48423f8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZiNTFiYzVmNGY1Mzg4ODY1YTRmODQzNzdjYzI2NWMyOGIxYjA5ZTQyZDJiNjQ3ODhlNDlhMzFhNmM4YzRiY2QiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJjNWYzYzI0NjFkOWQ2ZmNhNjkwNmY3OTljYWNjN2Y2ODY2YTNhOGQ0YzgyNmI1YTdmZDZiNDE0MDEwM2MzODYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI5MjAyNzA3ZTRmZjBmZTdjYmEzMzNmOWIyYjJhNjE1ZDUyMGQ3NTMwNmQ1Y2U1ZjBmZjgzOTNlMGVjMDAwZGEifQ"
+        },
+        {
+          "resource": "repo://src/api/toyama-archive.ts#L37-L72",
+          "version": "repo-lines-v1:sha256:95c6b3988b0fdef1141c74af36b8fae3f45da041ca965d3d71e290f9b244bc65:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUyMzE2MDEzZmUyYWQ4MzRkZTc5MmY3NTc0ZDliZTI0MzA5NzhkODE4YjlmMDk4NDJlNzRkZjJlZDhkNjFlNjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjljOTA0OGFjOWI2MGI3ZGRlMTMyNzA1NDU5MDMwMDA0N2Y0NWJmMjQxN2I5Y2Q4OTJjN2MwYjdkNDI3NjhiYWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoyLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRmNzM5YTA2YzFjYmIxMjQ0ZTMzNjNkMzhiY2Y5ZmE1MGNlODRmZWQzOTljMjE5M2EzYzdmMDhkNTk5MThiMmEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e979e66991804378b59ff61315eab97d",
+      "statement": "ForecastSite では observations 全体が null の場合は観測待ちを、受信済み系列内の null は欠測を表し、予測・降水量の配列は JST の時刻インデックスで扱う。",
+      "evidence": [
+        {
+          "resource": "repo://src/contracts/forecast.ts#L23-L30",
+          "version": "repo-lines-v1:sha256:750f06b688d499156e9ef34c013b0d2288416c2ccd31f6de49d64f43023cd7c6:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWQ5MzYzMTNhZTBmYmNhYTFiZTMyYmI3YmUzNjhiMDVlYmZjMzg4YzQxY2FkMTIwM2U1ZmMzMTMwZjc4MTA3NCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDAxZDM3NDVmN2RlZjM3ZjU0OGYyNmZkMDdlM2Q1ZTA2NjM5NmVlMjAxNDlhOTczMTM2ODg3MWM2YmE1Y2FiMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjEsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSJ9"
+        },
+        {
+          "resource": "repo://src/contracts/forecast.ts#L6-L12",
+          "version": "repo-lines-v1:sha256:f8b31e719900ccc29a65cb54a41de6aaa3a481d892233894cd8fb909ceb95f89:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGFiN2E5NjJhYWQ1ZWVlNzA1MGVmYzg4ZmIzYzQ3NTY1YzJiYjRjOWVlN2U4MzRjMGZkYmViNDZiMDEwMzY2NSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjMyODI5MTcyYmNlMzI2Y2I0NTk3OThlZDgxOTM1N2EwYWY5ODRhYThmZjVkMWI1M2VkNDQ4MmZiNjNjMmNhYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjQyZjUzYzIwN2Q1Y2M2NTVhYzlhOWVmNTQ2YWU1N2M2ZDM0NGQwZGQ4Mjg2NzhmYjRhZThmYzA4YTNkZTJiYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzQ1ODE2NWUyYWFiNzk4YzFlMWQwNzk2NDliYzczMjFkMTAxODUwNzQwMDZlMTkwNjFhN2Y1NTg3ODEzNzMyMiJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-27T00:06:47.290Z"
+  }
+}
