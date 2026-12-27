@@ -27,10 +27,11 @@ window.fetch = async (url, options) => {
         showAge:"hide",showGender:"hide",showTime:"ask",multiDay:"no",answerability:"clarify",
         generation:{error:"limit"}});
     }
-    if (body.text.includes("差が一番")) {
+    if (body.text.includes("差が一番") || body.text.includes("差が開く") || body.context?.followUp) {
+      const max = body.text.includes("差が開く");
       return Response.json({card:"compare",readiness:"select",showLocation:"hide",showCalendar:"hide",
         showAge:"hide",showGender:"hide",showTime:"hide",multiDay:"no",answerability:"clarify",
-        generation:{plan:{operation:"min_gap",text:"差が最小の時間帯を調べます。",view:"bars",threshold:null}}});
+        generation:{plan:{operation:max?"max_gap":"min_gap",text:"時間ごとの通過数の差を比べます。",view:"bars",threshold:null}}});
     }
     if (body.responses === "include_clarify") {
       return Response.json({card:"single",readiness:"select",showLocation:"ask",showCalendar:"hide",

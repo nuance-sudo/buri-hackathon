@@ -1,4 +1,5 @@
 import { afterWorkPeak, type AssistAnalysis } from "../../../../src/conversation/assist-analysis.js";
+import type { LastAnalysis } from "./assist-context.js";
 import { shiftDate } from "../../../../src/conversation/calendar.js";
 import { smallNumber } from "../../../../src/conversation/time.js";
 import { selectedDays, validateDays } from "./assist-calendar.js";
@@ -10,6 +11,8 @@ import { labels, type DemoData } from "./snapshot.js";
 
 export class AssistComputeError extends Error {}
 export type AssistComputation = {
+  memory?: LastAnalysis;
+  explanation?: string;
   summary: string;
   scope: string;
   rows: { label: string; value: number; detail?: string }[];
@@ -40,6 +43,7 @@ export function displayedAnalysis(plan: AssistAnalysis, result: AssistComputatio
   }
   const { measure, initial, value } = breakdownFormat(plan);
   const lines = [result.summary, result.scope];
+  if (result.explanation) lines.push(result.explanation);
   if (result.note) lines.push(result.note);
   if (result.rows.length) {
     lines.push(measure);
@@ -65,9 +69,10 @@ function thresholdIn(q: string, threshold: number | null) {
 // The provider suggests an operation. Bind every operand to the actual input,
 // committed selection and versioned snapshot. Never mutate the map selection.
 export async function computeAssist(data: DemoData, context: SharedSelection, text: string,
-  analysis: AssistAnalysis, signal: AbortSignal): Promise<AssistComputation> {
+  analysis: AssistAnalysis, signal: AbortSignal, expected?: AssistAnalysis["operation"]): Promise<AssistComputation> {
   signal.throwIfAborted();
   const {operation:op,threshold} = analysis;
+  if (expected && expected !== op) throw new AssistComputeError(clarify);
   const gap = op === "min_gap" || op === "max_gap";
   const hourly = gap || op === "peak" || op === "low";
   const week = op === "week_gain";
@@ -78,6 +83,7 @@ export async function computeAssist(data: DemoData, context: SharedSelection, te
   const query = hourly ? q.replace(/(?<![\d十])[1一]時間(?:だけ|のみ)/g,"") : q;
   const draft = interpretDraft(query,context,data.sites,data.calendar);
   const {plan,weeklyComparison} = draft;
+  if (week && context.view === "home" && !draft.timeGiven) plan.metric = "sum";
   if (draft.nonDateIssue || (draft.issue && !weeklyComparison)) throw new AssistComputeError(draft.issue);
   if (draft.askTime || draft.review === "time" || (!commute && !draft.timeGiven && /退勤|仕事帰り|帰宅|ラッシュ|仕事を上が/.test(q))) throw new AssistComputeError("集計したい時間帯を指定してください。");
   if (draft.askAge) throw new AssistComputeError("推定年代か性別を1つ指定してください。");
@@ -85,7 +91,7 @@ export async function computeAssist(data: DemoData, context: SharedSelection, te
     throw new AssistComputeError("追加集計は実測の延べ通過数が対象です。");
   if (draft.incomplete || draft.comparePrior || op === "clarify" || op === "unsupported" ||
       weeklyComparison !== week || plan.metric === "mean" || /平均|増加率|減少率|何割|%|パーセント|何倍/.test(q) ||
-      (op !== "above" && (threshold !== null || /(?:件|人)(?:以上|以下|を?超|未満)/.test(q)))) throw new AssistComputeError(clarify);
+      (op !== "above" && !week && (threshold !== null || /(?:件|人)(?:以上|以下|を?超|未満)/.test(q)))) throw new AssistComputeError(clarify);
 
   const contrast = /差|開き|開い|拮抗|近[いか]|同じくらい/.test(q);
   const lower = /最小|最少|小さ|少な|空[いくき]|近[いか]|すい[てた]|拮抗|同じくらい/.test(q);
@@ -93,7 +99,7 @@ export async function computeAssist(data: DemoData, context: SharedSelection, te
       (hourly && !/何時|いつ|ピーク|時刻|時間帯|1時間|一時間|時間枠/.test(q)) ||
       (week && !/増え|増加|伸び|増減/.test(q)) ||
       (op === "rank" && (lower || /何時|いつ|ピーク/.test(q)))) throw new AssistComputeError(clarify);
-  const cutoff = op === "above" ? thresholdIn(q.replace(/\s/g,""),threshold) : undefined;
+  const cutoff = op === "above" || (week && (threshold !== null || /(?:件|人)(?:以上|以下|を?超|未満|より多|を?上回)/.test(q))) ? thresholdIn(q.replace(/\s/g,""),threshold) : undefined;
   const days = selectedDays(plan);
   if (!hourly && days.length !== 1) throw new AssistComputeError("地点ごとの集計は基準日を1日指定してください。");
   const prior = shiftDate(plan.date,-7);
@@ -107,16 +113,17 @@ export async function computeAssist(data: DemoData, context: SharedSelection, te
   const active = context.view !== "home" && context.view !== "rank" && !context.areaIds && !context.all && !context.slots;
   let sites = draft.named ? explicit : active ? context.places : [];
   let area = "";
-  const total = commute && !draft.named && context.view === "home";
+  const stationPool = commute && /富山駅周辺|富山駅前/.test(q) && explicit.length !== 1;
+  const total = stationPool || (commute && !draft.named && context.view === "home");
   if (total) {
-    sites = data.sites;
+    sites = stationPool ? data.sites.filter(s=>s.areaId==="1") : data.sites;
   } else if (!hourly) {
     const station = /富山駅|とやまえき|駅前/.test(q);
     const downtown = /総曲輪|そうがわ|西町/.test(q);
     if ((station && downtown) || draft.named > 1 || explicit.length === 1 || /北口|南口/.test(q))
       throw new AssistComputeError(clarify);
     const district = station ? "1" : downtown ? "2" : null;
-    if (!district && (!/全域|全地点|市内全体|どこ|全観測地点/.test(q) || /周辺|地域|エリア/.test(q)))
+    if (!district && (!/全域|全地点|市内全体|どこ|増えた場所|全観測地点/.test(q) || /周辺|地域|エリア/.test(q)))
       throw new AssistComputeError(clarify);
     area = station ? "富山駅周辺" : downtown ? "総曲輪・西町" : "全地点";
     sites = data.sites.filter(site => !district || site.areaId === district);
@@ -130,6 +137,7 @@ export async function computeAssist(data: DemoData, context: SharedSelection, te
   signal.throwIfAborted();
 
   const rows: AssistComputation["rows"] = [];
+  if (expected) { plan.from = context.from; plan.to = context.to; }
   const single = plan.metric === "hour" && (!hourly || draft.timeGiven);
   const approximate = commute && draft.inheritedTime;
   const from = approximate ? 17 : single ? plan.hour : plan.from;
@@ -143,7 +151,7 @@ export async function computeAssist(data: DemoData, context: SharedSelection, te
       return true;
     }));
     if (!sites.length) throw new AssistComputeError("全時間帯がそろう地点がありません。");
-    area = "全域の合計（実測がそろう"+sites.length+"/"+poolSize+"地点）";
+    area = (stationPool ? "富山駅周辺" : "全域")+"の合計（実測がそろう"+sites.length+"/"+poolSize+"地点）";
   }
   let skipped = 0;
   if (hourly) {
@@ -171,7 +179,7 @@ export async function computeAssist(data: DemoData, context: SharedSelection, te
       const now = read(plan,site);
       const before = week ? read({...plan,date:prior},site) : 0;
       if (now === null || before === null) { skipped++; continue; }
-      if (cutoff && now < cutoff.min) continue;
+      if (cutoff && now-before < cutoff.min) continue;
       rows.push({label:nameOf(site),value:now-before,...(week && {detail:count(before)+" → "+count(now)})});
     }
   }
@@ -181,7 +189,7 @@ export async function computeAssist(data: DemoData, context: SharedSelection, te
   const best = rows[0];
   const ties = best ? rows.filter(r=>r.value === best.value).length : 0;
   let summary: string;
-  if (cutoff) summary = cutoff.label+"は"+rows.length+"か所です。";
+  if (cutoff) summary = (week ? "前週からの増加が" : "") + cutoff.label+"は"+rows.length+"か所です。";
   else if (week) summary = best.value > 0
     ? best.label+"で最も増え、前週より"+count(best.value)+"多くなりました。"
     : "前週より増えた地点はありません。";
@@ -201,5 +209,11 @@ export async function computeAssist(data: DemoData, context: SharedSelection, te
   if (ids.length > 24) routes.push("places2:" + ids.slice(24).join("."));
   routes.push("age:" + (plan.age ?? "none"));
   if (cutoff) routes.push("threshold:" + threshold, "minimum:" + cutoff.min);
-  return {summary,scope,rows,note:note || undefined,routes,comparisonDates:dates};
+  const memory: LastAnalysis | undefined = hourly && !total ? {
+    operation:op, selection:{...plan,from,to,metric:"sum",places:sites,view:sites.length===2?"compare":"chart"},
+  } : undefined;
+  const explanation = gap && best?.detail
+    ? best.detail.split(" / ").map((n,i)=>nameOf(sites[i])+"は"+n).join("、")+"でした。"
+    : undefined;
+  return {memory,explanation,summary,scope,rows,note:note || undefined,routes,comparisonDates:dates};
 }

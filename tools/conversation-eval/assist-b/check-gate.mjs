@@ -27,7 +27,7 @@ for (const arm of ["before","after"]) {
     for (const c of cases) {
       const {id,base,text} = c;
       const request = {assistB:true,phase:"submit",text,current:base==="pair"?"compare":"none",multiple:false,
-        ...(trial && {answerability:true,responses:"include_clarify"})};
+        ...(trial && {context:{selection:{places:base==="pair"?["マルート前","地下道南口"]:[],dates:["2026-12-25"],from:5,to:23,attribute:"全体"}},answerability:true,responses:"include_clarify"})};
       // Only observe whether C requested a layout. Do not score a mock as a model answer.
       const reply = {...mock("n"),...(trial && {answerability:"clarify"})};
       const t = await probe({id,base,q:text},[{request,reply}],"C");

@@ -74,8 +74,9 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
   const context = pendingFilters ?? plan;
   const ai = useAssistLayout(layout,context);
   const local = interpretDraft(text,context,sites,calendar);
-  const review = assess(ai.mode) ? local.review : undefined;
-  const deciding = needsLayout(ai.mode,text,local,assess(ai.mode));
+  const followUp = assess(ai.mode) && ai.activeTurn?.context.followUp;
+  const review = followUp ? "analysis" : assess(ai.mode) ? local.review : undefined;
+  const deciding = !!followUp || needsLayout(ai.mode,text,local,assess(ai.mode));
   const decision = deciding ? ai.reply : undefined;
   const waiting = deciding && !decision;
   const draft = decision ? interpretDraft(text, context, sites, calendar, decision) : local;
@@ -171,7 +172,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
   }
   function edit(patch: Edits) { cancel(); settled.current = false; setAuto(true); set(old => ({ ...old, ...patch })); }
   function route(value: string, next: typeof local, mode: LayoutMode) {
-    if (needsLayout(mode,value,next,assess(mode))) {
+    if ((assess(mode) && ai.turn(value).context.followUp) || needsLayout(mode,value,next,assess(mode))) {
       ai.request(value,assess(mode)); setPicker(undefined);
     } else {
       ai.reset(); setPicker(next.askTime ? "time" : next.picker);
@@ -330,13 +331,13 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
       </div>}
       {editing && !layout && <small>条件がそろうと自動で反映</small>}
       {chat && <button onClick={chat}>会話に戻る</button>}
-      {(active || editing) && <button onClick={clear}>クリア</button>}
+      {(active || editing) && <button onClick={() => { ai.forget(); clear(); }}>クリア</button>}
       <button className="lp-close" aria-label="閉じる" onClick={close}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
       </button>
     </header>
     {layout && <small className="as-disclosure">{ai.mode==="local" ? "端末で判定中 · BとCは入力文と表示の種類をAIに送信（1回1枠）" :
-      assess(ai.mode) ? "条件確認や追加分析では入力文と表示の種類をAIに最大2回送信します（1送信1枠）" :
+      assess(ai.mode) ? "入力文と表示の種類をAIに送信。追加判定では選択条件と直前の集計方法・条件も送信（最大2回・1枠）" :
       (ai.mode==="C" ? "端末で決まらない場合に" : "入力が止まると")+"入力文と表示の種類をAIに送信（1回1枠）"}</small>}
     <div className="as-input">
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
@@ -373,7 +374,8 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, sugg
       {waiting ? <div className="as-status" role="status">
         {ai.failure ? <>{ai.failure} <button onClick={() => ai.request(text,assess(ai.mode))}>再試行</button></> : "入力に合う表示を選んでいます…"}
       </div> : editing && generation ? ("plan" in generation
-        ? <AssistInsight key={ai.route} data={data} context={context} text={text} plan={generation.plan}
+        ? <AssistInsight key={ai.route} data={data} context={ai.activeTurn?.selection ?? context} text={ai.activeTurn?.text ?? text} plan={generation.plan}
+            expected={ai.activeTurn?.expected} remember={ai.remember}
             onDisplay={result => { if (ai.route) onInsight?.(text,ai.route,result); }}/>
         : <p className="as-warn" role="status">{generationError}</p>)
       : editing && reviewHold ? <p className="as-warn" role="status">{problem}</p> : editing ? <>

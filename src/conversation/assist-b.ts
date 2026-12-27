@@ -1,14 +1,15 @@
 import { z } from "zod";
 import { assistRequest, cardNames } from "./assist.js";
-import { assistAnalysis } from "./assist-analysis.js";
+import { assistAnalysis, analysisContext } from "./assist-analysis.js";
 import type { Decide } from "./dispatch.js";
 
 const card = z.enum(["single", "compare", "peak", "rank", "none"]);
 export const layoutRequest = z.strictObject({
   assistB: z.literal(true), phase: z.literal("submit"), text: assistRequest.shape.text,
   current: card, multiple: z.boolean(), answerability: z.literal(true).optional(),
+  context: analysisContext.optional(),
   responses: z.union([z.literal(true), z.literal("include_clarify")]).optional(),
-}).refine(req => !req.responses || req.answerability);
+}).refine(req => (!req.responses || req.answerability) && (!req.context || req.responses === "include_clarify"));
 const field = z.enum(["hide", "show", "ask"]);
 export const answerability = z.enum(["direct", "clarify", "reasoning", "unsupported"]);
 const generation = z.union([
@@ -31,7 +32,7 @@ export function mayGenerate(request: LayoutRequest, reply: Layout) {
   if (!request.responses || !request.answerability || reply.readiness === "partial" ||
       reply.readiness === "unsupported" || reply.answerability === "unsupported") return false;
   // Already-open clients only accept a generated plan for reasoning.
-  return reply.answerability === "reasoning" ||
+  return (request.context?.followUp && reply.answerability === "direct") || reply.answerability === "reasoning" ||
     (request.responses === "include_clarify" && reply.answerability === "clarify");
 }
 

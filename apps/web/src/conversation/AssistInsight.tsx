@@ -4,7 +4,11 @@ import { breakdownFormat, computeAssist, displayedAnalysis, AssistComputeError, 
 import type { SharedSelection } from "./selection-state.js";
 import type { DemoData } from "./snapshot.js";
 
+import type { LastAnalysis } from "./assist-context.js";
+
 type Props = {
+  expected?: AssistAnalysis["operation"];
+  remember?(value?:LastAnalysis): void;
   data: DemoData;
   context: SharedSelection;
   text: string;
@@ -12,7 +16,7 @@ type Props = {
   onDisplay?: (result: { answer: string; routes: string[]; comparisonDates?: string[] }) => void;
 };
 
-export function AssistInsight({data,context,text,plan,onDisplay}: Props) {
+export function AssistInsight({data,context,text,plan,onDisplay,expected,remember}: Props) {
   const [completed,setCompleted] = useState<{plan: AssistAnalysis; result: AssistComputation | string}>();
   const notified = useRef<AssistAnalysis | typeof completed>(undefined);
   const informational = plan.operation === "clarify" || plan.operation === "unsupported";
@@ -21,31 +25,36 @@ export function AssistInsight({data,context,text,plan,onDisplay}: Props) {
     if (informational) return;
     const ctrl = new AbortController();
     setCompleted(undefined);
-    computeAssist(data,context,text,plan,ctrl.signal).then(value=>{
+    computeAssist(data,context,text,plan,ctrl.signal,expected).then(value=>{
       if (!ctrl.signal.aborted) setCompleted({plan,result:value});
     }, error=>{
       if (!ctrl.signal.aborted) setCompleted({plan,result: error instanceof AssistComputeError
         ? error.message : "実測データを読み込めませんでした。条件を確認して、もう一度お試しください。"});
     });
     return () => ctrl.abort();
-  },[data,context,text,plan,informational]);
+  },[data,context,text,plan,informational,expected]);
   useEffect(() => {
     const shown = informational ? plan : completed;
     if (!onDisplay || result === undefined || notified.current === shown) return;
     notified.current = shown;
+    if (typeof result !== "string") remember?.(result.memory);
     onDisplay(displayedAnalysis(plan, result));
-  }, [completed, informational, onDisplay, plan, result]);
+  }, [completed, informational, onDisplay, plan, result, remember]);
   if (typeof result === "string")
     return <p className="as-warn" role="status">{result}</p>;
   if (!result) return <p role="status">選んだ条件で通過数を集計しています…</p>;
   return <div className="as-insight" aria-label="追加分析の結果" role="region">
     <div role="status">
       <strong>{result.summary}</strong>
-      <p>{plan.text}</p>
+      <p>{result.explanation ?? plan.text}</p>
       <small>{result.scope}</small>
     </div>
     {result.note && <p className="as-note">{result.note}</p>}
-    {result.rows.length > 0 && <Breakdown key={plan.view} plan={plan} rows={result.rows}/>}
+    {result.rows.length > 0 && <details>
+      <summary>内訳を見る（{result.rows.length}件）</summary>
+      {(plan.operation==="min_gap" || plan.operation==="max_gap") && <p>{plan.text}</p>}
+      <Breakdown key={plan.view} plan={plan} rows={result.rows}/>
+    </details>}
   </div>;
 }
 

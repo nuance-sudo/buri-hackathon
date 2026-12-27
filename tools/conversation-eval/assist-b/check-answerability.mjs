@@ -60,7 +60,7 @@ await panel(async (probe,browser)=>{
     const request = {assistB:true,phase:"submit",text,current:base==="pair"?"compare":"none",multiple:false};
     const sample = {id,base,q:text};
     // "none/select" prevents a synthetic choice from approving a map update.
-    const scripted = [{request:{...request,answerability:true,responses:"include_clarify"},reply:{...mock("n"),answerability:"clarify"}}];
+    const scripted = [{request:{...request,context:{selection:{places:base==="pair"?["マルート前","地下道南口"]:[],dates:["2026-12-25"],from:5,to:23,attribute:"全体"}},answerability:true,responses:"include_clarify"},reply:{...mock("n"),answerability:"clarify"}}];
     const t = await probe(sample,scripted,"C");
     assert(!t.drift && !t.missing && t.calls.length<=1 && t.maps.length<=1,id);
     if (t.calls.length) {

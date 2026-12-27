@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { parseLayoutReply, type Layout, type LayoutRequest } from "../../../../src/conversation/assist-b.js";
+import { analysisTurn, type LastAnalysis } from "./assist-context.js";
 import type { LayoutMode } from "./assist-draft.js";
 import type { SharedSelection } from "./selection-state.js";
 
@@ -13,7 +14,11 @@ export function useAssistLayout(send: ChooseLayout | undefined, plan: SharedSele
   const [selected, select] = useState<LayoutMode>("local");
   const mode = send ? selected : "local";
   const on = mode !== "local";
-  const [job, start] = useState<{body: LayoutRequest; revision: number; at: number; route: string}>();
+  const last = useRef<LastAnalysis | undefined>(undefined);
+  const forget = () => { last.current = undefined; };
+  useEffect(() => { forget(); },[plan.revision,plan.version,mode]);
+  const turn = (text:string) => analysisTurn(text,plan,last.current);
+  const [job, start] = useState<{body: LayoutRequest; turn:ReturnType<typeof analysisTurn>; revision: number; at: number; route: string}>();
   const [reply, receive] = useState<Layout>();
   const [failure, fail] = useState("");
   const active = useRef<AbortController | undefined>(undefined);
@@ -28,8 +33,9 @@ export function useAssistLayout(send: ChooseLayout | undefined, plan: SharedSele
     if (!send || !text.trim()) return;
     const current = plan.view === "home" || (!plan.places.length && plan.view !== "rank") ? "none" : plan.view === "rank" ? "rank"
       : plan.view === "compare" ? "compare" : plan.metric === "peak" ? "peak" : "single";
-    start({body:{assistB:true,phase:"submit",text,current,multiple:!!plan.assistDates?.length,
-      ...(assess && {answerability:true as const,responses:"include_clarify" as const})},
+    const currentTurn = turn(text);
+    start({turn:currentTurn,body:{assistB:true,phase:"submit",text,current,multiple:!!plan.assistDates?.length,
+      ...(assess && {context:currentTurn.context,answerability:true as const,responses:"include_clarify" as const})},
       revision:plan.revision,at:performance.now(),route:"request:layout-"+(++layoutSequence)});
   }
   useEffect(() => {
@@ -47,5 +53,5 @@ export function useAssistLayout(send: ChooseLayout | undefined, plan: SharedSele
     },300);
     return () => { clearTimeout(timer); ctrl.abort(); };
   }, [job,on,plan.revision]);
-  return {on, mode, select, request, reset, failure, reply, at:job?.at, route:job?.route};
+  return {on, mode, select, request, forget, turn, activeTurn:job?.turn, remember:(value?:LastAnalysis)=>{last.current=value;}, reset, failure, reply, at:job?.at, route:job?.route};
 }

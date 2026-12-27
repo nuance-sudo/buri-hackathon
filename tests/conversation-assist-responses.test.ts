@@ -100,3 +100,21 @@ it("skips sensitive or cancelled requests and discards a response received after
   await expect(run(ctrl.signal)).rejects.toMatchObject({name:"AbortError"});
   expect(send).toHaveBeenCalledOnce();
 });
+
+it("requests a single read-only function for contextual C and rejects arbitrary or duplicate calls",async()=>{
+  const context = {selection:{places:["マルート前","マリエ富山"],dates:["2026-12-26"],from:5,to:23,attribute:"全体"}};
+  const call = {type:"function_call",name:"read_passages",arguments:JSON.stringify(plan)};
+  const send = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch",send);
+  function request(...output:unknown[]) {
+    send.mockResolvedValueOnce(Response.json({status:"completed",output}));
+    return generateAnalysis({...input,context},"test-key",new AbortController().signal);
+  }
+  await expect(request(call)).resolves.toEqual(plan);
+  const body = JSON.parse(String(send.mock.calls[0][1]?.body));
+  expect(JSON.parse(body.input).context).toEqual(context);
+  expect(body).toMatchObject({parallel_tool_calls:false,store:false,tools:[{name:"read_passages",strict:true}]});
+  await expect(request(call,call)).rejects.toThrow();
+  await expect(request({...call,name:"write"})).rejects.toThrow();
+  await expect(request(message)).rejects.toThrow();
+});

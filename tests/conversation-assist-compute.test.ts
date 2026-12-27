@@ -1,4 +1,7 @@
 /// <reference types="vite/client" />
+import { analysisTurn } from "../apps/web/src/conversation/assist-context.js";
+import { layoutRequest } from "../src/conversation/assist-b.js";
+import { interpretDraft, needsLayout } from "../apps/web/src/conversation/assist-draft.js";
 import { expect, it, vi } from "vitest";
 import type { AssistAnalysis } from "../src/conversation/assist-analysis.js";
 import { AssistComputeError, computeAssist, displayedAnalysis } from "../apps/web/src/conversation/assist-compute.js";
@@ -144,4 +147,54 @@ it("reports the displayed message without inventing conditions for an unfinished
   expect(displayedAnalysis({...plan,operation:"peak"},"実測値が不足しています。")).toEqual({
     answer:"実測値が不足しています。",routes:["operation:peak","view:table","status:error"],
   });
+});
+
+
+it("keeps the actual comparison for reverse, prior week and attribute follow-ups", async () => {
+  const {data,pair,run} = demo();
+  const first = await run("max_gap","この２つって何時ごろに一番差が開くの？",pair);
+  const reverse = analysisTurn("逆に一番近いのは？",pair,first.memory);
+  expect(reverse.context.previous?.scope.places).toEqual(["マルート前","地下道南口"]);
+  expect(reverse.expected).toBe("min_gap");
+  const follow = (turn:typeof reverse, operation=turn.expected!) =>
+    computeAssist(data,turn.selection,turn.text,{operation,view:"table",text:"比較します。",threshold:null},
+      new AbortController().signal,turn.expected);
+  await expect(follow(reverse,"peak")).rejects.toBeInstanceOf(AssistComputeError);
+  const second = await follow(reverse);
+  expect(second.rows[0]).toMatchObject({label:"17時台",value:1});
+  const week = await follow(analysisTurn("先週も同じ傾向？",pair,second.memory));
+  expect(week.comparisonDates).toEqual(["2026-12-18"]);
+  const women = await follow(analysisTurn("女性だけだと？",pair,week.memory));
+  expect(women.scope).toContain("推定女性");
+  expect(women.comparisonDates).toEqual(["2026-12-18"]);
+  expect(pair.date).toBe("2026-12-25");
+  expect(pair.age).toBeNull();
+  expect(analysisTurn("逆に一番近いのは？",pair).expected).toBeUndefined();
+  expect(analysisTurn("昨日のマリエは？",pair,first.memory).expected).toBeUndefined();
+  const req = {assistB:true,phase:"submit",text:"逆に一番近いのは？",current:"compare",multiple:false,
+    answerability:true,responses:"include_clarify",context:reverse.context};
+  expect(layoutRequest.safeParse(req).success).toBe(true);
+  expect(layoutRequest.safeParse({...req,context:{...req.context,history:["secret"]}}).success).toBe(false);
+});
+
+it("filters the increase, not the current count, and scopes after-work totals to the station", async () => {
+  const {run,base} = demo();
+  const q = "先週より100人以上増えた場所を教えて";
+  const week = await run("week_gain",q,base,100);
+  expect(week.rows.map(r=>r.value)).toEqual([1202,401]);
+  await expect(run("week_gain",q,base,99)).rejects.toThrow();
+  const peak = await run("peak","富山駅周辺で仕事帰りの人を狙うなら何時ごろがいい？");
+  expect(peak.scope).toContain("富山駅周辺");
+  expect(peak.rows).toHaveLength(4);
+});
+
+it("keeps a single selected camera and commute window when asking for the count",()=>{
+  const {base,data}=demo();
+  const selected={...base,view:"chart" as const,places:[data.sites[8]],metric:"sum" as const,from:7,to:9};
+  const q="どれくらい人とおるの？";
+  const draft=interpretDraft(q,selected,data.sites,data.calendar);
+  expect(needsLayout("C",q,draft,true)).toBe(false);
+  expect(draft.groups).toEqual([selected.places]);
+  expect(draft.plan).toMatchObject({from:7,to:9,metric:"sum"});
+  expect(analysisTurn(q,base).context.selection.places).toEqual([]);
 });

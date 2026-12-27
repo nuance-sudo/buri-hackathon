@@ -120,3 +120,17 @@ it("sends every complete clarification to Responses, including ordinary missing 
   }
   expect(send).toHaveBeenCalledTimes(8);
 });
+
+it("keeps context out of Decisions and calls the read tool on a direct follow-up", async()=>{
+  const selection = {places:["マルート前","マリエ富山"],dates:["2026-12-26"],from:5,to:23,attribute:"全体"};
+  const context = {selection,previous:{scope:selection,operation:"max_gap"},followUp:"reverse"};
+  decisions({answerability:"direct"});
+  send.mockResolvedValueOnce(Response.json({status:"completed",output:[
+    {type:"function_call",name:"read_passages",arguments:JSON.stringify(plan)},
+  ]}));
+  const res = await handler({...member,body:JSON.stringify({...body,text:"逆に一番近いのは？",context})});
+  expect(JSON.parse(res.body).generation).toEqual({plan});
+  const inputs = send.mock.calls.map(([,init])=>JSON.parse(JSON.parse(String(init?.body)).input));
+  expect(inputs[0]).not.toHaveProperty("context");
+  expect(inputs[1].context).toEqual(context);
+});

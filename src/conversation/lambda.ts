@@ -244,15 +244,15 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
             !mayGenerate(layout.data, choice)) return reply(200, choice);
 
         // The member and Decisions counters were reserved together above.
-        // Only a reasoning result may spend an additional provider call.
+        // Only an eligible analysis may spend an additional provider call.
         try {
           const stop = AbortSignal.any([signal, AbortSignal.timeout(8000)]);
           await reserveCounter(dailyUpdate(table!, window.day + "#responses", dailyResponsesLimit, end),
             end, stop, new TrialEnded());
-          const {text,current,multiple} = layout.data;
+          const {text,current,multiple,context} = layout.data;
           const token = await loadKey();
           checkDeadline(end, stop);
-          const plan = await generateAnalysis({text,current,multiple}, token, stop);
+          const plan = await generateAnalysis({text,current,multiple,context}, token, stop);
           return reply(200, {...choice,generation:{plan}});
         } catch (error) {
           signal.throwIfAborted();

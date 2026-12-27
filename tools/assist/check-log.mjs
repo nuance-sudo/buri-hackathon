@@ -220,6 +220,7 @@ try {
     assert.deepEqual(display.comparisonDates,[display.before.date]);
     assert.deepEqual(display.before,display.after);
     assert(display.answer.includes(await insight.locator("strong").innerText()));
+    await insight.locator("summary").click();
     assert(display.answer.includes(await insight.locator("li b").first().innerText()));
     await button("表").click();
     await insight.locator("table").waitFor();
@@ -232,6 +233,19 @@ try {
     assert.equal(failed[1].answer,await errorMessage.innerText());
     assert(failed[1].routes.includes("status:error"));
     assert(!JSON.stringify(failed).includes("上限テスト"));
+    await field.fill("この２つって何時ごろに一番差が開くの？");
+    await insight.locator("strong").waitFor();
+    await steps(9);
+    assert.deepEqual(await page.evaluate(()=>window.layouts.at(-1).context.selection.places),["マルート前","マリエ富山"]);
+    await field.fill("逆に一番近いのは？");
+    const reverse = (await steps(11)).at(-1);
+    assert(reverse.routes.includes("operation:min_gap") && !reverse.routes.includes("status:error"));
+    assert.deepEqual(reverse.before,reverse.after);
+    const sent = await page.evaluate(()=>window.layouts.at(-1).context);
+    assert.equal(sent.previous.operation,"max_gap");
+    assert.equal(sent.followUp,"reverse");
+    assert.equal(await insight.locator("details").getAttribute("open"),null);
+    await page.locator(".as-panel").screenshot({path:".artifacts/assist/follow-"+width+".png"});
     await start("?guest");
     assert.equal(await button("AI選択 C をオン").count(),0);
     assert.equal(await button("AI選択 B をオン").count(),0);

@@ -20,14 +20,14 @@ Web ビルド時に `VITE_ASSIST_ANSWERABILITY=true` を指定して「C · 併�
 1. 日付と時刻が明確な2地点比較や、表示中の2地点を維持する「前日と比較」は端末で処理する。
 2. 日時の不正や入力途中の文を保留する。売上・入店など、延べ通過数から答えられないと分かる依頼では範囲を説明する。
 3. 時間帯が曖昧な語句、2地点の差を使う時刻探索、複数日を通したピーク、前週比較などを追加で Decisions に渡す。端末で時間の指定漏れや追加集計の必要性を検出したときは direct が返っても地図に反映しない。「退勤後」では時刻選択で復帰できる。
-4. 試験版 C は `responses: "include_clarify"` も送る。9問目が `clarify` または `reasoning` で、入力途中・対象外の判定がなく、会話 API 側でも有効なら、[Responses API](../../../src/conversation/assist-responses.ts) を1回呼ぶ。端末だけが追加分析の必要性を検出した場合や、サーバー側で無効の場合は従来の案内まで。どちらも地図を維持する。旧 Web の `responses: true` は引き続き `reasoning` のみを送る。
+4. 試験版 C は `responses: "include_clarify"` と `context` も送る。直前の集計に対する反転・前週・属性変更は、完了した `direct` でも追加分析する。9問目が `clarify` または `reasoning` で、入力途中・対象外の判定がなく、会話 API 側でも有効なら、[Responses API](../../../src/conversation/assist-responses.ts) を1回呼ぶ。端末だけが追加分析の必要性を検出した場合や、サーバー側で無効の場合は従来の案内まで。どちらも地図を維持する。旧 Web の `responses: true` は引き続き `reasoning` のみを送る。
 
 ## AWS で追加分析を試す
 
 既存の[公開版の設定](../../../docs/aws-preview.md#一般公開版の準備)を使う。通常日のログイン会員向けで、ゲスト・イベント当日・静的デモは対象外。既定では追加分析は無効。
 
 1. 会話 API の `OPENAI_SECRET_ARN` が指すキーで、同じプロジェクトから Decisions と Responses の両方に `gpt-6-luna` でリクエストできることを確認する。キーは Secrets Manager にのみ置く。ChatGPT の [API クレジット特典](https://developers.openai.com/api/docs/guides/chatgpt-api-credits)を使うときは、ChatGPT の設定の「請求」でこのキーの発行元組織を連携し、API Platform の Billing → Credit grants で付与を確認する。無料枠が尽きると購入済み残高も使われる。回数上限は金額の上限ではない。
-2. **会話 API を先に更新する。** 旧 API は `responses: "include_clarify"` を受け付けず 400 になる。東京の既存の配備先、`WEB_ORIGIN`、`VITE_COGNITO_POOL_ID`、`VITE_COGNITO_CLIENT_ID`、`OPENAI_SECRET_ARN` を設定したシェルで実行する。
+2. **会話 API を先に更新する。** 旧 API は `context` を受け付けず 400 になる。東京の既存の配備先、`WEB_ORIGIN`、`VITE_COGNITO_POOL_ID`、`VITE_COGNITO_CLIENT_ID`、`OPENAI_SECRET_ARN` を設定したシェルで実行する。
 
 ```sh
 unset TRIAL_TABLE TRIAL_END_MS STRANDS_ANALYSIS
@@ -54,7 +54,7 @@ VITE_ASSIST_ANSWERABILITY=true VITE_PUBLIC_SITE=true VITE_MAP_BOOTSTRAP=true VIT
 
 ## 追加分析で扱う内容
 
-Decisions と Responses の入力は同じ3項目。Responses は `store: false`、`reasoning.effort: none` で構造化した結果を返す。モデルは集計方法と読み方の説明、グラフか表かを決める。[端末の集計](../../../apps/web/src/conversation/assist-compute.ts)で質問・表示中の条件・取得済みの地点を照合し、必要な日の実測を取得して数値と結論を作る。観測値をプロンプトに追加しない。入力文はそのまま送るため個人情報や秘密を含めない。
+試験版 C は Decisions に従来の3項目を渡す。Responses には選択中の地点名・対象日・時間・属性と、直前に成功した地点別の時間分析の種類・条件を追加する。旧 Web は3項目のまま。Responses は `store: false`、`reasoning.effort: none` で構造化した結果を返す。モデルは集計方法と読み方の説明、グラフか表かを決める。[端末の集計](../../../apps/web/src/conversation/assist-compute.ts)で質問・表示中の条件・取得済みの地点を照合し、必要な日の実測を取得して数値と結論を作る。観測値をプロンプトに追加しない。入力文はそのまま送るため個人情報や秘密を含めない。
 
 - 2地点の通過数の差が最小・最大の時間帯、1〜2地点のピーク、1地点の最少時刻を調べる。期間は最大7日。
 - 地域別の地点順位、件数条件に合う地点一覧、前週の同じ曜日・同じ時間帯からの増加件数を調べる。基準日は1日。

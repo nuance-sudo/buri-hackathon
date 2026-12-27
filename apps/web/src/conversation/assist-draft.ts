@@ -111,7 +111,9 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
   const timeGiven = time.kind !== "inherit";
   const specified = period.explicit || ageGiven || timeGiven;
   const filtersOnly = !groups.length && specified && card === "single";
-  const recognized = (!!layout && layout.card !== "none" && (card !== "single" || layout.readiness === "select")) || specified || groups.length > 0 || card !== "single";
+  const selectedCount = active && base.view === "chart" && base.places.length === 1 &&
+    /^(?:どれくらい|どのくらい|何人)(?:の?人(?:が)?)?(?:通る|とおる|通った|通ってる)(?:の|のか|のですか)?[?。]*$/.test(q.replace(/\s/g,""));
+  const recognized = selectedCount || (!!layout && layout.card !== "none" && (card !== "single" || layout.readiness === "select")) || specified || groups.length > 0 || card !== "single";
   const scope = active && base.view !== "rank" ? base.places : [];
   const weeklyComparison = "weeklyComparison" in period && !!period.weeklyComparison;
   const review = reviewInput(q, card, named >= 2 || (!named && scope.length === 2),

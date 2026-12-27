@@ -196,3 +196,4 @@
 .as-insight th:first-child {text-align:left}
 .as-insight tbody th {font-weight:400}
 .as-insight thead {color:#415878;background:#f3f7fd}
+.as-insight summary {cursor:pointer;color:#2456a5;font-weight:600;padding:10px 0}
