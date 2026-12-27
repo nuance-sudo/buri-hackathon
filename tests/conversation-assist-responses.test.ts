@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { assistAnalysis } from "../src/conversation/assist-analysis.js";
+import { assistAnalysis, type AnalysisContext } from "../src/conversation/assist-analysis.js";
 import { generateAnalysis } from "../src/conversation/assist-responses.js";
 
 const input = { text: "この2か所の差が一番小さかったのは昨日の何時台？", current: "compare", multiple: false };
@@ -102,7 +102,7 @@ it("skips sensitive or cancelled requests and discards a response received after
 });
 
 it("requests a single read-only function for contextual C and rejects arbitrary or duplicate calls",async()=>{
-  const context = {selection:{places:["マルート前","マリエ富山"],dates:["2026-12-26"],from:5,to:23,attribute:"全体"}};
+  const context: AnalysisContext = {selection:{places:["マルート前","マリエ富山"],dates:["2026-12-26"],from:5,to:23,attribute:"全体"}};
   const call = {type:"function_call",name:"read_passages",arguments:JSON.stringify(plan)};
   const send = vi.fn<typeof fetch>();
   vi.stubGlobal("fetch",send);
