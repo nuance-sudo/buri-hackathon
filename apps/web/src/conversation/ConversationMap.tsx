@@ -1,3 +1,4 @@
+import { DateHost } from "./HeaderDate.js";
 import { firstObservationHour } from "../../../../src/conversation/time.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PulseMap, useCityPreload, type MapControls } from "../pulse/PulseMap.js";
@@ -30,6 +31,7 @@ export function ConversationMap() {
 function Demo({ data, actions, initial, cityPreload }: {
   data: DemoData; actions?: React.ReactNode; initial: Basemap; cityPreload: ReturnType<typeof useCityPreload>;
 }) {
+  const [dateHost,setDateHost] = useState<HTMLDivElement | null>(null);
   const focusSearch = useRef(false);
   const slot = useRef<HTMLDivElement>(null);
   const pendingFrame = useRef<Readonly<DemoData["sites"]> | undefined>(undefined);
@@ -124,9 +126,7 @@ function Demo({ data, actions, initial, cityPreload }: {
         </div>
         <div className="header-actions">
           <div className="conversation-date">
-            <input type="date" aria-label="表示日" value={date} min={data.available[0]}
-              max={[data.calendar.latest, ...data.calendar.predicted].sort().at(-1)}
-              onChange={e => e.target.value && bridge.current?.day(e.target.value)} />
+            <div className="map-date-host" ref={setDateHost} onClick={()=>setMode("paused")} />
             <select aria-label="データの種類" value={plan.forecast ? "forecast" : "observed"}
               onChange={e => bridge.current?.day(date, e.target.value === "forecast")}>
               <option value="observed" disabled={!data.calendar.observed.has(date)}>実測</option>
@@ -191,6 +191,7 @@ function Demo({ data, actions, initial, cityPreload }: {
           )}
         </div>
         <div ref={slot} className="assistant-slot" hidden={panel !== "chat"}>
+          <DateHost.Provider value={dateHost}>
           <ConversationPanel
             data={data}
             open={panel === "chat"}
@@ -211,6 +212,7 @@ function Demo({ data, actions, initial, cityPreload }: {
               }
             }}
           />
+          </DateHost.Provider>
         </div>
         {profile && (
           <CityProfile

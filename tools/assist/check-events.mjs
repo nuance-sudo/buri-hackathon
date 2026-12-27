@@ -26,6 +26,7 @@ try {
       assert.match(await panel.innerText(),/8,550件/);
       assert.match(await panel.innerText(),/\+50%/);
       await page.screenshot({path:".artifacts/assist/events-"+width+".png"});
+      if (await button("完了").isVisible()) await button("完了").click();
       await button("結果の日付").click();
       await page.locator(".as-event").filter({hasText:"山王まつり"}).waitFor();
       await page.locator(".as-sky").first().waitFor();
@@ -34,6 +35,7 @@ try {
       await button("クリア").click();
       await button("天気・イベントから選ぶ").click();
       await page.locator(".as-event").filter({hasText:"山王まつり"}).click();
+      await button("反映").click();
       await page.getByLabel("地点A").selectOption("17");
       await button("前週と比較").click();
       await button("開催期間のみ").waitFor();

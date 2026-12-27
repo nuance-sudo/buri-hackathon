@@ -1,0 +1,49 @@
+.map-date-host {position:relative;min-width:0}
+.date-trigger {display:flex;align-items:center;background:white;border:1px solid #c6d3e8;border-radius:8px;overflow:hidden}
+.date-trigger[data-open=true],.date-trigger:focus-within {border-color:#175ada;box-shadow:0 0 0 2px #175ada1c}
+.simple-top .conversation-date .date-trigger input {width:100px;min-width:0;border:0;padding:7px 0 7px 8px;font:500 14px/1.25 system-ui;color:#15304c;font-variant-numeric:tabular-nums;outline:none}
+.date-trigger button {display:grid;place-items:center;padding:6px;border:0;background:white;color:#174da4}
+#map-date-picker {position:absolute;top:calc(100% + 8px);right:0;z-index:50;width:min(376px,calc(100vw - 20px));font:14px/1.45 system-ui;color:#192f4a;text-align:left;white-space:normal}
+.date-sheet {display:flex;flex-direction:column;max-height:min(640px,calc(100dvh - 110px));border:1px solid #cfdbec;border-radius:16px;background:white;box-shadow:0 14px 42px #10284f35;overflow:hidden}
+.date-scroll {min-height:0;overflow:auto;padding:0 14px 12px;overscroll-behavior:contain}
+.date-sheet button {border:0;background:transparent;color:#204773;min-height:32px;padding:4px 6px;border-radius:8px;font-size:13px;font-variant-numeric:tabular-nums}
+.date-sheet button:disabled {color:#9baaC1;opacity:1;cursor:default}
+.date-sheet button:enabled:hover {background:#e5efff;color:#124ca9}
+.date-sheet .as-date-modes,.date-sheet .as-month-nav,.date-confirm {display:flex;align-items:center;justify-content:space-between;gap:5px}
+.date-sheet .as-date-modes {padding:10px 12px 6px}
+.date-sheet .as-date-modes button:not(:last-child) {flex:1;background:#f0f4fa;white-space:nowrap}
+.date-sheet .as-date-modes button:nth-child(3) {flex:1.6}
+.date-sheet .as-date-modes button:last-child {font-size:20px;width:32px}
+.date-sheet .as-date-modes button[aria-pressed=true],.date-sheet .as-done:enabled,.date-sheet .as-month button[data-focus=true] {background:#175ada;color:white}
+.date-sheet .as-month-nav {margin:0 0 6px}
+.date-sheet .as-month-nav button {font-size:22px;padding:0 12px}
+.simple-top .date-sheet select {width:auto;font-weight:650;font-size:15px;padding:5px;border:0;background:white;color:#173557}
+.date-sheet .as-month {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center;margin:0 0 6px}
+.date-sheet small {font-size:11px;color:#526b8f}
+.date-sheet .as-month small:nth-child(7) {color:#b43d39}
+.date-sheet .as-month small:nth-child(6) {color:#175ada}
+.date-sheet .as-month button {padding:2px 0;line-height:1.2}
+.date-sheet button[aria-pressed=true] {background:#e3edff;color:#154cbb;font-weight:650}
+.date-sheet .as-month button[data-event] {box-shadow:inset 0 -3px #eaa546}
+.date-sheet .as-sky {display:block;font-size:11px;line-height:14px}
+.date-sheet .as-event {display:block;width:100%;margin-top:6px;text-align:left;border-left:3px solid #eaa546;background:#f5f8fd;font-size:12px}
+.date-confirm {border-top:1px solid #dce6f7;padding:10px 12px;font-size:12px}
+.date-confirm span {flex:1;overflow-wrap:anywhere}
+.date-confirm span[data-error=true] {color:#943c13}
+.date-confirm .as-done {padding-inline:14px}
+@media(max-width:850px) {
+  #map-date-picker {position:fixed;top:76px;left:50%;right:auto;transform:translateX(-50%)}
+  .date-sheet {max-height:min(49dvh,calc(100dvh - 150px))}
+  .simple-top .conversation-date .date-trigger input {width:85px;font-size:12px;padding:6px 0 6px 4px}
+}
+@media(min-width:851px) {
+  .simple-top .conversation-date {order:3}
+  .map-date-host {order:2}
+  body:has(#map-date-picker) .conversation .assistant-slot:has(.as-panel) {
+    width:min(var(--dock-width),calc(100% - 408px));margin-right:390px;
+  }
+}
+@media(max-width:850px) {
+  body:has(#map-date-picker) .conversation .as-panel.live-panel {max-height:40dvh}
+  .date-sheet {max-height:min(46dvh,calc(60dvh - 92px))}
+}
