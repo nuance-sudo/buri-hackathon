@@ -12,6 +12,7 @@ import { AssistTimePicker, timeTitle } from "./AssistTimePicker.js";
 import { AssistFilters, dailyValues, DailyReadings, dateTitle, type Picker } from "./AssistFilters.js";
 import { onDay, selectedDays } from "./assist-calendar.js";
 import { useAssistLayout, type ChooseLayout } from "./use-assist-layout.js";
+import { useVoice } from "./use-voice.js";
 import styles from "./assist.css?inline";
 
 type Answer = { title?: string; body: string; advice?: string; facts?: string[]; provider?: string };
@@ -53,12 +54,12 @@ const ageOptions = <><option value="">全体</option>{labels.map((label,i) => <o
 const toAge = (s: string) => s === "" ? null : Number(s);
 
 export function AssistPanel({ data, plan, busy, error, actions, apply, day, replayHint: hint, analyze, cancel, close, chat, clear, recording, layout, requestWhen = needsLayout, onResult, onInsight }: Props) {
-  const [text, setText] = useState("");
+  const [typed, setText] = useState("");
   const [composition, setComposition] = useState<string>();
-  const [editing, setEditing] = useState(false);
-  const [overrides, set] = useState<Edits>({});
+  const [typing, setEditing] = useState(false);
+  const [edits, set] = useState<Edits>({});
   const [answer, setAnswer] = useState<Answer>();
-  const [picker,setPicker] = useState<Picker>();
+  const [chosenPicker,setPicker] = useState<Picker>();
   const [lastInput,setLastInput] = useState<{text:string;revision:number}>();
   const ghost = lastInput?.revision === plan.revision ? lastInput.text : "";
   const [editingSlot,setEditingSlot] = useState<number>();
@@ -71,11 +72,19 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
   const { sites, calendar } = data;
   const context = pendingFilters ?? plan;
   const ai = useAssistLayout(layout,context);
+  const voice = useVoice(plan.revision, phrase => type((typed + phrase).slice(0,160)));
+  useLayoutEffect(() => {
+    if (voice.partial && input.current) input.current.scrollLeft = input.current.scrollWidth;
+  },[voice.partial]);
+  const speaking = !!voice.phase;
+  const text = voice.partial ? continuePhrase(ghost,(typed + voice.partial).slice(0,160)) : typed;
+  const editing = typing || !!voice.partial;
+  const overrides: Edits = voice.partial ? {} : edits;
   const assess = ai.on && import.meta.env.VITE_ASSIST_ANSWERABILITY === "true";
   const local = interpretDraft(text,context,sites,calendar);
   const followUp = assess && ai.activeTurn?.context.followUp;
   const review = followUp ? "analysis" : assess ? local.review : undefined;
-  const deciding = ai.on && (!!followUp || requestWhen(text,local,assess));
+  const deciding = !speaking && ai.on && (!!followUp || requestWhen(text,local,assess));
   const decision = deciding ? ai.reply : undefined;
   const waiting = deciding && !decision;
   const draft = decision ? interpretDraft(text, context, sites, calendar, decision) : local;
@@ -94,6 +103,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
   const reviewHold = assess && (analysis || unsupported);
   const timePicker = !reviewHold && (review === "time" || draft.askTime ||
     (decision?.showTime === "show" && !draft.timeGiven && draft.card !== "peak"));
+  const picker = voice.partial ? (timePicker ? "time" : draft.picker) : chosenPicker;
   useLayoutEffect(() => {
     if (decision) setPicker(timePicker ? "time" : draft.picker);
   },[decision,draft.picker,timePicker]);
@@ -210,7 +220,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
     const changed = last.date ? onDay(p,last.date.date,last.date.assistDates ?? [],last.date.forecast) : p;
     const next = last.time ? withTime(changed,last.time) : changed;
     const adjusted = last.age === undefined ? next : { ...next, age:last.age };
-    if (blocked || ((askDate || rangeStart) && !last.date) || composing.current || needsTarget || (selectedDays(adjusted).length > 1 && (rank || card === "peak")) ||
+    if (speaking || blocked || ((askDate || rangeStart) && !last.date) || composing.current || needsTarget || (selectedDays(adjusted).length > 1 && (rank || card === "peak")) ||
         (last.date ? draft.nonDateIssue : issue) || (adjusted.forecast && adjusted.age !== null) || (askAge && last.age === undefined) ||
         (askTime && !last.time) || chosen.length !== count || new Set(chosen).size !== count) return;
     settled.current = true;
@@ -226,7 +236,7 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
   // Never settle a partial/ambiguous phrase, a cancelled request or an IME conversion.
   useEffect(() => {
     const hold = !active && draft.filtersOnly && !used.length && ready && card === "single";
-    if (!auto || busy || error || hint || !editing || composition !== undefined || (!canShow && !hold) ||
+    if (speaking || !auto || busy || error || hint || !editing || composition !== undefined || (!canShow && !hold) ||
         !draft.recognized || (draft.incomplete && !(rangeFragment && overrides.date)) || composing.current) return;
     const timer = setTimeout(() => {
       if (settled.current || composing.current) return;
@@ -254,12 +264,13 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
   useLayoutEffect(() => {
     actions.current = {
       pick(site) {
-        if (waiting || (editing && reviewHold)) return true;
+        if (speaking || waiting || (editing && reviewHold)) return true;
         if (!editing || slot < 0) return false;
         if (!composing.current) choose(site, slot);
         return true;
       },
       escape() {
+        if (speaking) { voice.cancel(); return true; }
         if (!editing && !busy && !answer && !error && !picker) return false;
         type(""); return true;
       },
@@ -318,33 +329,61 @@ export function AssistPanel({ data, plan, busy, error, actions, apply, day, repl
     <style>{styles}</style>
     <header>
       <h2>{generation && "plan" in generation ? "追加分析" : editing ? "プレビュー" : active ? "地図に表示中" : "人通りを調べる"}</h2>
-      {editing && !layout && <small>条件がそろうと自動で反映</small>}
+      {!speaking && editing && !layout && <small>条件がそろうと自動で反映</small>}
       {chat && <button onClick={chat}>会話に戻る</button>}
-      {(active || editing) && <button onClick={() => { ai.forget(); clear(); }}>クリア</button>}
+      {(active || editing) && <button onClick={() => { voice.cancel(); ai.forget(); clear(); }}>クリア</button>}
       <button className="lp-close" aria-label="閉じる" onClick={close}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
       </button>
     </header>
     {layout && <small className="as-disclosure">端末で判断できないときは入力文と表示の種類をAIに自動送信（1回1枠）
       {assess && ai.responses && "。追加分析では選択条件と直前の集計方法・条件も送信します。"}</small>}
+    {(speaking || voice.error) && <div className="as-voice-status">
+      <span role="status">{voice.phase === "loading" ? "端末で音声入力を準備中…（初回約46 MB）"
+        : voice.phase === "permission" ? "マイクの許可を確認中…"
+        : voice.phase === "listening" ? "聞き取り中 · 話し終えると自動で反映"
+        : voice.phase === "finishing" ? "音声を確認中…" : voice.error}</span>
+      <button type="button" onClick={speaking ? voice.cancel : voice.dismiss}>{speaking ? "取り消す" : "閉じる"}</button>
+    </div>}
     <div className="as-input">
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
-      <input ref={input} value={composition ?? text} maxLength={160} aria-label="人通りを調べる"
+      <input ref={input} readOnly={speaking} value={composition ?? text} maxLength={160} aria-label="人通りを調べる"
         placeholder={ghost || (active && !editing ? "条件を追加・変更　例　前日、30代" : "例　マルート前と北口の20代")}
         onCompositionStart={() => { composing.current = true; ai.reset(); setComposition(text); cancel(); }}
         onCompositionEnd={e => { composing.current = false; type(e.currentTarget.value); }}
         onChange={e => composing.current ? setComposition(e.target.value) : type(e.target.value)}
         onKeyDown={e => {
+          if (speaking) {
+            if (e.key === "Escape") voice.cancel();
+            return;
+          }
           if (e.key === "Backspace" && !text && ghost && !composing.current) {
             e.preventDefault(); type(ghost); setAuto(false); return;
           }
           if (e.key === "Enter" && !busy && editing && canShow &&
           !composing.current && !e.nativeEvent.isComposing && e.keyCode !== 229) show(used); }}/>
-      {editing && <button aria-label="入力を取り消す" onClick={() => type("")}>×</button>}
-      {editing && !waiting && !reviewHold && slot < 0 && <button className="lp-apply" title={cardNames[card]+"を見る"}
+      {import.meta.env.VITE_VOICE_READY && <button type="button" className="as-mic"
+        aria-label={speaking ? "音声入力を終了" : "音声入力を開始"}
+        title={speaking ? "話し終えて反映" : "音声入力（端末で文字起こし）"}
+        aria-pressed={speaking}
+        disabled={speaking ? voice.phase !== "listening" : busy || (waiting && !ai.failure) || composition !== undefined || typed.length >= 160}
+        onClick={() => {
+          if (speaking) { voice.finish(); return; }
+          settled.current = true;
+          setAuto(false);
+          cancel();
+          voice.start();
+        }}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          {speaking ? <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/> :
+            <><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></>}
+        </svg>
+      </button>}
+      {!speaking && editing && <button aria-label="入力を取り消す" onClick={() => type("")}>×</button>}
+      {!speaking && editing && !waiting && !reviewHold && slot < 0 && <button className="lp-apply" title={cardNames[card]+"を見る"}
         disabled={!canShow || busy || composition !== undefined} onClick={() => show(used)}>地図に表示</button>}
     </div>
-    <div ref={body} className="lp-body">
+    <div ref={body} className="lp-body" inert={speaking}>
       {recording}
       {error && <p className="as-warn" role="alert">{error}</p>}
       {busy && <div className="lp-row" role="status">読み込み中…<button onClick={()=>{setAuto(false);cancel();}}>中止</button></div>}

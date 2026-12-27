@@ -26,12 +26,16 @@ const CONTENT_TYPES: Record<string, string> = {
   css: "text/css; charset=utf-8",
   svg: "image/svg+xml",
   png: "image/png",
+  wasm: "application/wasm",
+  ort: "application/octet-stream",
+  bin: "application/octet-stream",
   woff2: "font/woff2",
   json: "application/json; charset=utf-8",
 };
 
 async function serveAsset(path: string, root: string, response: ServerResponse): Promise<boolean> {
-  if (path !== "/" && !/^\/assets\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|css|svg|png|woff2|json)$/.test(path)) return false;
+  const voice = /^\/assets\/moonshine-0\.1\.6-ja\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|wasm|ort|bin|json)$/.test(path);
+  if (!voice && path !== "/" && !/^\/assets\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|css|svg|png|woff2|json)$/.test(path)) return false;
   const file = path === "/" ? "index.html" : path.slice(1);
   try {
     const target = await realpath(resolve(root, file));
@@ -39,6 +43,8 @@ async function serveAsset(path: string, root: string, response: ServerResponse):
     if (isAbsolute(local) || local === ".." || local.startsWith(".." + sep) || !(await stat(target)).isFile()) return false;
     const body = await readFile(target);
     response.writeHead(200, {
+      "cross-origin-opener-policy": "same-origin",
+      "cross-origin-embedder-policy": "require-corp",
       "content-type": CONTENT_TYPES[file.split(".").at(-1)!],
       "x-content-type-options": "nosniff",
       "cache-control": "no-store",

@@ -30,6 +30,7 @@ test("the team preview requires Cognito on every API route and limits API reads 
   template.resourceCountIs("AWS::ApiGatewayV2::Route", 12);
   template.hasResourceProperties("AWS::Amplify::App", {
     BasicAuthConfig: { EnableBasicAuth: false },
+    CustomHeaders: Match.stringLikeRegexp("Cross-Origin-Opener-Policy.*same-origin.*Cross-Origin-Embedder-Policy.*require-corp"),
   });
   template.hasResourceProperties("AWS::Amplify::Branch", {
     EnableAutoBuild: false, EnablePullRequestPreview: false,

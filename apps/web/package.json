@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "voice:prepare": "python3 scripts/voice.py",
+    "prebuild": "python3 scripts/voice.py --public",
     "typecheck": "tsc --noEmit",
     "build": "vite build"
   },
