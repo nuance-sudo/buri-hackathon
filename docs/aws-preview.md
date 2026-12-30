@@ -47,6 +47,16 @@ npm --prefix infra/cdk run synth -- -c deployMode=public \
 
 公開版のスタック出力を使い、[一般公開版の準備](#一般公開版の準備)の手順 2 と 3 で環境変数を設定する。既存の会話 API を使うときは手順 3 の `ConversationOrigin` の取得だけでよい。手順 4 と 5 で画面を配備し、通常日の初回と再訪で分析用の `GET /map-bootstrap` が各 1 回になることを確認する。認証、公開期間の確認、静的ファイルは別に数える。
 
+### 公開するイベントの更新
+
+公開版の画面をビルドした後、ZIP を作る前に毎回実行する。リポジトリのルートで `npm run build` を済ませ、公開する日程・会場・出典を確認した受付 JSON（v2）だけを指定する。原本は配信ディレクトリと Git に置かない。
+
+```sh
+node dist/events/public-feed.js /private/grok-web.json /private/grok-x.json
+```
+
+生成先は `apps/web/dist/assets/map-events.json`。イベントを更新しない場合は前回確認した同ファイルを同じ場所に入れる。配備後は [公開 JSON](https://preview.d3a2i9bda9s18u.amplifyapp.com/assets/map-events.json) と生成物を照合し、カレンダーと会場の概要を確認する。地図は初回と15分ごとに取得し、通信に失敗すると直前の表示を維持する。[公開範囲と更新方針](adr/0010-event-intake.md#公開版のイベント表示)
+
 ## 一般公開版の準備
 
 [公開期間と利用上限](adr/0009-public-access.md)に従う。以下は独立した公開版用。新規リソースと継続費用の承認、実測データの加工・公開条件と掲載範囲の確認を済ませてから配備する。旧チーム版は再作成しない。
@@ -57,7 +67,7 @@ npm --prefix infra/cdk run synth -- -c deployMode=public \
    [入力支援 C の追加分析](../tools/conversation-eval/assist-b/answerability.md#aws-で追加分析を試す)は休止中。Decisions の回答可否判定には従来どおり `VITE_ASSIST_ANSWERABILITY=true` を使う。追加分析を再開するときだけ、会話 API で `ASSIST_RESPONSES_ENABLED=true` と `ASSIST_RESPONSES_MODEL=gpt-6-luna`、Web で `VITE_ASSIST_RESPONSES_ENABLED=true` を追加する。Decisions と Responses を利用できる同じキーを使う。
 4. [音声入力](conversation.md#音声で入力する)の初回配備では、先に `KanburiPublic` の Amplify カスタムヘッダーを更新する。Web の ZIP だけではクロスオリジン分離が有効にならない。公開版のビルドは Python 3 で Moonshine の GitHub リリース v0.1.6 と日本語 Tiny を取得し、SHA-256 を照合して `assets/` に同梱する。配信後は `window.crossOriginIsolated` が true であること、マイク、地図タイル、ログインからの復帰を確認する。
 
-   `KanburiPublic` の `ApiEndpoint` と `LoginOrigin` を `VITE_API_ORIGIN` と `VITE_LOGIN_ORIGIN` に設定し、上の `VITE_*` をエクスポートしたシェルで `VITE_PUBLIC_SITE=true VITE_MAP_BOOTSTRAP=true VITE_DIRECT_SPANS=true VITE_CONVERSATION_TRACE=true npm --prefix apps/web run build` を実行する。`apps/web/dist` の `index.html` と `assets/` を ZIP にし、同スタックの `WebAppId` の `preview` ブランチに手動配備する。
+   `KanburiPublic` の `ApiEndpoint` と `LoginOrigin` を `VITE_API_ORIGIN` と `VITE_LOGIN_ORIGIN` に設定し、上の `VITE_*` をエクスポートしたシェルで `VITE_PUBLIC_SITE=true VITE_MAP_BOOTSTRAP=true VITE_DIRECT_SPANS=true VITE_CONVERSATION_TRACE=true npm --prefix apps/web run build` を実行する。[イベントを更新](#公開するイベントの更新)し、`apps/web/dist` の `index.html` と `assets/` を ZIP にし、同スタックの `WebAppId` の `preview` ブランチに手動配備する。
    [公開版のテスト記録](conversation.md#公開版のテスト記録)を有効にする場合は、先に `POST /test-log` 対応の会話 API を配備する。停止するときは `VITE_CONVERSATION_TRACE=false` で再ビルドして配備する。開いたままの画面も含めて受け付けを止める場合は、画面の切り戻し後に会話 API も対応前の版に戻す。
    [会話の直接選択](conversation-routing.md#公開版で原文の語句を選ぶ経路)を更新するときは、先に既存の会話 Web Function に辞書を含むコードを配備する。既存の Origin、Cognito、利用枠、シークレットと旧画面用の再判定設定は維持する。配信後は通常の URL でビルドと配信ファイルを照合する。切り戻しは直前の画面 ZIP を先に再配信する。旧画面は新しい API でも動く。必要なら続いて直前の会話 API を配備する。
 5. [通常日の入口](images/kanburi-entry-1280.png)からメール登録・確認・ログイン・再ログイン・ログアウトを試し、未認証で地図と AI を利用できないことを確認する。[当日の入口](images/kanburi-entry-390.png)は新しいブラウザーで「地図を開く」から質問まで確認する。公開停止時は画面だけでなく公開 API も止める。公開用ユーザープールはスタック削除後も保持する設定のため、利用者データの管理を継続する。

@@ -1,44 +1,79 @@
 import { useApiRequest, usePreviewAuth } from "../api/client.js";
+import { z } from "zod";
 import type { Feed } from "../../../../src/events/intake.js";
 import { createContext, useEffect, useState } from "react";
 import { eventAreas, sanno, type AreaSummary } from "../pulse/event-areas.js";
 import { collect } from "../pulse/event-intake.js";
 import type { Position } from "../pulse/geometry.js";
 const empty: Schedule = [];
+const PUBLIC_EVENTS_URL = "/assets/map-events.json";
+const REFRESH_INTERVAL_MS = 15 * 60_000;
 export type Schedule = Array<Omit<Feed["rows"][number], "sources"> & {sources: Set<string>}>;
+
+const optionalTime = z.iso.datetime({offset:true}).nullish().transform(t => t ?? undefined);
+const mapFeed = z.object({
+  version: z.literal(1),
+  rows: z.array(z.object({
+    item: z.object({
+      name: z.string().min(1), venue: z.string().min(1),
+      date: z.iso.date(), end_date: z.iso.date().optional(),
+      start_at: optionalTime, end_at: optionalTime, category: z.string().optional(),
+      conditions: z.object({admission: z.enum(["free","paid","mixed"]).optional()}).optional(),
+    }).refine(item => !item.end_date || item.date <= item.end_date),
+    rings: z.array(z.array(z.tuple([z.number(), z.number()])).min(4)).min(1),
+    labels: z.array(z.string()), sources: z.array(z.string()),
+  })),
+});
 
 export function useEventSchedule() {
   const [rows, setRows] = useState(localSchedule);
   const request = useApiRequest();
   const auth = usePreviewAuth();
-  const enabled = import.meta.env.VITE_TEAM_PREVIEW === "true" &&
-    import.meta.env.VITE_PUBLIC_SITE !== "true" && import.meta.env.VITE_EVENT_AREAS === "true" &&
+  const publicSite = import.meta.env.VITE_PUBLIC_SITE === "true";
+  const apiEnabled = import.meta.env.VITE_TEAM_PREVIEW === "true" &&
+    !publicSite && import.meta.env.VITE_EVENT_AREAS === "true" &&
     !!auth && !auth.guest;
+  const mode = publicSite ? "public" : apiEnabled ? "api" : "off";
+  const apiRequest = mode === "api" ? request : undefined;
   useEffect(() => {
-    if (!enabled) return;
+    if (mode === "off") return;
     const controller = new AbortController();
     let timer: number | undefined;
     let previous: string | undefined;
     async function refresh() {
       try {
-        const {result} = await request<Feed>("event-areas", undefined, controller.signal);
-        if (result.version === 1 && !controller.signal.aborted) {
-          const serialized = JSON.stringify(result.rows);
+        let raw: unknown;
+        if (mode === "public") {
+          const response = await fetch(PUBLIC_EVENTS_URL, {
+            cache: "no-store",
+            credentials: "omit",
+            redirect: "error",
+            signal: controller.signal,
+          });
+          if (!response.ok) return;
+          raw = await response.json();
+        } else if (apiRequest) {
+          const response = await apiRequest<Feed>("event-areas", undefined, controller.signal);
+          raw = response?.result;
+        }
+        const feed = mapFeed.parse(raw);
+        if (!controller.signal.aborted) {
+          const serialized = JSON.stringify(feed.rows);
           if (serialized !== previous) {
-            setRows(result.rows.map(row => ({...row, sources: new Set(row.sources)})));
+            setRows(feed.rows.map(row => ({...row, sources: new Set(row.sources)})));
             previous = serialized;
           }
         }
       } catch {
         // Keep the last successful overlay. Pedestrian data loads independently.
       } finally {
-        if (!controller.signal.aborted) timer = window.setTimeout(refresh, 15 * 60_000);
+        if (!controller.signal.aborted) timer = window.setTimeout(refresh, REFRESH_INTERVAL_MS);
       }
     }
     void refresh();
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [enabled, request]);
-  return [enabled || import.meta.env.DEV ? rows : empty, setRows] as const;
+  }, [mode, apiRequest]);
+  return [mode !== "off" || import.meta.env.DEV ? rows : empty, setRows] as const;
 }
 export const MapDates = createContext<{
   rows: Schedule;
