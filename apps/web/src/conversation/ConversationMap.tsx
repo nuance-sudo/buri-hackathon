@@ -1,6 +1,8 @@
+import { dayAreas, useEventSchedule, MapDates } from "./map-events.js";
+import { summarizeTramFeed } from "../tram/analysis.js";
 import { DateHost } from "./HeaderDate.js";
 import { firstObservationHour } from "../../../../src/conversation/time.js";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PulseMap, useCityPreload, type MapControls } from "../pulse/PulseMap.js";
 import { initialBasemap, type Basemap } from "../pulse/basemaps.js";
 import { Playback, PlaybackControls, usePlayback } from "../pulse/Playback.js";
@@ -45,6 +47,11 @@ function Demo({ data, actions, initial, cityPreload }: {
   const [plan, setPlan] = useState(() => initialSelection(data.sites, data.calendar.latest, data.version));
   const [aggregate, setAggregate] = useState<Aggregate | null>(null);
   const { date, places, age } = plan;
+  const [schedule, setSchedule] = useEventSchedule();
+  const [eventDay, setEventDay] = useState<string>();
+  const displayDate = eventDay ?? date;
+  const areas = useMemo(()=>dayAreas(schedule,displayDate),[schedule,displayDate]);
+  const emptyFeed = useMemo(()=>summarizeTramFeed([]),[]);
   const first = firstObservationHour(date);
   const playback = usePlayback(plan.hour, first, true);
   const { hour, seek, mode, setMode } = playback;
@@ -79,13 +86,13 @@ function Demo({ data, actions, initial, cityPreload }: {
     };
   }, [panel]);
   const ageLabel = age === null ? undefined : labels[age];
-  const activeEvents = data.festival && date === data.festival.session.dateJst ? [data.festival] : [];
+  const activeEvents = !eventDay && data.festival && date === data.festival.session.dateJst ? [data.festival] : [];
   const samples = data.sites.map((site) => ({
     site,
     ageLabel,
     quality: "データなし",
     change: difference(null, null),
-    value: aggregate ? (aggregate.values.get(site.locationId) ?? null) : reading(data, plan, site, hour),
+    value: eventDay ? null : aggregate ? (aggregate.values.get(site.locationId) ?? null) : reading(data, plan, site, hour),
   }));
 
   // Playback is another time selection. Synchronize at slot boundaries only,
@@ -127,17 +134,17 @@ function Demo({ data, actions, initial, cityPreload }: {
         <div className="header-actions">
           <div className="conversation-date">
             <div className="map-date-host" ref={setDateHost} onClick={()=>setMode("paused")} />
-            <select aria-label="データの種類" value={plan.forecast ? "forecast" : "observed"}
+            {eventDay ? <span>イベントのみ</span> : <select aria-label="データの種類" value={plan.forecast ? "forecast" : "observed"}
               onChange={e => bridge.current?.day(date, e.target.value === "forecast")}>
               <option value="observed" disabled={!data.calendar.observed.has(date)}>実測</option>
               <option value="forecast" disabled={!data.calendar.predicted.has(date)}>予測</option>
-            </select>
+            </select>}
           </div>
-          <span className="simple-kind">
+          {!eventDay && <span className="simple-kind">
             {ageLabel ? "推定" + ageLabel : "全体"} · {aggregate ? aggregate.label + " (" + aggregate.unit + ")" : "件/時"}
-          </span>
+          </span>}
           <div className="conversation-actions">
-            <button type="button" className="layout-toggle profile-toggle" aria-expanded={profile}
+            <button disabled={!!eventDay} type="button" className="layout-toggle profile-toggle" aria-expanded={profile}
               aria-label="都市プロファイル" onClick={() => profile ? setPanel(null) : showPanel("attributes")}>
               <Icon name="layers" /><span>都市プロファイル</span><span>詳細</span>
             </button>
@@ -145,7 +152,7 @@ function Demo({ data, actions, initial, cityPreload }: {
           </div>
         </div>
       </header>
-      <main className="workspace simple-map conversation" data-asking={panel !== null} data-panel={panel}>
+      <main className="workspace simple-map conversation" data-events-only={!!eventDay} data-asking={panel !== null} data-panel={panel}>
         <div className="observation-map">
           <PulseMap
             lightTheme
@@ -159,25 +166,29 @@ function Demo({ data, actions, initial, cityPreload }: {
               matchMedia("(prefers-reduced-motion: reduce)").matches
             }
             weather={cityWeather(
-              day.weather.filter((row) => row.hourJst === hour),
+              eventDay ? [] : day.weather.filter((row) => row.hourJst === hour),
               "observed",
             )}
             maxValue={Math.max(1, ...samples.map((row) => row.value ?? 0))}
             basemap={basemap}
             setBasemap={setBasemap}
-            primary={plan.areaIds && !profile ? undefined : places[0]}
+            primary={eventDay || plan.areaIds && !profile ? undefined : places[0]}
             radius={panel === "context" ? radius : undefined}
-            comparisonId={plan.areaIds && !profile ? undefined : places[1]?.locationId}
+            comparisonId={eventDay || plan.areaIds && !profile ? undefined : places[1]?.locationId}
             activeEvents={activeEvents}
+            eventDate={displayDate}
+            previewAreas={areas}
             selectSite={(id) => {
+              if (eventDay) return;
               if (!profile) showPanel("chat");
               bridge.current?.pick(id, !profile);
             }}
             readingKind={plan.forecast && !aggregate ? "予測" : undefined}
             synthetic={data.synthetic}
-            tram={{ stops: data.stops, network: data.network, feed: day.feed, date, hour }}
+            eventsOnly={!!eventDay}
+            tram={{ stops: data.stops, network: data.network, feed: eventDay ? emptyFeed : day.feed, date: displayDate, hour }}
           />
-          {!panel && (
+          {!eventDay && !panel && (
             <button type="button" className="launch-copilot" aria-label="まちの動き" onClick={() => {
               focusSearch.current = true;
               showPanel("chat");
@@ -191,6 +202,11 @@ function Demo({ data, actions, initial, cityPreload }: {
           )}
         </div>
         <div ref={slot} className="assistant-slot" hidden={panel !== "chat"}>
+          <MapDates.Provider value={{rows:schedule,date:eventDay,load:import.meta.env.DEV ? setSchedule : undefined,
+            show(day) {
+              setEventDay(day);
+              if(day){bridge.current?.cancelPending();setMode("paused");setPanel(null);}
+            }}}>
           <DateHost.Provider value={dateHost}>
           <ConversationPanel
             data={data}
@@ -213,6 +229,7 @@ function Demo({ data, actions, initial, cityPreload }: {
             }}
           />
           </DateHost.Provider>
+          </MapDates.Provider>
         </div>
         {profile && (
           <CityProfile
@@ -232,7 +249,10 @@ function Demo({ data, actions, initial, cityPreload }: {
           />
         )}
         <section className="simple-time" aria-label="地図の時間操作">
-          <PlaybackControls />
+          {eventDay ? <>
+            <span>この日の人流データはありません</span>
+            <button onClick={()=>setEventDay(undefined)}>人流に戻る</button>
+          </> : <><PlaybackControls />
           <input
             type="range"
             min={first}
@@ -244,7 +264,7 @@ function Demo({ data, actions, initial, cityPreload }: {
               setMode("paused");
               bridge.current?.seek(Number(e.target.value));
             }}
-          />
+          /></>}
         </section>
       </main>
     </Playback.Provider>

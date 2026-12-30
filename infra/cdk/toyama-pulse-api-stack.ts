@@ -17,6 +17,7 @@ interface ToyamaPulseApiStackProps extends StackProps {
   publicSite?: boolean;
   allowedOrigin?: string;
   toyamaSha256?: string;
+  eventBucket?: string;
   dailyBucket?: string;
   assetRoot?: string;
 }
@@ -31,7 +32,7 @@ function validBucketName(name: unknown): name is string {
 
 export class ToyamaPulseApiStack extends Stack {
   constructor(scope: Construct, id: string, {
-    emulator, allowedOrigin, preview, publicSite, toyamaSha256, dailyBucket, assetRoot = join(__dirname, "../../../dist"), ...props
+    emulator, allowedOrigin, preview, publicSite, toyamaSha256, dailyBucket, eventBucket, assetRoot = join(__dirname, "../../../dist"), ...props
   }: ToyamaPulseApiStackProps) {
     super(scope, id, props);
 
@@ -41,6 +42,9 @@ export class ToyamaPulseApiStack extends Stack {
     )) {
       throw new Error("toyamaSha256 requires deployMode=preview and a lowercase 64-digit SHA-256");
     }
+    if (eventBucket !== undefined && (
+      !preview || publicSite || emulator || !toyamaSha256 || !validBucketName(eventBucket)
+    )) throw new Error("eventBucket requires authenticated Toyama preview and a valid bucket");
     if (dailyBucket !== undefined && (
       !preview || emulator || !toyamaSha256 || !validBucketName(dailyBucket)
     )) {
@@ -217,6 +221,13 @@ export class ToyamaPulseApiStack extends Stack {
       "/transit-stop-hourly", "/location-tram-access", "/transit-network",
     ];
     if (toyamaSha256) paths.push("/forecast", "/map-bootstrap");
+    if (eventBucket) {
+      apiFn.addEnvironment("EVENT_BUCKET", eventBucket);
+      apiFn.addToRolePolicy(new PolicyStatement({
+        actions: ["s3:GetObject"], resources: [`arn:aws:s3:::${eventBucket}/events/derived/map-events.json`],
+      }));
+      paths.push("/event-areas");
+    }
     for (const path of paths) {
       api.addRoutes({ path, methods: [HttpMethod.GET], integration });
     }

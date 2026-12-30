@@ -1,3 +1,6 @@
+import { EventOverview } from "./EventOverview.js";
+import type { AreaSummary } from "./event-areas.js";
+import { eventAreas } from "./event-areas.js";
 import { noWeather, type CityWeather } from "./weather.js";
 import { weatherLighting, updateLighting } from "./lighting.js";
 import type { Crowd } from "./motion.js";
@@ -117,6 +120,12 @@ const missing: ExpressionSpecification = ["==", ["get", "status"], "missing"];
 const STABLE_PRIORITY: readonly string[] = ["07", "09", "01", "12", "14", "17", "19", "22", "26", "05"];
 
 const overlays: LayerSpecification[] = [
+  { id: "event-fill", type: "fill", source: "event-areas", paint: {
+    "fill-color": "#9852fa", "fill-opacity": 0.23,
+  } },
+  { id: "event-border", type: "line", source: "event-areas", paint: {
+    "line-color": "#7939cc", "line-width": 2.5, "line-dasharray": [3, 1.5],
+  } },
   { id: "radius-fill", type: "fill", source: "radius", paint: { "fill-color": "#82ecd0", "fill-opacity": 0.10 } },
   { id: "radius-line", type: "line", source: "radius", paint: {
     "line-color": "#94f4d9", "line-width": 2, "line-dasharray": [4, 2],
@@ -180,6 +189,9 @@ interface Props {
   primary?: Location;
   comparisonId?: string;
   radius?: 250 | 500;
+  eventDate?: string;
+  eventsOnly?: boolean;
+  previewAreas?: readonly { summaries?: AreaSummary[]; event: { name: string; label: string }; ring: Position[] }[];
   activeEvents?: readonly DayEventEntry[];
   focusPoint?: MapFocus;
   selectSite: (id: string) => void;
@@ -344,11 +356,13 @@ export function PulseMap(props: Props) {
   const [dim, setDim] = useState(true);
   const [fallback, setFallback] = useState(false);
   const [mapError, setMapError] = useState("");
+  const [selection,selectAreas] = useState<{date?:string;ids:number[]}>();
+  const closeAreas = useCallback(()=>selectAreas(undefined),[]);
   const [selectedStop, setSelectedStop] = useState<string>();
   const popupRef = useRef<maplibre.Popup | null>(null);
   const camera = useMemo(() => mapCamera(sites), [sites]);
-  const status = useRef({ basemap, selectSite, setBasemap, primaryId: primary?.locationId, comparisonId });
-  status.current = { basemap, selectSite, setBasemap, primaryId: primary?.locationId, comparisonId };
+  const status = useRef({ eventDate:props.eventDate, basemap, selectSite, setBasemap, primaryId: primary?.locationId, comparisonId });
+  status.current = { eventDate:props.eventDate, basemap, selectSite, setBasemap, primaryId: primary?.locationId, comparisonId };
 
   useImperativeHandle(props.controls, () => map && ({
     capture: () => ({ center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing() }),
@@ -412,6 +426,7 @@ export function PulseMap(props: Props) {
       }
     });
     instance.on("click", (event) => {
+      closeAreas();
       const layers = CLICK_LAYERS.filter((layer) => instance.getLayer(layer));
       const hit = layers.length && instance.queryRenderedFeatures(event.point, { layers }).find((feature) => feature.properties?.id);
       if (hit) {
@@ -422,6 +437,11 @@ export function PulseMap(props: Props) {
       const stop = instance.getLayer("tram-stops") &&
         instance.queryRenderedFeatures(event.point, { layers: ["tram-stops"] }).find((feature) => feature.properties?.id);
       setSelectedStop(stop ? String(stop.properties.id) : undefined);
+      if (!stop && instance.getLayer("event-fill")) {
+        const hits = instance.queryRenderedFeatures(event.point,{layers:["event-fill"]});
+        const ids = [...new Set(hits.map(hit=>Number(hit.properties?.areaIndex)).filter(Number.isInteger))];
+        if (ids.length) selectAreas({date:status.current.eventDate,ids});
+      }
     });
     setMap(instance);
     return () => { observer.disconnect(); instance.remove(); };
@@ -432,7 +452,7 @@ export function PulseMap(props: Props) {
     const markReady = () => setReady(true);
     function install() {
       if (!map || map.getSource("radius")) return;
-      for (const name of ["radius", "pulse-sites", ...TRAM_SOURCES]) {
+      for (const name of ["radius", "event-areas", "pulse-sites", ...TRAM_SOURCES]) {
         map.addSource(name, { type: "geojson", data: { ...empty, features: [] } });
       }
       for (const layer of overlays) map.addLayer(layer);
@@ -543,6 +563,65 @@ export function PulseMap(props: Props) {
     (map.getSource("radius") as GeoJSONSource | undefined)?.setData(collection(range));
   }, [map, ready, primary, radius]);
 
+  const areas = useMemo(() => props.previewAreas ?? eventAreas(props.eventDate), [props.previewAreas, props.eventDate]);
+  useEffect(() => {
+    if (!map || !ready) return;
+    const features = areas.map(({ ring, event },areaIndex) => polygon(ring, { name: event.name,areaIndex }));
+    (map.getSource("event-areas") as GeoJSONSource | undefined)?.setData(collection(features));
+  }, [map, ready, areas]);
+
+  useEffect(()=>closeAreas(),[areas,props.eventDate,closeAreas]);
+  const overview = selection && selection.date===props.eventDate
+    ? selection.ids.flatMap(id=>props.previewAreas?.[id]?.summaries ?? []) : [];
+  const fitAreas = useCallback((points: Position[]) => {
+    if (!map || !points.length) return;
+    const { bounds } = mapCamera(points.map(([longitude,latitude])=>({longitude,latitude})));
+    if (bounds && !focusConversation(map,bounds,17)) map.fitBounds(bounds,{
+      maxZoom:17, padding:Math.min(points.length>70?26:76,map.getCanvas().clientWidth*.2,map.getCanvas().clientHeight*.22),
+      bearing:0, duration:reduced ? 0 : 350,
+    });
+  },[map,reduced]);
+  useEffect(()=>{
+    if (ready && props.eventDate) fitAreas(areas.flatMap(area=>area.ring));
+  },[areas,ready,props.eventDate,fitAreas]);
+
+  useEffect(()=>{
+    if (!ready || !map || !props.eventDate || areas.length<2) return;
+    const pins = areas.map(({ring,event},i)=>{
+      const button = document.createElement("button");
+      button.className="event-number";
+      button.textContent=String(i+1);
+      button.title=event.label+" · "+event.name;
+      button.setAttribute("aria-label",button.title);
+      button.onclick=e=>{
+        e.stopPropagation();
+        setSelectedStop(undefined);
+        selectAreas({date:props.eventDate,ids:[i]});
+        fitAreas(ring);
+      };
+      const {center}=mapCamera(ring.map(([longitude,latitude])=>({longitude,latitude})));
+      const pin = new maplibre.Marker({element:button,anchor:"bottom"}).setLngLat(center).addTo(map);
+      return {pin,center};
+    });
+    // Fan out nearby labels at city scale. Keep every area at its true position.
+    function arrange() {
+      if (!map) return;
+      const placed: Position[] = [];
+      for (const {pin,center} of pins) {
+        const {x,y}=map.project(center);
+        for (const dx of [0,24,-24,48,-48,72,-72,96,-96]) {
+          if (placed.some(([a,b])=>Math.hypot(x+dx-a,y-b)<23.5)) continue;
+          placed.push([x+dx,y]);
+          pin.setOffset([dx,0]);
+          break;
+        }
+      }
+    }
+    arrange();
+    map.on("moveend",arrange);
+    return ()=>{map.off("moveend",arrange);pins.forEach(({pin})=>pin.remove());};
+  },[map,ready,areas,fitAreas,props.eventDate]);
+
   const departures = tram.feed.byHour.get(tram.hour);
   useEffect(() => {
     if (!map || !ready) return;
@@ -618,6 +697,7 @@ export function PulseMap(props: Props) {
       button.onclick = (event) => {
         event.stopPropagation();
         setSelectedStop(undefined);
+        closeAreas();
         status.current.selectSite(site.locationId);
       };
       const marker = new maplibre.Marker({ element: button }).setLngLat(position(site)).addTo(map);
@@ -726,8 +806,22 @@ export function PulseMap(props: Props) {
     data-tram-validity={tram.feed.validityStatus}
     data-map-ready={ready ? "true" : "false"} data-basemap={basemap} data-ring={primary && radius ? "on" : "off"}>
     <div className="map-canvas" ref={host} />
-    {ready && map && !synthetic && <CityMotion crowd={props.crowd} weather={effect} map={map} date={tram.date}
+    {ready && map && !synthetic && !props.eventsOnly && <CityMotion crowd={props.crowd} weather={effect} map={map} date={tram.date}
       hour={tram.hour} feed={tram.feed} difference={mode === "difference"} samples={samples} />}
+    {ready && map && areas.length > 0 && <details className="event-areas" key={props.eventDate}>
+      <summary>開催エリア · {areas.length}か所</summary>
+      <div>
+        <button type="button" onClick={e=>{closeAreas();fitAreas(areas.flatMap(a=>a.ring));e.currentTarget.closest("details")?.removeAttribute("open");}}>全エリアを表示</button>
+        {areas.map(({ event, ring }, index) => <button type="button" key={event.name + index}
+          title={event.name} onClick={e=>{
+            setSelectedStop(undefined);
+            selectAreas({date:props.eventDate,ids:[index]});
+            fitAreas(ring);
+            e.currentTarget.closest("details")?.removeAttribute("open");
+          }}>{areas.length>1 ? (index+1)+"　" : ""}{event.label}<span>{event.name}</span></button>)}
+      </div>
+    </details>}
+    {overview.length>0 && <EventOverview key={selection?.ids.join("-")} items={overview} close={closeAreas}/>}
     <details className="basemap-menu" key={basemap}>
       <summary><Icon name="layers" />{basemap === "city-3d" ? `3D街並み · ${lighting.label}` : synthetic ? "観測地点マップ" : "富山市中心市街地"}</summary>
       <div className="basemap-options">

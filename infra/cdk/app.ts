@@ -14,6 +14,7 @@ new ToyamaPulseApiStack(app, publicSite ? "KanburiPublic" : preview ? "ToyamaPul
   emulator,
   allowedOrigin,
   toyamaSha256: app.node.tryGetContext("toyamaSha256"),
+  eventBucket: app.node.tryGetContext("eventBucket"),
   dailyBucket: app.node.tryGetContext("dailyBucket"),
   ...(emulator ? {
     env: { account: "000000000000", region: "us-east-1" },

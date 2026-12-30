@@ -372,3 +372,28 @@ button.calendar-date[aria-pressed=true] .day-total{color:white}
   .conversation[data-panel=chat]:has(.as-panel) .map-attribution {top:60px;bottom:auto;max-width:calc(100% - 64px)}
   .conversation:has(.as-panel) .launch-copilot {font-size:14px;padding:13px}
 }
+
+.conversation .event-areas {position:absolute;top:58px;left:12px;z-index:5;color:#42216f;font-size:13px}
+.conversation .event-areas summary,.conversation .event-areas>div{background:#fffffff7;border:1px solid #d1bded;border-radius:11px;box-shadow:0 3px 12px #35275d20}
+.conversation .event-areas summary {cursor:pointer;width:max-content;padding:9px 12px;font-weight:700}
+.conversation .event-areas summary::before {content:"";display:inline-block;margin-right:6px;width:12px;height:12px;background:#e7d6ff;border:2px dashed #7939cc;border-radius:4px;vertical-align:middle}
+.conversation .event-areas>div {margin-top:5px;padding:5px;width:min(310px,80vw);max-height:min(37vh,390px);overflow:auto}
+.conversation .event-areas button {display:grid;width:100%;text-align:left;gap:3px;padding:9px;font-size:13px;font-weight:700;color:#44217d;background:transparent;border:0}
+.conversation .event-areas button:hover {background:#f5efff}
+.conversation .event-areas span {font-size:12px;font-weight:400;color:#475470;overflow-wrap:anywhere}
+.conversation .event-number{z-index:4;padding:0;border:2px solid white;border-radius:50%;width:23px;height:23px;background:#7134bc;color:white;font:700 12px/18px system-ui;box-shadow:0 1px 6px #30085e55}
+.conversation .event-number:hover,.conversation .event-number:focus-visible{background:#4e1894;z-index:5}
+.conversation[data-events-only=true] .map-point:not(:hover):not(:focus) .site-label {display:none}
+.conversation[data-events-only=true] .simple-time{font-size:13px;justify-content:center}
+.event-overview{position:absolute;z-index:9;right:14px;bottom:78px;width:min(342px,calc(100% - 28px));max-height:66%;display:flex;flex-direction:column;background:#fff;border-radius:16px;border:1px solid #d9cee9;box-shadow:0 8px 32px #14254929;color:#172d50;outline:none;overflow:hidden}
+.event-overview header{display:flex;align-items:center;justify-content:space-between;background:#f4eeff;padding:7px 12px 7px 16px;color:#563193;font-weight:700;font-size:13px}
+.event-overview header button{padding:0;border:0;background:transparent;color:inherit;width:32px;height:32px;font-size:22px}
+.event-overview>div{overflow:auto;overscroll-behavior:contain}
+.event-overview article{padding:14px 16px;overflow-wrap:anywhere}
+.event-overview article+article{border-top:1px solid #e1e6ef}
+.event-overview h3{font-size:16px;line-height:1.45;margin:5px 0}
+.event-overview small{font-size:12px;font-weight:600;color:#6d39ad}
+.event-overview p{font-size:13px;margin:4px 0;color:#445875}
+.event-overview a{display:inline-block;color:#215ab7;font-size:13px;padding:7px 16px 2px 0}
+.conversation[data-asking=true] .event-overview{right:auto;left:12px;bottom:40px}
+@media(max-width:640px){.event-overview{max-height:51%;bottom:64px}.event-overview article{padding:10px 14px}.event-overview h3{margin:3px 0}.event-overview a{padding-top:4px}}

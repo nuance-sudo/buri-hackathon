@@ -64,6 +64,19 @@ export async function handler(event: HttpApiEvent) {
   } else {
     const denied = previewDenied(event);
     if (denied) return denied;
+    if (path === "/event-areas") {
+      const headers = {"cache-control": "private, no-store", "content-type": "application/json"};
+      const Bucket = process.env.EVENT_BUCKET;
+      if (!Bucket || process.env.PUBLIC_EVENT || event.requestContext.http.method !== "GET")
+        return {statusCode: 404, headers, body: "{}"};
+      try {
+        const {Body} = await s3.send(new GetObjectCommand({Bucket, Key: "events/derived/map-events.json"}));
+        if (!Body) throw Error("Missing event areas");
+        return {statusCode: 200, headers, body: await Body.transformToString()};
+      } catch {
+        return {statusCode: 503, headers, body: "{}"};
+      }
+    }
   }
   const result = await analytics(event);
   const encodings = event.headers?.["accept-encoding"]?.split(",").map(value => value.trim());

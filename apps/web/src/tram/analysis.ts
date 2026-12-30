@@ -93,18 +93,7 @@ export function haversineDistanceMeters([lonA, latA]: Position, [lonB, latB]: Po
   return 2 * EARTH_RADIUS * Math.asin(Math.sqrt(Math.min(1, h)));
 }
 
-export function straightLineRing([lon, lat]: Position, radius: number, sides = 64): [number, number][] {
-  const arc = radius / EARTH_RADIUS;
-  const latitude = lat * RADIANS;
-  const ring = Array.from({ length: sides }, (_, index): [number, number] => {
-    const bearing = 2 * Math.PI * index / sides;
-    const target = Math.asin(Math.sin(latitude) * Math.cos(arc) + Math.cos(latitude) * Math.sin(arc) * Math.cos(bearing));
-    const longitude = lon + Math.atan2(Math.sin(bearing) * Math.sin(arc) * Math.cos(latitude),
-      Math.cos(arc) - Math.sin(latitude) * Math.sin(target)) / RADIANS;
-    return [longitude, target / RADIANS];
-  });
-  return [...ring, ring[0]];
-}
+export { straightLineRing } from "../../../../src/events/ring.js";
 
 export function estimateWalkMinutes(distanceMeters: number): number {
   return distanceMeters / 80;

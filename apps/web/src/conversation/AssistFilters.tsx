@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { MapDates, onDate, eventMonths } from "./map-events.js";
+import { collect } from "../pulse/event-intake.js";
+import { useState, useContext } from "react";
 import { shiftDate, type Calendar } from "../../../../src/conversation/calendar.js";
 import { compareValues } from "../../../../src/conversation/operations.js";
 import { labels, type DemoData } from "./snapshot.js";
@@ -10,6 +12,7 @@ import { noonWeather, useCalendarWeather } from "../calendar-weather.js";
 import { nameOf } from "./assist-draft.js";
 
 export type Picker = "age" | "date" | "time";
+const sameName = (a:string,b:string)=>a.toLowerCase().replaceAll(" ","")===b.toLowerCase().replaceAll(" ","");
 const short = (d:string) => d.slice(5).replace("-","/");
 export function dateTitle(p:Plan) {
   const count = selectedDays(p).length;
@@ -42,9 +45,13 @@ export function AssistFilters(props:Props) {
 
 type DateMode = "単日" | "期間" | "複数選択";
 export function CalendarPicker({data,p:initial,calendar,rangeStart,change,close}:Props) {
+  const local = useContext(MapDates);
+  const [loadError,setError] = useState("");
   const [draft,setDraft] = useState(initial);
   const p = {...initial,date:draft.date,forecast:draft.forecast,assistEvent:draft.assistEvent,assistDates:draft.assistDates};
   const [dirty,setDirty] = useState(false);
+  const active = onDate(local.rows,p.date);
+  const eventOnly = !calendar.observed.has(p.date) && !calendar.predicted.has(p.date) && active.length>0;
   const yearMonth = p.date.slice(0,7);
   const [month,setMonth] = useState(yearMonth);
   const dates = selectedDays(p);
@@ -63,7 +70,7 @@ export function CalendarPicker({data,p:initial,calendar,rangeStart,change,close}
     .sort((a,b)=>Number(b.dates.includes(p.date))-Number(a.dates.includes(p.date)) || a.dates[0].localeCompare(b.dates[0]));
   const cells = Array.from({length:31}, (_,i) => shiftDate(first,i)).filter(d => d.startsWith(month));
   const last = cells.at(-1)!;
-  const available = [...calendar.observed,...calendar.predicted,...editions.flatMap(e=>e.dates)];
+  const available = [...eventMonths(local.rows),...calendar.observed,...calendar.predicted,...editions.flatMap(e=>e.dates)];
   function pick(d:string) {
     setDirty(true);
     if (range) {
@@ -74,19 +81,19 @@ export function CalendarPicker({data,p:initial,calendar,rangeStart,change,close}
       const next = dates.includes(d) ? dates.filter(v => v !== d) : [...dates,d].sort();
       if (next.length && next.length<=maxDays) setDraft(onDay(p,next.includes(p.date) ? p.date : next[0],next));
     } else {
-      setDraft(onDay(p,d,[d],!calendar.observed.has(d),""));
+      setDraft(onDay(p,d,[d],!calendar.observed.has(d) && calendar.predicted.has(d),""));
     }
   }
   const hint = !start ? "開始日を選択（最大7日）" : !end ? short(start)+" 〜 終了日を選択"
     : preview?.issue ?? short(start)+" 〜 "+short(end)+" · "+selected.length+"日間";
   const candidate = range ? preview && !preview.issue ? onDay(p,preview.days[0],preview.days,false,"") : undefined
     : multiple ? p : onDay(p,p.date,[p.date],!!p.forecast,p.assistDates?.length===1?p.assistEvent:"");
-  const summary = range ? hint : candidate?.assistEvent ? candidate.assistEvent.split("（")[0]+(eventSelection(selected,candidate.assistEvent)?.comparison ? " · 前週と比較" : " · "+selected.length+"日")
+  const summary = eventOnly ? short(p.date)+" · イベントのみ" : range ? hint : candidate?.assistEvent ? candidate.assistEvent.split("（")[0]+(eventSelection(selected,candidate.assistEvent)?.comparison ? " · 前週と比較" : " · "+selected.length+"日")
     : selected.length===1 ? selected[0].replaceAll("-","/")+(p.forecast?" 予測":" 実測") : selected.map(short).join("・");
   return <div className="date-sheet" role="group" aria-label="日付の選択">
     <div className="as-date-modes">
       {(["単日","期間","複数選択"] as const).map(m=><button key={m} aria-pressed={mode===m}
-        disabled={m!=="単日" && !!p.forecast} onClick={()=>{
+        disabled={m!=="単日" && (!!p.forecast || eventOnly)} onClick={()=>{
           if (mode===m) return;
           setDirty(true); setMode(m); setStart(undefined); setEnd(undefined);
           if (m==="単日") setDraft(onDay(p,p.date,[p.date],!!p.forecast,""));
@@ -108,17 +115,33 @@ export function CalendarPicker({data,p:initial,calendar,rangeStart,change,close}
         const predicted = !calendar.observed.has(d) && calendar.predicted.has(d);
         const sky = noonWeather(weather.days.get(d) ?? [],predicted && d>=calendar.today ? data.predictions.get(d)?.rain?.[12] : undefined);
         const names = events.filter(e=>e.dates.includes(d)).map(e=>e.name);
+        const dayEvents = onDate(local.rows,d);
+        for(const {item} of dayEvents) if(!names.some(n=>sameName(n,item.name)))names.push(item.name);
         const chosen = selected.includes(d);
         return <button key={d} title={[sky?.title,...names].filter(Boolean).join(" · ")}
           data-event={names.length>0 || undefined} style={i === 0 ? {gridColumnStart:offset+1} : undefined}
-          disabled={(!calendar.observed.has(d) && (!predicted || mode!=="単日")) ||
+          disabled={(!calendar.observed.has(d) && ((!predicted && !dayEvents.length) || mode!=="単日")) ||
             (multiple && (chosen ? dates.length === 1 : dates.length >= maxDays))}
           aria-label={d+(predicted?" 予測":"")} aria-pressed={chosen}
           data-focus={range ? d===start || d===end : p.date===d} onClick={()=>pick(d)}>{i+1}{predicted && <sup>予</sup>}{sky && <span className="as-sky">{sky.icon}</span>}</button>;
       })}
     </div>
     <small>{weather.error ? "天気を取得できません" : "12時の観測 · 予は降水予報"}　{p.date.startsWith(month) && noonWeather(weather.days.get(p.date) ?? [],p.forecast && p.date>=calendar.today ? data.predictions.get(p.date)?.rain?.[12] : undefined)?.title}</small>
-    {events.map(e=><button className="as-event" key={e.name+e.dates[0]} title={e.name}
+    {p.date.startsWith(month) && active.length>0 && <div className="calendar-events">
+      <strong>{short(p.date)} のイベント · {active.length}件</strong>
+      {active.map(({item,labels},i)=><div key={i}>{item.name}<small>{labels.join("・") || item.venue}　{short(item.date)}{item.end_date?"〜"+short(item.end_date):""}</small></div>)}
+    </div>}
+    {local.load && <label className="local-events">イベント JSON を読み込む
+      <input type="file" multiple accept=".json" onChange={async e=>{
+        const files=Array.from(e.target.files??[]);
+        if(!files.length)return;
+        try {
+          const receipts=(await Promise.all(files.map(async f=>JSON.parse(await f.text())))).flat();
+          local.load?.(collect(receipts).rows);
+          local.show(undefined);setError("");
+        } catch {setError("収集回とファイル形式を確認してください");}
+      }}/>{loadError}</label>}
+    {events.filter(e=>!e.dates.includes(p.date) || !active.some(({item})=>sameName(item.name,e.name))).map(e=><button className="as-event" key={e.name+e.dates[0]} title={e.name}
       disabled={!e.dates.every(d=>calendar.observed.has(d))}
       aria-pressed={p.assistEvent===e.name && e.dates.includes(p.date) && !range}
       onClick={()=>{
