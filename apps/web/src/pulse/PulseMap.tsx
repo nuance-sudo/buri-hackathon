@@ -166,7 +166,7 @@ const CLICK_LAYERS = ["pulse-core", "pulse-ring", "diff-sites"];
 
 maplibre.setWorkerUrl(workerUrl);
 
-export type CameraView = { center: maplibre.LngLat; zoom: number; bearing?: number };
+export type CameraView = { center: maplibre.LngLat | Position; zoom: number; bearing?: number };
 export type MapControls = {
   capture(): CameraView;
   jump(view: CameraView): void;
@@ -312,7 +312,8 @@ function drawerShift(map: maplibre.Map) {
 }
 
 function conversationPanel(container: HTMLElement) {
-  return container.closest(".conversation")?.querySelector(".assistant-slot:not([hidden])")?.getBoundingClientRect();
+  const slot = container.closest(".conversation")?.querySelector(".assistant-slot:not([hidden])");
+  return slot && getComputedStyle(slot).visibility !== "hidden" ? slot.getBoundingClientRect() : undefined;
 }
 
 // Keep the canvas size and camera fixed when toggling the sheet. Only explicit focus actions use padding.
@@ -581,9 +582,8 @@ export function PulseMap(props: Props) {
       bearing:0, duration:reduced ? 0 : 350,
     });
   },[map,reduced]);
-  useEffect(()=>{
-    if (ready && props.eventDate) fitAreas(areas.flatMap(area=>area.ring));
-  },[areas,ready,props.eventDate,fitAreas]);
+  // Loading a schedule or changing the date must not override the station
+  // view, a manual pan, or the place selected in the conversation.
 
   useEffect(()=>{
     if (!ready || !map || !props.eventDate || areas.length<2) return;
