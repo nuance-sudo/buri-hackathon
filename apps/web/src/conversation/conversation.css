@@ -397,3 +397,17 @@ button.calendar-date[aria-pressed=true] .day-total{color:white}
 .event-overview a{display:inline-block;color:#215ab7;font-size:13px;padding:7px 16px 2px 0}
 .conversation[data-asking=true] .event-overview{right:auto;left:12px;bottom:40px}
 @media(max-width:640px){.event-overview{max-height:51%;bottom:64px}.event-overview article{padding:10px 14px}.event-overview h3{margin:3px 0}.event-overview a{padding-top:4px}}
+
+/* Leave room for the venue card and list without resetting the current analysis. */
+@media (min-width:851px) and (max-width:1520px) {
+  .conversation[data-panel=chat]:has(.event-overview, .event-areas[open]) .assistant-slot:has(.as-panel) {
+    justify-self:end;
+    margin-right:var(--inset);
+    width:min(var(--dock-width), calc(100% - 384px));
+  }
+}
+@media (max-width:850px) {
+  .conversation:has(.event-overview, .event-areas[open]) .assistant-slot {
+    visibility:hidden;
+  }
+}
