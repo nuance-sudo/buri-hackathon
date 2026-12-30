@@ -5,8 +5,9 @@
   "scripts": {
     "test": "node --test test.mjs",
     "build": "tsc --noEmit && esbuild main.ts --platform=node --bundle --format=cjs --target=node24 --outfile=dist/index.js && cd dist && zip -q -j intake.zip index.js",
-    "pretest": "node venues.mjs",
-    "prebuild": "node venues.mjs"
+    "pretest": "npm run sandbox:build",
+    "prebuild": "node venues.mjs",
+    "sandbox:build": "node venues.mjs && esbuild sandbox.ts --platform=node --bundle --format=cjs --target=node24 --outfile=dist/kanburi-sandbox.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1199.0",

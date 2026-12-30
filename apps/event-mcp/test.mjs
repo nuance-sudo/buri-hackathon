@@ -92,3 +92,79 @@ test("map references only for exact names, no client coordinates", async t=>{
   assert.equal(refs[3].name,"富山市民プラザ");
   assert.ok((await call({...batch,items:[{...item,venue_reference:refs[0]}]})).isError);
 });
+
+import sample from "./sample.json" with {type:"json"};
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { knownAt } from "./observations.ts";
+const example = sample.items[0];
+const count = example.observations[0];
+const withItem = patch => ({...sample,items:[{...example,...patch}]});
+
+test("v2 preserves editions, admission, opening and resolved venue, isolates test data",async t=>{
+  const {objects,call}=await open(t);
+  assert.equal(read(await call(sample)).storage,"test");
+  const [[key,row]]=objects;
+  assert.match(key,/^events\/test\/raw\/grok-web\//);
+  assert.equal(row.version,2);
+  const e=row.items[0];
+  assert.equal(e.observations[0].value,250);
+  assert.equal(e.previous_editions[0].observations[0].value,180);
+  assert.equal(e.venues[0].venue_reference.name,e.venue);
+  assert.equal(e.programme[0].kind,"registration");
+  assert.equal(e.conditions.admission,"free");
+});
+test("registration snapshots within one run survive retries",async t=>{
+  const {objects,call}=await open(t);
+  for(const value of [10,15,15]) {
+    const obs={...count,metric:"registrations",value,observed_at:"2001-02-09T19:"+value+":00+09:00"};
+    await call(withItem({observations:[obs]}));
+  }
+  assert.deepEqual([...objects.values()].map(r=>r.items[0].observations[0].value),[10,15]);
+});
+test("invalid metrics, locations, previous editions and time ranges are rejected",async t=>{
+  const {objects,call}=await open(t);
+  for(const patch of [{value:-1},{value:1.2},{scope:"day"},{metric:"views"},
+    {metric:"actual_attendance"},{source_url:""},{observed_at:"2099-01-01T00:00:00Z"},
+    {published_at:"2001-02-10T00:00:00Z"}])
+    assert.ok((await call(withItem({observations:[{...count,...patch}]}))).isError);
+  for(const patch of [{expected_attendance:12},{end_date:"2001-02-08"},
+    {venues:[{...example.venues[0],reported_point:{latitude:91,longitude:0}}]},
+    {previous_editions:[{...example.previous_editions[0],date:example.date}]},
+    {is_first_event:true, first_event_evidence:example.source_url}])
+    assert.ok((await call(withItem(patch))).isError);
+  assert.equal(objects.size,0);
+});
+test("strict cutoff requires known publication, observation and ingestion",()=>{
+  const cutoff="2001-02-09T21:00:00+09:00";
+  const late="2001-02-09T21:01:00+09:00";
+  assert.equal(knownAt(count,cutoff,cutoff),true);
+  assert.equal(knownAt({...count,published_at:null},cutoff,cutoff),false);
+  assert.equal(knownAt({...count,observed_at:late},cutoff,cutoff),false);
+  assert.equal(knownAt(count,late,cutoff),false);
+});
+test("standalone stdio smoke without AWS",async t=>{
+  const client=new Client({name:"offline",version:"2"});
+  t.after(()=>client.close());
+  await client.connect(new StdioClientTransport({command:process.execPath,args:["dist/kanburi-sandbox.cjs"]}));
+  const tools=(await client.listTools()).tools;
+  assert.equal(tools.length,5);
+  assert.match(JSON.stringify(tools.find(x=>x.name==="save_event_candidates").inputSchema),/previous_editions/);
+  for(const expected of ["saved","duplicate"]) {
+    const result=read(await client.callTool({name:"save_event_candidates",arguments:sample}));
+    assert.equal(result.storage,"memory");
+    assert.equal(result.result,expected);
+  }
+});
+test("reported coordinates remain separate and social observations retain their own evidence",async t=>{
+  const {call,objects}=await open(t);
+  const point={latitude:36,longitude:137};
+  const o={...count,metric:"likes",scope:"post",source_kind:"public_post",source_url:item.source_url};
+  const result=await call({...batch,items:[{...item,observations:[o],venues:[
+    {...example.venues[0],reported_point:point},{name:"未登録",source_url:item.source_url,reported_point:point}]}]});
+  assert.equal(read(result).count,1);
+  const e=[...objects.values()][0].items[0];
+  assert.equal(e.observations[0].source_url,item.source_url);
+  assert.notEqual(e.venues[0].venue_reference.latitude,36);
+  assert.equal(e.venues[1].venue_reference,null);
+  assert.deepEqual(e.venues[1].reported_point,point);
+});

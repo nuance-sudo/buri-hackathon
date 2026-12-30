@@ -28,3 +28,11 @@ run_id は実行枠 YYYYMMDD-0800、YYYYMMDD-1900、週次は YYYYMMDD-weekly。
 最大50件ずつ。検索成功で未発見なら status=success と items=[]。一部失敗は partial、全面失敗は failed と空配列。失敗時のみ failure に timeout/access/limit/other を指定。
 保存エラーは同じ引数で1回だけ再試行。保存できない場合は失敗と報告する。承認待ちを成功扱いしない。
 最後に実行枠、探索範囲、各経路の件数、受付ID、未確認事項、失敗理由、所要時間をこの会話に残す。
+
+## 予測用の補足調査（v2）
+
+- 継続催事は年を除いた series_name と今回の edition_name を記録。previous_date は延期前の日付専用。過去5回までの実績は previous_editions に回ごとの開催日、会場、出典、observations を入れる。過去回と今回で会場や集計範囲が異なる場合は報告する。
+- 会場ごとに venues へ名称、住所、屋内外、入口、最寄り駅と根拠URLを記録。reported_point は告知に明示された座標だけ。programme に開場、受付、本編、休憩、懇親会、物販を分ける。conditions に料金区分、予約の要否、入退場方式、オンライン併催、販売状態、天候条件、交通規制、シャトル、対象者を記録。
+- 数値は observations に1観測1行。expected_attendance は主催者等の見込み、actual_attendance は開催実績。capacity、registrations、waitlist、booths、exhibitors を区別。likes、reposts、views は個別投稿の表示値だけ。検索結果から総投稿数を推定しない。
+- 各行に非負整数 value、対象 scope（edition/day/session/venue/post/unknown）、人数の basis（unique/cumulative/unspecified）、source_kind、source_url、published_at、observed_at を付ける。day/session/venue の場合は同名の対象項目も指定。公表時刻不明は null。取得時刻は実際の確認時刻。非公開や不明の数値は記録せず、0で埋めない。無理に全項目を集めない。
+- X独立探索ではXの根拠だけを使う。Webでの照合結果は別送する。合成データの試験と実際の発見数を混ぜない。

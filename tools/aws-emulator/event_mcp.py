@@ -38,9 +38,7 @@ def check(work, port, directory):
                 if not sock.connect_ex((run.BIND, int(address.split(":")[1]))):
                     break
             time.sleep(.05)
-        args = {"run_id": "test-0800", "discovered_by": "grok-web", "status": "success",
-                "items": [{"name": "合成", "venue": "広場", "event_status": "scheduled",
-                           "date": "2001-02-10", "source_type": "official_web", "source_url": "https://example.org"}]}
+        args = json.loads((run.ROOT / "apps/event-mcp/sample.json").read_text(encoding="utf-8"))
         payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                    "params": {"name": "save_event_candidates", "arguments": args}}
         for expected in ("saved", "duplicate"):
@@ -53,7 +51,12 @@ def check(work, port, directory):
         objects = s3.list_objects_v2(Bucket=bucket)["Contents"]
         require(len(objects) == 1, "Expected one object")
         body = json.load(s3.get_object(Bucket=bucket, Key=objects[0]["Key"])["Body"])
-        require(body["verification"] == "pending" and body["items"] == [dict(args["items"][0], venue_reference=None)], "Unexpected object")
+        require(objects[0]["Key"].startswith("events/test/raw/grok-web/"), "Test escaped sandbox")
+        require(body["verification"] == "pending" and body["version"] == 2, "Unexpected object")
+        event = body["items"][0]
+        require(event["observations"][0]["value"] == 250 and
+                event["previous_editions"][0]["observations"][0]["value"] == 180, "Metrics mixed")
+        require(event["venue_reference"]["name"] == event["venue"], "Missing venue")
         print("PASS Web Function ZIP -> Secrets Manager -> S3 conditional write")
     finally:
         node.terminate()
