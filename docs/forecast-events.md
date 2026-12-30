@@ -2,6 +2,20 @@
 
 [#31](https://github.com/nuance-sudo/buri-hackathon/issues/31) のイベント部分と [#27](https://github.com/nuance-sudo/buri-hackathon/issues/27) の比較実験用。既存モデルの予測を固定し、予定を使って予測人数を補正した場合の差を調べる。この実験の補正は公開画面や本番予測には反映しない。山王まつりなど 5 行事には、前年の実測を使う別方式を[ローカルの翌日予測](forecast-daily.md#年次行事の翌日予測)に追加した。
 
+## 公式日程の台帳から入力を作る
+
+[手動確認した予定](../data/reference/toyama_event_schedule.json)を[変換ツール](../tools/forecast/event_register.py)で開催日ごとの版に展開する。下の比較実験で使う場合は引数の calendar.json を calendar-31.json に置き換える。
+
+```sh
+mkdir -p walkthrough
+python -m tools.forecast.event_register > walkthrough/calendar-31.json
+python -m tools.forecast.event_register --day 2027-01-01
+```
+
+- 初回の収録範囲はグランドプラザの点灯式（12/11）とエコリンク（2026/12/12〜2027/1/11）。[富山市](https://www.city.toyama.lg.jp/bunka/b_event/1006575.html)の12/4更新日を日末に置き、冬休みの範囲は[富山市観光協会](https://www.toyamashi-kankoukyoukai.jp/event/ecorink-2026/)で補った。補足の公表時刻は不明で、当時の内容を再現できるのは取得後に限る。両ページの告知事実と出典のみを転記し、本文・画像の転載許諾は未確認。開催実績の確認は含まない。
+- sessions は初回予定日をキーとし、値は現在の予定日、開始、終了の順。変更時は同じ edition と初回予定日で対象日だけの版を追記する。中止は status を cancelled とし、削除で表現しない。全会期の中止なら全対象日を含める。取得時刻と出典も更新する。
+- --day は strict 専用。地点、時台、開催前・中・後と会場までの参考距離を出す。地点17からの162.7 mは[会場住所点への直線距離](../data/reference/README.md)。対象地点は仮説。出力は部分収録（partial）で、空でも開催なしとは判断できない。初回取得が12/30朝のため、締切に間に合うのは12/31分から。アプリのカレンダーと本番の年次行事ファイルは更新しない。
+
 ## 再現手順
 
 リポジトリのルートで実行する。Python 標準ライブラリで動く。実データや生成物の保存先は Git 管理外の `walkthrough/` とする。
