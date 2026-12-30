@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState, useLayoutEffect, type ReactNode, type RefObject } from "react";
+import { EventInquiry } from "./EventInquiry.js";
+import { eventIntent } from "./event-query.js";
+import { MapDates } from "./map-events.js";
+import { useContext, useEffect, useRef, useState, useLayoutEffect, type ReactNode, type RefObject } from "react";
 import type { Location } from "../../../../src/contracts/models.js";
 import { cardNames, type Card, type Suggestion } from "../../../../src/conversation/assist.js";
 import { shiftDate } from "../../../../src/conversation/calendar.js";
@@ -91,11 +94,13 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
   const text = voice.partial ? continuePhrase(ghost,(typed + voice.partial).slice(0,160)) : typed;
   const editing = typing || !!voice.partial;
   const overrides: Edits = voice.partial ? {} : edits;
+  const { rows } = useContext(MapDates);
+  const inquiry = editing && eventIntent(text,rows,calendar.today);
   const assess = ai.on && import.meta.env.VITE_ASSIST_ANSWERABILITY === "true";
   const local = interpretDraft(text,context,sites,calendar);
   const followUp = assess && ai.activeTurn?.context.followUp;
   const review = followUp ? "analysis" : assess ? local.review : undefined;
-  const deciding = !speaking && ai.on && (!!followUp || requestWhen(text,local,assess));
+  const deciding = !inquiry && !speaking && ai.on && (!!followUp || requestWhen(text,local,assess));
   const decision = deciding ? ai.reply : undefined;
   const waiting = deciding && !decision;
   const draft = decision ? interpretDraft(text, context, sites, calendar, decision) : local;
@@ -114,7 +119,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
   const reviewHold = assess && (analysis || unsupported);
   const timePicker = !reviewHold && (review === "time" || draft.askTime ||
     (decision?.showTime === "show" && !draft.timeGiven && draft.card !== "peak"));
-  const picker = voice.partial ? (timePicker ? "time" : draft.picker)
+  const picker = inquiry ? undefined : voice.partial ? (timePicker ? "time" : draft.picker)
     : chosenPicker==="date-preview" ? "date" : chosenPicker;
   function suggestPicker(next:Picker | undefined) {
     setPicker(next==="date" ? "date-preview" : next);
@@ -186,7 +191,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
   },[editing,decision,ai.route,inlineAnswer,onInsight,text,unsupported,generated]);
   const ready = !blocked && !rangeStart && !askDate && !needsTarget && !problem && !askAge && !askTime;
   const used = places.filter((s): s is Location => !!s);
-  const canShow = ready && used.length === count && new Set(used).size === count;
+  const canShow = !inquiry && ready && used.length === count && new Set(used).size === count;
   const active = plan.view !== "home" && !plan.areaIds && !plan.all && !plan.slots;
   // Keep the actual input mounted across map updates, including an IME session.
   // Reset before the parent measures the dock for map framing.
@@ -199,6 +204,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
   }
   function edit(patch: Edits) { cancel(); settled.current = false; setAuto(true); set(old => ({ ...old, ...patch })); }
   function route(value: string, next: typeof local) {
+    if (eventIntent(value,rows,calendar.today)) { ai.reset(); setPicker(undefined); return; }
     if (ai.on && ((assess && ai.turn(value).context.followUp) || requestWhen(value,next,assess))) {
       ai.request(value,assess); setPicker(undefined);
     } else {
@@ -251,7 +257,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
   // Never settle a partial/ambiguous phrase, a cancelled request or an IME conversion.
   useEffect(() => {
     const hold = !active && draft.filtersOnly && !used.length && ready && card === "single";
-    if (speaking || !auto || busy || error || hint || !editing || composition !== undefined || (!canShow && !hold) ||
+    if (inquiry || speaking || !auto || busy || error || hint || !editing || composition !== undefined || (!canShow && !hold) ||
         !draft.recognized || (draft.incomplete && !(rangeFragment && overrides.date)) || composing.current) return;
     const timer = setTimeout(() => {
       if (settled.current || composing.current) return;
@@ -278,7 +284,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
   useLayoutEffect(() => {
     actions.current = {
       pick(site) {
-        if (speaking || waiting || (editing && reviewHold)) return true;
+        if (inquiry || speaking || waiting || (editing && reviewHold)) return true;
         if (!editing || slot < 0) return false;
         if (!composing.current) choose(site, slot);
         return true;
@@ -350,7 +356,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
       change={next=>editing ? pickFilter(next) : (chooseCalendar ?? apply)(next)}/>
     <header>
       <h2>{generation && "plan" in generation ? "追加分析" : editing ? "プレビュー" : active ? "地図に表示中" : "人通りを調べる"}</h2>
-      {!speaking && editing && !layout && <small>条件がそろうと自動で反映</small>}
+      {!inquiry && !speaking && editing && !layout && <small>条件がそろうと自動で反映</small>}
       {chat && <button onClick={chat}>会話に戻る</button>}
       {(active || editing) && <button onClick={() => { voice.cancel(); ai.forget(); clear(); }}>クリア</button>}
       <button className="lp-close" aria-label="閉じる" onClick={close}>
@@ -401,7 +407,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
         </svg>
       </button>}
       {!speaking && editing && <button aria-label="入力を取り消す" onClick={() => type("")}>×</button>}
-      {!speaking && editing && !waiting && !reviewHold && slot < 0 && <button className="lp-apply" title={cardNames[card]+"を見る"}
+      {!inquiry && !speaking && editing && !waiting && !reviewHold && slot < 0 && <button className="lp-apply" title={cardNames[card]+"を見る"}
         disabled={!canShow || busy || composition !== undefined} onClick={() => show(used)}>地図に表示</button>}
     </div>
     <div ref={body} className="lp-body" inert={speaking}>
@@ -419,7 +425,8 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
           </div>}
         {!editing && active && <DailyReadings p={plan} data={data} change={next=>{setPicker(undefined); apply(next);}}/>}
       </div>
-      {waiting ? <div className="as-status" role="status">
+      {inquiry ? <EventInquiry key={text} text={text} data={data} base={context} draft={local}
+        why={inquiry==="why"} busy={busy} apply={next=>apply(next)}/> : waiting ? <div className="as-status" role="status">
         {ai.failure ? <>{ai.failure} <button onClick={() => ai.request(text,assess)}>再試行</button></> : "入力に合う表示を選んでいます…"}
       </div> : editing && generation ? ("plan" in generation
         ? <AssistInsight key={ai.route} data={data} context={ai.activeTurn?.selection ?? context} text={ai.activeTurn?.text ?? text} plan={generation.plan}

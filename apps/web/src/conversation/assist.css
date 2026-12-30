@@ -184,3 +184,14 @@
 .as-voice-status button {flex:none;background:none;border:0;padding:7px;color:var(--ac)}
 .as-panel .as-daily .lp-row .as-week {display:block;width:auto;white-space:nowrap;background:#e5efff;color:#124ca9;border-radius:8px}
 .as-daily a {color:#174eab;font-weight:600;font-size:13px}
+
+.as-events {display:grid; gap:10px; overflow-wrap:anywhere}
+.as-events article {border-top:1px solid currentColor; padding:12px 0; display:grid; gap:6px}
+.as-events select {max-width:100%; font:inherit}
+.as-events a {color:inherit; text-decoration:underline}
+.as-events p {margin:4px 0}
+.as-events summary {cursor:pointer}
+.as-event-hour {display:grid; grid-template-columns:3em 1fr 6em; align-items:center; font-variant-numeric:tabular-nums}
+.as-event-hour small {grid-column:2/-1}
+.as-event-bar {height:10px; position:relative; background:linear-gradient(to right,transparent 49.5%,currentColor 50%,transparent 50.5%)}
+.as-event-bar i {position:absolute; height:100%}
