@@ -15,12 +15,38 @@ python tools/aws-emulator/event_mcp.py
 
 最後のコマンドは boto3 と [AWS Emulator](../../docs/aws-emulator-spike.md) が必要。ZIPを展開しローカルのNodeで起動、専用の一時アカウントで認証・S3再送を検査する。AWSのWeb Functionサービス自体は起動しない。
 
-## 接続する場合
+## 専用CDKスタックを検証する
 
-1. 専用の非公開バケットと、32バイト以上の乱数をhex化した専用トークンのシークレットを用意する。SecretString は文字列そのもの。コードやBotの会話には貼らない。
-2. 実行ロールは対象シークレットの secretsmanager:GetSecretValue、専用バケット内の events/raw/grok-x/*、events/raw/grok-web/*、events/sources/candidates/*、events/sources/issues/*、events/test/* に s3:PutObject のみを付与する。必要なログ権限を別途付ける。マスタへの書込・一覧取得・削除権限は付与しない。
-3. 東京の独立した Lambda Web Function で dist/intake.zip の index.js を Node.js 24 で起動する。環境変数 EVENT_BUCKET と TOKEN_SECRET_ARN を指定。HomeRegion、ApplicationManaged、手動配備。公開URLのため上限・監視を設定し、認証なしの POST /mcp が401になることを確認する。失効の反映は最長60秒。
-4. Grok Bot のリモートMCPに HTTPS の /mcp と Authorization ヘッダー（Bearer と半角空白の後にトークン）を登録する。ブラウザ由来の Origin 付き要求は拒否する。まず list_venues、次に試験用IDで空配列の保存と再送を試す。Botの承認や利用枠を確認してから、[手順](SKILL.md)を保存する。
+[KanburiEventMcp](../../infra/cdk/event-mcp.ts) は東京リージョン専用。上記のアプリのビルド後、ルートから以下を実行する。既存の CDK アプリには追加していない。専用エントリーポイントを明示する。
+
+```sh
+(
+  set -e
+  cd infra/cdk
+  npm ci
+  npm run build
+  node --test dist/*.test.js
+  npm run synth -- --app 'node dist/event-mcp.js' KanburiEventMcp --output cdk.out/event-mcp --quiet
+)
+```
+
+[CDKテスト](../../infra/cdk/event-mcp.test.ts) は合成用の小さなZIPで権限とリソースを検査する。上記の synth では実際にビルドした dist/intake.zip だけを配備資産にする。出力先は infra/cdk/cdk.out/event-mcp/KanburiEventMcp.template.json。既存スタック、AWSの認証情報、トークンの入力は不要。synth はデプロイしない。
+
+## 将来の手動導入
+
+1. 対象アカウントの東京環境が標準 CDK bootstrap 済みであること、承認された配備先と費用上限を確認する。コード用に CDK が別のバージョン付きバケットと転送・削除用リソースを管理する。カスタマー管理 KMS キーを使う bootstrap ではこのコード配備方式を使用できない。
+2. 配備が承認された時だけ、infra/cdk から `./node_modules/.bin/cdk deploy --app 'node dist/event-mcp.js' KanburiEventMcp --exclusively --require-approval any-change` を実行する。コード変更時は先にアプリを再ビルドする。配備したリビジョンに通信の100%が向く。
+3. 出力は McpUrl、CandidateBucket、RevisionId。McpUrl は /mcp を含む。ApplicationManaged のためエンドポイント自体は公開され、認証はアプリが行う。CDK の公開警告は想定内。認証なしの POST が401になることを確認し、認証なしで成功したら利用を停止する。
+4. 専用トークンは作成時に Secrets Manager が64文字の小文字16進数で自動生成する。環境変数 EVENT_BUCKET は候補バケット名、TOKEN_SECRET_ARN は専用シークレットの ARN。将来の接続時はスタックのリソース一覧から Bearer のシークレットを特定し、権限のある担当者だけがコネクタの秘密設定に登録する。値をチャット、コマンド引数、ログ、PRに貼らない。変更後のキャッシュは最長60秒。自動ローテーションは設定していない。
+5. 接続試験は Streamable HTTP と Bearer 認証を使い、list_venues → テスト用IDの空配列保存 → 同じ内容の再送の順に行う。storage=test と saved → duplicate を確認する。ブラウザ由来の Origin 付き要求は拒否する。
+
+実行ロールが許可するのは専用シークレットの GetSecretValue、専用ログへの CreateLogStream と PutLogEvents、候補用バケット内の以下への条件付き PutObject のみ。単一PUTに If-None-Match が必要で、アプリは * を指定する。
+
+- events/raw/grok-x/*、events/raw/grok-web/*
+- events/sources/candidates/*、events/sources/issues/*
+- events/test/*
+
+候補バケットはパブリックアクセスをすべて遮断し、ACLを無効化する。通信はTLS必須、保存時はSSE-S3。関数には候補の一覧・読取・削除、マスタへの書き込みを許可しない。ログは7日間保持する。最大2環境、各2並列、15秒でタイムアウトし、エンドポイントは毎秒100リクエストを上限とする。日額の上限ではない。緊急時は対象エンドポイントの RateLimit を0にして停止し、次の配備前に設定を確認する。スタック削除後も候補バケットとシークレットは残るため、不要になったら別途削除を判断する。
 
 ## ルーチン設定文
 
