@@ -113,7 +113,7 @@ flowchart TD
 
 質問のたびに翌日予測を作り直す必要はありません。地図に表示したデータをブラウザが集計するため、回答の数値を地図と見比べられます。
 
-![東京リージョンのAWS構成図。公開データの収集・予測、日次配信、分析API、会話API、認証、画面配信、データ分析・品質検証](docs/images/kanburi-aws.png)
+![東京リージョンのAWS構成図。公開データの収集・予測、日次配信、分析API、会話API、認証、画面配信。01の非公開台帳から04のデータ分析・品質検証へ分岐し、AWS GlueとAmazon Athenaを利用](docs/images/kanburi-aws.png)
 
 [構成図を拡大](docs/images/kanburi-aws.png) · [draw.io で編集する元ファイル](docs/images/kanburi-aws.drawio) · [アイコンのライセンス](docs/images/aws-icons-LICENSE.txt)
 
