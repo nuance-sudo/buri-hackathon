@@ -2,7 +2,7 @@
 
 現在の公開版は [DuckDB での再比較後に Web Functions へ移行](duckdb-web-test.md#公開版への反映結果)しました。以下の「現行」は 12 月 15 日時点の構成です。
 
-2026-12-15 に [#46](https://github.com/nuance-sudo/buri-hackathon/issues/46) の比較を終了し、[チーム限定プレビュー](aws-preview.md)は API Gateway HTTP API と通常の Lambda を継続することにしました。ここでは合成データ専用の検証手順と結果を記録します。Web Functions の前段に API Gateway を配置する案と Hono の導入は試験の対象外です。今回の構成ではいずれも採用しません。[判断の記録](adr/0008-aws-hackathon.md#基本構成と移行順)
+2026-12-15 に [#46](https://github.com/nuance-sudo/buri-hackathon/issues/46) の比較を終了しました。ここでは合成データ専用の検証手順と結果を記録します。Web Functions の前段に API Gateway を配置する案と Hono の導入は試験の対象外です。今回の構成ではいずれも採用しません。[判断の記録](adr/0008-aws-hackathon.md#基本構成と移行順)
 
 2026-12-21 に [DuckDB と合成 Parquet のローカル比較](duckdb-web-test.md) を追加しました。以下は以前の JSON 版を東京で測った記録です。
 
@@ -12,8 +12,7 @@
 | --- | --- | --- |
 | HTTP | API Gateway のイベントを共通ルーターへ渡す Node.js 24 の Lambda | Node.js 24 の HTTP サーバーでパスと重複を含むクエリを渡す |
 | 合成版 | S3 の配信用 JSON と共通 12 経路 | 同じルーターと S3 Repository。合成版以外のデータは配信しない |
-| チーム向け実測版 | Linux x64 の DuckDB、固定 ZIP と日次 ZIP、期間制限、認証付きの追加経路 `GET /forecast` | DuckDB と日次更新は未移植。`/forecast` は 404 |
-| 認証 | プレビューでは Cognito JWT、読み取りスコープ、指定 Origin | 試験は HomeRegion の IamAuth。署名付き GET の成功だけではブラウザーの JWT 認証を代替できない |
+| 認証 | 試験では IAM 署名 | 試験は HomeRegion の IamAuth。署名付き GET の成功だけではブラウザーの JWT 認証を代替できない |
 | 費用 | HTTP API のリクエスト、Lambda のリクエストと実行時間・割当メモリ | リクエスト、アクティブ CPU、環境稼働中のメモリ使用量。同時処理で共有する環境の使用量を集計 |
 
 継続運用の見積もりでは転送、S3、ログ、認証の費用も加えます。[Lambda 料金](https://aws.amazon.com/lambda/pricing/) · [API Gateway 料金](https://aws.amazon.com/api-gateway/pricing/)
@@ -36,11 +35,11 @@ make logs-emulator
 
 ## 東京での比較結果
 
-2026-12-15 に東京の一時環境で、合成版の API Gateway HTTP API ＋ Lambda と Web Functions を比較しました。**チーム限定プレビューは現行構成を継続します。** 1 か月分では Web Functions の初回応答が短くなりましたが、ブラウザーが送る事前確認を通せず、大きい版を安定して読み込めませんでした。
+2026-12-15 に東京の一時環境で、合成版の API Gateway HTTP API ＋ Lambda と Web Functions を比較しました。1 か月分では Web Functions の初回応答が短くなりましたが、ブラウザーが送る事前確認を通せず、大きい版を安定して読み込めませんでした。
 
 ### 条件
 
-両方とも Node.js 24 で、同じ非公開 S3 の JSON を使いました。比較対象は現行の合成版のコードです。実測プレビューの Cognito、DuckDB、日次予測、実データは使用していません。試験用 API は双方とも IAM 署名を必須にし、実行ロールは合成版の読み取りと専用ログ書き込みに限定しました。Web Functions は HomeRegion、同時処理は環境あたり最大 4、最大 2 環境、リビジョンの自動配備は無効です。
+両方とも Node.js 24 で、同じ非公開 S3 の JSON を使いました。比較対象は現行の合成版のコードです。Cognito、DuckDB、日次予測、実データは使用していません。試験用 API は双方とも IAM 署名を必須にし、実行ロールは合成版の読み取りと専用ログ書き込みに限定しました。Web Functions は HomeRegion、同時処理は環境あたり最大 4、最大 2 環境、リビジョンの自動配備は無効です。
 
 `npm run fixture:build` と `npm run snapshot:export` で作った合成版を基に、27 カメラ・39 電停へ拡大しました。追加した地点 ID と JST の日時を自然キーに合わせ、人流明細、気象結合済み人流、電停、カレンダー、地点を拡張し、ファイルごとに件数と SHA-256 を更新しました。集計済みプロファイルなどは元の合成版のままです。以下は負荷の比較に限り、実データの数値や全経路の意味的な整合性を検証する入力には使いません。
 

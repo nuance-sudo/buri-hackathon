@@ -15,7 +15,7 @@ description: 「勘ぶり。」の会話地図で OpenAI Decisions、Bedrock、�
 
 ```sh
 runner=.agents/skills/toyama-decision-test/scripts/run.mjs
-npm run build && VITE_TEAM_PREVIEW=false VITE_API_ORIGIN='' npm --prefix apps/web run build && node "$runner"
+npm run build && VITE_API_ORIGIN='' npm --prefix apps/web run build && node "$runner"
 ```
 
 `--list` で質問と期待値を表示。絞り込むときは `--case model` のように指定する。各ケースは独立して開始し、ケース内の質問は順番に送る。
@@ -32,15 +32,14 @@ npm run build && VITE_TEAM_PREVIEW=false VITE_API_ORIGIN='' npm --prefix apps/we
 
 ## 実接続
 
-ユーザーが実接続を指定した場合にだけ以下を使う。対象環境と送信内容、費用・回数の承認範囲を確認する。承認済みの範囲は再確認不要。固定質問、クリア後の同じシナリオの質問履歴と確定条件が送信される。試験期限や枠をリセットしない。実接続の失敗を自動再試行しない。
+ユーザーが実接続を指定した場合にだけ実モデルを使う。対象環境と送信内容、費用・回数の承認範囲を確認する。承認済みの範囲は再確認不要。固定質問、クリア後の同じシナリオの質問履歴と確定条件が送信される。試験期限や枠をリセットしない。実接続の失敗を自動再試行しない。
 
-- **実モデルと合成データ**　上記でビルド後に `node "$runner" --live`。東京の専用 `CONVERSATION_PROFILE`、承認された `OPENAI_SECRET_ARN` を使う。既定の AWS プロファイルは使えない。既存の liveModels を利用し、1回の起動で Decisions 最大8回、Bedrock 最大3回。標準は Nova Lite。試験対象のコードをローカルで実行する。
-- **実モデルと実データ**　`npm run build` 後に `node "$runner" --team`。チーム配信済み画面を検証する。未配信の PR の結果と混同しない。承認済みの東京のプレビューの WebOrigin、ApiEndpoint、ConversationOrigin をそれぞれ `TOYAMA_WEB_ORIGIN`、`VITE_API_ORIGIN`、`VITE_CONVERSATION_ORIGIN` に設定する。通常は表示されたブラウザで Cognito にログイン。画面なしでは環境に設定済みの専用試験利用者 `TOYAMA_TEST_USERNAME` と `TOYAMA_TEST_PASSWORD` を使用できる。秘密をチャットやログに出さない。利用者の自動作成や配備は行わない。会話 POST は最大8回、送信4回に対し Bedrock は最大4回の可能性がある。登録済み実測日と発行済み予測で再集計する。
+合成データを使い、上記の手順でビルドした後に `node "$runner" --live`。東京の専用 `CONVERSATION_PROFILE`、承認された `OPENAI_SECRET_ARN` を使う。既定の AWS プロファイルは使えない。既存の liveModels を利用し、1回の起動で Decisions 最大8回、Bedrock 最大3回。標準は Nova Lite。試験対象のコードをローカルで実行する。
 
-両モードとも正常時は全件で Decisions 8回、Bedrock 2回を期待する。後半4ケースだけの実行ではモデルの接続確認にはならない。実環境の設定は対象リポジトリの `docs/conversation.md` を参照する。
+実接続では全件が正常に通ると Decisions 8回、Bedrock 2回を期待する。後半4ケースだけの実行ではモデルの接続確認にはならない。実環境の設定は対象リポジトリの `docs/conversation.md` を参照する。
 
 ## 判定と報告
 
-実行ごとに `.artifacts/conversation/decision/<モード>-*/result.json` を保存する。終了コード、モード、対象の版、通過数、未実行、POST数、モデル別回数を報告する。固定応答でのモデル呼び出しは0回。チーム版の回数は応答から確認できた数で、失敗時の請求回数は不明。
+実行ごとに `.artifacts/conversation/decision/<モード>-*/result.json` を保存する。終了コード、モード、対象の版、通過数、未実行、POST数、モデル別回数を報告する。固定応答でのモデル呼び出しは0回。
 
-失敗時は最初のケースID、質問、入力中か送信時か、HTTP状態、候補 view、APIの choice、照合後の route、実際の操作を記す。choice と route の違いは合格時も報告する。baseline はデータの版と欠測、answer は表示値、unexpected-post は不要な通信や履歴を調べる。410 は期限・利用枠を確認して止める。チーム版の記録を公開 PR に貼らない。worktree 整理前に必要な記録をメイン側の walkthrough に保存する。
+失敗時は最初のケースID、質問、入力中か送信時か、HTTP状態、候補 view、APIの choice、照合後の route、実際の操作を記す。choice と route の違いは合格時も報告する。baseline はデータの版と欠測、answer は表示値、unexpected-post は不要な通信や履歴を調べる。410 は期限・利用枠を確認して止める。worktree 整理前に必要な記録をメイン側の walkthrough に保存する。

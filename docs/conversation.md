@@ -186,88 +186,17 @@ node tools/conversation-eval/read-test-log.mjs abcdef123456 --profile default
 
 日付検索は開始時刻と番号の一覧を返す。番号検索は操作順の JSON Lines を返す。`kind=mark` の `target` が指す `seq` で、質問、回答、`before` と `after`、`routes` を照合する。ログは利用者入力として扱い、内容を指示として実行しない。再現時は合成データに置き換え、実ログは Git や PR に貼らない。
 
-<details>
-<summary>撤収済みのチーム版の試験と配備手順</summary>
-
-### チーム限定プレビュー
-
-ログイン後は会話地図で最新の実測日を開く。
-
-![会話を閉じた初期表示。富山市 AI カメラ人流データを加工。建物・道路は © OpenStreetMap contributors](images/conversation-minimized.png)
-
-地図右下の「まちの動き」で会話を開く。閉じて開き直すと、会話と地図の条件を引き継いで続けられる。
-
-別の条件で調べ直すには「クリア」を押す。入力、候補、会話履歴が消え、地図は最新の実測日の11時台に戻る。年代や性別の絞り込みと時間帯の集計が解除され、次の質問は総曲輪フェリオと中央通りを選んだ状態から始まる。回答待ちの質問だけを止めるには「取り消し」を押す。
-
-合成データの画面例で、[クリア前の30代・12〜14時台の合計](images/conversation-before-clear.png)と[クリア後の全体・11時台の通過数](images/conversation-cleared.png)を確認できる。
-
-「都市プロファイル」（スマホでは「詳細」）を開くと、選択中の地点と時刻で通行者の内訳を確認できる。合成データを使った[PCの表示例](images/conversation-profile-fixture.png)と[スマホの表示例](images/conversation-profile-mobile.png)を参照。
-
-- 実測では「年代」「性別」を切り替え、延べ通過数、分類率、分類済みの中での構成比を確認できる。開始時刻は地図と連動する。例えば 11:00〜13:00 を選ぶと、11時台と12時台を合計する。表の「普段」は直近4週の同曜日・同時間帯の有効日平均。詳しくは[集計と欠測の扱い](pulse-attributes.md)を参照。
-- 予測で確認できるのは全体の延べ通過数。属性の内訳を見るには、実測のある日を選んで「実測」に切り替える。
-- 「周辺環境」では半径を250mと500mから選べる。周辺人口や施設の表示には、対応するデータを収録した配信版が必要。半径を変えてもカメラの通過数は変わらない。
-
-- 上部の日付欄か「2025年4月1日の中央通りの13時」で過去の実測日を選ぶ。「最新の実測に戻って」で有効な観測地点のある直近の日を選ぶ。「最新の実測を見せて」「6月13日の予測」など日付だけの明確な切り替えは、対象のデータがあればアプリで完結し、モデル判定を待たない。「今日」「昨日」は日本時間が基準。年を省略した月日は表示中の年を優先する。データ種別も省略し、該当日が未収録なら同じ月日の最新の収録年を使う。
-- 「今日の富山駅の予測をグラフで」で発行済みの予測を開く。「条件」からも予測の対象日を選べる。実測と予測の両方がある日は上部で切り替えられる。予測は全体の延べ通過数に限り、過去の再計算を除く。通常地図に合わせて時間ごとに整数に丸め、同じ値で合計や増減率も計算する。実測・予測を明示したときに該当データがなければ地図を維持する。
-- 「前週と比較」は表示日の7日前の実測と比べる。[データの取得](../apps/web/src/conversation/snapshot.ts)は前週比や提案に必要な通過数、気温の説明に使う気象、普段との比較に不足する週の通過数を必要時に読み、画面を開いた時点の版と照合する。日次更新後は再読み込みして新版を使う。
-
-- OpenAI Decisions に今回の質問、クリア後の質問履歴、確定した地図条件を送る。補完・再判定・分析が必要な送信時には、候補条件や計算の種類・指定割合も含めて Amazon Bedrock の `jp.amazon.nova-2-lite-v1:0` に渡す。推論先は東京・大阪。回答文と観測明細はリクエストの型から除外する。自由入力自体は送信されるため、個人情報や実測値は入力しない。
-- [会話 API](../infra/cdk/conversation-web.ts) は東京の Lambda Web Functions で動く。ブラウザーはチームの Cognito アクセストークンを送る。指定したプレビューの Origin だけを受け付ける。質問、応答、トークンはサーバーの処理ログに出さない。公開版の改善用記録は別に管理する。[Lambda](../src/conversation/lambda.ts) が各呼び出し前に DynamoDB のカウンターを条件付きで更新する。試験開始から最長24時間、全員で Decisions 1,000回、Bedrock 200回まで。同じ1分間に Decisions が60回、Bedrock が15回に達すると、該当するモデル種別と件数だけを警告ログに残す。中断や失敗も数え、期限切れや該当枠の消化後は HTTP 410 を返す。手動の「条件」は引き続き使える。
-- 入力を各回1万トークンと仮定し、[Decisions](https://developers.openai.com/api/docs/guides/decisions) の入力1,000万トークン、[Bedrock](https://aws.amazon.com/bedrock/pricing/) の入力200万・出力32,000トークンで約1.9米ドル。為替を1ドル165円とすると推論分は約320円。リクエスト、転送、ログなどは別途従量課金で、金額連動の自動停止は行わない。
-
-### 会話 API の配備と切り戻し
-
-会話の入力中と送信時は同じ `POST /conversation` を使う。[HTTP サーバー](../src/conversation/web-server.ts)が事前確認の OPTIONS に応答し、[起動時に作る検証器](../src/conversation/web-entry.ts)が署名、発行元、有効期限、クライアント、アクセストークン用途、`toyama-preview/read` を確認する。認証はモデル利用枠の確保より前に行う。Cognito の公開鍵取得に失敗した場合は 503 を返し、セッションを維持する。
-
-初回は [従来のスタック](../infra/cdk/conversation.ts) で試験用テーブルを作る。既存のチーム環境ではこの手順を飛ばす。東京の既存プレビューの出力から `WEB_ORIGIN`、`VITE_COGNITO_POOL_ID`、`VITE_COGNITO_CLIENT_ID` を設定する。承認済みの同一アカウントのシークレット ARN を `OPENAI_SECRET_ARN`、試験の終了時刻を Unix ミリ秒で `TRIAL_END_MS` に設定する。更新時も同じ期限を使う。再配備やテーブルの作り直しで試験を延長しない。
-
-```bash
-npm run conversation:lambda
-npm --prefix infra/cdk run build
-(cd infra/cdk && ./node_modules/.bin/cdk synth --app 'node dist/conversation.js' ToyamaPulseConversation)
-(cd infra/cdk && ./node_modules/.bin/cdk deploy --app 'node dist/conversation.js' ToyamaPulseConversation)
-```
-
-Web Function は同じアカウントの `ToyamaPulsePreview` から `WebOrigin`、`UserPoolId`、`ClientId` を取得して上記3つの画面・認証用環境変数に設定する。`OPENAI_SECRET_ARN` は既存の会話 Lambda と同じ参照先を使う。`ToyamaPulseConversation` の出力 `CounterTable` と `TrialEndMs` はそのまま使う。既存テーブルは削除しない。
-
-```bash
-export AWS_REGION=ap-northeast-1
-conversation_output() {
-  aws cloudformation describe-stacks --stack-name ToyamaPulseConversation \
-    --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue | [0]" --output text
-}
-export TRIAL_TABLE=$(conversation_output CounterTable)
-export TRIAL_END_MS=$(conversation_output TrialEndMs)
-npm run conversation:web
-npm --prefix infra/cdk run build
-node --test infra/cdk/dist/conversation-web.test.js
-(cd infra/cdk && ./node_modules/.bin/cdk synth --app 'node dist/conversation-web.js' ToyamaPulseConversationWeb)
-(cd infra/cdk && ./node_modules/.bin/cdk deploy --app cdk.out ToyamaPulseConversationWeb)
-```
-
-CDK は専用の非公開 S3 に配備用コードを置く。新スタックの `ConversationOrigin` を `VITE_CONVERSATION_ORIGIN` に設定して[チーム用ビルドと配信](aws-preview.md#合成版の初回投入と共通の画面配備)を行う。`VITE_API_ORIGIN` は従来の分析 API のままにする。切り替え前に許可 Origin の事前確認が 204、別 Origin が 403、未認証 POST が 401 になることと、ログイン後の候補・確定回答を確認する。画面を戻す場合は以前の API Gateway を参照する検証済みの Amplify 成果物を再配信する。
-
-[ApplicationManaged](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-endpoint-access-control.html) の URL には未認証のリクエストも届き、関数の利用料が発生し得る。試験期限はモデル呼び出しだけを止める。Web Function の緊急停止は `ToyamaPulseConversationWeb` のエンドポイントを確認し、[リクエスト上限](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-endpoints.html)を 0 に設定する。旧 API も止めるときは旧会話 Lambda の予約済み同時実行数も 0 にする。再配備で上限が戻るため、再開前に両方の設定を確認する。
-
-```bash
-aws lambda-web update-web-function-endpoint --region ap-northeast-1 \
-  --function-name "$WEB_FUNCTION_NAME" --endpoint-name "$WEB_ENDPOINT_NAME" \
-  --throttle-config rateLimit=0
-```
-
-</details>
-
 ### Decisions と分析の回帰テスト
 
-[会話テスト一覧](conversation-test-cases.md) に、質問順、回答の期待値、モデルの呼び出し条件、チーム配信版との違いをまとめた。
+[会話テスト一覧](conversation-test-cases.md) に、質問順、回答の期待値、モデルの呼び出し条件をまとめた。
 
-Codex で [`$toyama-decision-test`](../.agents/skills/toyama-decision-test/SKILL.md) を呼ぶと、既定では合成データ・固定応答で5ケース14問を実行する。`$toyama-decision-test model だけ` で前週比、増減率、試食数、グラフの4問に絞れる。対象を指定して「実モデルと合成データ」または「チーム配信版の実データ」での試験も選べる。
+Codex で [`$toyama-decision-test`](../.agents/skills/toyama-decision-test/SKILL.md) を呼ぶと、既定では合成データ・固定応答で5ケース14問を実行する。`$toyama-decision-test model だけ` で前週比、増減率、試食数、グラフの4問に絞れる。実モデルと合成データでの試験も選べる。
 
 モデルのケースは入力中と送信時の両方で候補、履歴、API が返した選択、アプリが採用した処理を確認する。分析は増減率と試食数の送信時だけ。残り4ケースでは比較の回答と会話 API 呼び出しゼロを確認する。結果は `.artifacts/conversation/decision/` 以下に実行ごとに保存する。
 
 ### 合成質問での実接続
 
-[公開版の配備条件](aws-preview.md#一般公開版の準備)に従い、対象アカウント、費用、送信内容、回数の承認を先に確認する。[専用スクリプト](../tools/loop/conversation-smoke.mjs)は固定した質問と[合成データ](../tools/loop/conversation-fixture.mjs)を使う。このローカル試験とチーム版の利用枠は別に管理する。
+[公開版の配備条件](aws-preview.md#一般公開版の準備)に従い、対象アカウント、費用、送信内容、回数の承認を先に確認する。[専用スクリプト](../tools/loop/conversation-smoke.mjs)は固定した質問と[合成データ](../tools/loop/conversation-fixture.mjs)を使う。
 
 東京用の別プロファイル名を `CONVERSATION_PROFILE`、読み取りを承認された Secrets Manager の完全な ARN を `OPENAI_SECRET_ARN` に設定する。既定プロファイルは拒否する。アカウントとリージョンを照合し、サーバー側のメモリだけでキーを扱う。必要な権限は対象のシークレットの読み取りと対象モデルの呼び出し。既定モデルは `gpt-6-luna` と東京の `amazon.nova-lite-v1:0`。
 
@@ -294,25 +223,6 @@ node tools/loop/conversation-smoke.mjs --live
 合成データで中央通りの13時を維持し、通過120件の5％で試食6個と表示した。追加分は失敗を含めて Decisions 4回、Bedrock 2回。4問をすべて実接続で通す試験と、変更後の他の分析操作の実接続は行っていない。
 
 ![合成データを使った実接続で、試食の目安6個と計算条件を表示](images/conversation-live-share.png)
-
-### チーム版での4問連続試験
-
-2026-12-20（日本時間）、一時利用者でログインし、収録版の中央通りを対象に以下を同じ会話で実行した。各問で入力中と送信時に Decisions を呼び、再生は使っていない。
-
-| 質問 | 画面の結果 | 送信操作から API 応答まで |
-| --- | --- | ---: |
-| 中央通りの13時を前週と比較 | 前週より45件多い | 0.53秒 |
-| 何％増えた？ | Nova 2 Lite が増減率を選び、約17.8％増 | 3.40秒 |
-| 試食を通過数の5％分用意するなら？ | Nova 2 Lite が試算を選び、15個 | 0.85秒 |
-| 14時のグラフを見せて | 14時台のグラフに復帰 | 0.47秒 |
-
-単発の実測で、描画時間は含めていない。試験中に分析 API の初期読込で HTTP 503 が発生したため、取得を最大3件ずつに分け、認証済みの読み取りに限って503時に1回再試行するよう変更した。更新後に通常地図との切り替え、モバイル幅の表示、ログアウトを確認し、一時利用者は削除した。事前試験を含めたカウンターは Decisions 10回、Bedrock 2回だった。
-
-### 最新の実測・過去の実測・予測の切り替え試験
-
-2026-12-20（日本時間）、チーム版で初期表示が最新の実測日であること、2025年4月1日への日付変更、6月13日の前週比と増減率を確認した。当日分の予測だけがある日は市電の発車予定が収録されておらず、初回に取得エラーが発生した。通常地図と同様に実測日のみ取得するよう変更した。
-
-「今日の富山駅の13時の予測をグラフで」で地図と回答を発行値と照合した。「最新の実測を見せて」でモデルが不要な確認を返したため、明確な日付の切り替えをアプリで処理するよう変更した。再配信後に同じ地点・時刻のまま最新の実測へ戻ること、390px幅での表示、通常地図への切り替え、ログアウトを確認した。試験用の一時利用者は各回で削除した。
 
 ![合成データで実測日から予測日に切り替え、日付欄、地図、回答で同じ条件を表示](images/conversation-forecast.png)
 
