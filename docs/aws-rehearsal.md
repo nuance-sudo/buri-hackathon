@@ -1,6 +1,6 @@
 # 集計の切り戻しと展示の準備
 
-[実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) の 2026-12-15 の記録。東京の一時環境では合成入力だけを使った。既存の[チーム限定プレビュー](aws-preview.md)と日次予測には書き込んでいない。
+[実環境統合 #14](https://github.com/nuance-sudo/buri-hackathon/issues/14) の 2026-12-15 の記録。東京の一時環境では合成入力だけを使った。日次予測には書き込んでいない。
 
 ## 展示担当への引き継ぎ
 
@@ -25,14 +25,14 @@
 
 配信データの版をローカルで検証する手順。ローカル版は認証がないため、端末内のループバックだけで使い、トンネルで公開しない。
 
-1. チーム内で利用を許可した現行と旧版の `preview.zip` を別々に保管する。各版の配備記録から SHA-256 全 64 桁を別に控える。現行は対象スタックの `ApiFunctionName` に対応する Lambda の `TOYAMA_SHA256` と照合する。S3 のキーは `snapshots/toyama-<先頭16桁>/preview.zip`。ダウンロードしたファイルから求めた値だけで信頼を判断しない。ZIP、鍵、画面の証跡は Git に入れない。
+1. 利用が許可された現行と旧版の `preview.zip` を別々に保管する。各版の配備記録から SHA-256 全 64 桁を別に控える。S3 のキーは `snapshots/toyama-<先頭16桁>/preview.zip`。ダウンロードしたファイルから求めた値だけで信頼を判断しない。ZIP、鍵、画面の証跡は Git に入れない。
 2. 端末に Node.js と依存関係を用意し、ルートで次を実行する。クラウド用のログイン設定や API の接続先をビルドに含めない。
 
 ```bash
 npm ci
 npm --prefix apps/web ci
 npm run build
-VITE_TEAM_PREVIEW=false VITE_API_ORIGIN='' npm --prefix apps/web run build
+VITE_API_ORIGIN='' npm --prefix apps/web run build
 ```
 
 3. `ZIP` に選んだ版のファイルパス、`SHA256` に控えたハッシュを設定する。起動時に ZIP と使用する Parquet 部品のハッシュ、時刻帯・座標系・スキーマ版を検査する。別の予測、拡張、版名の指定は拒否する。
@@ -81,8 +81,4 @@ node dist/analytics/build.js --output "$OUT" --bucket "$BUCKET" --version "$VERS
 
 Athena は 1 本あたり 20,000,000 バイト、合計 32 本に制限。スキャン実績は A 38,540 バイト、B 38,537 バイト。[Athena の料金例](https://aws.amazon.com/athena/pricing/)の 5 米ドル/TB、最低 10 MB/本で 32 本を見込むと約 0.0016 米ドル。これはクエリ分の概算で、確定請求額は未確認。
 
-月 1 回同規模の試験を行う想定で、[S3](https://aws.amazon.com/s3/pricing/) のリクエスト・一時保管と [Glue Data Catalog](https://aws.amazon.com/glue/pricing/) を含め分析に月 0.05 米ドルを割り当てる。[予測・配信・ログ・告知分類等の既存試算](aws-preview.md#費用と運用判断)に加えると月 4.82 米ドル。1 ドル 165 円、10% の余裕込みで約 875 円。開発環境と継続的な実データ再集計は含まない。既存の月次予算の通知 3 件はアカウント全体用。展示単独の通知はない。請求明細・スキャン量・転送・ログと外部 API 利用額を確認し、月 1,000 円を超えそうなら任意の再集計と告知分類を止め、必要に応じて[プレビューを停止](aws-preview.md#停止撤収)してローカルへ切り替える。
-
-東京の既存プレビューを読み取り専用で確認した。Node.js 24、ログ保持 7 日、Lambda のインラインポリシーの S3 読み取り先は指定 ZIP 1 個。全 13 経路が JWT と読み取りスコープを要求し、未認証 GET は全件 401。`/health` の OPTIONS は許可・拒否 Origin ともに 204 で、許可 Origin だけが応答の許可ヘッダーと一致した。
-
-この試験は稼働中の固定 ZIP を切り戻していない。合成版のポインター更新は既存プレビューの配備操作には使えない。Cognito ログイン後の確認は[実測版の配備記録](aws-preview.md#月別人流の配備)、Web Functions の採用を見送った理由は[比較結果](web-functions.md#東京での比較結果)を参照。[PR 別環境 #47](https://github.com/nuance-sudo/buri-hackathon/issues/47) の作成と分離試験も見送った。
+月 1 回同規模の試験を行う想定で、[S3](https://aws.amazon.com/s3/pricing/) のリクエスト・一時保管と [Glue Data Catalog](https://aws.amazon.com/glue/pricing/) を含め分析に月 0.05 米ドルを割り当てる。開発環境と継続的な実データ再集計は含まない。既存の月次予算の通知 3 件はアカウント全体用。展示単独の通知はない。請求明細・スキャン量・転送・ログと外部 API 利用額を確認し、月 1,000 円を超えそうなら任意の再集計と告知分類を止める。

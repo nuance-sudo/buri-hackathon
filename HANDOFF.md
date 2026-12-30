@@ -4,7 +4,7 @@
 
 ## 2026-12-21 の運用変更
 
-公開版の分析 API は `KanburiPublic`、会話 API は `ToyamaPulseEventConversationWeb` の Lambda Web Functions。チーム版、旧分析 API、計測専用環境は撤収済み。[再配備](docs/aws-preview.md#自動更新を維持した再配備)では固定 SHA と `dailyBucket` を必ず指定する。省くと日次更新が外れる。画面は `VITE_PUBLIC_SITE=true VITE_MAP_BOOTSTRAP=true` でビルドし、Amplify に手動配備する。
+公開版の分析 API は `KanburiPublic`、会話 API は `ToyamaPulseEventConversationWeb` の Lambda Web Functions。旧分析 API、計測専用環境は撤収済み。[再配備](docs/aws-preview.md#自動更新を維持した再配備)では固定 SHA と `dailyBucket` を必ず指定する。省くと日次更新が外れる。画面は `VITE_PUBLIC_SITE=true VITE_MAP_BOOTSTRAP=true` でビルドし、Amplify に手動配備する。
 
 ## まず画面を確認する
 
