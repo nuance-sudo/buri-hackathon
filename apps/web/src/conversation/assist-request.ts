@@ -1,4 +1,5 @@
 import { parseLayoutReply, layoutRequest, type LayoutRequest } from "../../../../src/conversation/assist-b.js";
+import { eventInquiryRequest, eventInquiryReply } from "../../../../src/conversation/event-inquiry.js";
 import type { PreviewAuthValue } from "../api/client.js";
 import { requireReply, teamOrigin } from "./decision.js";
 
@@ -18,4 +19,9 @@ async function post(auth: PreviewAuthValue, body: unknown, signal: AbortSignal) 
 
 export async function requestLayout(auth: PreviewAuthValue, request: LayoutRequest, signal: AbortSignal) {
   return parseLayoutReply(request,await post(auth,layoutRequest.parse(request),signal));
+}
+
+export async function requestEventIntent(auth: PreviewAuthValue, text: string, signal: AbortSignal) {
+  const body = eventInquiryRequest.parse({ eventInquiry: true, phase: "submit", text });
+  return eventInquiryReply.parse(await post(auth, body, signal)).intent;
 }

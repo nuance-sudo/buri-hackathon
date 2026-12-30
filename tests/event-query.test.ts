@@ -1,6 +1,6 @@
 import {expect,it} from "vitest";
 import {collect} from "../src/events/intake.js";
-import {eventIntent,searchEvents,overlap,hourlyDifference} from "../apps/web/src/conversation/event-query.js";
+import {eventIntent,searchEvents,overlap,hourlyDifference,summarizeDifference} from "../apps/web/src/conversation/event-query.js";
 
 const today="2026-12-30";
 const calendar={today,latest:today,observed:new Set<string>(),predicted:new Set<string>()};
@@ -26,6 +26,17 @@ it("leaves historical analysis on its existing route",()=>{
   expect(eventIntent("昨日なんでこんなに人多かったの？",rows,today)).toBe("why");
   expect(eventIntent("今日のイベントの参加者数は？",rows,today)).toBeUndefined();
 });
+it("offers a choice only for the overlap and keeps ordinary UI corrections local to that route",()=>{
+  expect(eventIntent("昨日の総曲輪、何かあった？",rows,today)).toBe("ambiguous");
+  expect(eventIntent("イベントの影響で人通りが増えた？",rows,today)).toBe("ambiguous");
+  expect(eventIntent("昨日何かイベントあった？",rows,today)).toBe("search");
+  expect(eventIntent("イベントじゃなくてマルート前の人通り",rows,today)).toBeUndefined();
+  expect(eventIntent("今の混雑はイベントの影響？",rows,today)).toBeUndefined();
+  expect(eventIntent("富山駅から総曲輪まで何人歩いた？イベントの影響？",rows,today)).toBeUndefined();
+  expect(find("今週末の総曲輪じゃなくて富山駅のイベント").map(h=>h.detail.name)).toEqual(["駅の催し"]);
+  const collisions = rows.map(r=>({...r,item:{...r.item,name:"マルート前（春）"}}));
+  expect(eventIntent("マルート前の昨日の夕方",collisions,today)).toBeUndefined();
+});
 it("handles timezone, half-open bounds and unknown times",()=>{
   const d={...find("冬のマルシェ")[0].detail,startAt:"2027-01-02T01:30:00Z",endAt:"2027-01-02T12:00:00+09:00"};
   expect([9,10,11,12].map(h=>overlap(d,item.date,h))).toEqual([false,true,true,false]);
@@ -34,4 +45,14 @@ it("handles timezone, half-open bounds and unknown times",()=>{
 it("does not use missing measurements as zero",()=>{
   const diff=hourlyDifference(today,[9,10,11],(d,h)=>d===today?100:h===9?0:h===10?null:150);
   expect(diff.map(v=>v.delta)).toEqual([100,null,-50]);
+  expect(summarizeDifference(diff,"人が少ないのはなぜ")).toMatchObject({
+    actual:200,average:150,delta:50,top:{hour:11,delta:-50}});
+  expect(summarizeDifference(diff.slice(0,1),"減った理由")).toMatchObject({percent:null,top:undefined});
+  expect(summarizeDifference(diff.slice(1,2),"何があった？").complete).toHaveLength(0);
+});
+it("detects the largest change in either direction for an open question",()=>{
+  const diff=hourlyDifference(today,[9,10],(d,h)=>d!==today?100:h===9?105:55);
+  expect(summarizeDifference(diff,"何かあった？")).toMatchObject({
+    actual:160,average:200,delta:-40,percent:-20,top:{hour:10,delta:-45}});
+  expect(summarizeDifference(diff,"増えた理由").top.hour).toBe(9);
 });

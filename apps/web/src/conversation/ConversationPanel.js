@@ -3,7 +3,7 @@ import { areaCamera } from "../pulse/geometry.js";
 import { HeaderDate } from "./HeaderDate.js";
 import { AssistPanel } from "./AssistPanel.js";
 import { traceLayout } from "./assist-layout-trace.js";
-import { requestLayout } from "./assist-request.js";
+import { requestEventIntent, requestLayout } from "./assist-request.js";
 import { B3Choices } from "./B3Choices.js";
 import { applyB3, b3Input, requestB3 } from "./b3-trial.js";
 import { useTestRecorder } from "./test-recorder.js";
@@ -1439,6 +1439,8 @@ export function ConversationPanel({
         metric:next.metric==="peak"?"hour":next.metric});
     }
   }
+  const assistEnabled = open && dailyLimit && !auth.guest && auth.token && selectiveDecisionsEnabled() &&
+    teamOrigin.test(import.meta.env.VITE_CONVERSATION_ORIGIN ?? "");
   if (assisted) return h(AssistPanel, {
     calendarSeed, consumeSeed:()=>setCalendarSeed(undefined), chooseCalendar,
     key: String(open), plan:committed, data, actions:assistActions, busy:!!busy, error,
@@ -1461,8 +1463,9 @@ export function ConversationPanel({
     chat:publicSite ? undefined : () => {cancel(); setAssisted(false);},
     close:() => {cancel(); onClose?.();},
     analyze:assistAnalysis, recording:h(TestLogControls, { ...testLog.controls, assist: true }),
-    layout:open && dailyLimit && !auth.guest && auth.token && selectiveDecisionsEnabled() &&
-      teamOrigin.test(import.meta.env.VITE_CONVERSATION_ORIGIN ?? "") ?
+    chooseEvent:assistEnabled && import.meta.env.VITE_EVENT_DECISIONS !== "false" ?
+      (text, signal) => requestEventIntent(auth, text, signal) : undefined,
+    layout:assistEnabled ?
       (body, signal, route) => traceLayout(body, signal,
         (request, abort) => requestLayout(auth, request, abort),
         step => testLog.record(committed, committed, { ...step, routes:[route, ...step.routes] })) : undefined,

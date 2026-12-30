@@ -1,4 +1,4 @@
-import { EventInquiry } from "./EventInquiry.js";
+import { EventInquiry, type ChooseEvent } from "./EventInquiry.js";
 import { eventIntent } from "./event-query.js";
 import { MapDates } from "./map-events.js";
 import { useContext, useEffect, useRef, useState, useLayoutEffect, type ReactNode, type RefObject } from "react";
@@ -27,6 +27,7 @@ type Props = {
   chooseCalendar?(next:Plan): void;
   recording?: ReactNode;
   layout?: ChooseLayout;
+  chooseEvent?: ChooseEvent;
   // The offline evaluation harness can replay historical request policies.
   requestWhen?: typeof needsLayout;
   onResult?(revision: number, answer: string): void;
@@ -60,7 +61,7 @@ function withTime(p: Plan, value: string): Plan {
 const ageOptions = <><option value="">全体</option>{labels.map((label,i) => <option key={i} value={i}>{label}</option>)}</>;
 const toAge = (s: string) => s === "" ? null : Number(s);
 
-export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan, busy, error, actions, apply, day, replayHint: hint, analyze, cancel, close, chat, clear, recording, layout, requestWhen = needsLayout, onResult, onInsight }: Props) {
+export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan, busy, error, actions, apply, day, replayHint: hint, analyze, cancel, close, chat, clear, recording, layout, chooseEvent, requestWhen = needsLayout, onResult, onInsight }: Props) {
   const [typed, setText] = useState("");
   const [composition, setComposition] = useState<string>();
   const [typing, setEditing] = useState(false);
@@ -363,7 +364,8 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
       </button>
     </header>
-    {layout && <small className="as-disclosure">端末で判断できないときは入力文と表示の種類をAIに自動送信（1回1枠）
+    {inquiry==="ambiguous" && chooseEvent && <small className="as-disclosure">イベントの質問の判定には入力文だけをAIに自動送信（1回1枠）</small>}
+    {!inquiry && layout && <small className="as-disclosure">端末で判断できないときは入力文と表示の種類をAIに自動送信（1回1枠）
       {assess && ai.responses && "。追加分析では選択条件と直前の集計方法・条件も送信します。"}</small>}
     {(speaking || voice.error) && <div className="as-voice-status">
       <span role="status">{voice.phase === "loading" ? "端末で音声入力を準備中…（初回約46 MB）"
@@ -426,7 +428,8 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
         {!editing && active && <DailyReadings p={plan} data={data} change={next=>{setPicker(undefined); apply(next);}}/>}
       </div>
       {inquiry ? <EventInquiry key={text} text={text} data={data} base={context} draft={local}
-        why={inquiry==="why"} busy={busy} apply={next=>apply(next)}/> : waiting ? <div className="as-status" role="status">
+        intent={inquiry} chooseEvent={speaking || composition !== undefined ? undefined : chooseEvent}
+        busy={busy} apply={next=>apply(next)}/> : waiting ? <div className="as-status" role="status">
         {ai.failure ? <>{ai.failure} <button onClick={() => ai.request(text,assess)}>再試行</button></> : "入力に合う表示を選んでいます…"}
       </div> : editing && generation ? ("plan" in generation
         ? <AssistInsight key={ai.route} data={data} context={ai.activeTurn?.selection ?? context} text={ai.activeTurn?.text ?? text} plan={generation.plan}

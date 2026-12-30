@@ -10,15 +10,26 @@ const data = fixture();
 data.calendar.observed.add("2026-06-12");
 data.days.set("2026-06-12",data.days.get("2026-06-13"));
 const guest = location.search.includes("guest");
-const auth = { token: guest ? "" : "fixture-token", guest, eventOpen: guest };
+const auth = { token: guest ? "" : "fixture-token", guest, eventOpen: guest || location.search.includes("exhibition") };
 const session = { id: "abcd1234ef56", startedAt: Date.now() };
 window.logs = [];
 window.layouts = [];
+window.inquiries = [];
 window.fetch = async (url, options) => {
   const body = JSON.parse(options.body);
   if (url.endsWith("/test-log")) {
     window.logs.push(body);
     return Response.json(session);
+  }
+  if (url.endsWith("/conversation") && body.eventInquiry) {
+    window.inquiries.push({method:options.method,body});
+    if (window.eventReply === "failure") return new Response(null,{status:503});
+    // Ignore abort to simulate a successful response that arrives after a UI change.
+    if (window.eventReply === "delay") {
+      await new Promise(resolve => { window.releaseInquiry = resolve; });
+      return Response.json({intent:"search"});
+    }
+    return Response.json({intent:window.eventReply});
   }
   if (url.endsWith("/conversation") && body.assistB) {
     window.layouts.push(body);

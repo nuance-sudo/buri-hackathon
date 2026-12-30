@@ -1,6 +1,7 @@
 import { generateAnalysis, assistResponsesModel } from "./assist-responses.js";
 import { chooseLayout, layoutRequest, mayGenerate } from "./assist-b.js";
 import { assistRequest, suggest } from "./assist.js";
+import { chooseEventInquiry, eventInquiryRequest } from "./event-inquiry.js";
 import { createHash } from "node:crypto";
 import { DynamoDBClient, TransactWriteItemsCommand, UpdateItemCommand, type Update } from "@aws-sdk/client-dynamodb";
 import { checkPreviewAccess, type PreviewJwt } from "../api/preview-auth.js";
@@ -192,14 +193,16 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
   }
   const assist = assistRequest.safeParse(body);
   const layout = layoutRequest.safeParse(body);
-  if ((assist.success || layout.success) && !publicDaily) return reply(403);
+  const inquiry = eventInquiryRequest.safeParse(body);
+  if ((assist.success || layout.success || inquiry.success) && !publicDaily) return reply(403);
   if (layout.success && layout.data.responses && redact(layout.data.text) !== layout.data.text) return reply(400);
   const b3 = b3Request.safeParse(body);
   if (b3.success && !publicDaily) return reply(403);
   const routing = dispatchRequest.safeParse(body);
   const direct = directRequest.safeParse(body);
   const parsed = turn.safeParse(body);
-  if (!parsed.success && !direct.success && !routing.success && !b3.success && !assist.success && !layout.success) return reply(400);
+  const usesDecider = direct.success || routing.success || b3.success || assist.success || layout.success || inquiry.success;
+  if (!parsed.success && !usesDecider) return reply(400);
   if ((routing.success || direct.success) && process.env.PUBLIC_EVENT !== "burikaigi2027") return reply(400);
   const sub = event.requestContext.authorizer?.jwt?.claims?.sub;
   const subject = typeof sub === "string" && sub.length <= 128 ? sub : undefined;
@@ -223,7 +226,7 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
     await reserveCounter(dailyUpdate(table, key, limit, until), until, signal, new AgentLimit());
   }
   try {
-    if (direct.success || routing.success || b3.success || assist.success || layout.success) {
+    if (usesDecider) {
       // Share one Secrets Manager read for this submission only.
       let key: Promise<string> | undefined;
       const loadKey = () => key ??= readDecisionKey(config, process.env.SECRET_ARN!, signal);
@@ -238,6 +241,7 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
         }
         submitted = true;
       }, () => checkDeadline(end, signal), loadKey);
+      if (inquiry.success) return reply(200, await chooseEventInquiry(inquiry.data, decide));
       if (layout.success) {
         const choice = await chooseLayout(layout.data, decide);
         if (!publicDaily || process.env.ASSIST_RESPONSES_ENABLED !== "true" ||

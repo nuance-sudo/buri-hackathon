@@ -1,27 +1,70 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useState } from "react";
 import type { Location } from "../../../../src/contracts/models.js";
+import type { EventInquiryReply } from "../../../../src/conversation/event-inquiry.js";
 import { shiftDate } from "../../../../src/conversation/calendar.js";
 import { comparisonDates } from "../../../../src/passages/attributes.js";
 import { firstObservationHour } from "../../../../src/conversation/time.js";
 import { haversineDistanceMeters as distance } from "../tram/analysis.js";
 import type { Position } from "../pulse/geometry.js";
 import { MapDates } from "./map-events.js";
-import { hourlyDifference, overlap, searchEvents } from "./event-query.js";
+import { hourlyDifference, overlap, searchEvents, summarizeDifference } from "./event-query.js";
 import { nameOf } from "./assist-draft.js";
 import { reading, type DemoData } from "./snapshot.js";
 import type { SharedSelection as Plan } from "./selection-state.js";
 
 const point = (s:Location):Position => [s.longitude,s.latitude];
 const clock = (t:string) => new Date(t).toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit"});
-export function EventInquiry({text,data,base,draft,why,apply,busy}:{
+type Mode = "search" | "why";
+export type ChooseEvent = (text:string,signal:AbortSignal)=>Promise<EventInquiryReply["intent"]>;
+type Props = {
   text:string; data:DemoData; base:Plan; draft:ReturnType<typeof import("./assist-draft.js").interpretDraft>;
-  why:boolean; apply(p:Plan):void; busy:boolean;
-}) {
+  apply(p:Plan):void; busy:boolean;
+};
+
+// AssistPanel keys this preview by the input. A suggestion can only change the
+// preview, never commit a map selection or replace the user's explicit choice.
+export function EventInquiry({intent,chooseEvent,...props}:Props & {intent:Mode|"ambiguous"; chooseEvent?:ChooseEvent}) {
+  if (intent!=="ambiguous") return <EventResults {...props} why={intent==="why"}/>;
+  return <EventChoice {...props} chooseEvent={chooseEvent}/>;
+}
+
+function EventChoice({chooseEvent,...props}:Props & {chooseEvent?:ChooseEvent}) {
+  const [manual,select] = useState<Mode>();
+  const [answer,setAnswer] = useState<EventInquiryReply["intent"]|"failed">();
+  const enabled = !!chooseEvent;
+  const ask = useEffectEvent((signal:AbortSignal)=>chooseEvent!(props.text,signal));
+  useEffect(()=>{
+    if (!enabled || manual || answer) return;
+    const controller = new AbortController();
+    const {signal} = controller;
+    const timer = setTimeout(async()=>{
+      try {
+        const result = await ask(signal);
+        if (!signal.aborted) setAnswer(result);
+      } catch {
+        if (!signal.aborted) setAnswer("failed");
+      }
+    },300);
+    return ()=>{ clearTimeout(timer); controller.abort(); };
+  },[enabled,manual,answer]);
+  const mode = manual ?? (enabled && (answer==="search" || answer==="why") ? answer : undefined);
+  return <>
+    {!mode && <p role="status">{!enabled || answer==="clarify" ? "何を調べますか？" :
+      answer==="failed" ? "判定できませんでした。調べたい内容を選んでください。" : "判定中です。先に選べます。"}</p>}
+    <div className="as-tabs" role="group" aria-label="調べたい内容">
+      <button type="button" aria-pressed={mode==="search"} onClick={()=>select("search")}>イベントを探す</button>
+      <button type="button" aria-pressed={mode==="why"} onClick={()=>select("why")}>人通りの変化を見る</button>
+    </div>
+    {mode && <EventResults {...props} why={mode==="why"}/>}
+  </>;
+}
+
+function EventResults({text,data,base,draft,why,apply,busy}:Props & {why:boolean}) {
   const map = useContext(MapDates);
   const {calendar,sites} = data;
   const [choice,choose] = useState("");
   const [loaded,load] = useState("");
-  const explicit = draft.named ? draft.groups[0] : undefined;
+  const explicit = draft.named ? [...new Set(draft.groups.slice(-draft.named).flat())] : undefined;
   const current = base.view!=="home" && base.places.length===1 ? base.places[0] : undefined;
   const site = sites.find(s=>s.locationId===choice) ?? (explicit ? explicit.length===1 ? explicit[0] : undefined :
     /総曲輪|西町|駅前|富山駅/.test(text) ? undefined : current);
@@ -55,13 +98,10 @@ export function EventInquiry({text,data,base,draft,why,apply,busy}:{
   const differences = why && site && day && window && loaded===day
     ? hourlyDifference(day,Array.from({length:window.to-window.from+1},(_,i)=>window.from+i),
         (date,h)=>reading(data,{...p,date,forecast:false},site,h)) : [];
-  const complete = differences.filter(r=>r.delta!==null);
-  const decrease = /減|少な|空いて/.test(text);
-  const top = complete.filter(r=>decrease ? r.delta!<0 : r.delta!>0)
-    .sort((a,b)=>Math.abs(b.delta!)-Math.abs(a.delta!))[0];
+  const {complete,actual,average,delta,percent,direction,top} = summarizeDifference(differences,text);
   const candidates = explicit?.length ? explicit : sites;
-  const signed = (value:number) => (value>0?"+":"")+value+"件";
-  const scale = Math.max(1,...complete.map(r=>Math.abs(r.delta!)));
+  const signed = (value:number) => (value>0?"+":"")+value.toLocaleString("ja-JP")+"件";
+  const scale = Math.max(1,...complete.map(r=>Math.abs(r.delta)));
   return <div className="as-events">
     <b>{why?"人通りの変化と周辺イベント":"開催情報"} · {hits.length+missing.length}件</b>
     <small>{dates.join("、")}{area && " · 中心から約800m以内"}</small>
@@ -74,9 +114,12 @@ export function EventInquiry({text,data,base,draft,why,apply,busy}:{
         !site ? "地点を選ぶと直近4週間の同曜日と比較できます。" :
         loaded==="error" ? "実測を取得できませんでした。" : loaded!==day ? "実測を確認中…" :
         !complete.length ? "同じ時間の実測が4週分そろっていません。" :
-        <>{window && window.from+"〜"+window.to+"時台"} · 直近4週間の同曜日平均と比較
-          <p>{top ? <><b>{top.hour}時台</b>の{decrease?"減少":"増加"}幅が最大で、通過数は{top.actual}件（平均より{Math.abs(top.delta!)}件{decrease?"減":"増"}）です。</> :
-            "比較できた時間帯に"+(decrease?"減少":"増加")+"はありません。"}</p>
+        <>{window && (window.from===window.to ? window.from : window.from+"〜"+window.to)}時台 · 直近4週間の同曜日平均と比較
+          {complete.length!==differences.length && <div>欠測を除く{complete.length}/{differences.length}時間で比較</div>}
+          <p>合計 {actual.toLocaleString("ja-JP")}件（平均 {average.toLocaleString("ja-JP")}件）</p>
+          <p>平均との差 <b>{signed(delta)}{percent!==null && "（"+(percent>0?"+":"")+Number(percent.toFixed(1))+"%）"}</b></p>
+          <p>{top ? <>{direction===0?"差":direction<0?"減少幅":"増加幅"}が最大の<b>{top.hour}時台</b>は{top.actual.toLocaleString("ja-JP")}件（平均より{Math.abs(top.delta).toLocaleString("ja-JP")}件{top.delta<0?"減":"増"}）です。</> :
+            "比較できた時間帯に"+(direction===0?"差":direction<0?"減少":"増加")+"はありません。"}</p>
           <details>
             <summary>時間別の差と開催時間</summary>
             {differences.map(({hour,delta})=>{
@@ -92,7 +135,6 @@ export function EventInquiry({text,data,base,draft,why,apply,busy}:{
             })}
             <small>開催時刻が分かる催しを、少しでも重なる時間帯に表示します。</small>
           </details>
-          {complete.length!==differences.length && <small>欠測を除く{complete.length}時間を比較</small>}
         </>}</div>
       <small>開催と人通りの変化が重なっても、原因は特定できません。</small>
     </>}

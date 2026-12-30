@@ -34,6 +34,47 @@ beforeEach(()=>{
 });
 afterEach(()=>{ send.mockReset(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+const inquiry = { eventInquiry:true, phase:"submit", text:"昨日の総曲輪、何かあった？" };
+const eventRequest = { ...member, body:JSON.stringify(inquiry) };
+
+it.each(["search","why","clarify"])("selects %s with just one event question and no generation", async intent => {
+  send.mockResolvedValueOnce(Response.json({answers:[{type:"choice",name:"intent",choice:intent}]}));
+  expect(await handler(eventRequest)).toMatchObject({statusCode:200,body:JSON.stringify({intent})});
+  expect(send).toHaveBeenCalledOnce();
+  const [url, init] = send.mock.calls[0];
+  expect(url).toBe("https://api.openai.com/v1/decisions");
+  const payload = JSON.parse(String(init?.body));
+  expect(JSON.parse(payload.input)).toEqual({text:inquiry.text});
+  expect(payload.questions).toHaveLength(1);
+  expect(payload.questions[0]).toMatchObject({type:"choice",name:"intent"});
+  expect(payload.questions[0].choices.map((c:{value:string})=>c.value)).toEqual(["search","why","clarify"]);
+  const db = vi.mocked(DynamoDBClient.prototype.send);
+  expect(db).toHaveBeenCalledOnce();
+  expect(db.mock.calls[0][0]).toMatchObject({input:{TransactItems:[
+    {Update:{Key:{provider:{S:expect.stringMatching(/#decisions$/)}}}},
+    {Update:{Key:{provider:{S:expect.stringMatching(/#user#/)}}}},
+  ]}});
+});
+
+it("keeps guest, event-day, private and malformed inquiries out of Decisions", async () => {
+  expect((await handler({...eventRequest,requestContext:{}})).statusCode).toBe(401);
+  for (const patch of [{phase:"preview"},{history:[]},{questions:[]},{responses:true},{text:"test@example.com"},{text:" ".repeat(20)}])
+    expect((await handler({...member,body:JSON.stringify({...inquiry,...patch})})).statusCode).toBe(400);
+  vi.spyOn(Date,"now").mockReturnValue(EVENT_START_MS);
+  expect((await handler(eventRequest)).statusCode).toBe(403);
+  expect((await handler({...eventRequest,routeKey:"POST /event/conversation",requestContext:{}})).statusCode).toBe(403);
+  expect(send).not.toHaveBeenCalled();
+  expect(DynamoDBClient.prototype.send).not.toHaveBeenCalled();
+  expect(SecretsManagerClient.prototype.send).not.toHaveBeenCalled();
+});
+
+it("rejects an out-of-contract event choice without generating a fallback or retrying", async () => {
+  vi.spyOn(console,"warn").mockImplementation(()=>{});
+  send.mockResolvedValueOnce(Response.json({answers:[{type:"choice",name:"intent",choice:"apply"}]}));
+  expect(await handler(eventRequest)).toMatchObject({statusCode:503,body:"{}"});
+  expect(send).toHaveBeenCalledOnce();
+});
+
 it("uses one user slot, one secret read and two independently metered requests for analysis",async()=>{
   decisions();
   send.mockResolvedValueOnce(Response.json({status:"completed",output:[
