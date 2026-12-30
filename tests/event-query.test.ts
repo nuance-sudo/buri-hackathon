@@ -37,6 +37,23 @@ it("offers a choice only for the overlap and keeps ordinary UI corrections local
   const collisions = rows.map(r=>({...r,item:{...r.item,name:"マルート前（春）"}}));
   expect(eventIntent("マルート前の昨日の夕方",collisions,today)).toBeUndefined();
 });
+it("resolves relative weekdays from a Monday-start calendar without touching the displayed day",()=>{
+  const days=(q:string,t=today)=>searchEvents(q,rows,{...calendar,today:t}, "2026-12-15",false).dates;
+  expect(days("先週の土曜のイベント")).toEqual(["2026-12-26"]);
+  expect(days("今週の木曜日のイベント")).toEqual(["2026-12-31"]);
+  expect(days("来週月曜のイベント")).toEqual(["2027-01-04"]);
+  expect(days("先週末のイベント")).toEqual(["2026-12-26","2026-12-27"]);
+  // Sunday belongs to the week that started on the previous Monday.
+  expect(days("今週の月曜のイベント","2026-12-27")).toEqual(["2026-12-21"]);
+  expect(days("先週の土曜のイベント","2026-12-27")).toEqual(["2026-12-19"]);
+  expect(days("来週の日曜のイベント","2026-12-27")).toEqual(["2027-01-03"]);
+  // Explicit dates win; a bare weekday needs confirmation.
+  expect(days("2026年12月31日の先週の土曜のイベント")).toEqual(["2026-12-31"]);
+  expect(days("土曜のイベント")).toEqual([undefined]);
+  expect(days("今週末の1月2日のイベント")).toHaveLength(1);
+  expect(searchEvents("先週の土曜はなんであんなに混雑してたの",rows,calendar,today,true).dates).toEqual(["2026-12-26"]);
+  expect(eventIntent("先週の土曜はなんであんなに混雑してたの",rows,today)).toBe("why");
+});
 it("handles timezone, half-open bounds and unknown times",()=>{
   const d={...find("冬のマルシェ")[0].detail,startAt:"2027-01-02T01:30:00Z",endAt:"2027-01-02T12:00:00+09:00"};
   expect([9,10,11,12].map(h=>overlap(d,item.date,h))).toEqual([false,true,true,false]);

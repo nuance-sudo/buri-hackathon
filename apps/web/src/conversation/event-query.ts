@@ -37,6 +37,15 @@ export function eventIntent(text:string, rows:Schedule, today:string) {
       rows.some(({item})=>mentionsEvent(q,item.name))) return "search";
 }
 
+// Monday-start weeks based on calendar.today. A bare weekday is left to the existing date confirmation.
+function relativeDates(q:string, today:string) {
+  const match = q.match(/(先|今|来)週(?:の)?(末|[月火水木金土日]曜(?:日)?)/);
+  if (!match) return /[月火水木金土日]曜/.test(q) ? [undefined] : undefined;
+  const offset = match[1]==="先" ? -7 : match[1]==="来" ? 7 : 0;
+  const monday = shiftDate(today,offset-(new Date(today).getUTCDay()+6)%7);
+  if (match[2]==="末") return [shiftDate(monday,5),shiftDate(monday,6)];
+  return [shiftDate(monday,"月火水木金土日".indexOf(match[2][0]))];
+}
 export type Hit = {day:string; detail:AreaSummary; center:Position};
 const station:Position = [137.213071,36.70125];
 const downtown:Position = [137.214615,36.689072];
@@ -48,11 +57,8 @@ export function searchEvents(text:string, rows:Schedule, calendar:Calendar, date
   const matches = rows.filter(({item})=>mentionsEvent(q,item.name));
   const named = matches.length || history.matches.length;
   let dates = scheduleDates(q,{date,forecast:false},calendar);
-  if (/今週末|来週末/.test(q)) {
-    const dow = new Date(calendar.today).getUTCDay();
-    const sat = shiftDate(calendar.today,6-(dow||7)+(q.includes("来週末")?7:0));
-    dates = [sat,shiftDate(sat,1)];
-  } else if (!dates.length && named) {
+  if (!dates.length) dates = relativeDates(q,calendar.today) ?? [];
+  if (!dates.length && named) {
     dates = [...new Set([...matches.map(r=>r.item.date),...history.candidates.map(e=>e.dates[0])])].sort().reverse();
   } else if (!dates.length) {
     dates = [date];
