@@ -113,7 +113,7 @@ flowchart TD
 
 質問のたびに翌日予測を作り直す必要はありません。地図に表示したデータをブラウザが集計するため、回答の数値を地図と見比べられます。
 
-![東京リージョンのAWS構成図。公開データの収集・予測、日次配信、分析API、会話API、認証、画面配信](docs/images/kanburi-aws.png)
+![東京リージョンのAWS構成図。公開データの収集・予測、日次配信、分析API、会話API、認証、画面配信、データ分析・品質検証](docs/images/kanburi-aws.png)
 
 [構成図を拡大](docs/images/kanburi-aws.png) · [draw.io で編集する元ファイル](docs/images/kanburi-aws.drawio) · [アイコンのライセンス](docs/images/aws-icons-LICENSE.txt)
 
@@ -122,6 +122,7 @@ flowchart TD
 | **予測・配信** | EventBridge Scheduler で CPU Lambda を 1 日 6 回起動して非公開 S3 台帳へ保存。毎朝 `08:40` に別 Lambda が検証し、公開用 ZIP へ反映 |
 | **地図・分析 API** | AWS Amplify で画面配信、Amazon Cognito（マネージドログイン）で認証。Lambda Web Functions の DuckDB で S3 ZIP 内の Parquet を検索し、通常日の初回取得は 1 GET・gzip 再利用 |
 | **会話 API** | 入力サポートで判定が必要なときに Lambda Web Function が OpenAI Decisions v2 を呼び出す。利用回数は DynamoDB で管理。開発用の[会話地図](docs/conversation-routing.md)では Amazon Bedrock（Nova 2 Lite）も使用 |
+| **[データ分析・品質検証](docs/aws-analytics-real-data.md#日次分析の運用)** | 毎朝 `09:10` に専用の Lambda が非公開台帳の直近 11 日分を検査。入力に変更があれば AWS Glue に表を登録し、Amazon Athena で集計。全 12 表の照合に成功した場合のみ分析用データを更新。地図の配信には影響しない |
 
 詳細: [公開版の配信と運用](docs/aws-preview.md) · [設計方針](docs/adr/0008-aws-hackathon.md) · [Web Functions の性能比較](docs/duckdb-web-test.md)
 
