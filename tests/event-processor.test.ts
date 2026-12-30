@@ -24,8 +24,9 @@ it("merges runs, drops unknown venues and exposes only map fields",()=>{
 });
 it("ignores test and output keys, follows pages and never replaces the feed after a failed read",async()=>{
   vi.stubEnv("EVENT_BUCKET","private");
-  const send = vi.spyOn(S3Client.prototype,"send").mockResolvedValueOnce({Contents:[],NextContinuationToken:"p2"})
+  const send = vi.fn().mockResolvedValueOnce({Contents:[],NextContinuationToken:"p2"})
     .mockResolvedValueOnce({Contents:[{Key:key}]}).mockRejectedValueOnce(Error("unavailable"));
+  vi.spyOn(S3Client.prototype,"send").mockImplementation(send);
   for(const name of [key.replace("/raw/","/test/"),"events/derived/map-events.json",key.replace("2027","test-2027")])
     await rebuild(notice(name));
   expect(send).not.toHaveBeenCalled();
@@ -36,8 +37,9 @@ it("ignores test and output keys, follows pages and never replaces the feed afte
 it("checks preview claims, origin and method before reading the derived object",async()=>{
   vi.stubEnv("ALLOWED_ORIGIN",request.headers.origin).stubEnv("PREVIEW_CLIENT_ID","local")
     .stubEnv("PUBLIC_EVENT","").stubEnv("EVENT_BUCKET","");
-  const send = vi.spyOn(S3Client.prototype,"send").mockResolvedValueOnce({Body:{transformToString:async()=>"{}"}})
+  const send = vi.fn().mockResolvedValueOnce({Body:{transformToString:async()=>"{}"}})
     .mockRejectedValueOnce(Error("private details"));
+  vi.spyOn(S3Client.prototype,"send").mockImplementation(send);
   expect((await preview(request)).statusCode).toBe(404);
   vi.stubEnv("EVENT_BUCKET","private");
   expect((await preview({...request,headers:{}})).statusCode).toBe(403);
