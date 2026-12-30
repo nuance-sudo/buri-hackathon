@@ -4,6 +4,8 @@
 
 ## 公式日程の台帳から入力を作る
 
+収集先と確認例は[富山駅・総曲輪のイベント収集元](event-sources.md)を参照。
+
 [手動確認した予定](../data/reference/toyama_event_schedule.json)を[変換ツール](../tools/forecast/event_register.py)で開催日ごとの版に展開する。下の比較実験で使う場合は引数の calendar.json を calendar-31.json に置き換える。
 
 ```sh
