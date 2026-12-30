@@ -53,7 +53,9 @@ function Demo({ data, actions, initial, cityPreload }: {
   const areas = useMemo(()=>dayAreas(schedule,displayDate),[schedule,displayDate]);
   const emptyFeed = useMemo(()=>summarizeTramFeed([]),[]);
   const first = firstObservationHour(date);
-  const playback = usePlayback(plan.hour, first, true);
+  const reducedMotion = new URLSearchParams(location.search).get("motion") === "reduce" ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const playback = usePlayback(plan.hour, first, reducedMotion || panel !== null);
   const { hour, seek, mode, setMode } = playback;
   const day = data.days.get(date)!;
   // Measure the result, not the (often much shorter) draft that preceded it.
@@ -133,7 +135,7 @@ function Demo({ data, actions, initial, cityPreload }: {
         </div>
         <div className="header-actions">
           <div className="conversation-date">
-            <div className="map-date-host" ref={setDateHost} onClick={()=>setMode("paused")} />
+            <div className="map-date-host" ref={setDateHost} />
             {eventDay ? <span>イベントのみ</span> : <select aria-label="データの種類" value={plan.forecast ? "forecast" : "observed"}
               onChange={e => bridge.current?.day(date, e.target.value === "forecast")}>
               <option value="observed" disabled={!data.calendar.observed.has(date)}>実測</option>
@@ -161,10 +163,7 @@ function Demo({ data, actions, initial, cityPreload }: {
             sites={data.sites}
             samples={samples}
             mode="pulse"
-            reduced={
-              new URLSearchParams(location.search).get("motion") === "reduce" ||
-              matchMedia("(prefers-reduced-motion: reduce)").matches
-            }
+            reduced={reducedMotion}
             weather={cityWeather(
               eventDay ? [] : day.weather.filter((row) => row.hourJst === hour),
               "observed",

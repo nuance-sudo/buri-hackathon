@@ -1,3 +1,4 @@
+import { Playback } from "../pulse/Playback.js";
 import { MapDates, onDate } from "./map-events.js";
 import { createContext, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -26,6 +27,7 @@ type Props = {
 // that knows how to apply a draft, without copying its state into the map.
 export function HeaderDate({data,plan,preview,rangeStart,requested,autoHideKey,pause,dismiss,change,day}:Props) {
   const host = useContext(DateHost);
+  const playback = useContext(Playback);
   const [manual,setManual] = useState(false);
   const [typed,setTyped] = useState<string>();
   const button = useRef<HTMLButtonElement>(null);
@@ -101,7 +103,7 @@ export function HeaderDate({data,plan,preview,rangeStart,requested,autoHideKey,p
     };
   },[host,open,dismiss]);
   if (!host) return null;
-  const show = () => { pause?.(); setManual(true); };
+  const show = () => { playback?.setMode("paused"); pause?.(); setManual(true); };
   return createPortal(<>
     <div className="date-trigger" data-open={open}>
       <input aria-label="表示日" value={typed ?? events.date ?? plan.date} placeholder="YYYY-MM-DD" maxLength={10}
