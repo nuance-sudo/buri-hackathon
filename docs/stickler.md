@@ -18,6 +18,24 @@ npm run conversation:eval -- --extraction --split holdout
 
 新しいシェルでは export を再実行する。未指定時は python3 を使う。依存不足ならモデル呼び出し前に停止する。上記は固定応答で採点経路を確認するコマンド。モデル精度として報告しない。実測は[既存の承認、予算、設定固定の手順](conversation-extraction.md)に従う。採点コードも固定対象に含めるため、変更前の承認ファイルは流用できない。
 
+## イベント質問と既存の入力サポートの境界
+
+[イベント質問の試験](adr/0011-event-inquiry.md)は従来の抽出器 A/B とは別に測る。上の仮想環境を有効にし、リポジトリのルートで実行する。
+
+```sh
+node tools/stickler/event-inquiry.mjs calibration
+node tools/stickler/event-inquiry.mjs holdout
+node tools/stickler/event-inquiry.mjs challenge
+```
+
+各コマンドの末尾に依存関係を準備した変更前のリポジトリのパスを渡すと、同じ質問・合成イベントに対する二つの版を比較できる。出力先は実行時に表示する。予測は質問文を含まない JSONL で、`stickler.json` に分類別の件数、誤分類 ID、変更前後の差を残す。
+
+- `calibration` は v3 の調整50問と、検索・要因探索・曖昧・通常の各5問。ここで分岐条件を固定する。
+- `holdout` は v3 の最終100問。v3 の一般質問は通常経路だけを許可する。既存の理由説明（`explain.result`）は通常経路または要因探索を許可し、変更は `changes` で別途確認する。どちらのセットも許可外の経路で失敗する。
+- `challenge` は未使用の言い回し各3問。探索用なので誤分類も記録し、件数で終了コードを変えない。
+
+これは `eventIntent` の最初の振り分けを Stickler の ExactComparator で採点する。v3 の意図ラベルとイベントの振り分け先は別の分類体系なので、通常の `--intent` の正答率とは合算しない。`ambiguous` は判定対象に選んだことを表す。モデルの選択結果や、日付・地点の抽出、タスク完遂はこの点数に含まれない。
+
 ## 結果の読み方
 
 実行時に表示されたディレクトリの `stickler.json` を読む。`mode` と `stage` を明記し、方式別に次を報告する。

@@ -106,6 +106,74 @@ try {
       const records = await steps(3);
       assert.deepEqual(records.at(-1).before, records.at(-1).after);
       assert.equal(records[1].provider,"Decisions");
+
+      const ambiguous = "昨日の総曲輪、何かあった？";
+      const search = button("イベントを探す");
+      const why = button("人通りの変化を見る");
+      const schedule = page.locator(".as-events").getByText(/開催情報/);
+      const changes = page.locator(".as-events").getByText(/人通りの変化と周辺イベント/);
+      const checkCalls = async (sent) => {
+        const request = {method:"POST",body:{eventInquiry:true,phase:"submit",text:ambiguous}};
+        assert.deepEqual(await page.evaluate(()=>[window.inquiries,window.layouts]),[sent?[request]:[],[]]);
+      };
+      const ask = async (reply, query = "") => {
+        await start(query);
+        await page.evaluate(value=>{window.eventReply=value;},reply);
+        await field.fill(ambiguous);
+      };
+      for (const reply of ["search","why"]) {
+        await ask(reply);
+        await (reply==="search" ? schedule : changes).waitFor();
+        assert.equal(await search.getAttribute("aria-pressed"),String(reply==="search"));
+        assert.equal(await why.getAttribute("aria-pressed"),String(reply==="why"));
+        await (reply==="search" ? why : search).click();
+        await (reply==="search" ? changes : schedule).waitFor();
+        await checkCalls(true);
+      }
+      for (const [reply,query] of [["failure",""],["clarify",""],["search","?guest"],["search","?exhibition"]]) {
+        await ask(reply,query);
+        await page.getByText(reply==="failure" ? /判定できませんでした/ : /何を調べますか/).waitFor();
+        if (query) await page.waitForTimeout(400); // Past the 300 ms debounce.
+        assert.equal(await page.locator(".as-events").count(),0);
+        await why.click();
+        await changes.waitFor();
+        await checkCalls(!query);
+      }
+      await start("");
+      for (const [question,result] of [["今週末、総曲輪で何かある？",schedule],["昨日なんで人が多かったの？",changes]]) {
+        await field.fill(question);
+        await result.waitFor();
+        await page.waitForTimeout(400);
+        await checkCalls(false);
+      }
+      await start("");
+      await field.dispatchEvent("compositionstart");
+      await field.fill(ambiguous);
+      await page.waitForTimeout(400);
+      await checkCalls(false);
+      await field.dispatchEvent("compositionend");
+      await why.click();
+      await changes.waitFor();
+      await page.waitForTimeout(400);
+      await checkCalls(false);
+      await field.fill(ambiguous+" private@example.org");
+      await page.getByText(/判定できませんでした/).waitFor();
+      await checkCalls(false);
+      for (const edit of [false,true]) {
+        await ask("delay");
+        await page.waitForFunction(()=>!!window.releaseInquiry);
+        if (edit) await field.fill("マルート前とマリエ富山を比較");
+        else await why.click();
+        const current = edit ? page.locator(".as-result .as-meter").nth(1) : changes;
+        await current.waitFor();
+        await page.evaluate(()=>{
+          window.releaseInquiry();
+          return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        });
+        assert(await current.isVisible());
+        assert.equal(await schedule.count(),0);
+        await checkCalls(true);
+      }
       assert.deepEqual(errors,[]);
       await page.close();
       console.log(width,"Decisions only pass");

@@ -190,7 +190,7 @@
 .as-events select {max-width:100%; font:inherit}
 .as-events a {color:inherit; text-decoration:underline}
 .as-events p {margin:4px 0}
-.as-events summary {cursor:pointer}
+.as-events summary {cursor:pointer;color:#2456a5;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .as-event-hour {display:grid; grid-template-columns:3em 1fr 6em; align-items:center; font-variant-numeric:tabular-nums}
 .as-event-hour small {grid-column:2/-1}
 .as-event-bar {height:10px; position:relative; background:linear-gradient(to right,transparent 49.5%,currentColor 50%,transparent 50.5%)}

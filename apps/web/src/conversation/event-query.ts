@@ -1,35 +1,51 @@
 import { scheduleDates, shiftDate, type Calendar } from "../../../../src/conversation/calendar.js";
+import { cameraNames } from "../../../../src/conversation/assist.js";
+import { compareValues } from "../../../../src/conversation/operations.js";
 import { comparisonDates } from "../../../../src/passages/attributes.js";
 import { namedEvents, editions } from "../event-history.js";
 import { haversineDistanceMeters as distance } from "../tram/analysis.js";
 import type { Position } from "../pulse/geometry.js";
 import type { AreaSummary } from "../pulse/event-areas.js";
 import { dayAreas, type Schedule } from "./map-events.js";
+import { activeTerms } from "./edits.js";
+import { aliases } from "./place-aliases.js";
+import { limitations } from "./read-tools.js";
 
 const normalize = (s:string) => s.normalize("NFKC").toLowerCase().replace(/\s/g,"").replace(/ぶり会議/g,"burikaigi");
 const short = (s:string) => normalize(s).replace(/^第\d+回/,"").split("(")[0].replace(/20\d\d年?$/,"");
+const placeNames = new Set([...cameraNames,...aliases.flatMap(a=>a.split("|"))].map(normalize));
+function mentionsEvent(q:string,name:string) {
+  const term = short(name);
+  return term.length>=3 && !placeNames.has(term) && q.includes(term);
+}
 export function eventIntent(text:string, rows:Schedule, today:string) {
-  const q = normalize(text);
-  if (/参加者数|来場者数|動員数|売上|乗客|乗車人数/.test(q)) return;
-  const why = /なんで|なぜ|どうして|理由|要因|原因|何があった/.test(q);
-  if (why && /人|通行|混[雑んむ]|増|減|多|少|賑|にぎ|空いて|何があった/.test(q)) return "why";
+  const q = normalize(activeTerms(text.normalize("NFKC")));
+  if (limitations(q) || /参加者数|来場者数|動員数|売上/.test(q)) return;
+  if (/(?:イベント|催し)(?:じゃなく|ではなく|は?不要)/.test(q)) return;
+  const traffic = /人通り|人出|人流|通行|通過|混[雑んむみ]|賑|にぎわ|空いて|人(?:が|は|も)?(?:多|少|増|減)|増え|減っ/.test(q);
+  if (traffic && /なんで|なぜ|どうして|理由|要因|原因/.test(q)) return "why";
   const history = namedEvents(q,today).matches.length;
   // Preserve existing edition, historical comparison and attendance limitation paths.
   if (history && /人|通行|比較|比べ|前週|普段|ピーク|混雑|予測/.test(q)) return;
-  if (/イベント|催し|何かある|なんかある|何かやって|なんかやって|何かやる|なんかやる/.test(q) ||
+  // Only a narrow overlap between schedule and traffic questions needs Decisions.
+  // In particular, a bare date, a place or an unfinished comparison is never a trigger.
+  const happened = /(?:何[かが]|なに[かが]|なんか)(?:あった|起きた)/.test(q);
+  const event = /イベント|催し/.test(q);
+  if ((happened && !event) || (event && traffic && /影響|せい|おかげ|関係/.test(q))) return "ambiguous";
+  if (event || /(?:何か|なにか|なんか)(?:ある|やって|やる)/.test(q) ||
       (history && /どこ|いつ|会場|場所|開催|詳細/.test(q)) ||
-      rows.some(({item})=>short(item.name).length>=3 && q.includes(short(item.name)))) return "search";
+      rows.some(({item})=>mentionsEvent(q,item.name))) return "search";
 }
 
 export type Hit = {day:string; detail:AreaSummary; center:Position};
 const station:Position = [137.213071,36.70125];
 const downtown:Position = [137.214615,36.689072];
 export function searchEvents(text:string, rows:Schedule, calendar:Calendar, date:string, why:boolean, point?:Position) {
-  const q = normalize(text);
+  const q = normalize(activeTerms(text.normalize("NFKC")));
   const region = /総曲輪|西町/.test(q) ? downtown : /富山駅|駅前/.test(q) ? station : undefined;
   const area = (why && point) || region;
   const history = namedEvents(q,calendar.today);
-  const matches = rows.filter(({item})=>short(item.name).length>=3 && q.includes(short(item.name)));
+  const matches = rows.filter(({item})=>mentionsEvent(q,item.name));
   const named = matches.length || history.matches.length;
   let dates = scheduleDates(q,{date,forecast:false},calendar);
   if (/今週末|来週末/.test(q)) {
@@ -80,4 +96,18 @@ export function hourlyDifference(day:string, hours:number[], read:(date:string,h
     const average = (values as number[]).reduce((a,b)=>a+b,0)/4;
     return {hour,actual,delta:actual-average};
   });
+}
+
+export function summarizeDifference(rows:ReturnType<typeof hourlyDifference>, text:string) {
+  const complete = rows.filter((r):r is {hour:number; actual:number; delta:number} =>
+    r.actual!==null && r.delta!==null);
+  const actual = complete.reduce((n,r)=>n+r.actual,0);
+  const delta = complete.reduce((n,r)=>n+r.delta,0);
+  const average = actual-delta;
+  const percent = complete.length ? compareValues(average,actual).percent : null;
+  // A neutral "何かあった？" must not choose an increase by default.
+  const direction = /減|少な|空いて/.test(text) ? -1 : /増|多|混[雑んむみ]|賑|にぎわ/.test(text) ? 1 : 0;
+  const top = complete.filter(r=>r.delta!==0 && (!direction || Math.sign(r.delta)===direction))
+    .sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta))[0];
+  return {complete,actual,average,delta,percent,direction,top};
 }
