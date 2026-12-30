@@ -73,3 +73,12 @@ it("detects the largest change in either direction for an open question",()=>{
     actual:160,average:200,delta:-40,percent:-20,top:{hour:10,delta:-45}});
   expect(summarizeDifference(diff,"増えた理由").top.hour).toBe(9);
 });
+
+it("uses a resolved entity without rewriting the date or widening a venue search",()=>{
+  const focus={kind:"venue" as const,name:"グランドプラザ"};
+  const byVenue=searchEvents("ぐらんどぷらざのイベント",rows,calendar,today,false,undefined,focus);
+  expect(byVenue.hits.map(h=>h.detail.name)).toEqual([item.name]);
+  const event={kind:"event" as const,name:item.name};
+  expect(searchEvents("マルシェはいつ？",rows,calendar,today,false,undefined,event).hits[0].day).toBe(item.date);
+  expect(searchEvents("今日のマルシェ",rows,calendar,today,false,undefined,event).hits).toEqual([]);
+});

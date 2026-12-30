@@ -17,6 +17,8 @@ const clock = (t:string) => new Date(t).toLocaleTimeString("ja-JP",{timeZone:"As
 type Mode = "search" | "why";
 export type ChooseEvent = (text:string,signal:AbortSignal)=>Promise<EventInquiryReply["intent"]>;
 type Props = {
+  passages?:boolean;
+  focus?: import("../../../../src/conversation/assist-c.js").Candidate;
   text:string; data:DemoData; base:Plan; draft:ReturnType<typeof import("./assist-draft.js").interpretDraft>;
   apply(p:Plan):void; busy:boolean;
 };
@@ -59,7 +61,7 @@ function EventChoice({chooseEvent,...props}:Props & {chooseEvent?:ChooseEvent}) 
   </>;
 }
 
-function EventResults({text,data,base,draft,why,apply,busy}:Props & {why:boolean}) {
+function EventResults({passages,focus,text,data,base,draft,why,apply,busy}:Props & {why:boolean}) {
   const map = useContext(MapDates);
   const {calendar,sites} = data;
   const [choice,choose] = useState("");
@@ -68,17 +70,18 @@ function EventResults({text,data,base,draft,why,apply,busy}:Props & {why:boolean
   const current = base.view!=="home" && base.places.length===1 ? base.places[0] : undefined;
   const site = sites.find(s=>s.locationId===choice) ?? (explicit ? explicit.length===1 ? explicit[0] : undefined :
     /総曲輪|西町|駅前|富山駅/.test(text) ? undefined : current);
-  const {dates,hits,area,missing} = searchEvents(text,map.rows,calendar,map.date ?? base.date,why,site && point(site));
+  const {dates,hits,area,missing} = searchEvents(text,map.rows,calendar,map.date ?? base.date,why,site && point(site),focus);
   const day = dates.length===1 ? dates[0] : undefined;
   const measured = day && calendar.observed.has(day);
+  const preview=passages && !why && hits.length===1 && focus?.kind==="event";
   useEffect(()=>{
-    if (!why || !day || !measured || !site) return;
+    if (!day || !measured || (!preview && (!why || !site))) return;
     const abort = new AbortController();
-    data.ensureMeasurements([day,...comparisonDates(day)],abort.signal).then(()=>{
+    data.ensureMeasurements(preview ? [day] : [day,...comparisonDates(day)],abort.signal).then(()=>{
       if (!abort.signal.aborted) load(day);
     },()=>{ if (!abort.signal.aborted) load("error"); });
     return ()=>abort.abort();
-  },[data,day,why,measured,site]);
+  },[data,day,why,measured,site,preview]);
   if (dates.some(d=>!d)) return <p>日付を確認してください。</p>;
   const near = (center:Position) => sites.filter(s=>distance(point(s),center)<=800)
     .sort((a,b)=>distance(point(a),center)-distance(point(b),center));
@@ -95,6 +98,17 @@ function EventResults({text,data,base,draft,why,apply,busy}:Props & {why:boolean
       assistDates:compare?[shiftDate(date,-7),date]:undefined});
   }
   const window = day && windowFor(day);
+  function passageSummary(center:Position) {
+    if (!preview || !day || !window || !measured) return;
+    const match=explicit?.length===1 ? explicit[0] : near(center)[0];
+    if (!match) return <p>会場から800m以内に観測地点がありません。</p>;
+    if (loaded!==day) return <p>{loaded==="error"?"実測を取得できませんでした。":"実測を確認中…"}</p>;
+    const values=Array.from({length:window.to-window.from+1},(_,i)=>
+      reading(data,{...p,date:day,forecast:false},match,window.from+i));
+    const sum=values.length && values.every(n=>n!==null) ? values.reduce((a,b)=>a+b,0) : null;
+    return <p>{explicit?.length===1?"指定地点":"会場に最も近い地点"} · {nameOf(match)} · {window.from}〜{window.to}時台
+      <br/>延べ通過数 <b>{sum===null?"欠測あり":sum.toLocaleString("ja-JP")+"件"}</b>（来場者数とは異なります）</p>;
+  }
   const differences = why && site && day && window && loaded===day
     ? hourlyDifference(day,Array.from({length:window.to-window.from+1},(_,i)=>window.from+i),
         (date,h)=>reading(data,{...p,date,forecast:false},site,h)) : [];
@@ -103,6 +117,7 @@ function EventResults({text,data,base,draft,why,apply,busy}:Props & {why:boolean
   const signed = (value:number) => (value>0?"+":"")+value.toLocaleString("ja-JP")+"件";
   const scale = Math.max(1,...complete.map(r=>Math.abs(r.delta)));
   return <div className="as-events">
+    {focus && <strong>対象 · {focus.name}</strong>}
     <b>{why?"人通りの変化と周辺イベント":"開催情報"} · {hits.length+missing.length}件</b>
     <small>{dates.join("、")}{area && " · 中心から約800m以内"}</small>
     {why && <>
@@ -147,6 +162,7 @@ function EventResults({text,data,base,draft,why,apply,busy}:Props & {why:boolean
         <strong>{d.name}</strong>
         <div>{date} · {d.venue}</div>
         <small>{d.startAt && d.endAt ? clock(d.startAt)+"〜"+clock(d.endAt) : "開催時間未確認"}</small>
+        {passageSummary(center)}
         {top && <p>{same===undefined?"同日開催 · 時間の重なりは不明":top.hour+"時台と開催時間が"+(same?"重なります":"重なりません")}</p>}
         <div className="as-options">
           <button disabled={busy} onClick={()=>map.show(date)}>地図で見る</button>

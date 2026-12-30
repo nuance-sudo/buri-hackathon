@@ -49,16 +49,22 @@ function relativeDates(q:string, today:string) {
 export type Hit = {day:string; detail:AreaSummary; center:Position};
 const station:Position = [137.213071,36.70125];
 const downtown:Position = [137.214615,36.689072];
-export function searchEvents(text:string, rows:Schedule, calendar:Calendar, date:string, why:boolean, point?:Position) {
+export function searchEvents(text:string, rows:Schedule, calendar:Calendar, date:string, why:boolean, point?:Position, focus?:import("../../../../src/conversation/assist-c.js").Candidate) {
   const q = normalize(activeTerms(text.normalize("NFKC")));
-  const region = /総曲輪|西町/.test(q) ? downtown : /富山駅|駅前/.test(q) ? station : undefined;
+  const areaName=focus?.kind==="area" ? focus.name : q;
+  const region = /総曲輪|西町/.test(areaName) ? downtown : /富山駅|駅前/.test(areaName) ? station : undefined;
   const area = (why && point) || region;
-  const history = namedEvents(q,calendar.today);
-  const matches = rows.filter(({item})=>mentionsEvent(q,item.name));
+  const eventName=focus?.kind==="event" ? focus.name : undefined;
+  const venue=focus?.kind==="venue" ? focus.name : undefined;
+  const history = namedEvents(eventName ?? q,calendar.today);
+  const matches = rows.filter(({item})=>eventName ? item.name===eventName : mentionsEvent(q,item.name));
   const named = matches.length || history.matches.length;
   let dates = scheduleDates(q,{date,forecast:false},calendar);
   if (!dates.length) dates = relativeDates(q,calendar.today) ?? [];
-  if (!dates.length && named) {
+  if (!dates.length && venue) {
+    dates=[...new Set(rows.filter(r=>r.item.venue===venue || r.labels.includes(venue)).map(r=>r.item.date))].sort();
+    if (!dates.length) dates=[date];
+  } else if (!dates.length && named) {
     dates = [...new Set([...matches.map(r=>r.item.date),...history.candidates.map(e=>e.dates[0])])].sort().reverse();
   } else if (!dates.length) {
     dates = [date];
@@ -67,12 +73,15 @@ export function searchEvents(text:string, rows:Schedule, calendar:Calendar, date
   const year = q.match(/20\d{2}/)?.[0] ?? (/去年|昨年|今年|来年/.test(q)
     ? String(Number(calendar.today.slice(0,4)) + (/来年/.test(q)?1:/今年/.test(q)?0:-1)) : undefined);
   for (const day of new Set(dates)) {
-    if (!day || (named && year && !day.startsWith(year))) continue;
+    if (!day || ((named || venue) && year && !day.startsWith(year))) continue;
     for (const {ring,summaries} of dayAreas(rows,day)) {
       const points = ring.slice(0,-1);
       const center = points.reduce<Position>((a,p)=>[a[0]+p[0]/points.length,a[1]+p[1]/points.length],[0,0]);
       if (area && distance(center,area)>800) continue;
       for (const detail of summaries) {
+        if (venue && detail.venue!==venue && !rows.some(r=>r.item.venue===venue && r.item.name===detail.name &&
+          r.item.date===detail.start && r.labels.includes(detail.venue))) continue;
+        if (eventName && detail.name!==eventName) continue;
         if (named && !matches.some(r=>r.item.name===detail.name) &&
             !history.candidates.some(e=>e.name===detail.name && e.dates.includes(day))) continue;
         hits.push({day,detail,center});
@@ -81,7 +90,7 @@ export function searchEvents(text:string, rows:Schedule, calendar:Calendar, date
   }
   const missing = editions.filter(e=>history.candidates.includes(e) && dates.some(d=>d && e.dates.includes(d)) &&
     !hits.some(h=>short(h.detail.name)===short(e.name) && e.dates.includes(h.day)));
-  return {dates,hits,area,missing:area ? [] : missing};
+  return {dates,hits,area,missing:area || venue ? [] : missing.filter(e=>!eventName || e.name===eventName)};
 }
 
 // Half-open intervals in Japan time. A partial hour cannot be split into minute counts.

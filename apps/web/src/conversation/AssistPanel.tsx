@@ -1,4 +1,6 @@
 import { EventInquiry, type ChooseEvent } from "./EventInquiry.js";
+import { useAssistC } from "./use-assist-c.js";
+import type { Router } from "../../../../src/conversation/assist-c.js";
 import { eventIntent } from "./event-query.js";
 import { MapDates } from "./map-events.js";
 import { useContext, useEffect, useRef, useState, useLayoutEffect, type ReactNode, type RefObject } from "react";
@@ -27,6 +29,7 @@ type Props = {
   chooseCalendar?(next:Plan): void;
   recording?: ReactNode;
   layout?: ChooseLayout;
+  router?: Router;
   chooseEvent?: ChooseEvent;
   // The offline evaluation harness can replay historical request policies.
   requestWhen?: typeof needsLayout;
@@ -61,7 +64,7 @@ function withTime(p: Plan, value: string): Plan {
 const ageOptions = <><option value="">全体</option>{labels.map((label,i) => <option key={i} value={i}>{label}</option>)}</>;
 const toAge = (s: string) => s === "" ? null : Number(s);
 
-export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan, busy, error, actions, apply, day, replayHint: hint, analyze, cancel, close, chat, clear, recording, layout, chooseEvent, requestWhen = needsLayout, onResult, onInsight }: Props) {
+export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan, busy, error, actions, apply, day, replayHint: hint, analyze, cancel, close, chat, clear, recording, router, layout, chooseEvent, requestWhen = needsLayout, onResult, onInsight }: Props) {
   const [typed, setText] = useState("");
   const [composition, setComposition] = useState<string>();
   const [typing, setEditing] = useState(false);
@@ -86,7 +89,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
   const settled = useRef(false);
   const { sites, calendar } = data;
   const context = pendingFilters ?? plan;
-  const ai = useAssistLayout(layout,context);
+  const ai = useAssistLayout(router ? undefined : layout,context);
   const voice = useVoice(plan.revision, phrase => type((typed + phrase).slice(0,160)));
   useLayoutEffect(() => {
     if (voice.partial && input.current) input.current.scrollLeft = input.current.scrollWidth;
@@ -96,14 +99,19 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
   const editing = typing || !!voice.partial;
   const overrides: Edits = voice.partial ? {} : edits;
   const { rows } = useContext(MapDates);
-  const inquiry = editing && eventIntent(text,rows,calendar.today);
-  const assess = ai.on && import.meta.env.VITE_ASSIST_ANSWERABILITY === "true";
+  const c = useAssistC(router,editing && !speaking && composition===undefined ? text : "",context,rows,sites);
   const local = interpretDraft(text,context,sites,calendar);
+  const inquiry = editing && (c.active ? c.hold ? undefined :
+    c.tools.includes("explore_factors") ? "why" :
+    local.eventPeriod && c.route?.operation!=="search" ? undefined :
+    c.route?.operation==="search" || c.hit?.kind==="event" || c.hit?.kind==="venue" ? "search" : undefined
+    : eventIntent(text,rows,calendar.today));
+  const assess = ai.on && import.meta.env.VITE_ASSIST_ANSWERABILITY === "true";
   const followUp = assess && ai.activeTurn?.context.followUp;
   const review = followUp ? "analysis" : assess ? local.review : undefined;
   const deciding = !inquiry && !speaking && ai.on && (!!followUp || requestWhen(text,local,assess));
   const decision = deciding ? ai.reply : undefined;
-  const waiting = deciding && !decision;
+  const waiting = c.hold || (deciding && !decision);
   const draft = decision ? interpretDraft(text, context, sites, calendar, decision) : local;
   const rangeFragment = draft.hasDate && !draft.issue && !draft.plan.forecast &&
     /(?:日|\d)[〜~−–—-]$|(?:日|\d)から$/.test(text.trim());
@@ -136,7 +144,8 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
   const groups = editingSlot !== undefined
     ? plan.places.map((site,i) => editingSlot === i ? (draft.groups[0] ?? []) : [site])
     : replacing ? plan.places.map((site,i) => target === i ? draft.groups[0] : [site]) : draft.groups;
-  const places = Array.from({ length: count }, (_, i) => overrides.places?.[i] ??
+  const matchedSite = count===1 && c.hit?.kind==="observation_point" ? sites.find(s=>nameOf(s)===c.hit?.name) : undefined;
+  const places = Array.from({ length: count }, (_, i) => overrides.places?.[i] ?? matchedSite ??
     (groups[i]?.length === 1 ? groups[i][0] : undefined));
   // A uniquely matched alias can still be ambiguous in the whole sentence.
   if (decision?.showLocation === "ask" && places.length && places.every(Boolean) &&
@@ -205,7 +214,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
   }
   function edit(patch: Edits) { cancel(); settled.current = false; setAuto(true); set(old => ({ ...old, ...patch })); }
   function route(value: string, next: typeof local) {
-    if (eventIntent(value,rows,calendar.today)) { ai.reset(); setPicker(undefined); return; }
+    if (!router && eventIntent(value,rows,calendar.today)) { ai.reset(); setPicker(undefined); return; }
     if (ai.on && ((assess && ai.turn(value).context.followUp) || requestWhen(value,next,assess))) {
       ai.request(value,assess); setPicker(undefined);
     } else {
@@ -258,6 +267,10 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
   // Never settle a partial/ambiguous phrase, a cancelled request or an IME conversion.
   useEffect(() => {
     const hold = !active && draft.filtersOnly && !used.length && ready && card === "single";
+    if (router && (!c.active || c.tools.includes("search_knowledge") ||
+      (c.route?.operation==="forecast" && !p.forecast) ||
+      (c.route?.operation==="compare" && card!=="compare" && !multiple) ||
+      (c.route?.context==="new" && !draft.named && active))) return;
     if (inquiry || speaking || !auto || busy || error || hint || !editing || composition !== undefined || (!canShow && !hold) ||
         !draft.recognized || (draft.incomplete && !(rangeFragment && overrides.date)) || composing.current) return;
     const timer = setTimeout(() => {
@@ -364,8 +377,9 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
       </button>
     </header>
-    {inquiry==="ambiguous" && chooseEvent && <small className="as-disclosure">イベントの質問の判定には入力文だけをAIに自動送信（1回1枠）</small>}
-    {!inquiry && layout && <small className="as-disclosure">端末で判断できないときは入力文と表示の種類をAIに自動送信（1回1枠）
+    {router && <small className="as-disclosure">試験中 · 入力文と表示の種類で操作を判定します</small>}
+    {!router && inquiry==="ambiguous" && chooseEvent && <small className="as-disclosure">イベントの質問の判定には入力文だけをAIに自動送信（1回1枠）</small>}
+    {!router && !inquiry && layout && <small className="as-disclosure">端末で判断できないときは入力文と表示の種類をAIに自動送信（1回1枠）
       {assess && ai.responses && "。追加分析では選択条件と直前の集計方法・条件も送信します。"}</small>}
     {(speaking || voice.error) && <div className="as-voice-status">
       <span role="status">{voice.phase === "loading" ? "端末で音声入力を準備中…（初回約46 MB）"
@@ -427,8 +441,15 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
           </div>}
         {!editing && active && <DailyReadings p={plan} data={data} change={next=>{setPicker(undefined); apply(next);}}/>}
       </div>
-      {inquiry ? <EventInquiry key={text} text={text} data={data} base={context} draft={local}
-        intent={inquiry} chooseEvent={speaking || composition !== undefined ? undefined : chooseEvent}
+      {c.hold ? <div className="as-status" role="status">
+        {c.pending ? "質問を確認中…" : !c.route ? "判定できませんでした。" :
+          c.candidates.length ? "対象の候補" : "対象を特定できませんでした。"}
+        <div className="as-options">
+          {c.candidates.map(d=><button key={d.name} onClick={()=>c.select(d)}>{d.name}</button>)}
+          <button onClick={()=>{setAuto(false); c.select("manual");}}>手動で選ぶ</button>
+        </div>
+      </div> : inquiry ? <EventInquiry key={text} text={text} data={data} base={context} draft={local}
+        focus={c.hit} passages={c.route?.operation==="normal"} intent={inquiry} chooseEvent={router || speaking || composition !== undefined ? undefined : chooseEvent}
         busy={busy} apply={next=>apply(next)}/> : waiting ? <div className="as-status" role="status">
         {ai.failure ? <>{ai.failure} <button onClick={() => ai.request(text,assess)}>再試行</button></> : "入力に合う表示を選んでいます…"}
       </div> : editing && generation ? ("plan" in generation

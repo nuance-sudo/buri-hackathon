@@ -1,0 +1,43 @@
+# 勘ぶり。入力サポート C案の評価
+
+PR #191（cdd5dbd6）を土台とする試験。公開画面の ConversationPanel には router を渡していない。Playwright で AssistPanel に注入して試す。既存のゲスト操作や Lambda の送信経路は変更しない。
+
+自然文の入力が300ms止まると、質問文と表示の種類だけを対象に、操作、対象、文脈、検索要否の4問を1回で判定する。日付・時間・人流集計は既存処理に任せる。手動選択や入力変更後は古い返答を破棄する。検索候補で地図は自動更新しない。単日の催し1件に絞れた場合、会場に最も近い800m以内の観測地点、または明示された地点で、表示した時間帯の延べ通過数を示す。実測値はイベント来場者数を示さず、開催との因果は判定しない。
+
+## 再現
+
+既存リポジトリのルートで実行。Node 24、ルートと apps/web、tools/loop の npm 依存、Chromium、stickler-eval 1.1.0 が必要。下記は DuckDB 1.4.4 Linux x86_64 用。既に入手済みなら DUCKDB_FTS にファイルの絶対パスを指定する。
+
+```sh
+set -eu
+npm run build
+mkdir -p .artifacts
+D=tools/conversation-eval/assist-c
+T=$(mktemp -d "$PWD/.artifacts/c.XXXXXXXX")
+curl -fsSL https://extensions.duckdb.org/v1.4.4/linux_amd64/fts.duckdb_extension.gz -o "$T/fts.gz"
+echo "811fc7b0367f1fcfa9136d6ee6cc14be08515ddfcb01adf3baee7474ab3c1c8e  $T/fts.gz" | sha256sum -c -
+export DUCKDB_FTS="$T/fts.duckdb_extension"
+gzip -dc "$T/fts.gz" > "$DUCKDB_FTS"
+node "$D/check.mjs"
+node "$D/run.mjs" offline events "$T/offline"
+python3 "$D/score.py" "$T/offline"
+```
+
+check.mjs は合成の会場・カメラ・通過数、固定判定と実際のDuckDBを使う。Chromiumを別途指定する場合は PLAYWRIGHT_CHROMIUM_EXECUTABLE を設定する。実モデルへの送信はない。
+
+## SageMaker での実測
+
+既存の assist-v1 と同じ環境で CONVERSATION_PROFILE、OPENAI_SECRET_ARN（東京）、EVAL_MAX_JPY（合計上限）、DECIDE_MAX_JPY（1回の費用上限見積もり）を事前設定する。キー本体は不要。live は有料。まず調整50問だけで通信と所要時間を確認する。結果は新規ディレクトリに保存する。失敗時の自動再送はない。
+
+```sh
+split=calibration
+node "$D/run.mjs" live "$split" "$T/$split"
+python3 "$D/score.py" "$T/$split"
+```
+
+- calibration 50問、holdout 100問は kanburi-ja-3。調整後に設定を固定し、holdout で再調整しない。
+- events は前回の検索80問・65候補を固定。検索正解あり72問、対象なし8問。操作正解は試験用に追加し、曖昧な2問は操作の採点から除外。カメラを直接操作できた場合は検索が不要なため、検索命中率だけでUIの成功を判定しない。
+- dialogue は既存開発用20会話の自然文111件。正解の直前状態から表示種類だけを渡す。誤りの連鎖や会話全体の成功率は測らない。
+- 全区分を1回ずつ実行すると341回。予算は実行ごとに管理する。rows.jsonl に選択結果と候補、manifest.json に完了状況、score.json に集計を保存する。
+- offline は検索を必ず行う固定判定。判定精度を採点しない。live は操作分類の一致数、確認数、判定・検索込みの時間を集計する。時間に入力待ち、ブラウザ表示、人流取得を含まない。初回検索に索引構築を含み、拡張ロードは含まない。
+- 画面試験では実際のコンポーネント用にカタログを動的に組む。CLIでは前回の固定カタログを使う。CLIの live 結果をブラウザで自動再生する機能はない。

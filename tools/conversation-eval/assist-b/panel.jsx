@@ -6,7 +6,13 @@ import { AssistPanel } from "../../../apps/web/src/conversation/AssistPanel.tsx"
 import { initialSelection } from "../../../apps/web/src/conversation/selection-state.ts";
 import { cameraNames } from "../../../src/conversation/assist.ts";
 
+import { MapDates } from "../../../apps/web/src/conversation/map-events.ts";
 const data = fixture();
+const routeC=(input,docs)=>window.routeC(input,docs);
+const testMap={show(){},rows:[
+  ["冬のイルミネーション","環水公園"],["企画展 ガウディ展 建築と自然の世界","グランドプラザ"],
+].map(([name,venue])=>({item:{name,venue,date:"2026-06-13"},labels:[venue],sources:new Set(),
+  rings:[[[137.214,36.689],[137.215,36.689],[137.215,36.690],[137.214,36.689]]]}))};
 const day = n => "2026-06-" + String(n).padStart(2,"0");
 const dates = ["2025-04-01", ...[6,8,9,10,11,12,13].map(day)];
 data.sites.forEach((site,i) => site.displayName = cameraNames[i]);
@@ -48,6 +54,7 @@ const root = createRoot(document.body.appendChild(document.createElement("div"))
 let serial = 0;
 window.start = (base,answers,delay,fault,mode) => {
   const scenario = base === "home" || base === "pair" ? december : data;
+  if(mode==="C") scenario.sites.forEach((site,i)=>Object.assign(site,{longitude:137.214+i/10000,latitude:36.689}));
   const home = revision => initialSelection(scenario.sites,scenario.calendar.latest,scenario.version,revision);
   const actions = {current:null};
   const at = performance.now();
@@ -79,10 +86,11 @@ window.start = (base,answers,delay,fault,mode) => {
       trace.maps.push(project(p)); mark("map",trace.maps.length);
       set({...p,revision:plan.revision+1}); done?.();
     }
-    return open ? <AssistPanel {...{plan,data:scenario,actions,apply}}
+    const panel = open ? <AssistPanel router={mode==="C" ? routeC : undefined} {...{plan,data:scenario,actions,apply}}
       layout={mode==="local" ? undefined : layout}
       requestWhen={mode==="B" ? (q,d)=>!!q.trim() && !d.comparePrior : undefined} busy={false}
       cancel={()=>{}} close={()=>show(false)} clear={()=>apply(home(plan.revision+1))}/> : null;
+    return mode==="C" ? <MapDates.Provider value={testMap}>{panel}</MapDates.Provider> : panel;
   }
   flushSync(()=>root.render(<App key={++serial}/>));
   window.capture = () => {
