@@ -407,6 +407,15 @@ button.calendar-date[aria-pressed=true] .day-total{color:white}
   }
 }
 @media (max-width:850px) {
+  .conversation[data-panel=chat]:has(.as-panel):has(.event-areas) .map-attribution {
+    top:104px;
+  }
+  .workspace.conversation[data-asking=true]:has(.event-overview, .event-areas[open]) .map-attribution {
+    top:auto;
+    bottom:6px;
+    max-width:calc(100% - 16px);
+  }
+  .conversation[data-asking=true] .event-overview {bottom:64px}
   .conversation:has(.event-overview, .event-areas[open]) .assistant-slot {
     visibility:hidden;
   }

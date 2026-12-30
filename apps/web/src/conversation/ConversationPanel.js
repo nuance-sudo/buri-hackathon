@@ -1,4 +1,5 @@
 import { selectedDays, validateDays } from "./assist-calendar.js";
+import { areaCamera } from "../pulse/geometry.js";
 import { HeaderDate } from "./HeaderDate.js";
 import { AssistPanel } from "./AssistPanel.js";
 import { traceLayout } from "./assist-layout-trace.js";
@@ -533,7 +534,8 @@ export function ConversationPanel({
     composing.current = false;
     try {
       const reset = initialSelection(sites, index.latest, data.version, committed.revision + 1);
-      move(reset, sites);
+      const station = areaCamera(sites, "1");
+      move(reset, station ? undefined : sites, station && { ...station, bearing: 0 });
       testLog.record(committed, reset, { kind: "clear" });
     } catch (err) {
       setError(formatError(err));

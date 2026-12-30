@@ -11,6 +11,13 @@ try {
     const button = name=>page.getByRole("button",{name,exact:true});
     const date = page.getByLabel("表示日",{exact:true});
     try {
+      // Changing dates must not reframe the map around every event venue.
+      const pins = page.locator('.map-point:is([data-location="04"],[data-location="09"])');
+      const positions = () => pins.evaluateAll(nodes => nodes.map(node => node.style.transform));
+      await page.locator(".event-areas summary").waitFor();
+      await pins.first().waitFor({state:"attached"});
+      const initial = await positions();
+      assert.equal(initial.length,2);
       await button("カレンダー").click();
       await button("2026-06-11").click();
       await button("キャンセル").click();
@@ -19,6 +26,12 @@ try {
       await button("2026-06-12").click();
       await button("反映").click();
       await page.waitForFunction(()=>document.querySelector('[aria-label="表示日"]').value==="2026-06-12");
+      await date.fill("2026-06-02");
+      await page.waitForFunction(()=>document.querySelector('[aria-label="表示日"]').value==="2026-06-02");
+      await page.locator(".event-areas summary").waitFor();
+      assert.deepEqual(await positions(),initial);
+      await date.fill("2026-06-12");
+      await page.locator(".event-areas summary").waitFor({state:"hidden"});
       await button("カレンダー").click();
       await page.locator(".as-event").filter({hasText:"山王まつり"}).click();
       await button("反映").click();
