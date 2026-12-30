@@ -1,0 +1,35 @@
+{
+  "run_id": "test-20010209-1900",
+  "status": "success",
+  "discovered_by": "grok-web",
+  "items": [{
+    "series_name": "合成見本市",
+    "edition_name": "第2回",
+    "name": "合成見本市 2001",
+    "venue": "グランドプラザ",
+    "date": "2001-02-10",
+    "end_date": "2001-02-10",
+    "start_at": "2001-02-10T10:00:00+09:00",
+    "end_at": "2001-02-10T16:00:00+09:00",
+    "event_status": "scheduled",
+    "source_url": "https://example.org/demo",
+    "source_type": "official_web",
+    "published_at": "2001-01-01T10:00:00+09:00",
+    "venues": [{"name":"グランドプラザ","source_url":"https://example.org/demo","setting":"outdoor"}],
+    "conditions": {"admission":"free","entry":"free_flow","weather_policy":"雨天決行"},
+    "programme": [{"name":"受付","kind":"registration","start_at":"2001-02-10T09:30:00+09:00"}],
+    "observations": [{
+      "metric":"expected_attendance","value":250,"scope":"edition","basis":"unique",
+      "source_kind":"organizer","source_url":"https://example.org/demo",
+      "published_at":"2001-01-01T10:00:00+09:00","observed_at":"2001-02-09T19:00:00+09:00"
+    }],
+    "previous_editions": [{
+      "name":"合成見本市 2000","date":"2000-02-10","venue":"合成広場","source_url":"https://example.org/2000",
+      "observations":[{
+        "metric":"actual_attendance","value":180,"scope":"edition","basis":"cumulative",
+        "source_kind":"organizer","source_url":"https://example.org/2000",
+        "published_at":"2000-02-11T12:00:00+09:00","observed_at":"2001-02-09T19:00:00+09:00"
+      }]
+    }]
+  }]
+}

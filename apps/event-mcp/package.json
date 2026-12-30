@@ -1,0 +1,23 @@
+{
+  "name": "kanburi-event-mcp",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test.mjs",
+    "build": "tsc --noEmit && esbuild main.ts --platform=node --bundle --format=cjs --target=node24 --outfile=dist/index.js && cd dist && zip -q -j intake.zip index.js",
+    "pretest": "npm run sandbox:build",
+    "prebuild": "node venues.mjs",
+    "sandbox:build": "node venues.mjs && esbuild sandbox.ts --platform=node --bundle --format=cjs --target=node24 --outfile=dist/kanburi-sandbox.cjs"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1199.0",
+    "@aws-sdk/client-secrets-manager": "^3.1199.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}
