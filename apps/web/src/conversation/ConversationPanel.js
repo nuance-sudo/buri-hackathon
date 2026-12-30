@@ -648,6 +648,7 @@ export function ConversationPanel({
       () => update(task, { replace: true }), "baseline:" + view);
   }
   bridge.current = {
+    cancelPending,
     pick: (id, opensPanel) => {
       const site = byId(id);
       if (site && assisted && open && assistActions.current?.pick(site)) return;

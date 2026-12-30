@@ -1,3 +1,4 @@
+import { MapDates, onDate } from "./map-events.js";
 import { createContext, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isIsoDate } from "../../../../src/contracts/dates.js";
@@ -29,7 +30,16 @@ export function HeaderDate({data,plan,preview,rangeStart,requested,autoHideKey,p
   const [typed,setTyped] = useState<string>();
   const button = useRef<HTMLButtonElement>(null);
   const open = requested ?? manual;
-  const p = preview ?? plan;
+  const events = useContext(MapDates);
+  const p = events.date ? {...plan,date:events.date,forecast:false,assistDates:undefined,assistEvent:undefined} : preview ?? plan;
+  function select(date:string, apply:()=>void) {
+    if (!data.calendar.observed.has(date) && !data.calendar.predicted.has(date) && onDate(events.rows,date).length) {
+      events.show(date);
+    } else {
+      events.show(undefined);
+      apply();
+    }
+  }
   function close() {
     setManual(false);
     dismiss?.();
@@ -94,13 +104,13 @@ export function HeaderDate({data,plan,preview,rangeStart,requested,autoHideKey,p
   const show = () => { pause?.(); setManual(true); };
   return createPortal(<>
     <div className="date-trigger" data-open={open}>
-      <input aria-label="表示日" value={typed ?? plan.date} placeholder="YYYY-MM-DD" maxLength={10}
+      <input aria-label="表示日" value={typed ?? events.date ?? plan.date} placeholder="YYYY-MM-DD" maxLength={10}
         onClick={show} onBlur={()=>setTyped(undefined)}
         onKeyDown={e=>{if(e.key==="ArrowDown" || e.key==="Enter"){e.preventDefault();show();}}}
         onChange={e=>{
           const value = e.target.value;
           if (!isIsoDate(value)) {setTyped(value);return;}
-          setTyped(undefined);close();day(value);
+          setTyped(undefined);close();select(value,()=>day(value));
         }}/>
       <button ref={button} type="button" aria-label="カレンダー" aria-expanded={open}
         aria-controls="map-date-picker" onClick={()=>open ? close() : show()}>
@@ -113,7 +123,7 @@ export function HeaderDate({data,plan,preview,rangeStart,requested,autoHideKey,p
       onClickCapture={pause} onPointerDownCapture={pause} onKeyDownCapture={e=>{if (e.key!=="Tab") pause?.();}}>
       <CalendarPicker data={data} calendar={data.calendar} p={p} picker="date" rangeStart={rangeStart}
         key={[p.date,p.forecast,p.assistDates?.join(),p.assistEvent,rangeStart].join("/")}
-        change={change} close={close}/>
+        change={next=>select(next.date,()=>change(next))} close={close}/>
     </div>}
   </>,host);
 }

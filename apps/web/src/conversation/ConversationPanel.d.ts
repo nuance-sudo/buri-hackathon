@@ -9,6 +9,7 @@ export interface PanelActions {
   seek(hour: number): void;
   day(date: string, forecast?: boolean): void;
   escape(): boolean;
+  cancelPending(): void;
 }
 
 export function ConversationPanel(

@@ -1,13 +1,15 @@
 import { join } from "node:path";
 import { App, CfnOutput, Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
 import { PolicyDocument, PolicyStatement, Role, ServicePrincipal } from "aws-cdk-lib/aws-iam";
-import { WebFunction, WebFunctionAuthType, WebFunctionCode, WebFunctionRuntime } from "aws-cdk-lib/aws-lambda";
+import { LambdaDestination } from "aws-cdk-lib/aws-s3-notifications";
+import { Code, Function, Runtime, WebFunction, WebFunctionAuthType, WebFunctionCode, WebFunctionRuntime } from "aws-cdk-lib/aws-lambda";
 import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
-import { BlockPublicAccess, Bucket, BucketEncryption, ObjectOwnership } from "aws-cdk-lib/aws-s3";
+import { EventType, BlockPublicAccess, Bucket, BucketEncryption, ObjectOwnership } from "aws-cdk-lib/aws-s3";
 import { Secret } from "aws-cdk-lib/aws-secretsmanager";
 
 // Separate entry point: synthesizing the analytics or conversation app never creates an MCP endpoint.
-export function eventMcpStack(app: App, asset = join(__dirname, "../../../apps/event-mcp/dist/intake.zip")) {
+export function eventMcpStack(app: App, asset = join(__dirname, "../../../apps/event-mcp/dist/intake.zip"),
+  processor?: string) {
   const stack = new Stack(app, "KanburiEventMcp", { env: { region: "ap-northeast-1" } });
   const candidates = new Bucket(stack, "Candidates", {
     blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
@@ -59,10 +61,34 @@ export function eventMcpStack(app: App, asset = join(__dirname, "../../../apps/e
     defaultEndpoint: { maxEnvironments: 2, rateLimit: 100 },
     environment: { EVENT_BUCKET: candidates.bucketName, TOKEN_SECRET_ARN: token.secretArn },
   });
+  if (processor) {
+    const writer = new Function(stack, "MapEvents", {
+      code: Code.fromAsset(processor), handler: "index.handler", runtime: Runtime.NODEJS_24_X,
+      timeout: Duration.minutes(2), memorySize: 512, reservedConcurrentExecutions: 1,
+      environment: { EVENT_BUCKET: candidates.bucketName },
+    });
+    const inputs = ["events/raw/grok-x/", "events/raw/grok-web/"];
+    writer.addToRolePolicy(new PolicyStatement({
+      actions: ["s3:ListBucket"], resources: [candidates.bucketArn],
+      conditions: { StringEquals: { "s3:prefix": inputs } },
+    }));
+    writer.addToRolePolicy(new PolicyStatement({
+      actions: ["s3:GetObject"], resources: inputs.map(prefix => candidates.arnForObjects(prefix + "*")),
+    }));
+    writer.addToRolePolicy(new PolicyStatement({
+      actions: ["s3:PutObject"], resources: [candidates.arnForObjects("events/derived/map-events.json")],
+    }));
+    for (const prefix of inputs)
+      candidates.addEventNotification(EventType.OBJECT_CREATED, new LambdaDestination(writer), {prefix});
+  }
   new CfnOutput(stack, "McpUrl", { value: "https://" + fn.endpoint.domainName + "/mcp" });
   new CfnOutput(stack, "CandidateBucket", { value: candidates.bucketName });
   new CfnOutput(stack, "RevisionId", { value: fn.revisionId });
   return stack;
 }
 
-if (require.main === module) eventMcpStack(new App());
+if (require.main === module) {
+  const app = new App();
+  eventMcpStack(app, undefined, app.node.tryGetContext("eventAreas") === "true"
+    ? join(__dirname, "../../../dist/event-processor") : undefined);
+}
