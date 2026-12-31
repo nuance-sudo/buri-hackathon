@@ -10,6 +10,7 @@ import { activeTerms } from "./edits.js";
 export type Flow = {
   event: string;
   eventDays: string[];
+  eventEnd?: string;
   days: string[];
   comparison: "week" | "fixed" | null;
   compare: string | null;
@@ -23,7 +24,7 @@ export type Flow = {
 };
 
 type Observe = (day: string, id: string, hour: number, age: number | null) => number | null;
-type Event = { name: string; dates: string[] };
+type Event = { name: string; dates: string[]; end?: string };
 type Click = { date: string; id: string; week: boolean };
 
 export function total(s: Flow, day: string, id: string, observe: Observe) {
@@ -47,19 +48,33 @@ function peakHour(s: Flow, observe: Observe) {
 }
 
 // Ordinals refer to the published schedule, including non-consecutive dates.
-function dateChoices(q: string, eventDays: string[], anchor: string) {
+function dateChoices(q: string, eventDays: string[], anchor: string, eventEnd?: string) {
   const ordinal = /初日|最終日|([\d一二三四五六七八九十]+)日目/g;
   const order = [...q.matchAll(ordinal)].map(match => {
     if (match[0] === "初日") return eventDays[0];
-    if (match[0] === "最終日") return eventDays.at(-1);
-    return eventDays[smallNumber(match[1]) - 1];
+    if (match[0] === "最終日") return eventEnd ?? eventDays.at(-1);
+    const index = smallNumber(match[1]) - 1;
+    if (!eventEnd) return eventDays[index];
+    const span = (Date.parse(eventEnd) - Date.parse(eventDays[0])) / 86400000;
+    return Number.isInteger(index) && index >= 0 && index <= span ? shiftDate(eventDays[0], index) : undefined;
   });
-  const dates = scheduleDates(q.replace(ordinal, ""), { date: anchor, forecast: false },
-    { today: anchor, latest: anchor, observed: new Set(), predicted: new Set() });
+  const calendar = { today: anchor, latest: anchor, observed: new Set<string>(), predicted: new Set<string>() };
+  const text = q.replace(ordinal, "");
+  let dates = scheduleDates(text, { date: anchor, forecast: false }, calendar);
+  // A month/day without a year can cross New Year within a continuous event.
+  if (eventEnd && dates.length === 1 && dates[0] && (dates[0] < eventDays[0] || dates[0] > eventEnd)) {
+    const opposite = anchor.slice(0, 4) === eventEnd.slice(0, 4) ? eventDays[0] : eventEnd;
+    dates = scheduleDates(text, { date: opposite, forecast: false }, calendar);
+  }
   const all = /全日程|日別|日ごと|([\d一二三四五六七八九十]+)日間/.exec(q);
   if (all) {
-    if (order.length || dates.length || (all[1] && smallNumber(all[1]) !== eventDays.length)) return;
-    return [...eventDays];
+    const days = [...eventDays];
+    if (eventEnd) {
+      while (days.at(-1)! < eventEnd && days.length < 7) days.push(shiftDate(days.at(-1)!, 1));
+      if (days.at(-1)! !== eventEnd) return;
+    }
+    if (order.length || dates.length || (all[1] && smallNumber(all[1]) !== days.length)) return;
+    return days;
   }
   if (dates.length && order.length) return;
   const choices = dates.length ? dates : order;
@@ -92,11 +107,23 @@ export function reduceFlow(prev: Flow | undefined, text: string, event: Event | 
   sites: Location[], observe: Observe, click?: Click): Flow | undefined {
   if (!event && (!prev || click)) return;
   const q = click ? "" : activeTerms(text.normalize("NFKC").trim());
-  if (!click && (!q || incompletePhrase(q) || /前日|翌日/.test(q))) return;
+  if (!click && (!q || incompletePhrase(q))) return;
+  const relative = /^(前日|翌日)(?:に(?:して|変更(?:して)?)?)?[？?。]?$/.exec(q);
+  if (/前日|翌日/.test(q) && (!relative || event || prev?.days.length !== 1)) return;
   const name = event?.name ?? prev!.event;
   const eventDays = [...new Set(event?.dates ?? prev!.eventDays)].sort();
   if (!name || !eventDays.length || !eventDays.every(isIsoDate)) return;
-  const sameEvent = prev?.event === name && prev.eventDays.join() === eventDays.join();
+  // A card represents a continuous period. Keep its bounds without enumerating
+  // long exhibitions or turning every day into a candidate button.
+  let eventEnd = event ? event.end : prev?.eventEnd;
+  if (eventEnd && (!isIsoDate(eventEnd) || eventEnd < eventDays[0])) return;
+  // Short cards and named questions share the same explicit schedule.
+  if (eventEnd && eventDays.length === 1 && eventEnd <= shiftDate(eventDays[0], 6)) {
+    while (eventDays.at(-1)! < eventEnd) eventDays.push(shiftDate(eventDays.at(-1)!, 1));
+    eventEnd = undefined;
+  }
+  const sameEvent = prev?.event === name && prev.eventDays.join() === eventDays.join() &&
+    prev.eventEnd === eventEnd;
   const reason = explanation(q);
   if (reason) return prev && sameEvent && prev.kind !== "ask" ? { ...prev, kind: reason } : undefined;
   if (/今日|本日|昨日|明日|今週|来週|翌週|予測|予報|ランキング|売上|来店|乗車|移動|平均|割合|増加率|減少率|何倍|何割|%/.test(q)) return;
@@ -105,13 +132,14 @@ export function reduceFlow(prev: Flow | undefined, text: string, event: Event | 
   const prior = inherit ? prev : undefined;
   const anchor = sameEvent && prior?.days[0] ? prior.days[0] : eventDays[0];
   const s: Flow = {
-    event: name, eventDays, days: sameEvent && prior ? [...prior.days] : [],
+    event: name, eventDays, eventEnd, days: sameEvent && prior ? [...prior.days] : [],
     places: prior ? [...prior.places] : [], from: prior?.from ?? firstObservationHour(anchor),
     to: prior?.to ?? 23, age: prior?.age ?? null, peak: sameEvent ? prior?.peak ?? null : null,
     comparison: prior?.comparison === "week" ? "week" : sameEvent ? prior?.comparison ?? null : null,
     compare: sameEvent ? prior?.compare ?? null : null, kind: "show", previousDifference: null,
   };
-  const dates = click ? [click.date] : dateChoices(q, eventDays, anchor);
+  const dates = click ? [click.date] : relative ? [shiftDate(anchor, relative[1] === "前日" ? -1 : 1)]
+    : dateChoices(q, eventDays, anchor, eventEnd);
   if (!dates) return;
   const week = click?.week || /前の週|前週|先週|昨週|[一1]週間前/.test(q);
   const compare = /比較|比べ|どっち|どちら|対比|差|vs/i.test(q);
@@ -176,7 +204,7 @@ export function reduceFlow(prev: Flow | undefined, text: string, event: Event | 
   if (event && !click && !dates.length && !week && !peak && !compare && time.kind === "inherit" &&
       !/人通り|通行|通過|何人|何件|どのくらい|どれくらい/.test(q)) return;
   if (!s.days.length) return { ...s, kind: "ask" };
-  if (s.days.some(d => !eventDays.includes(d))) return;
+  if (s.days.some(d => eventEnd ? d < eventDays[0] || d > eventEnd : !eventDays.includes(d))) return;
   if (s.comparison && (!s.compare || s.days.length !== 1 || s.places.length !== 1 || s.compare === day)) return;
   if (compare && !s.comparison && s.places.length !== 2 && !clear) return;
   if (s.places.length === 2 && s.days.length !== 1) return;

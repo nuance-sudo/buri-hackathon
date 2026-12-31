@@ -24,7 +24,8 @@ export function setup(data, map) {
       observe({ locationId: id }, hour, age) {
         if (day === "0613" && id === "20" && hour === 14) return null;
         if (day === "0613" && id === "20" && hour === 15) return 0;
-        let count = 10 + 7 * index + 3 * Number(id) + hour;
+        // M10 must detect a reversed subtraction, including a negative difference.
+        let count = (day === "0606" ? 100 : 10 + 7 * index) + 3 * Number(id) + hour;
         if (day === "0613" && ["17", "09"].includes(id) && hour >= 16 && hour <= 18) {
           count = hour + 103;
         }

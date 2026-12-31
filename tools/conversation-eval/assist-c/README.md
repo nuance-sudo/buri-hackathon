@@ -56,3 +56,26 @@ node tools/conversation-eval/assist-c/flow/run48.mjs
 1280と390の両幅で、表示内容、地図への反映要求、更新の有無、ピークの算出と引き継ぎを検査する。幅を引数にして片方だけ実行できる。結果と画面画像は `.artifacts/event-flow/` に保存する。採点の失敗は終了コード1。開催日のボタン、入力途中の保留、時間指定つきの候補クリックも48操作の外で確認する。
 
 パネルには合成の開催情報と日付別・地点別・時台別の通過数を渡す。ガウディ展は架空の催し。中央通りの14時台を欠測、15時台を0件とし、S08だけ前週のデータを除く。実際の地図描画、外部API、モデルは対象外。このテストは評価用のC案ルーターやDuckDBに依存しない。
+
+状態と表示は別々に検査する。状態はパネルの反映要求を記録したもので、地図の描画完了を意味しない。各手のイベント名、表示種別、対象日、比較日、地点、時台、属性、更新回数を判定し、回答欄と日別欄の表示を照合する。M10では合成座標の最寄り地点が地下道南口になること、夕方300件から前週423件を引いた差が−123件になることも調べる。S01・S08は入力表で指定した360件を固定値でも確認する。旧形式の記録には回答欄だけのテキストがないので再実行が必要。
+
+両幅の実行後に `node tools/conversation-eval/assist-c/flow/check-score.mjs` を実行すると、1280pxの記録からイベント名を消す、比較差の符号を変えるなどの8種類の誤りを検出できるか確認する。
+
+### 公開設定の画面と会場への移動
+
+[公開設定向けの画面テスト](../../loop/event-public.mjs) は48操作の外で、長期イベントの前週比較からの訂正、2地点比較とクリア後の順位、展示の略称から会場への移動を確認する。認証とAPI応答、開催情報、カメラ座標と件数は合成し、外部サービスには接続しない。通常版のゲスト経路を使う。評価版のルーターやログイン後のDecisionsの成績には含めない。
+
+次の例はこのブランチ単体用。公開環境の認証情報は不要。ルートでビルド後、別のターミナルから最後のコマンドを実行する。
+
+```sh
+VITE_PUBLIC_SITE=true VITE_EVENT_AREAS=true VITE_MAP_BOOTSTRAP=true \
+VITE_DIRECT_SPANS=true VITE_CONVERSATION_TRACE=true VITE_ASSIST_ANSWERABILITY=true \
+VITE_API_ORIGIN=https://demo.test.lambda-web.ap-northeast-1.on.aws \
+VITE_LOGIN_ORIGIN=https://toyama-preview-synthetic.auth.ap-northeast-1.amazoncognito.com \
+VITE_COGNITO_POOL_ID=ap-northeast-1_synthetic VITE_COGNITO_CLIENT_ID=synthetic \
+npm --prefix apps/web run build
+python3 -m http.server 4293 --bind 127.0.0.1 --directory apps/web/dist
+node tools/loop/event-public.mjs http://127.0.0.1:4293
+```
+
+[地図のスモークテスト](../../loop/tests/conversation-event-map.e2e.mjs) はオフライン地図で位置の変化、会場名の表示位置、概要と人流への復帰を確認する。実環境のタイル、認証済みの配信データ、実端末での表示は別途確認する。

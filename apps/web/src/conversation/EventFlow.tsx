@@ -1,7 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import { shiftDate } from "../../../../src/conversation/calendar.js";
 import { limitations } from "./read-tools.js";
-import { nameOf } from "./assist-draft.js";
+import { isPlaceRanking, nameOf } from "./assist-draft.js";
 import { passageEvent } from "./event-query.js";
 import { reduceFlow, total, type Flow } from "./event-flow.js";
 import type { Schedule } from "./map-events.js";
@@ -34,6 +33,7 @@ export function useEventFlow(data:DemoData,rows:Schedule,plan:Plan,text:string,e
   const observe=readings(data);
 
   function interpret(value:string) {
+    if (isPlaceRanking(value)) return;
     if (!enabled || !value.trim() || limitations(value) || /予測|予報|いつ開催|開催場所|会場は|ランキング/.test(value)) return;
     const event=passageEvent(value,rows,data.calendar.today);
     if (!event && (!previous || /イベント|催し|まつり|祭り|展覧会/.test(value) &&
@@ -91,10 +91,7 @@ export function useEventFlow(data:DemoData,rows:Schedule,plan:Plan,text:string,e
   },[active,automatic,text,plan.revision,data,rows]);
 
   function click(info:EventClick) {
-    const dates=[info.start];
-    while (dates.at(-1)!<(info.end ?? info.start) && dates.length<7)
-      dates.push(shiftDate(dates.at(-1)!,1));
-    const event={name:info.name,dates:dates.includes(info.date)?dates:[info.date]};
+    const event={name:info.name,dates:[info.start],end:info.end};
     const next=reduceFlow(undefined,text,event,data.sites,observe,info);
     if (!next || next.kind==="ask") return false;
     commit({...next,from:info.from,to:info.to,age:info.age});

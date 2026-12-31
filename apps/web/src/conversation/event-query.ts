@@ -18,6 +18,13 @@ function mentionsEvent(q:string,name:string) {
   const term = short(name);
   return term.length>=3 && !placeNames.has(term) && q.includes(term);
 }
+function matchesSchedule(q:string, item:Schedule[number]["item"]) {
+  if (mentionsEvent(q,item.name)) return true;
+  // A catalog title such as 「画家：色の世界」 can be asked for as 「画家展」.
+  const title = normalize(item.name).split(/[:(]/)[0];
+  return item.category==="exhibition" && title.length>=2 && !placeNames.has(title) &&
+    mentionsEvent(q,title+"展");
+}
 export function eventIntent(text:string, rows:Schedule, today:string) {
   const q = normalize(activeTerms(text.normalize("NFKC")));
   if (limitations(q) || /参加者数|来場者数|動員数|売上/.test(q)) return;
@@ -34,7 +41,7 @@ export function eventIntent(text:string, rows:Schedule, today:string) {
   if ((happened && !event) || (event && traffic && /影響|せい|おかげ|関係/.test(q))) return "ambiguous";
   if (event || /(?:何か|なにか|なんか)(?:ある|やって|やる)/.test(q) ||
       (history && /どこ|いつ|会場|場所|開催|詳細/.test(q)) ||
-      rows.some(({item})=>mentionsEvent(q,item.name))) return "search";
+      rows.some(({item})=>matchesSchedule(q,item))) return "search";
 }
 
 // Monday-start weeks based on calendar.today. A bare weekday is left to the existing date confirmation.
@@ -46,7 +53,7 @@ function relativeDates(q:string, today:string) {
   if (match[2]==="末") return [shiftDate(monday,5),shiftDate(monday,6)];
   return [shiftDate(monday,"月火水木金土日".indexOf(match[2][0]))];
 }
-export type Hit = {day:string; detail:AreaSummary; center:Position};
+export type Hit = {day:string; detail:AreaSummary; center:Position; ring:Position[]};
 const station:Position = [137.213071,36.70125];
 const downtown:Position = [137.214615,36.689072];
 export function searchEvents(text:string, rows:Schedule, calendar:Calendar, date:string, why:boolean, point?:Position, focus?:import("../../../../src/conversation/assist-c.js").Candidate) {
@@ -57,7 +64,7 @@ export function searchEvents(text:string, rows:Schedule, calendar:Calendar, date
   const eventName=focus?.kind==="event" ? focus.name : undefined;
   const venue=focus?.kind==="venue" ? focus.name : undefined;
   const history = namedEvents(eventName ?? q,calendar.today);
-  const matches = rows.filter(({item})=>eventName ? item.name===eventName : mentionsEvent(q,item.name));
+  const matches = rows.filter(({item})=>eventName ? item.name===eventName : matchesSchedule(q,item));
   const named = matches.length || history.matches.length;
   let dates = scheduleDates(q,{date,forecast:false},calendar);
   if (!dates.length) dates = relativeDates(q,calendar.today) ?? [];
@@ -65,7 +72,11 @@ export function searchEvents(text:string, rows:Schedule, calendar:Calendar, date
     dates=[...new Set(rows.filter(r=>r.item.venue===venue || r.labels.includes(venue)).map(r=>r.item.date))].sort();
     if (!dates.length) dates=[date];
   } else if (!dates.length && named) {
-    dates = [...new Set([...matches.map(r=>r.item.date),...history.candidates.map(e=>e.dates[0])])].sort().reverse();
+    const observed = [...calendar.observed].sort().reverse();
+    const selected = matches.map(({item})=>item.end_date
+      ? observed.find(d=>d>=item.date && d<=item.end_date!) ?? item.date
+      : item.date);
+    dates = [...new Set([...selected,...history.candidates.map(e=>e.dates[0])])].sort().reverse();
   } else if (!dates.length) {
     dates = [date];
   }
@@ -84,7 +95,7 @@ export function searchEvents(text:string, rows:Schedule, calendar:Calendar, date
         if (eventName && detail.name!==eventName) continue;
         if (named && !matches.some(r=>r.item.name===detail.name) &&
             !history.candidates.some(e=>e.name===detail.name && e.dates.includes(day))) continue;
-        hits.push({day,detail,center});
+        hits.push({day,detail,center,ring});
       }
     }
   }
@@ -138,7 +149,7 @@ export function passageEvent(text:string, rows:Schedule, today:string) {
       (e!==latest && e.dates[0].slice(0,4)===latest.dates[0].slice(0,4)))) return;
     return latest;
   }
-  const matches = rows.filter(({item})=>mentionsEvent(q,item.name) ||
+  const matches = rows.filter(({item})=>matchesSchedule(q,item) ||
     item.name.split(/[\s（(]+/).some(word=>word.length>=3 && /展$|祭$|まつり$/.test(word) && mentionsEvent(q,word)));
   if (!matches.length || new Set(matches.map(r=>r.item.name)).size!==1) return;
   const {name} = matches[0].item;

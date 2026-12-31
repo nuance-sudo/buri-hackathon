@@ -78,7 +78,7 @@ export function useEventSchedule() {
 export const MapDates = createContext<{
   rows: Schedule;
   date?: string;
-  show(day?:string):void;
+  show(day?:string,focus?:import("../pulse/event-areas.js").AreaFocus):void;
   load?(rows:Schedule):void;
 }>({rows:[],show(){}});
 export function localSchedule(): Schedule {

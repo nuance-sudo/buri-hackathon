@@ -92,3 +92,19 @@ it("resolves the published edition and avoids choosing between ambiguous short t
   expect(venueFor("グランドプラザのイベント",rows)?.name).toBe(item.venue);
   expect(venueFor("富山駅とグランドプラザのイベント",rows)).toBeUndefined();
 });
+
+it("finds an exhibition by its short title and offers the latest measured day within the period",()=>{
+  const show={...item,name:"画家：色の世界",category:"exhibition",date:"2026-11-29",end_date:"2027-01-22"};
+  const feed=rows.map(r=>({...r,item:show})).slice(0,1);
+  const q="画家展のとき人通りは？";
+  const measured={...calendar,observed:new Set(["2026-12-22","2026-12-29"])};
+  expect(eventIntent(q,feed,today)).toBe("search");
+  expect(searchEvents(q,feed,measured,today,false).hits).toMatchObject([
+    {day:"2026-12-29",detail:{name:show.name,venue:show.venue,start:show.date,end:show.end_date}},
+  ]);
+  expect(searchEvents("12月22日の"+q,feed,measured,today,false).hits[0].day).toBe("2026-12-22");
+  expect(searchEvents("11月28日の"+q,feed,measured,today,false).hits).toHaveLength(0);
+  const other={...feed[0],item:{...show,name:"画家：光の世界"}};
+  expect(searchEvents(q,[...feed,other],measured,today,false).hits).toHaveLength(2);
+  expect(eventIntent(q,[{...feed[0],item:{...show,category:"festival"}}],today)).toBeUndefined();
+});

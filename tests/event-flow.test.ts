@@ -175,3 +175,30 @@ it("leaves unresolved requests to the existing panel and does not invent a peak"
   expect(peak(() => 12)).toBeNull();
   expect(peak(() => null)).toBeNull();
 });
+
+it.each(["12月28日にして", "前日"])("keeps the clicked event and its relative week on %s", text => {
+  const start = "2026-12-12";
+  const clicked = reduceFlow(undefined, "", { name: "冬のリンク", dates: [start], end: "2027-01-11" },
+    sites, observe, { date: "2026-12-29", id: "23", week: true });
+  expect(clicked).toMatchObject({ event: "冬のリンク", days: ["2026-12-29"], compare: "2026-12-22" });
+  expect(reduceFlow(clicked, text, undefined, sites, observe)).toMatchObject({
+    event: "冬のリンク", days: ["2026-12-28"], compare: "2026-12-21", comparison: "week", places: ["23"],
+  });
+  expect(reduceFlow(clicked, "2027年1月2日にして", undefined, sites, observe))
+    .toMatchObject({ days: ["2027-01-02"], compare: "2026-12-26" });
+  expect(reduceFlow(clicked, "1月2日にして", undefined, sites, observe))
+    .toMatchObject({ days: ["2027-01-02"], compare: "2026-12-26" });
+  expect(reduceFlow(clicked, "最終日にして", undefined, sites, observe))
+    .toMatchObject({ days: ["2027-01-11"], compare: "2027-01-04" });
+  expect(reduceFlow(clicked, "12月11日にして", undefined, sites, observe)).toBeUndefined();
+  expect(reduceFlow(clicked, "2027年1月12日にして", undefined, sites, observe)).toBeUndefined();
+});
+
+it("identifies a short schedule consistently across a card and a named follow-up", () => {
+  const name = "春の広場";
+  const dates = ["2026-05-31","2026-06-01","2026-06-02"];
+  const clicked = reduceFlow(undefined, "", {name, dates:[dates[0]], end:dates[2]},
+    sites, observe, {date:dates[1],id:"23",week:true});
+  expect(reduceFlow(clicked, "春の広場のそのまま夕方の人通り", {name,dates}, sites, observe))
+    .toMatchObject({days:[dates[1]],compare:"2026-05-25",from:16,to:18});
+});

@@ -68,6 +68,13 @@ export function incompletePhrase(q: string) {
   return !/(?:にする|に変える|で見る)と$/.test(q) && /(?:[と、,~〜/-]|から|\d+月|\d+月\d+|[a-zA-Z])$/.test(q);
 }
 
+// A place superlative sets the scope before a date-only edit can reuse a pair.
+export function isPlaceRanking(text: string) {
+  const q = activeTerms(text.normalize("NFKC")).replace(/\s/g, "");
+  return /ランキング|多い場所|多いところ|多い順|上位|どこが|どこに/.test(q) ||
+    /(?:一番|1番|いちばん|最も|もっとも)(?:(?:人|人通り|通過数|人出)[がのは]?)?多(?:い|かった)(?:地点|場所|ところ)/.test(q);
+}
+
 export function interpretDraft(raw: string, base: SharedSelection, sites: Location[], calendar: Calendar, layout?: Layout) {
   const q = activeTerms(raw.normalize("NFKC").trim()).replace(/きょう/g,"今日");
   const groups = placeGroups(q, sites);
@@ -78,7 +85,7 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
     (!tail || sites.some(site => normalize(nameOf(site)).startsWith(tail)) ||
       regions.some(([words]) => words.split("|").some(word => normalize(word).startsWith(tail))));
   let card: Card = groups.length > 1 || partialPair || /と比較|比べ|どっち|比較|どちら|vs/i.test(q) ? "compare"
-    : /ランキング|多い場所|多いところ|多い順|上位|どこが|どこに/.test(q) ? "rank"
+    : isPlaceRanking(q) ? "rank"
     : /何時|いつ|ピーク|混む|混み|多い時間/.test(q) ? "peak" : "single";
   const named = groups.length;
   if (layout?.card && layout.card !== "none") card = layout.card;

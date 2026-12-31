@@ -76,8 +76,11 @@ async function replay(browser, width) {
       }
       // Allow the panel's automatic application timer to fire, including turns
       // which should only show a message and never update the map.
-      await page.waitForTimeout(action === "クリック" ? 450 : 900);
-      await page.waitForFunction(() => !/実測を確認中|質問を確認中/.test(document.body.innerText));
+      await page.waitForFunction(() => document.querySelector(
+        ".as-event-answer, .as-events article, .as-warn, [role=alert]"));
+      // Keep a quiet window longer than auto-apply, also on non-mutating turns.
+      await page.waitForTimeout(800);
+      const answer = await page.locator(".as-event-answer:visible, .as-daily:visible, .as-events article:visible").allInnerTexts();
       const maps = await page.evaluate(() => window.trace.maps);
       if ((id === "M10" && maps.length === 3) || (id === "M01" && !maps.length)) {
         await page.locator(".as-panel").screenshot({ path: output + "/" + id + "-" + width + ".png" });
@@ -85,7 +88,7 @@ async function replay(browser, width) {
       results.push({
         id, input, site, before: before.at(-1) ?? null,
         changes: maps.slice(before.length), state: maps.at(-1) ?? null,
-        errors: errors.splice(0), screen: await page.locator("body").innerText(),
+        errors: errors.splice(0), answer: answer.join("\n"), screen: await page.locator(".as-panel").innerText(),
       });
     }
     // Additional checks do not count towards the fixed 48 operations.

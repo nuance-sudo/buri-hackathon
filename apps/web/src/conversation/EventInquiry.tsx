@@ -158,17 +158,18 @@ function EventResults({onPassages,passages,focus,text,data,base,draft,why,apply,
     </>}
     {!hits.length && !missing.length && <p>該当するイベントを登録情報から見つけられませんでした。</p>}
     {missing.map(e=><a key={e.source+e.dates[0]} href={e.source} target="_blank" rel="noreferrer">{e.name} · {e.dates.join("、")}（会場は出典で確認）</a>)}
-    {hits.map(({detail:d,day:date,center},i)=>{
+    {hits.map(({detail:d,day:date,center,ring},i)=>{
       const same = top && overlap(d,date,top.hour);
       const prior = shiftDate(date,-7);
       return <article key={i}>
         <strong>{d.name}</strong>
         <div>{date} · {d.venue}</div>
+        {d.end && d.start!==d.end && <small>開催期間 {d.start}〜{d.end}</small>}
         <small>{d.startAt && d.endAt ? clock(d.startAt)+"〜"+clock(d.endAt) : "開催時間未確認"}</small>
         {passageSummary(center)}
         {top && <p>{same===undefined?"同日開催 · 時間の重なりは不明":top.hour+"時台と開催時間が"+(same?"重なります":"重なりません")}</p>}
         <div className="as-options">
-          <button disabled={busy} onClick={()=>map.show(date)}>地図で見る</button>
+          <button disabled={busy} onClick={()=>map.show(date,{ring,venue:d.venue})}>地図で見る</button>
           {d.sources.filter(url=>/^https?:\/\//i.test(url)).map((url,j)=><a key={url} href={url} target="_blank" rel="noreferrer">出典{j+1}</a>)}
         </div>
         {calendar.observed.has(date) ? (site && why ? [site] : near(center).slice(0,3)).map(s=>

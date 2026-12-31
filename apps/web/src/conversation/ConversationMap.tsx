@@ -1,4 +1,5 @@
 import { dayAreas, useEventSchedule, MapDates } from "./map-events.js";
+import type { AreaFocus } from "../pulse/event-areas.js";
 import { summarizeTramFeed } from "../tram/analysis.js";
 import { DateHost } from "./HeaderDate.js";
 import { firstObservationHour } from "../../../../src/conversation/time.js";
@@ -48,7 +49,8 @@ function Demo({ data, actions, initial, cityPreload }: {
   const [aggregate, setAggregate] = useState<Aggregate | null>(null);
   const { date, places, age } = plan;
   const [schedule, setSchedule] = useEventSchedule();
-  const [eventDay, setEventDay] = useState<string>();
+  const [eventView, setEventView] = useState<{day:string; focus?:AreaFocus}>();
+  const eventDay = eventView?.day;
   const displayDate = eventDay ?? date;
   const areas = useMemo(()=>dayAreas(schedule,displayDate),[schedule,displayDate]);
   const emptyFeed = useMemo(()=>summarizeTramFeed([]),[]);
@@ -176,6 +178,7 @@ function Demo({ data, actions, initial, cityPreload }: {
             comparisonId={eventDay || plan.areaIds && !profile ? undefined : places[1]?.locationId}
             activeEvents={activeEvents}
             eventDate={displayDate}
+            eventFocus={eventView?.focus}
             previewAreas={areas}
             selectSite={(id) => {
               if (eventDay) return;
@@ -202,8 +205,8 @@ function Demo({ data, actions, initial, cityPreload }: {
         </div>
         <div ref={slot} className="assistant-slot" hidden={panel !== "chat"}>
           <MapDates.Provider value={{rows:schedule,date:eventDay,load:import.meta.env.DEV ? setSchedule : undefined,
-            show(day) {
-              setEventDay(day);
+            show(day,focus) {
+              setEventView(day ? {day,focus} : undefined);
               if(day){bridge.current?.cancelPending();setMode("paused");setPanel(null);}
             }}}>
           <DateHost.Provider value={dateHost}>
@@ -249,8 +252,8 @@ function Demo({ data, actions, initial, cityPreload }: {
         )}
         <section className="simple-time" aria-label="地図の時間操作">
           {eventDay ? <>
-            <span>この日の人流データはありません</span>
-            <button onClick={()=>setEventDay(undefined)}>人流に戻る</button>
+            <span>{data.calendar.observed.has(eventDay)?"開催エリアを表示中":"この日の人流データはありません"}</span>
+            <button onClick={()=>setEventView(undefined)}>人流に戻る</button>
           </> : <><PlaybackControls />
           <input
             type="range"

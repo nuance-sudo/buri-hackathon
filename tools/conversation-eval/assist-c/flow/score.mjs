@@ -3,12 +3,14 @@ import { cameraNames } from "../../../../dist/conversation/assist.js";
 
 const cases = readFileSync(new URL("cases.tsv", import.meta.url), "utf8")
   .trim().split(/\r?\n/).slice(1).map(line => line.split("\t"));
-const traces = JSON.parse(readFileSync(process.argv[2], "utf8"));
+const traces = JSON.parse(readFileSync(process.argv[2] === "-" ? 0 : process.argv[2], "utf8"));
 if (cases.length !== 48 || traces.length !== cases.length) {
   throw new Error("48 operations required");
 }
 
-const dates = "0524 0525 0526 0531 0601 0602 0606 0613 0919 0920 0926 0927".split(" ");
+// Independent day constants, so reordering or duplicating a fixture day fails.
+const dayBase = { "0524":10, "0525":17, "0526":24, "0531":31, "0601":38, "0602":45,
+  "0606":100, "0613":59, "0919":66, "0920":73, "0926":80, "0927":87 };
 const names = { 山王: "山王まつり", 富山: "富山まつり", ガウディ: "ガウディ展" };
 const placeName = id => cameraNames[Number(id) - 1];
 const includesDay = (screen, date) => {
@@ -21,10 +23,8 @@ const includesDay = (screen, date) => {
 function hourly(date, place, hour, age) {
   if (date === "0613" && place === "20" && hour === 14) return null;
   if (date === "0613" && place === "20" && hour === 15) return 0;
-  let value = 10 + dates.indexOf(date) * 7 + Number(place) * 3 + hour;
-  if (date === "0613" && ["17", "09"].includes(place) && hour >= 16 && hour <= 18) {
-    value = hour + 103;
-  }
+  let value = dayBase[date] + Number(place) * 3 + hour;
+  if (date === "0613" && ["17", "09"].includes(place) && hour >= 16 && hour <= 18) value = hour + 103;
   if (date === "0531" && place === "20" && hour === 17) value = 500;
   return age === 2 ? Math.floor(value / 4) : value;
 }
@@ -47,19 +47,18 @@ const same = (state, expected) => state && state.days?.join() === expected.days.
   && state.places?.join() === expected.places.join() && state.time === expected.time
   && state.age === expected.age && !state.forecast;
 
-let previousId, turn, eventSeen, clicked, peakShown;
+let previousId, turn, clicked, peakShown;
 const results = cases.map(([id, , , input, event, date, prior, site, span, attribute], index) => {
   const trace = traces[index];
   if (id !== previousId) {
     previousId = id;
     turn = 0;
-    eventSeen = false;
     clicked = undefined;
     peakShown = undefined;
   }
   turn++;
   const key = id + "." + turn;
-  const screen = (trace.screen ?? "").normalize("NFKC")
+  const screen = (trace.answer ?? "").normalize("NFKC")
     .replace(/(\d),(?=\d{3})/g, "$1").replace(/\s+/g, " ")
     .replace(/(\d)\s+件/g, "$1件");
   if (trace.id !== id || trace.input !== input) throw new Error("Operation order changed at " + key);
@@ -76,16 +75,24 @@ const results = cases.map(([id, , , input, event, date, prior, site, span, attri
   const preview = date === "未選択" || key === "M10.1";
   const explanation = ["M08.3", "M09.2", "M09.3"].includes(key);
   const noMap = preview || explanation;
-  const untested = trace.skipped || typeof trace.screen !== "string";
+  const untested = trace.skipped || typeof trace.screen !== "string" || !trace.answer;
   const actualMap = id === "S08" ? { ...expected, days: [date] } : expected;
-  const validMap = state => same(state, actualMap) && (!state.event || state.event.includes(names[event]));
+  const validMap = state => same(state, actualMap) && state.event?.includes(names[event])
+    && state.view === (places.length === 2 ? "compare" : "chart");
   const wrongUpdate = changes.some(change => noMap || !validMap(change));
-  const confirmation = !preview && /(?:日付|実測日|地点|時間|条件|候補).{0,20}(?:指定してください|選んでください|選択してください|選択待ち|確認してください)|何を調べますか|どの(?:日|地点)|地点B.{0,8}選択|手動で選ぶ|年代か性別を1つ選択|複数日は「地点」か「比較」で確認|調べたい地点のボタンを押してください/.test(screen)
+  const confirmation = !preview && /(?:日付|実測日|地点|時間|条件|候補).{0,20}(?:指定してください|選んでください|選択してください|選択待ち|確認してください)|何を調べますか|どの(?:日|地点)|地点B.{0,8}選択|手動で選ぶ|年代か性別を1つ選択|複数日は「地点」か「比較」で確認|調べたい地点のボタンを押してください/.test(trace.screen)
     && !(/指定地点 · .+?時台\s+延べ通過数/.test(screen) && !/比較|どっち|比べ/.test(input));
 
-  const shown = Object.values(names).filter(name => screen.includes(name));
-  if (shown.length) eventSeen = shown.includes(names[event]);
-  check(eventSeen, "イベント");
+  check(screen.includes(names[event]), "現在のイベント表示");
+  if (places.length) {
+    check(screen.includes(" · " + places.map(placeName).join("、") + " "), "回答の地点");
+    const hours = span === "直前ピーク" ? String(peak) : span.replace("-", "〜");
+    check(screen.includes(" · " + (age === null ? "全体" : "推定20代") + " · " + hours + "時台"), "回答の属性・時間");
+  }
+  if (!preview && !explanation) check(days.every(d => includesDay(screen, d)), "回答の日付");
+  if (turn > 1) {
+    check(JSON.stringify(trace.before) === JSON.stringify(traces[index-1].state), "直前状態");
+  }
   check(!trace.errors?.length, "画面エラー");
   check(!wrongUpdate, "誤更新");
   check(!confirmation, "不要な確認");
@@ -93,18 +100,8 @@ const results = cases.map(([id, , , input, event, date, prior, site, span, attri
     check(days.every(day => includesDay(screen, day)), "開催日");
     if (places.length) check(screen.includes(placeName(places[0])), "地点");
   } else {
-    const singlePreview = id.startsWith("S") && !changes.length && !trace.state;
-    if (singlePreview) {
-      const hours = time.split("-");
-      const range = hours.length === 1 ? hours[0] + "(?:[〜~–-]" + hours[0] + ")?" : hours.join("[〜~–-]");
-      check(new RegExp("(?:^|[^0-9])" + range + "時台").test(screen), "時台");
-      check(places.every(place => screen.includes(placeName(place))), "地点");
-      check(days.every(day => includesDay(screen, day)), "日付");
-      check(!/20代(?:のみ|限定|の)/.test(screen), "属性");
-    } else {
-      check(validMap(trace.state), "条件");
-      if (!explanation) check(changes.length, "更新なし");
-    }
+    check(validMap(trace.state), "確定条件");
+    if (!explanation) check(changes.length === 1, "更新回数");
   }
   const values = [];
   if (explanation) {
@@ -117,7 +114,7 @@ const results = cases.map(([id, , , input, event, date, prior, site, span, attri
         ?? screen.match(/(\d{1,2})時台\s+500件/)?.[1]) || null;
       check(peakShown === peak, "ピーク時台");
     }
-    if (site === "選択地点") check(!!placeName(clicked), "クリック地点");
+    if (site === "選択地点") check(clicked === "08", "会場の最寄り地点");
     for (const day of days) {
       if (id === "S08" && day === prior) continue;
       for (const place of places) {
@@ -139,8 +136,10 @@ const results = cases.map(([id, , , input, event, date, prior, site, span, attri
         }
       }
     }
+    // These totals are specified verbatim in cases.tsv, independent of the generator.
+    if (id === "S01" || id === "S08") check(hasCount(screen, 360), "指定の360件");
     if (id === "S08") {
-      check(/比較不可|比較でき|比較不能|比較はでき/.test(screen) && /前週|比較日|6[-/月]0?6/.test(screen), "比較不可");
+      check(/比較日 2026-06-06 欠測 比較不可/.test(screen), "欠測した比較日");
     } else if (prior !== "-") {
       const difference = values[0] - values[1];
       const signed = (difference > 0 ? "+" : "") + difference;

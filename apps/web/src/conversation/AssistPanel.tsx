@@ -361,6 +361,12 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
     edit(patch);
     if (slot < 0) show(used,patch,true);
   }
+  // In-period navigation edits the same confirmed comparison as a typed date.
+  function changeDay(date:string, forecast = false) {
+    if (!editing && !forecast && flow.current?.days.length === 1 && flow.interpret(date)) {
+      type(date);
+    } else day(date,forecast);
+  }
   const stage = editing ? "draft" : active ? "result" : "start";
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { body.current?.scrollTo(0,0); }, [stage, error, picker]);
@@ -371,7 +377,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
       autoHideKey={chosenPicker==="date-preview" && !speaking && !rangeStart && !askDate && !busy && !composition
         ? [text,p.date,plan.revision].join("/") : undefined}
       pause={()=>{pauseAuto();setPicker("date");}}
-      dismiss={()=>setPicker(undefined)} day={day}
+      dismiss={()=>setPicker(undefined)} day={changeDay}
       change={next=>editing ? pickFilter(next) : (chooseCalendar ?? apply)(next)}/>
     <header>
       <h2>{generation && "plan" in generation ? "追加分析" : editing ? "プレビュー" : active ? "地図に表示中" : "人通りを調べる"}</h2>
@@ -511,7 +517,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
             {hint.card === "none" && hint.first === "none" && hint.second === "none" && "該当する候補なし"}</div>
         </div>}
       </> : active ? <>
-        <div className="as-summary"><Results {...{data,plan,apply,day,editPlaces,picker,toggle,onResult}} /></div>
+        <div className="as-summary"><Results {...{data,plan,apply,day:changeDay,editPlaces,picker,toggle,onResult}} /></div>
         {selectedDays(plan).length === 1 && !plan.forecast && analyze && plan.view !== "rank" && plan.metric !== "peak" &&
           <div className="as-ai"><b>詳しく調べる</b> <small>{data.synthetic ? "合成データ" : "AI利用枠を使用"}</small>
             <div className="as-options">{(["explain","best"] as const).map(op => <button key={op} disabled={busy}
