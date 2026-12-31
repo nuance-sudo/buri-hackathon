@@ -119,8 +119,8 @@ flowchart TD
 
 | レイヤー | 構成とデータの流れ |
 | --- | --- |
-| **予測・配信** | EventBridge Scheduler で CPU Lambda を 1 日 6 回起動して非公開 S3 台帳へ保存。毎朝 `08:40` に別 Lambda が検証し、公開用 ZIP へ反映 |
-| **イベント収集** | Grok Bot が毎日 8 時・19 時に X と Web のイベント告知を収集し、MCP 経由で非公開の S3 に保存。保存通知を受けた Lambda が重複を整理。地図とカレンダーは分析 API から表示用データを初回と 15 分ごとに取得 |
+| **予測・配信** | EventBridge Scheduler で CPU Lambda を 1 日 6 回起動して実績・予測を S3 に保存。毎朝 `08:40` に別 Lambda が検証し、配信用 ZIP へ反映 |
+| **イベント収集** | Grok Bot が毎日 8 時・19 時に X と Web のイベント告知を収集し、MCP 経由でイベント用の S3 バケットに保存。Lambda が重複を整理し、同じバケットに地図用 JSON を保存。地図とカレンダーは初回と 15 分ごとに分析 API から取得 |
 | **地図・分析 API** | AWS Amplify で画面配信、Amazon Cognito（マネージドログイン）で認証。分析・会話の両 API には AWS WAF を設定した Amazon CloudFront 経由で接続。Lambda Web Functions の DuckDB で S3 ZIP 内の Parquet を検索し、通常日の初回取得は 1 GET・gzip 再利用 |
 | **会話 API** | 入力サポートで判定が必要なときに Lambda Web Function が OpenAI Decisions v2 を呼び出す。利用回数は DynamoDB で管理。開発用の[会話地図](docs/conversation-routing.md)では Amazon Bedrock（Nova 2 Lite）も使用 |
 
