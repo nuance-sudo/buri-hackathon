@@ -113,13 +113,14 @@ flowchart TD
 
 質問のたびに翌日予測を作り直す必要はありません。地図に表示したデータをブラウザが集計するため、回答の数値を地図と見比べられます。
 
-![勘ぶり。の AWS 構成図。ブラウザから AWS WAF を設定した CloudFront を経由して、東京の分析 API と会話 API に接続する](docs/images/kanburi-aws.png)
+![勘ぶり。の AWS 構成図。Grok Bot が X と Web で収集した告知を MCP で受け付け、S3 の保存通知で Lambda が集計する。ブラウザは AWS WAF を設定した CloudFront 経由で分析 API と会話 API に接続する](docs/images/kanburi-aws.png)
 
 [構成図を拡大](docs/images/kanburi-aws.png) · [draw.io で編集する元ファイル](docs/images/kanburi-aws.drawio) · [アイコンのライセンス](docs/images/aws-icons-LICENSE.txt)
 
 | レイヤー | 構成とデータの流れ |
 | --- | --- |
-| **予測・配信** | EventBridge Scheduler で CPU Lambda を 1 日 6 回起動して非公開 S3 台帳へ保存。毎朝 `08:40` に別 Lambda が検証し、公開用 ZIP へ反映 |
+| **予測・配信** | EventBridge Scheduler で CPU Lambda を 1 日 6 回起動して実績・予測を S3 に保存。毎朝 `08:40` に別 Lambda が検証し、配信用 ZIP へ反映 |
+| **イベント収集** | Grok Bot が毎日 8 時・19 時に X と Web のイベント告知を収集し、MCP 経由でイベント用の S3 バケットに保存。Lambda が重複を整理し、人流・予測の ZIP と同じ配信用バケットに地図用 JSON を保存。地図とカレンダーは初回と 15 分ごとに分析 API からイベントを取得 |
 | **地図・分析 API** | AWS Amplify で画面配信、Amazon Cognito（マネージドログイン）で認証。分析・会話の両 API には AWS WAF を設定した Amazon CloudFront 経由で接続。Lambda Web Functions の DuckDB で S3 ZIP 内の Parquet を検索し、通常日の初回取得は 1 GET・gzip 再利用 |
 | **会話 API** | 入力サポートで判定が必要なときに Lambda Web Function が OpenAI Decisions v2 を呼び出す。利用回数は DynamoDB で管理。開発用の[会話地図](docs/conversation-routing.md)では Amazon Bedrock（Nova 2 Lite）も使用 |
 

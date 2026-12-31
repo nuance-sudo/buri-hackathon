@@ -7,14 +7,14 @@ import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { eventMcpStack } from "./event-mcp";
 
-function fixture(enabled = false) {
+function fixture(enabled = false, output = "map-snapshots") {
   const dir = mkdtempSync(join(tmpdir(), "event-mcp-"));
   try {
     const app = new App({ outdir: join(dir, "assembly") });
     const zip = join(dir, "intake.zip");
     // ZIP signature + end-of-central-directory. Full builds use the actual MCP ZIP.
     writeFileSync(zip, Buffer.concat([Buffer.from("504b0506", "hex"), Buffer.alloc(18)]));
-    const stack = eventMcpStack(app, zip, enabled ? zip : undefined);
+    const stack = eventMcpStack(app, zip, enabled ? zip : undefined, output);
     assert.equal(stack.region, "ap-northeast-1");
     assert.equal(stack.stackName, "KanburiEventMcp");
     assert.equal(app.synth().stacks.length, 1);
@@ -106,9 +106,12 @@ test("intake role only appends to five paths, reads its token and writes its sev
 
 test("map processing is opt-in, unreserved and triggered only by the two receipt prefixes", () => {
   template.resourceCountIs("Custom::S3BucketNotifications", 0);
+  assert.throws(() => fixture(true, ""), /eventOutputBucket/);
+  assert.throws(() => fixture(true, "invalid/*"), /eventOutputBucket/);
   const enabled = fixture(true);
   enabled.hasResourceProperties("AWS::Lambda::Function", {
     Runtime: "nodejs24.x", ReservedConcurrentExecutions: Match.absent(), Handler: "index.handler",
+    Environment: { Variables: { EVENT_BUCKET: {Ref:bucket}, EVENT_OUTPUT_BUCKET: "map-snapshots" } },
   });
   const [config] = Object.values(enabled.findResources("Custom::S3BucketNotifications"));
   const rules = config.Properties.NotificationConfiguration.LambdaFunctionConfigurations;
@@ -117,8 +120,14 @@ test("map processing is opt-in, unreserved and triggered only by the two receipt
     [["s3:ObjectCreated:*"], [{Name:"prefix", Value:"events/raw/grok-web/"}]],
   ]);
   const policies = Object.values(enabled.findResources("AWS::IAM::Policy"));
-  const writes = policies.flatMap(p => p.Properties.PolicyDocument.Statement)
-    .filter(s => Array.isArray(s.Action) && s.Action.includes("s3:PutObject") && JSON.stringify(s.Resource).includes("events/derived"));
-  assert.equal(writes.length, 1);
-  assert.equal(writes[0].Resource["Fn::Join"][1][1], "/events/derived/map-events.json");
+  const statements = policies.filter(p => p.Properties.Roles.some((r: {Ref:string}) => r.Ref.startsWith("MapEventsServiceRole")))
+    .flatMap(p => p.Properties.PolicyDocument.Statement);
+  const target = "arn:aws:s3:::map-snapshots";
+  const key = "events/derived/map-events.json";
+  const output = statements.filter(s => JSON.stringify(s.Resource).includes(target));
+  assert.deepEqual(output, [
+    {Action:"s3:ListBucket", Resource:target, Effect:"Allow", Condition:{StringEquals:{"s3:prefix":key}}},
+    {Action:["s3:GetObject","s3:PutObject"], Resource:target+"/"+key, Effect:"Allow"},
+  ]);
+  assert.equal(statements.filter(s => s.Action.includes("s3:PutObject")).length, 1);
 });

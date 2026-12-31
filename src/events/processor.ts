@@ -57,9 +57,12 @@ export async function handler(event: Notification) {
   const Bucket = process.env.EVENT_BUCKET;
   if (!Bucket || !event.Records?.some(({s3}) => s3.bucket.name === Bucket &&
       keyPattern.test(decodeURIComponent(s3.object.key)))) return;
+  const OutputBucket = process.env.EVENT_OUTPUT_BUCKET;
+  if (!OutputBucket) throw Error("EVENT_OUTPUT_BUCKET is required");
+  if (OutputBucket === Bucket) throw Error("EVENT_OUTPUT_BUCKET must differ from EVENT_BUCKET");
   for (let attempt = 0; ; attempt++) {
     try {
-      return await rebuild(Bucket);
+      return await rebuild(Bucket, OutputBucket);
     } catch (error) {
       const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
       if (attempt >= 2 || (status !== 409 && status !== 412)) throw error;
@@ -67,9 +70,9 @@ export async function handler(event: Notification) {
   }
 }
 
-async function rebuild(Bucket: string) {
+async function rebuild(Bucket: string, OutputBucket: string) {
   const Key = "events/derived/map-events.json";
-  const current = await s3.send(new ListObjectsV2Command({Bucket, Prefix: Key, MaxKeys: 1}));
+  const current = await s3.send(new ListObjectsV2Command({Bucket: OutputBucket, Prefix: Key, MaxKeys: 1}));
   const etag = current.Contents?.find(object => object.Key === Key)?.ETag;
   const files: Receipt[] = [];
   for (const Prefix of prefixes) {
@@ -96,7 +99,7 @@ async function rebuild(Bucket: string) {
   const body = JSON.stringify(data);
   if (Buffer.byteLength(body) > 4_000_000) throw Error("Event map exceeds preview budget");
   await s3.send(new PutObjectCommand({
-    Bucket, Key, Body: body, ...(etag ? {IfMatch: etag} : {IfNoneMatch: "*"}),
+    Bucket: OutputBucket, Key, Body: body, ...(etag ? {IfMatch: etag} : {IfNoneMatch: "*"}),
     ContentType: "application/json", CacheControl: "no-store",
   }));
   console.log({...totals, mapped: data.rows.length});

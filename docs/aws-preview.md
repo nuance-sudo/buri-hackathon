@@ -64,7 +64,7 @@ CloudFormation の出力 `RefreshFunctionName` から更新 Lambda を特定す�
 
 ### 自動更新を維持した再配備
 
-東京の `KanburiPublic` で、過年度と 2026-12-19 までの実測を含む確認済み ZIP を固定版に指定する。下記の `event_bucket` は `KanburiEventMcp` の出力 `CandidateBucket`、`sha` は固定版の `TOYAMA_SHA256`、`daily_bucket` は同じアカウントの `toyama-daily` の出力 `Bucket`。初期化時のみ固定 ZIP と同じ内容を `daily/preview.zip` に `If-None-Match: *`、メタデータ `sha256`、SHA-256 チェックサム付きで置き、読み戻して検証する。既存の自動更新版を初期化し直さない。
+東京の `KanburiPublic` で、過年度と 2026-12-19 までの実測を含む確認済み ZIP を固定版に指定する。下記の `sha` は固定版の `TOYAMA_SHA256`、`daily_bucket` は同じアカウントの `toyama-daily` の出力 `Bucket`。初期化時のみ固定 ZIP と同じ内容を `daily/preview.zip` に `If-None-Match: *`、メタデータ `sha256`、SHA-256 チェックサム付きで置き、読み戻して検証する。既存の自動更新版を初期化し直さない。
 
 ```bash
 npm run build
@@ -73,7 +73,7 @@ npm run map:web
 npm --prefix infra/cdk run build
 node --test infra/cdk/dist/preview.test.js
 npm --prefix infra/cdk run synth -- -c apiDistributionId="${api_distribution_id:?}" -c deployMode=public \
-  -c toyamaSha256="${sha:?}" -c dailyBucket="${daily_bucket:?}" -c eventBucket="${event_bucket:?}"
+  -c toyamaSha256="${sha:?}" -c dailyBucket="${daily_bucket:?}" -c eventAreas=true
 (cd infra/cdk && ./node_modules/.bin/cdk deploy --app cdk.out KanburiPublic)
 ```
 
@@ -91,9 +91,13 @@ CloudFront 切替後は手順 3 と 4 の API 接続先を両方とも `ApiOrigi
 
 ### 公開するイベントの更新
 
-[受付スタック](../apps/event-mcp/README.md)を `-c eventAreas=true` で配備する。公開版は上記の `eventBucket` と画面の `VITE_EVENT_AREAS=true` を維持する。ログイン時の `GET /event-areas` と開催期間中の `GET /event/event-areas` は、収集ごとに更新する非公開の `events/derived/map-events.json` を返す。初回と15分ごとに取得する。
+`KanburiPublic` の出力 `SnapshotBucketName` を `snapshot_bucket` に設定し、[受付スタック](../apps/event-mcp/README.md)を `-c eventAreas=true -c eventOutputBucket="${snapshot_bucket:?}"` で配備する。原本の保存先は引き続き `CandidateBucket`。公開版の分析 API は `-c eventAreas=true` で自身の配信用バケットを参照する。チーム用プレビューだけは `-c eventBucket` に表示用 JSON を置いたバケットを明示する。画面の `VITE_EVENT_AREAS=true` を維持する。
 
-初回配備時は過去の保存通知が届かない。集計関数 `MapEvents` に実在の通常原本を指定した S3 通知形式の JSON（`Records[0].s3.bucket.name` と `Records[0].s3.object.key`）を1回渡し、出力の行数と更新日時を確認する。再集計で原本を再投稿しない。地図 API の失敗時は初回だけ静的版を使い、取得成功後は前の表示を維持する。静的版に切り戻すときは画面の `VITE_EVENT_AREAS` を外す。
+ログイン時の `GET /event-areas` と開催期間中の `GET /event/event-areas` は、収集ごとに更新する非公開の `events/derived/map-events.json` を返す。初回と15分ごとに取得する。
+
+初回配備時は過去の保存通知が届かない。集計関数 `MapEvents` に実在の通常原本を指定した S3 通知形式の JSON（`Records[0].s3.bucket.name` と `Records[0].s3.object.key`）を1回渡し、配信用バケットで出力の行数と更新日時を確認する。再集計で原本を再投稿しない。地図 API の失敗時は初回だけ静的版を使い、取得成功後は前の表示を維持する。静的版に切り戻すときは画面の `VITE_EVENT_AREAS` を外す。
+
+保存先を移すときは集計側を先に切り替え、同じ原本に対して移行前後の JSON の SHA-256 が一致することを確認する。地図 API に移行先の JSON の読取権限を追加し、参照先の変更と動作確認後に旧権限を外す。新着があれば再集計し、原本の最終更新より新しいことを確かめる。切り戻しには移行前の JSON と旧設定を使う。
 
 画面配備時には前回の静的版を引き継ぐ。匿名で読める静的版を別途更新する場合だけ、画面ビルド後、ZIP 作成前に以下を実行する。リポジトリのルートで `npm run build` を済ませ、公開する日程・会場・出典を確認した受付 JSON（v2）だけを指定する。原本は配信ディレクトリと Git に置かない。
 

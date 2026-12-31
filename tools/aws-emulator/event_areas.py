@@ -15,6 +15,7 @@ import run
 from smoke import emulator_session
 
 BUCKET = "kanburi-candidates"
+SNAPSHOTS = "kanburi-snapshots"
 OUTPUT = "events/derived/map-events.json"
 
 
@@ -63,6 +64,7 @@ handler(JSON.parse(require("node:fs").readFileSync(0, "utf8"))).catch(e => {
 def exercise(client, inputs, env, stack):
     s3 = client("s3")
     s3.create_bucket(Bucket=BUCKET)
+    s3.create_bucket(Bucket=SNAPSHOTS)
     arn = install(client, "process-events")
     client("lambda").add_permission(FunctionName=arn, StatementId="s3", Action="lambda:InvokeFunction",
         Principal="s3.amazonaws.com", SourceArn="arn:aws:s3:::" + BUCKET)
@@ -79,8 +81,8 @@ def exercise(client, inputs, env, stack):
         count += len(receipt["items"])
         key = f"events/raw/{receipt['discovered_by']}/{receipt['run_id']}/{path.name}"
         s3.put_object(Bucket=BUCKET, Key=key, Body=raw, IfNoneMatch="*")
-        process_notification(s3, path.name, env)
-        data = json.loads(s3.get_object(Bucket=BUCKET, Key=OUTPUT)["Body"].read())
+        process_notification(s3, path.name, dict(env, EVENT_BUCKET=BUCKET, EVENT_OUTPUT_BUCKET=SNAPSHOTS))
+        data = json.loads(s3.get_object(Bucket=SNAPSHOTS, Key=OUTPUT)["Body"].read())
         assert sum(len(row["sources"]) for row in data["rows"]) == count
         print(count, "sources →", len(data["rows"]), "events", flush=True)
         if index == 0:
@@ -114,7 +116,7 @@ def main():
             client, _, creds = emulator_session(port, directory, signing=True)
             env = dict(os.environ, AWS_ENDPOINT_URL=f"https://127.0.0.1:{port}", AWS_REGION="us-east-1",
                 AWS_ACCESS_KEY_ID=creds.access_key, AWS_SECRET_ACCESS_KEY=creds.secret_key,
-                NODE_EXTRA_CA_CERTS=str(directory / "ca.pem"), EVENT_BUCKET=BUCKET,
+                NODE_EXTRA_CA_CERTS=str(directory / "ca.pem"), EVENT_BUCKET=SNAPSHOTS,
                 ALLOWED_ORIGIN="https://preview.invalid", PREVIEW_CLIENT_ID="local")
             with ExitStack() as stack:
                 exercise(client, args.receipts, env, stack)

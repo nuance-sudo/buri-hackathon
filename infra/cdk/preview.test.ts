@@ -314,15 +314,18 @@ test("authenticated preview and public maps can opt into the derived event file"
   const stack = (extra = {}) => new ToyamaPulseApiStack(new App(), "AreaPreview", {...props,...extra});
   for (const overrides of [{preview:false,toyamaSha256:undefined},{toyamaSha256:undefined},{eventBucket:"invalid/*"}])
     assert.throws(()=>stack(overrides), /eventBucket/);
+  assert.throws(() => stack({publicSite:true}), /eventBucket/);
   const live = Template.fromStack(new ToyamaPulseApiStack(
-    new App({ context: { apiDistributionId: "E123456789ABC" } }), "AreaPublic", {...props, publicSite:true}));
+    new App({ context: { apiDistributionId: "E123456789ABC" } }), "AreaPublic", {...props, publicSite:true, eventBucket:undefined, eventAreas:true}));
+  const snapshot = live.toJSON().Outputs.SnapshotBucketName.Value.Ref;
   live.hasResourceProperties("AWS::Lambda::WebFunctionRevision", {
-    ServiceConfig: {EnvironmentVariables: {EVENT_BUCKET:props.eventBucket}},
+    ServiceConfig: {EnvironmentVariables: {EVENT_BUCKET:{Ref:snapshot}, SNAPSHOT_BUCKET:{Ref:snapshot}}},
   });
   live.hasResourceProperties("AWS::IAM::Policy", {PolicyDocument:{Statement:Match.arrayWith([
-    {Action:"s3:GetObject", Effect:"Allow", Resource:"arn:aws:s3:::private-event-candidates/events/derived/map-events.json"},
+    {Action:"s3:GetObject", Effect:"Allow", Resource:{"Fn::Join":["",[
+      {"Fn::GetAtt":[snapshot,"Arn"]},"/events/derived/map-events.json"]] }},
   ])}});
-  assert.doesNotMatch(JSON.stringify(live.toJSON()), /events\/raw/);
+  assert.doesNotMatch(JSON.stringify(live.toJSON()), /events\/raw|private-event-candidates/);
   const template = Template.fromStack(stack());
   template.hasResourceProperties("AWS::ApiGatewayV2::Route", {RouteKey:"GET /event-areas", AuthorizationType:"JWT"});
   template.hasResourceProperties("AWS::IAM::Policy", {PolicyDocument:{Statement:Match.arrayWith([
