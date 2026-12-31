@@ -22,7 +22,11 @@ CloudFormation の出力 `RefreshFunctionName` から更新 Lambda を特定す�
 
 ### 公開 API の保護
 
-[#196](https://github.com/nuance-sudo/buri-hackathon/issues/196) の切替手順。本番の切替は未実施。**通常の再配備でも両公開スタックに同じ `api_distribution_id` を指定する。** 現在の両エンドポイントの AuthType とリソースポリシーを確認し、直結運用中だけ `api_distribution_id=direct`、移行後は `KanburiApiEdge` の出力 `ApiDistributionId` を使う。未指定は合成時に停止する。
+[#196](https://github.com/nuance-sudo/buri-hackathon/issues/196) で 2026-12-31 に切替済み。**通常の再配備でも両公開スタックに同じ `api_distribution_id` を指定する。** 現在の両エンドポイントの AuthType とリソースポリシーを確認し、直結運用中だけ `api_distribution_id=direct`、移行後は `KanburiApiEdge` の出力 `ApiDistributionId` を使う。未指定は合成時に停止する。
+
+公開画面の通常版と評価版の両方で `VITE_API_ORIGIN` と `VITE_CONVERSATION_ORIGIN` に `KanburiApiEdge` の `ApiOrigin` を使う。配信スタックを更新するときは **`-c serveApi=true` を維持する**。下の配信無効の例は新規構築専用。WAF は Count で、IP 別の遮断は行っていない。
+
+初回切替では配信を有効化し、公開状況とプリフライトを確認後、Amplify ジョブ 44 の通常版・評価版の接続先と許可ホストを変更してジョブ 45 で配備した。続いて東京の各スタックではエンドポイントの認証方式と関数ポリシーだけを更新した。未署名の旧 URL は双方で 403。開いたままの画面は再読み込みが必要。
 
 #### 費用と配備前の確認
 

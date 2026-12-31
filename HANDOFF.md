@@ -2,6 +2,10 @@
 
 2026-12-21 更新。次の目標は 2027-01-09 のぶり会議で、来場者が場所と時間を変え、人通りと市電の発車予定を見比べられるようにすること。[資料一覧](docs/README.md) · [設計方針](docs/adr/0008-aws-hackathon.md) · [開発手順](AGENTS.md)
 
+## 2026-12-31 の API 接続先
+
+公開版の分析・会話 API は [CloudFront 経由](docs/aws-preview.md#公開-api-の保護)。東京の両スタックには `KanburiApiEdge` の出力 `ApiDistributionId`、画面の両 API 接続先には `ApiOrigin` を指定する。配信スタックは `-c serveApi=true` を維持する。切替前の画面 ZIP は直結のため現在の API では動かない。
+
 ## 2026-12-21 の運用変更
 
 公開版の分析 API は `KanburiPublic`、会話 API は `ToyamaPulseEventConversationWeb` の Lambda Web Functions。旧分析 API、計測専用環境は撤収済み。[再配備](docs/aws-preview.md#自動更新を維持した再配備)では固定 SHA と `dailyBucket` を必ず指定する。省くと日次更新が外れる。画面は `VITE_PUBLIC_SITE=true VITE_MAP_BOOTSTRAP=true` でビルドし、Amplify に手動配備する。
