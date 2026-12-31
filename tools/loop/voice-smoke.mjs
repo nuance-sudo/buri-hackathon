@@ -17,10 +17,11 @@ try {
     navigator.mediaDevices.getUserMedia = async () => {
       if (window.deny) throw new DOMException("blocked", "NotAllowedError");
       const ctx = new AudioContext(), output = ctx.createMediaStreamDestination();
-      const tone = ctx.createOscillator();
-      tone.connect(output);
+      const tone = ctx.createOscillator(), gain = ctx.createGain();
+      tone.connect(gain).connect(output);
       tone.start();
-      window.stopTone = () => tone.stop();
+      // Speech is the tone; silence ends an utterance while the same microphone stays open.
+      window.setTone = on => { gain.gain.value = on ? 1 : 0; };
       window.track = output.stream.getAudioTracks()[0];
       return output.stream;
     };
@@ -31,7 +32,9 @@ try {
     // Run the real WASM initialization, replacing only the model and decoder.
     return route.fulfill({contentType:"text/javascript",body: `
       import { runtime } from "./asr.mjs?real";
-      let loaded = false, listening = false;
+      let loaded = false, listening = false, sessions = 0;
+      // Each utterance gets a fresh listener: parent turn, update, and an empty tail.
+      const texts = ["親水広場", "13時", ""];
       export async function load(name, { url }) {
         if (loaded || name !== "chibi-asr" || url.href !== new URL("/assets/chibi-asr/model.gguf", location.href).href) throw Error();
         await runtime();
@@ -39,16 +42,15 @@ try {
         return { listen() {
           if (listening) throw Error();
           listening = true;
-          let first = true;
+          const text = texts[sessions++] ?? "";
+          let heard = false;
           return {
             push(samples) {
               if (!(samples instanceof Int16Array) || samples.length > 1600) throw Error();
-              if (first && !samples.some(x => Math.abs(x) > 100)) return JSON.stringify({utterances:[],partial:""});
-              const utterances = first ? [{text:"浸水"}] : [];
-              first = false;
-              return JSON.stringify({utterances, partial:"ひろば"});
+              if (samples.some(x => Math.abs(x) > 100)) heard = true;
+              return JSON.stringify({utterances:[], partial: heard ? "ひろば" : ""});
             },
-            finish() { return JSON.stringify({utterances:[{text:"広場"}], partial:""}); },
+            finish() { return JSON.stringify({utterances: heard && text ? [{text}] : [], partial:""}); },
             free() { listening = false; },
           };
         }};
@@ -62,23 +64,34 @@ try {
   await expect(start).toBeVisible();
   assert(!requests.some(r => r.url().includes("chibi-asr/")));
   await start.click();
-  await expect(input).toHaveValue("浸水ひろば");
-  await page.waitForTimeout(750);
-  await expect(panel).toHaveAttribute("data-stage","draft");
-  await page.getByLabel("音声入力を終了").click();
-  await expect(panel).toHaveAttribute("data-stage","result");
+  // Utterance 1: speech, then about one second of silence applies it. The mic stays open.
+  await expect(input).not.toHaveValue("");
+  await page.evaluate(() => window.setTone(false));
+  await expect(panel).toHaveAttribute("data-stage","result",{timeout:15000});
   await expect(panel).toContainText("親水広場");
+  await expect(panel).toContainText("聞き取り中 · 話すたびに反映");
+  await expect(page.getByLabel("音声入力を終了")).toBeVisible();
+  assert.equal(await page.evaluate(() => window.track.readyState),"live");
+  // Utterance 2 on the same microphone changes the time of the same place.
+  await page.evaluate(() => window.setTone(true));
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.setTone(false));
+  await expect(input).toHaveValue("13時",{timeout:15000});
+  await expect(panel).toHaveAttribute("data-stage","result",{timeout:15000});
+  await expect(panel).toContainText("13時台");
+  await expect(panel).toContainText("親水広場");
+  assert.equal(await page.evaluate(() => window.track.readyState),"live");
+  // Finish with an empty tail: ends once and does not resend an applied turn.
+  await page.getByLabel("音声入力を終了").click();
+  await expect(start).toBeVisible();
+  await expect(panel).toContainText("13時台");
   assert.equal(await page.evaluate(() => window.track.readyState),"ended");
-  await input.fill("昨日の");
+  // Cancel drops the unconfirmed phrase and keeps the applied result.
   await start.click();
-  await expect(input).toHaveValue("昨日の浸水ひろば");
+  await page.evaluate(() => window.setTone(true));
+  await expect(input).not.toHaveValue("");
   await page.getByRole("button",{name:"取り消す",exact:true}).click();
-  await expect(input).toHaveValue("昨日の");
-  assert.equal(await page.evaluate(() => window.track.readyState),"ended");
-  await input.fill("");
-  await start.click();
-  await expect(input).toHaveValue("浸水ひろば");
-  await page.evaluate(() => window.stopTone());
+  await expect(input).toHaveValue("");
   await expect(panel).toHaveAttribute("data-stage","result");
   await expect(panel).toContainText("親水広場");
   assert.equal(await page.evaluate(() => window.track.readyState),"ended");

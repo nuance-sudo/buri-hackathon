@@ -5,7 +5,7 @@ let confirmed = "", last = "";
 
 function append(json) {
   const { utterances, partial } = JSON.parse(json);
-  // One 20-second recording can contain several finalized utterances.
+  // One utterance can contain several finalized segments.
   for (const { text } of utterances) confirmed += text;
   return (confirmed + (partial ?? "")).trim();
 }
@@ -17,6 +17,14 @@ self.onmessage = async ({ data }) => {
       listener = model.listen();
       confirmed = last = "";
       postMessage({ready: true});
+    } else if (data.turn) {
+      // Close the utterance and keep listening with fresh recognizer state.
+      append(listener.finish());
+      listener.free();
+      const text = confirmed.trim();
+      listener = model.listen();
+      confirmed = last = "";
+      postMessage({turn: text});
     } else if (data.finish) {
       append(listener.finish());
       listener.free();

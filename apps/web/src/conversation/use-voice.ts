@@ -14,10 +14,8 @@ export function useVoice(revision: number, commit: (text: string) => void) {
   const expiry = useRef(0);
   const latest = useRef(commit);
   useLayoutEffect(() => { latest.current = commit; });
-  useLayoutEffect(() => {
-    setError("");
-    return () => current.current?.cancel();
-  }, [revision]);
+  // A map update from a spoken turn must not end the open microphone.
+  useLayoutEffect(() => { setError(""); }, [revision]);
   useLayoutEffect(() => {
     const hide = () => { if (document.hidden) current.current?.cancel(); };
     document.addEventListener("visibilitychange", hide);
@@ -39,7 +37,7 @@ export function useVoice(revision: number, commit: (text: string) => void) {
     }
     let audio: AudioContext | undefined, mic: MediaStream | undefined;
     let capture: AudioWorkletNode | undefined, worker: Worker | undefined;
-    let timer = 0, stopping = false, heard = false, quiet = 0;
+    let timer = 0, stopping = false, heard = false, quiet = 0, sent = false, applied = false;
     const pending: Float32Array[] = [];
     const session: Session = { cancel: () => dispose(), finish };
     current.current = session;
@@ -77,8 +75,8 @@ export function useVoice(revision: number, commit: (text: string) => void) {
       if (!active()) return;
       if (!data) {
         releaseMic();
-        if (!heard) return dispose(noSpeech);
-        for (const chunk of pending) worker!.postMessage(chunk);
+        if (!heard && !sent) return dispose(noSpeech);
+        if (heard) for (const chunk of pending) worker!.postMessage(chunk);
         worker!.postMessage({finish: true});
         return;
       }
@@ -86,7 +84,14 @@ export function useVoice(revision: number, commit: (text: string) => void) {
       if (rms < 0.009) {
         pending.push(data);
         if (!heard && pending.length > 2) pending.shift();
-        if (heard && ++quiet >= 10) finish();
+        if (heard && ++quiet >= 10) {
+          // About one second of silence ends an utterance; the microphone stays open.
+          for (const chunk of pending.splice(0)) worker!.postMessage(chunk);
+          worker!.postMessage({turn: true});
+          sent = true;
+          heard = false;
+          quiet = 0;
+        }
         return;
       }
       heard = true;
@@ -110,7 +115,6 @@ export function useVoice(revision: number, commit: (text: string) => void) {
         ctx.createMediaStreamSource(device).connect(capture).connect(ctx.destination);
         setPhase("listening");
         clearTimeout(timer);
-        timer = window.setTimeout(finish, 20000);
       } catch (e) {
         dispose(e instanceof DOMException && e.name === "NotAllowedError"
           ? "マイクの使用を許可してください。" : "マイクを起動できませんでした。");
@@ -130,9 +134,17 @@ export function useVoice(revision: number, commit: (text: string) => void) {
         if (!active()) return;
         if (data.error) return fail();
         if (data.ready) return void listen();
+        if ("turn" in data) {
+          setPartial("");
+          const text = data.turn ? normalizeSpeech(data.turn) : "";
+          if (text) { applied = true; latest.current(text); }
+          return;
+        }
         if ("partial" in data) setPartial(normalizeSpeech(data.partial));
         if ("final" in data) {
-          if (!data.final) return dispose(noSpeech);
+          const text = data.final ? normalizeSpeech(data.final) : "";
+          // An empty tail is fine once an earlier turn was already applied.
+          if (!text && !applied) return dispose(noSpeech);
           // Reuse the loaded model for a follow-up, never a previous stream.
           warm.current = worker!;
           warm.current.onmessage = warm.current.onerror = null;
@@ -142,7 +154,7 @@ export function useVoice(revision: number, commit: (text: string) => void) {
             warm.current = null;
           }, 60000);
           dispose();
-          latest.current(normalizeSpeech(data.final));
+          if (text) latest.current(text);
         }
       };
       worker.postMessage({start: true});
