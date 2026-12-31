@@ -15,6 +15,8 @@ python tools/aws-emulator/event_mcp.py
 
 最後のコマンドは boto3 と [AWS Emulator](../../docs/aws-emulator-spike.md) が必要。ZIPを展開しローカルのNodeで起動、専用の一時アカウントで認証・S3再送を検査する。AWSのWeb Functionサービス自体は起動しない。
 
+集計を有効にした場合、集計 Lambda は `EVENT_BUCKET` から X・Web の原本を読み、別の `EVENT_OUTPUT_BUCKET` に `events/derived/map-events.json` を書く。MCP 自体は配信用バケットにアクセスしない。[初回集計と配信の確認](../../docs/aws-preview.md#公開するイベントの更新)
+
 ## 専用CDKスタックを検証する
 
 [KanburiEventMcp](../../infra/cdk/event-mcp.ts) は東京リージョン専用。上記のアプリのビルド後、ルートから以下を実行する。既存の CDK アプリには追加していない。専用エントリーポイントを明示する。
@@ -35,7 +37,7 @@ python tools/aws-emulator/event_mcp.py
 ## 将来の手動導入
 
 1. 対象アカウントの東京環境が標準 CDK bootstrap 済みであること、承認された配備先と費用上限を確認する。コード用に CDK が別のバージョン付きバケットと転送・削除用リソースを管理する。カスタマー管理 KMS キーを使う bootstrap ではこのコード配備方式を使用できない。
-2. 東京の自動反映を維持するには、先にルートで `npm run events:lambda` を実行する。配備が承認された時だけ、infra/cdk から `./node_modules/.bin/cdk deploy --app 'node dist/event-mcp.js' KanburiEventMcp -c eventAreas=true --exclusively --require-approval any-change` を実行する。コード変更時は先にアプリを再ビルドする。配備したリビジョンに通信の100%が向く。
+2. 東京の自動反映を維持するには、`KanburiPublic` の出力 `SnapshotBucketName` を `snapshot_bucket` に設定し、ルートで `npm run events:lambda` を実行する。配備が承認された時だけ、infra/cdk から `./node_modules/.bin/cdk deploy --app 'node dist/event-mcp.js' KanburiEventMcp -c eventAreas=true -c eventOutputBucket="${snapshot_bucket:?}" --exclusively --require-approval any-change` を実行する。コード変更時は先にアプリを再ビルドする。配備したリビジョンに通信の100%が向く。
 3. 出力は McpUrl、CandidateBucket、RevisionId。McpUrl は /mcp を含む。ApplicationManaged のためエンドポイント自体は公開され、認証はアプリが行う。CDK の公開警告は想定内。認証なしの POST が401になることを確認し、認証なしで成功したら利用を停止する。
 4. 専用トークンは作成時に Secrets Manager が64文字の小文字16進数で自動生成する。環境変数 EVENT_BUCKET は候補バケット名、TOKEN_SECRET_ARN は専用シークレットの ARN。将来の接続時はスタックのリソース一覧から Bearer のシークレットを特定し、権限のある担当者だけがコネクタの秘密設定に登録する。値をチャット、コマンド引数、ログ、PRに貼らない。変更後のキャッシュは最長60秒。自動ローテーションは設定していない。
 5. 接続試験は Streamable HTTP と Bearer 認証を使い、list_venues → テスト用IDの空配列保存 → 同じ内容の再送の順に行う。storage=test と saved → duplicate を確認する。ブラウザ由来の Origin 付き要求は拒否する。

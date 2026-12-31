@@ -1,3 +1,4 @@
+import { validBucketName } from "./bucket-name";
 import { join } from "node:path";
 import { CfnOutput, CfnParameter, Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
 import type { StackProps } from "aws-cdk-lib";
@@ -19,21 +20,16 @@ interface ToyamaPulseApiStackProps extends StackProps {
   allowedOrigin?: string;
   toyamaSha256?: string;
   eventBucket?: string;
+  eventAreas?: boolean;
   dailyBucket?: string;
   assetRoot?: string;
 }
 
 const dailyKey = "daily/preview.zip";
 
-function validBucketName(name: unknown): name is string {
-  return typeof name === "string" && /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(name) &&
-    !name.includes("..") && !/^\d+\.\d+\.\d+\.\d+$/.test(name) &&
-    !/^(xn--|sthree-|sthree-configurator)/.test(name) && !/(-s3alias|--ol-s3)$/.test(name);
-}
-
 export class ToyamaPulseApiStack extends Stack {
   constructor(scope: Construct, id: string, {
-    emulator, allowedOrigin, preview, publicSite, toyamaSha256, dailyBucket, eventBucket, assetRoot = join(__dirname, "../../../dist"), ...props
+    emulator, allowedOrigin, preview, publicSite, toyamaSha256, dailyBucket, eventBucket, eventAreas, assetRoot = join(__dirname, "../../../dist"), ...props
   }: ToyamaPulseApiStackProps) {
     super(scope, id, props);
 
@@ -44,8 +40,9 @@ export class ToyamaPulseApiStack extends Stack {
       throw new Error("toyamaSha256 requires deployMode=preview and a lowercase 64-digit SHA-256");
     }
     if (eventBucket !== undefined && (
-      !preview || emulator || !toyamaSha256 || !validBucketName(eventBucket)
-    )) throw new Error("eventBucket requires authenticated Toyama preview or public site and a valid bucket");
+      !preview || publicSite || emulator || !toyamaSha256 || !validBucketName(eventBucket)
+    )) throw new Error("eventBucket requires authenticated Toyama preview and a valid bucket");
+    if (eventAreas && !publicSite) throw new Error("eventAreas requires a public stack");
     if (dailyBucket !== undefined && (
       !preview || emulator || !toyamaSha256 || !validBucketName(dailyBucket)
     )) {
@@ -138,13 +135,13 @@ export class ToyamaPulseApiStack extends Stack {
           ALLOWED_ORIGIN: team.origin, USER_POOL_ID: team.pool.userPoolId,
           PREVIEW_CLIENT_ID: team.client.userPoolClientId, PUBLIC_EVENT: "burikaigi2027",
           SNAPSHOT_BUCKET: snapshotBucket.bucketName,
-          ...(eventBucket ? { EVENT_BUCKET: eventBucket } : {}),
+          ...(eventAreas ? { EVENT_BUCKET: snapshotBucket.bucketName } : {}),
           SNAPSHOT_VERSION: snapshotVersion, TOYAMA_SHA256: toyamaSha256,
           ...(dailyBucket ? { DAILY_KEY: dailyKey } : {}),
         },
       });
-      if (eventBucket) map.addToRolePolicy(new PolicyStatement({
-        actions: ["s3:GetObject"], resources: [`arn:aws:s3:::${eventBucket}/events/derived/map-events.json`],
+      if (eventAreas) map.addToRolePolicy(new PolicyStatement({
+        actions: ["s3:GetObject"], resources: [snapshotBucket.arnForObjects("events/derived/map-events.json")],
       }));
       if (distributionId) grantDistributionInvoke(map, distributionId);
       map.addToRolePolicy(new PolicyStatement({

@@ -23,7 +23,7 @@ it("merges runs, drops unknown venues and exposes only map fields",()=>{
   expect(JSON.stringify(data)).not.toMatch(/observations|run_id|hidden|source_url/);
 });
 it("ignores test and output keys, follows pages and never replaces the feed after a failed read",async()=>{
-  vi.stubEnv("EVENT_BUCKET","private");
+  vi.stubEnv("EVENT_BUCKET","private").stubEnv("EVENT_OUTPUT_BUCKET","map-snapshots");
   const send = vi.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({Contents:[],NextContinuationToken:"p2"})
     .mockResolvedValueOnce({Contents:[{Key:key}]}).mockRejectedValueOnce(Error("unavailable"));
   vi.spyOn(S3Client.prototype,"send").mockImplementation(send);
@@ -54,7 +54,7 @@ it("checks preview claims, origin and method before reading the derived object",
 });
 
 it("publishes a legacy receipt and a new one without leaking receipt fields", async () => {
-  vi.stubEnv("EVENT_BUCKET","private");
+  vi.stubEnv("EVENT_BUCKET","private").stubEnv("EVENT_OUTPUT_BUCKET","map-snapshots");
   const web = {...file,discovered_by:"grok-web",items:[{...item,source_url:"https://example.org/web"}]};
   const body = (value:unknown) => ({Body:{transformToString:async()=>JSON.stringify(value)}});
   const send = vi.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({Contents:[{Key:key}]})
@@ -63,7 +63,10 @@ it("publishes a legacy receipt and a new one without leaking receipt fields", as
     .mockResolvedValueOnce(body(web)).mockResolvedValueOnce({});
   vi.spyOn(S3Client.prototype,"send").mockImplementation(send);
   await rebuild(notice(key));
+  expect(send.mock.calls[0][0].input.Bucket).toBe("map-snapshots");
+  expect([1,2,3,4].map(i=>send.mock.calls[i][0].input.Bucket)).toEqual(["private","private","private","private"]);
   const output = send.mock.calls[5][0].input;
+  expect(output.Bucket).toBe("map-snapshots");
   expect(output.IfNoneMatch).toBe("*");
   expect(output.Key).toBe("events/derived/map-events.json");
   expect(JSON.parse(output.Body).rows[0].sources).toHaveLength(2);
@@ -84,7 +87,7 @@ it("applies explicit corrections newest first and preserves other performances",
 });
 
 it("rebuilds against a new ETag after a conflicting write", async () => {
-  vi.stubEnv("EVENT_BUCKET","private");
+  vi.stubEnv("EVENT_BUCKET","private").stubEnv("EVENT_OUTPUT_BUCKET","map-snapshots");
   const output = "events/derived/map-events.json";
   const send = vi.fn();
   for (const etag of ["old","new"]) {
@@ -99,4 +102,16 @@ it("rebuilds against a new ETag after a conflicting write", async () => {
   await rebuild(notice(key));
   expect(send.mock.calls[4][0].input.IfMatch).toBe("old");
   expect(send.mock.calls[9][0].input.IfMatch).toBe("new");
+  expect(send.mock.calls[4][0].input.Bucket).toBe("map-snapshots");
+  expect(send.mock.calls[9][0].input.Bucket).toBe("map-snapshots");
+});
+
+it("throws before any S3 call when the output bucket is missing or equals the input", async () => {
+  const send = vi.fn();
+  vi.spyOn(S3Client.prototype,"send").mockImplementation(send);
+  vi.stubEnv("EVENT_BUCKET","private").stubEnv("EVENT_OUTPUT_BUCKET","");
+  await expect(rebuild(notice(key))).rejects.toThrow("EVENT_OUTPUT_BUCKET is required");
+  vi.stubEnv("EVENT_OUTPUT_BUCKET","private");
+  await expect(rebuild(notice(key))).rejects.toThrow("must differ");
+  expect(send).not.toHaveBeenCalled();
 });

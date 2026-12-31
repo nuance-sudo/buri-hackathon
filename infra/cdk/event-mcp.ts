@@ -1,3 +1,4 @@
+import { validBucketName } from "./bucket-name";
 import { join } from "node:path";
 import { App, CfnOutput, Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
 import { PolicyDocument, PolicyStatement, Role, ServicePrincipal } from "aws-cdk-lib/aws-iam";
@@ -9,7 +10,7 @@ import { Secret } from "aws-cdk-lib/aws-secretsmanager";
 
 // Separate entry point: synthesizing the analytics or conversation app never creates an MCP endpoint.
 export function eventMcpStack(app: App, asset = join(__dirname, "../../../apps/event-mcp/dist/intake.zip"),
-  processor?: string) {
+  processor?: string, outputBucket?: string) {
   const stack = new Stack(app, "KanburiEventMcp", { env: { region: "ap-northeast-1" } });
   const candidates = new Bucket(stack, "Candidates", {
     blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
@@ -62,21 +63,28 @@ export function eventMcpStack(app: App, asset = join(__dirname, "../../../apps/e
     environment: { EVENT_BUCKET: candidates.bucketName, TOKEN_SECRET_ARN: token.secretArn },
   });
   if (processor) {
+    if (!validBucketName(outputBucket)) throw new Error("eventAreas requires a valid eventOutputBucket");
+    const outputArn = `arn:aws:s3:::${outputBucket}`;
+    const outputKey = "events/derived/map-events.json";
     const writer = new Function(stack, "MapEvents", {
       code: Code.fromAsset(processor), handler: "index.handler", runtime: Runtime.NODEJS_24_X,
       timeout: Duration.minutes(2), memorySize: 512,
-      environment: { EVENT_BUCKET: candidates.bucketName },
+      environment: { EVENT_BUCKET: candidates.bucketName, EVENT_OUTPUT_BUCKET: outputBucket },
     });
     const inputs = ["events/raw/grok-x/", "events/raw/grok-web/"];
     writer.addToRolePolicy(new PolicyStatement({
       actions: ["s3:ListBucket"], resources: [candidates.bucketArn],
-      conditions: { StringEquals: { "s3:prefix": [...inputs, "events/derived/map-events.json"] } },
+      conditions: { StringEquals: { "s3:prefix": inputs } },
+    }));
+    writer.addToRolePolicy(new PolicyStatement({
+      actions: ["s3:ListBucket"], resources: [outputArn],
+      conditions: { StringEquals: { "s3:prefix": outputKey } },
     }));
     writer.addToRolePolicy(new PolicyStatement({
       actions: ["s3:GetObject"], resources: inputs.map(prefix => candidates.arnForObjects(prefix + "*")),
     }));
     writer.addToRolePolicy(new PolicyStatement({
-      actions: ["s3:GetObject", "s3:PutObject"], resources: [candidates.arnForObjects("events/derived/map-events.json")],
+      actions: ["s3:GetObject", "s3:PutObject"], resources: [`${outputArn}/${outputKey}`],
     }));
     for (const prefix of inputs)
       candidates.addEventNotification(EventType.OBJECT_CREATED, new LambdaDestination(writer), {prefix});
@@ -90,5 +98,5 @@ export function eventMcpStack(app: App, asset = join(__dirname, "../../../apps/e
 if (require.main === module) {
   const app = new App();
   eventMcpStack(app, undefined, app.node.tryGetContext("eventAreas") === "true"
-    ? join(__dirname, "../../../dist/event-processor") : undefined);
+    ? join(__dirname, "../../../dist/event-processor") : undefined, app.node.tryGetContext("eventOutputBucket"));
 }

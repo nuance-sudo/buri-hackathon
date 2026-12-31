@@ -175,8 +175,8 @@
         <mxCell id="k-analysis-name" value="分析 API" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=23;fontStyle=1;fontColor=#172D46;" parent="k-analysis" vertex="1">
           <mxGeometry x="0" y="67" width="256" height="34" as="geometry" />
         </mxCell>
-        <mxCell id="k-analysis-what" value="Lambda Web Functions" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="k-analysis" vertex="1">
-          <mxGeometry x="0" y="101" width="256" height="34" as="geometry" />
+        <mxCell id="k-analysis-what" value="Lambda Web Functions / DuckDB" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="k-analysis" vertex="1">
+          <mxGeometry x="-40" y="101" width="336" height="34" as="geometry" />
         </mxCell>
         <mxCell id="k-archives" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
           <mxGeometry x="1485" y="590" width="230" height="140" as="geometry" />
@@ -187,7 +187,7 @@
         <mxCell id="k-archives-name" value="Amazon S3" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=23;fontStyle=1;fontColor=#172D46;" parent="k-archives" vertex="1">
           <mxGeometry x="0" y="67" width="230" height="34" as="geometry" />
         </mxCell>
-        <mxCell id="k-archives-what" value="人流・予測の ZIP" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="k-archives" vertex="1">
+        <mxCell id="k-archives-what" value="人流・予測・イベント" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="k-archives" vertex="1">
           <mxGeometry x="0" y="101" width="230" height="34" as="geometry" />
         </mxCell>
         <mxCell id="k-amplify-browser" parent="1" edge="1" source="k-amplify" target="k-browser" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#1169AE;endArrow=block;endFill=1;endSize=9;startArrow=none;startSize=9;startFill=1;exitX=0;exitY=0.5;entryX=0.3;entryY=0;dashed=0;">
@@ -219,11 +219,11 @@
         <mxCell id="k-data" value="イベントは15分ごとに取得" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="1" vertex="1">
           <mxGeometry x="590" y="667" width="335" height="35" as="geometry" />
         </mxCell>
-        <mxCell id="k-duck" value="DuckDB" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=20;fontStyle=1;fontColor=#1169AE;" parent="1" vertex="1">
-          <mxGeometry x="1229" y="614" width="188" height="37" as="geometry" />
+        <mxCell id="k-duck" value="配信データ" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=20;fontStyle=1;fontColor=#1169AE;" parent="1" vertex="1">
+          <mxGeometry x="1229" y="614" width="210" height="37" as="geometry" />
         </mxCell>
-        <mxCell id="k-parquet" value="Parquet" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="1" vertex="1">
-          <mxGeometry x="1229" y="668" width="188" height="37" as="geometry" />
+        <mxCell id="k-parquet" value="Parquet・JSON" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="1" vertex="1">
+          <mxGeometry x="1229" y="668" width="210" height="37" as="geometry" />
         </mxCell>
         <mxCell id="k-ai" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
           <mxGeometry x="23.0" y="839" width="232" height="80" as="geometry" />
@@ -325,8 +325,8 @@
         <mxCell id="events-title" value="02    イベントの収集と集計" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=22;fontStyle=1;fontColor=#A44D11;" parent="1" vertex="1">
           <mxGeometry x="600" y="314" width="430" height="36" as="geometry" />
         </mxCell>
-        <mxCell id="events-notice" value="保存通知・原本" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=1;fontColor=#A44D11;" parent="1" vertex="1">
-          <mxGeometry x="1140" y="345" width="200" height="36" as="geometry" />
+        <mxCell id="events-notice" value="保存通知" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=1;fontColor=#A44D11;" parent="1" vertex="1">
+          <mxGeometry x="1140" y="369" width="200" height="36" as="geometry" />
         </mxCell>
         <mxCell id="mcp" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
           <mxGeometry x="597" y="350" width="210" height="126" as="geometry" />
@@ -349,7 +349,7 @@
         <mxCell id="raw-name" value="Amazon S3" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=23;fontStyle=1;fontColor=#172D46;" parent="raw" vertex="1">
           <mxGeometry x="0" y="57" width="222" height="32" as="geometry" />
         </mxCell>
-        <mxCell id="raw-what" value="原本・地図用 JSON" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="raw" vertex="1">
+        <mxCell id="raw-what" value="イベントの収集原本" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="raw" vertex="1">
           <mxGeometry x="-36" y="90" width="294" height="32" as="geometry" />
         </mxCell>
         <mxCell id="aggregate" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
@@ -397,24 +397,18 @@
         <mxCell id="mcp-to-raw" parent="1" edge="1" source="mcp" target="raw" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#AC5317;endArrow=block;endFill=1;endSize=9;startArrow=none;startSize=9;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;dashed=0;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="raw-to-aggregate" parent="1" edge="1" source="raw" target="aggregate" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#AC5317;endArrow=block;endFill=1;endSize=9;startArrow=none;startSize=9;startFill=1;exitX=1;exitY=0.28;entryX=0;entryY=0.28;dashed=0;">
+        <mxCell id="raw-to-aggregate" parent="1" edge="1" source="raw" target="aggregate" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#AC5317;endArrow=block;endFill=1;endSize=9;startArrow=none;startSize=9;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;dashed=0;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="aggregate-to-raw" parent="1" edge="1" source="aggregate" target="raw" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#AC5317;endArrow=block;endFill=1;endSize=9;startArrow=none;startSize=9;startFill=1;exitX=0;exitY=0.58;entryX=1;entryY=0.58;dashed=0;">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="to-map" parent="1" edge="1" source="raw" target="k-analysis" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#AC5317;endArrow=block;endFill=1;endSize=9;startArrow=none;startSize=9;startFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;dashed=0;">
+        <mxCell id="aggregate-to-archives" parent="1" edge="1" source="aggregate" target="k-archives" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#AC5317;endArrow=block;endFill=1;endSize=9;startArrow=none;startSize=9;startFill=1;exitX=0.5;exitY=1;entryX=0;entryY=0.22;dashed=0;">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="1040" y="482" />
-              <mxPoint x="1413" y="482" />
-              <mxPoint x="1413" y="581" />
-              <mxPoint x="1100" y="581" />
+              <mxPoint x="1435" y="620.8" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="result" value="集計結果" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=1;fontColor=#A44D11;" parent="1" vertex="1">
-          <mxGeometry x="1140" y="425" width="200" height="36" as="geometry" />
+        <mxCell id="result" value="地図用 JSON" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=1;fontColor=#A44D11;" parent="1" vertex="1">
+          <mxGeometry x="1439" y="517" width="157" height="36" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
