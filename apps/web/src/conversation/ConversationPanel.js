@@ -21,7 +21,7 @@ import { presentationFor } from "./presentation.js";
 import { acceptsReply, initialSelection, selectDay, selectHour, selectSite } from "./selection-state.js";
 import { asksEvent, createConversation } from "./conversation.js";
 import { applyAutomatic } from "./automatic.js";
-import { assertPlan, resolveTurn, selectiveDecisionsEnabled, teamOrigin } from "./decision.js";
+import { assertPlan, resolveTurn, selectiveDecisionsEnabled, allowedTeamOrigin } from "./decision.js";
 
 const PREVIEW_DEBOUNCE_MS = 220;
 
@@ -1462,7 +1462,7 @@ export function ConversationPanel({
     close:() => {cancel(); onClose?.();},
     analyze:assistAnalysis, recording:h(TestLogControls, { ...testLog.controls, assist: true }),
     layout:open && dailyLimit && !auth.guest && auth.token && selectiveDecisionsEnabled() &&
-      teamOrigin.test(import.meta.env.VITE_CONVERSATION_ORIGIN ?? "") ?
+      allowedTeamOrigin(import.meta.env.VITE_CONVERSATION_ORIGIN ?? "") ?
       (body, signal, route) => traceLayout(body, signal,
         (request, abort) => requestLayout(auth, request, abort),
         step => testLog.record(committed, committed, { ...step, routes:[route, ...step.routes] })) : undefined,

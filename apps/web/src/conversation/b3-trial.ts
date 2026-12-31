@@ -3,7 +3,7 @@ import { shiftDate, TOKEN as calendarToken } from "../../../../src/conversation/
 import { clearsAttribute, clocks, firstObservationHour } from "../../../../src/conversation/time.js";
 import type { PreviewAuthValue } from "../api/client.js";
 import { limitations } from "./read-tools.js";
-import { requireReply, teamOrigin } from "./decision.js";
+import { requireReply, allowedTeamOrigin } from "./decision.js";
 import type { Comparison } from "./period-answer.js";
 import { observationWindow, type SharedSelection } from "./selection-state.js";
 import { reading, type DemoData } from "./snapshot.js";
@@ -54,7 +54,7 @@ export function b3Input(text: string, log: Entry[], current: SharedSelection, ha
 
 export async function requestB3(auth: PreviewAuthValue, body: B3Request, signal: AbortSignal) {
   const origin = import.meta.env.VITE_CONVERSATION_ORIGIN;
-  if (!auth.token || auth.guest || auth.eventOpen || !origin || !teamOrigin.test(origin))
+  if (!auth.token || auth.guest || auth.eventOpen || !origin || !allowedTeamOrigin(origin))
     throw Error("Conversation unavailable");
   const choices = b3Choices(body.history);
   const response = await fetch(origin + "/conversation", {

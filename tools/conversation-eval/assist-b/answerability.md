@@ -39,11 +39,11 @@ export PUBLIC_EVENT=burikaigi2027
 export ASSIST_RESPONSES_ENABLED=true ASSIST_RESPONSES_MODEL=gpt-6-luna
 npm run conversation:web
 npm --prefix infra/cdk run build
-(cd infra/cdk && ./node_modules/.bin/cdk diff --app 'node dist/conversation-web.js' ToyamaPulseEventConversationWeb)
-(cd infra/cdk && ./node_modules/.bin/cdk deploy --app 'node dist/conversation-web.js' ToyamaPulseEventConversationWeb)
+(cd infra/cdk && ./node_modules/.bin/cdk diff --app 'node dist/conversation-web.js' -c apiDistributionId="${api_distribution_id:?}" ToyamaPulseEventConversationWeb)
+(cd infra/cdk && ./node_modules/.bin/cdk deploy --app 'node dist/conversation-web.js' -c apiDistributionId="${api_distribution_id:?}" ToyamaPulseEventConversationWeb)
 ```
 
-3. `ConversationOrigin` を `VITE_CONVERSATION_ORIGIN` に設定する。既存の公開版の接続先・認証・記録の設定を維持し、以下のように Web をビルドして `apps/web/dist` の中身を Amplify の `preview` に配備する。
+3. [公開 API の保護](../../../docs/aws-preview.md#公開-api-の保護)に従い、CloudFront 利用時は両 API に `ApiOrigin` を使う。直結時は `ConversationOrigin` を `VITE_CONVERSATION_ORIGIN` に設定する。既存の公開版の接続先・認証・記録の設定を維持し、以下のように Web をビルドして `apps/web/dist` の中身を Amplify の `preview` に配備する。
 
 ```sh
 VITE_ASSIST_RESPONSES_ENABLED=true VITE_ASSIST_ANSWERABILITY=true VITE_PUBLIC_SITE=true VITE_MAP_BOOTSTRAP=true VITE_DIRECT_SPANS=true npm --prefix apps/web run build

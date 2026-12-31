@@ -5,6 +5,7 @@ import { WebFunction, WebFunctionAuthType, WebFunctionCode, WebFunctionRuntime }
 import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
 import { conversationConfig, grantConversation } from "./conversation";
+import { apiDistributionId, grantDistributionInvoke } from "./edge-auth";
 
 export function conversationWebStack(app: App, env: NodeJS.ProcessEnv,
   asset = join(__dirname, "../../../dist/conversation-web")) {
@@ -24,6 +25,7 @@ export function conversationWebStack(app: App, env: NodeJS.ProcessEnv,
   const stack = new Stack(app, publicEvent ? "ToyamaPulseEventConversationWeb" : "ToyamaPulseConversationWeb", {
     env: { account, region },
   });
+  const distributionId = apiDistributionId(stack, publicEvent);
   const newCounter = (id: string, daily = false) => new Table(stack, id, {
     billingMode: BillingMode.PAY_PER_REQUEST,
     partitionKey: { name: "provider", type: AttributeType.STRING },
@@ -41,7 +43,7 @@ export function conversationWebStack(app: App, env: NodeJS.ProcessEnv,
     timeout: Duration.seconds(19),
     maxConcurrencyPerEnvironment: 4,
     // The server checks Cognito access tokens or the explicitly enabled event window.
-    defaultEndpointAuth: WebFunctionAuthType.APPLICATION_MANAGED,
+    defaultEndpointAuth: distributionId ? WebFunctionAuthType.IAM_AUTH : WebFunctionAuthType.APPLICATION_MANAGED,
     defaultEndpoint: { maxEnvironments: 2, rateLimit: 100 },
     environment: {
       WEB_ORIGIN: origin, CLIENT_ID: client, USER_POOL_ID: pool, TRIAL_TABLE: counters.tableName,
@@ -61,6 +63,7 @@ export function conversationWebStack(app: App, env: NodeJS.ProcessEnv,
     new CfnOutput(stack, "EventCounterTable", { value: eventCounters.tableName });
     new CfnOutput(stack, "CounterTable", { value: counters.tableName });
   }
+  if (distributionId) grantDistributionInvoke(fn, distributionId);
   new CfnOutput(stack, "ConversationOrigin", { value: "https://" + fn.endpoint.domainName });
   new CfnOutput(stack, "RevisionId", { value: fn.revisionId });
   return stack;

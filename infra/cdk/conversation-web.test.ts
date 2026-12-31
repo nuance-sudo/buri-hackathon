@@ -7,6 +7,10 @@ import { App } from "aws-cdk-lib";
 import { Template } from "aws-cdk-lib/assertions";
 import { conversationWebStack } from "./conversation-web";
 
+function directApp() {
+  return new App({ context: { apiDistributionId: "direct" } });
+}
+
 const env = {
   CDK_DEFAULT_ACCOUNT: "000000000000", WEB_ORIGIN: "https://preview.example.amplifyapp.com",
   VITE_COGNITO_CLIENT_ID: "testclient", VITE_COGNITO_POOL_ID: "ap-northeast-1_example",
@@ -22,6 +26,7 @@ test("only the conversation endpoint moves and both functions use the same trial
   template.resourceCountIs("AWS::DynamoDB::Table", 0);
   template.resourceCountIs("AWS::ApiGatewayV2::Api", 0);
   template.resourceCountIs("AWS::Lambda::WebFunction", 1);
+  template.resourceCountIs("AWS::Lambda::ResourcePolicy", 0);
   template.hasResourceProperties("AWS::Lambda::WebFunctionEndpoint", {
     AuthType: "ApplicationManaged", EndpointType: "HomeRegion",
     ScalingConfig: { MaxEnvironments: 2 }, ThrottleConfig: { RateLimit: 100 },
@@ -50,9 +55,12 @@ test("public mode uses an independent stack with daily TTL and dedicated event b
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "index.js"), "// fixture");
   const publicEnv = { ...env, PUBLIC_EVENT: "burikaigi2027", TRIAL_END_MS: undefined, TRIAL_TABLE: undefined };
-  const stack = conversationWebStack(new App(), publicEnv, dir);
+  assert.throws(() => conversationWebStack(new App(), publicEnv, dir), /require apiDistributionId/);
+  const stack = conversationWebStack(directApp(), publicEnv, dir);
   assert.equal(stack.stackName, "ToyamaPulseEventConversationWeb");
   const template = Template.fromStack(stack);
+  template.resourceCountIs("AWS::Lambda::ResourcePolicy", 0);
+  template.hasResourceProperties("AWS::Lambda::WebFunctionEndpoint", { AuthType: "ApplicationManaged" });
   template.resourceCountIs("AWS::DynamoDB::Table", 2);
   template.hasResourceProperties("AWS::DynamoDB::Table", { TimeToLiveSpecification: { AttributeName: "expiresAt", Enabled: true } });
   const [revision] = Object.values(template.findResources("AWS::Lambda::WebFunctionRevision"));
@@ -70,6 +78,30 @@ test("public mode uses an independent stack with daily TTL and dedicated event b
   assert.throws(() => conversationWebStack(new App(), { ...publicEnv, PUBLIC_EVENT: "unexpected" }, dir), /Invalid public event mode/);
 });
 
+test("only the specified distribution can invoke the public conversation endpoint through CloudFront", t => {
+  const dir = mkdtempSync(join(tmpdir(), "conversation-edge-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "index.js"), "// fixture");
+  const publicEnv = { ...env, PUBLIC_EVENT: "burikaigi2027", TRIAL_END_MS: undefined, TRIAL_TABLE: undefined };
+  const edgeApp = () => new App({ context: { apiDistributionId: "E123456789ABC" } });
+  assert.throws(() => conversationWebStack(edgeApp(), env, dir), /apiDistributionId requires a public stack/);
+  assert.throws(() => conversationWebStack(directApp(), env, dir), /apiDistributionId requires a public stack/);
+  const template = Template.fromStack(conversationWebStack(edgeApp(), publicEnv, dir));
+  template.hasResourceProperties("AWS::Lambda::WebFunctionEndpoint", {
+    AuthType: "IamAuth", EndpointType: "HomeRegion",
+    ScalingConfig: { MaxEnvironments: 2 }, ThrottleConfig: { RateLimit: 100 },
+  });
+  const [endpoint] = Object.keys(template.findResources("AWS::Lambda::WebFunctionEndpoint"));
+  const [policy] = Object.values(template.findResources("AWS::Lambda::ResourcePolicy"));
+  assert.deepEqual(policy.Properties.PolicyDocument.Statement, [{
+    Sid: "0", Effect: "Allow", Principal: { Service: "cloudfront.amazonaws.com" },
+    Action: "lambda:InvokeWebFunctionEndpoint", Resource: { "Fn::GetAtt": [endpoint, "EndpointArn"] },
+    Condition: { StringEquals: { "aws:SourceArn": {
+      "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, ":cloudfront::000000000000:distribution/E123456789ABC"]],
+    } } },
+  }]);
+});
+
 test("Responses requires an explicit approved model on the public conversation stack", t => {
   const dir = mkdtempSync(join(tmpdir(), "conversation-responses-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -81,7 +113,7 @@ test("Responses requires an explicit approved model on the public conversation s
     assert.throws(() => conversationWebStack(new App(), { ...publicEnv, ASSIST_RESPONSES_MODEL: model }, dir),
       /ASSIST_RESPONSES_MODEL/);
   }
-  const template = Template.fromStack(conversationWebStack(new App(), { ...publicEnv, ...approved }, dir));
+  const template = Template.fromStack(conversationWebStack(directApp(), { ...publicEnv, ...approved }, dir));
   template.resourceCountIs("AWS::Lambda::WebFunction", 1);
   template.resourceCountIs("AWS::DynamoDB::Table", 2);
   template.hasResourceProperties("AWS::Lambda::WebFunctionRevision", {
@@ -89,7 +121,7 @@ test("Responses requires an explicit approved model on the public conversation s
   });
   assert(!JSON.stringify(template.toJSON()).includes("ASSIST_RESPONSES_ENABLED"));
   const enabled = { ...approved, ASSIST_RESPONSES_ENABLED:"true" };
-  Template.fromStack(conversationWebStack(new App(), { ...publicEnv, ...enabled }, dir))
+  Template.fromStack(conversationWebStack(directApp(), { ...publicEnv, ...enabled }, dir))
     .hasResourceProperties("AWS::Lambda::WebFunctionRevision", {
       ServiceConfig: { EnvironmentVariables: enabled },
     });
