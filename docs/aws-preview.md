@@ -22,7 +22,7 @@ CloudFormation の出力 `RefreshFunctionName` から更新 Lambda を特定す�
 
 ### 公開 API の保護
 
-[#196](https://github.com/nuance-sudo/buri-hackathon/issues/196) の切替手順。実環境への適用は未確認。**通常の再配備でも両公開スタックに同じ `api_distribution_id` を指定する。** 現在の両エンドポイントの AuthType とリソースポリシーを確認し、直結運用中だけ `api_distribution_id=direct`、移行後は `KanburiApiEdge` の出力 `ApiDistributionId` を使う。未指定は合成時に停止する。
+[#196](https://github.com/nuance-sudo/buri-hackathon/issues/196) の切替手順。本番の切替は未実施。**通常の再配備でも両公開スタックに同じ `api_distribution_id` を指定する。** 現在の両エンドポイントの AuthType とリソースポリシーを確認し、直結運用中だけ `api_distribution_id=direct`、移行後は `KanburiApiEdge` の出力 `ApiDistributionId` を使う。未指定は合成時に停止する。
 
 #### 費用と配備前の確認
 
@@ -41,8 +41,8 @@ CloudFormation の出力 `RefreshFunctionName` から更新 Lambda を特定す�
    ```
 
 2. 契約が ACTIVE で配信と ACL の両 ARN を含むことを確認する。配信 ID を指定し、下の自動更新手順と一般公開版の手順 3 で東京の両スタックを更新する。毎回 diff で固定 SHA、dailyBucket、会話の既存設定、両方の IamAuth と配信限定のポリシーを照合する。既存の別の関数ポリシーがある場合は上書きしない。[OAC の署名](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda-web.html)は JWT を保持する。未署名の旧 URL は許可 Origin と有効な JWT を付けても 403 になり、関数の実行数が増えないことを両系で確認する。
-3. 同じ edge 合成に `-c serveApi=true` を追加して配備し、Deployed を待つ。以後の更新でもこの指定と設定済みの WAF 引数を維持する。Host を除くヘッダーとクエリを転送する。GET の Authorization をキャッシュキーに含めるため最大 TTL は1秒、最小・既定・エラー TTL は0秒。両 API の no-store を維持し、同じ要求を繰り返しても Hit せず、別利用者に応答が再利用されないことを確認する。
-4. 下表を検証し、本番は保守時間に同じ順で切り替える。旧タブは手順 2 から API を利用できない。「一般公開版の準備」の手順 4 で画面をビルドする前に `VITE_API_ORIGIN` と `VITE_CONVERSATION_ORIGIN` を共に出力 `ApiOrigin` に設定して Amplify に配備し、再読み込みを案内する。ログイン先と許可 Origin は Amplify のまま。
+3. 同じ edge 合成に `-c serveApi=true` を追加して配備し、Deployed を待つ。以後の更新でもこの指定と設定済みの WAF 引数を維持する。Host を除くヘッダーとクエリを転送する。管理ポリシー CachingDisabled と AllViewerExceptHostHeader を使い、エラーの TTL も0秒にする。両 API の no-store を維持し、同じ要求を繰り返しても Hit せず、別利用者に応答が再利用されないことを確認する。
+4. [AWS の一般手順](https://repost.aws/knowledge-center/cloudfront-authorization-header)ではキャッシュ無効時にこの組合せで Authorization を転送できる。一方、[Web Functions 専用手順](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda-web.html)は GET と HEAD でキャッシュポリシーに Authorization を含めるよう求める。認証済み GET /health が成功するまで本番には進まない。下表を検証し、本番は保守時間に同じ順で切り替える。旧タブは手順 2 から API を利用できない。「一般公開版の準備」の手順 4 で画面をビルドする前に `VITE_API_ORIGIN` と `VITE_CONVERSATION_ORIGIN` を共に出力 `ApiOrigin` に設定して Amplify に配備し、再読み込みを案内する。ログイン先と許可 Origin は Amplify のまま。
 
 | 確認 | 期待する結果 |
 | --- | --- |
@@ -52,9 +52,9 @@ CloudFormation の出力 `RefreshFunctionName` から更新 Lambda を特定す�
 
 #### Count から Block への移行と復旧
 
-全体は1 IP あたり5分6000件を仮置きした。共有 Wi-Fi で100台が毎分12件送る想定で、実測値ではない。Free で IP 制限は利用できるが、URI 条件との併用は検証環境で `-c splitConversation=true` を追加し、契約の継続と設定の受理を確認する。会話2経路だけ5分600件で Count を開始し、/test-log は全体だけに含める。拒否されたら全体だけに戻す。
+全体は1 IP あたり5分6000件を仮置きした。共有 Wi-Fi で100台が毎分12件送る想定で、実測値ではない。2026-12-31 に us-east-1 で WAF CheckCapacity は共通ルールだけで2 WCU、通常・ゲストの会話パスを URI 完全一致でまとめる追加ルール込みで8 WCU だった。後者の ACL は Free 加入時に対象外と判定された。共通ルールだけに戻すと拒否対象は配信のみになった。Free では会話専用ルールを使わず、会話の関数上限と日次枠を維持する。
 
-同じ NAT で通常操作と集中時を再現し、端末側の5分間の総送信数（OPTIONS 込み）と CountedRequests を比較する。Count は閾値超過分だけを示す。正規利用のピークに余裕を持たせて `-c allApiLimit=値` と `-c conversationLimit=値` を調整し、再試験で誤検知がなければ `-c conversationBlock=true`、次に `-c allApiBlock=true` を個別に適用する。誤遮断時は該当フラグを false に戻す。
+同じ NAT で通常操作と集中時を再現し、端末側の5分間の総送信数（OPTIONS 込み）と CountedRequests を比較する。Count は閾値超過分だけを示す。正規利用のピークに余裕を持たせて `-c allApiLimit=値` を調整し、再試験で誤検知がなければ `-c allApiBlock=true` を適用する。誤遮断時は該当フラグを false に戻す。
 
 配信障害時はまず直前の正常な配信設定を復元する。未署名の直結を再開する必要がある場合はリスクを確認し、両スタックを `direct` で復旧してから直結版の画面 ZIP を戻す。新しい画面を再読み込みし両 API を確認後、配信を無効化する。契約削除は月末解約になり得るため、ロールバックで ACL を外したりスタックを削除したりしない。
 

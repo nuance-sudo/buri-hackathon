@@ -1,5 +1,5 @@
 import { App, CfnOutput, Stack } from "aws-cdk-lib";
-import { CfnCachePolicy, CfnDistribution, CfnOriginAccessControl, OriginRequestPolicy } from "aws-cdk-lib/aws-cloudfront";
+import { CachePolicy, CfnDistribution, CfnOriginAccessControl, OriginRequestPolicy } from "aws-cdk-lib/aws-cloudfront";
 import { CfnSubscription } from "aws-cdk-lib/aws-pricingplanmanager";
 import { CfnWebACL } from "aws-cdk-lib/aws-wafv2";
 
@@ -25,31 +25,20 @@ export function apiEdgeStack(app: App) {
   const visibility = (metricName: string) => ({
     metricName, cloudWatchMetricsEnabled: true, sampledRequestsEnabled: false,
   });
-  function rateRule(name: string, priority: number, fallback: number,
-    scopeDownStatement?: CfnWebACL.StatementProperty): CfnWebACL.RuleProperty {
-    const limit = context(name + "Limit") ?? String(fallback);
-    if (!/^[1-9]\d+$/.test(limit) || Number(limit) > 2_000_000_000) throw new Error(`Invalid ${name}Limit`);
-    return {
-      name, priority, visibilityConfig: visibility(name),
-      action: toggle(name + "Block") ? { block: {} } : { count: {} },
-      statement: { rateBasedStatement: {
-        aggregateKeyType: "IP", evaluationWindowSec: 300, limit: Number(limit), scopeDownStatement,
-      } },
-    };
-  }
-  const rules = [rateRule("allApi", 1, 6000)];
-  if (toggle("splitConversation")) {
-    rules.unshift(rateRule("conversation", 0, 600, {
-      orStatement: { statements: posts.slice(0, 2).map(searchString => ({
-        byteMatchStatement: {
-          fieldToMatch: { uriPath: {} }, positionalConstraint: "EXACTLY", searchString,
-          textTransformations: [{ priority: 0, type: "NONE" }],
-        },
-      })) },
-    }));
-  }
+  // A path-scoped second rule made the ACL ineligible for Free.
+  if (context("splitConversation") !== undefined || context("conversationBlock") !== undefined ||
+      context("conversationLimit") !== undefined) throw new Error("Separate conversation rate rule is unavailable on Free");
+  const limit = context("allApiLimit") ?? "6000";
+  if (!/^[1-9]\d+$/.test(limit) || Number(limit) > 2_000_000_000) throw new Error("Invalid allApiLimit");
   const acl = new CfnWebACL(stack, "ApiAcl", {
-    scope: "CLOUDFRONT", defaultAction: { allow: {} }, visibilityConfig: visibility("KanburiApi"), rules,
+    scope: "CLOUDFRONT", defaultAction: { allow: {} }, visibilityConfig: visibility("KanburiApi"),
+    rules: [{
+      name: "allApi", priority: 1, visibilityConfig: visibility("allApi"),
+      action: toggle("allApiBlock") ? { block: {} } : { count: {} },
+      statement: { rateBasedStatement: {
+        aggregateKeyType: "IP", evaluationWindowSec: 300, limit: Number(limit),
+      } },
+    }],
   });
   const oac = new CfnOriginAccessControl(stack, "WebFunctions", {
     originAccessControlConfig: {
@@ -57,21 +46,9 @@ export function apiEdgeStack(app: App) {
       signingBehavior: "always-amz-auth", signingProtocol: "sigv4",
     },
   });
-  // Web Functions require Authorization in the cache key even on GET.
-  // A header allowlist needs a positive maximum. Both servers send no-store.
-  const policy = new CfnCachePolicy(stack, "ViewerAuth", {
-    cachePolicyConfig: {
-      name: stack.stackName, minTtl: 0, defaultTtl: 0, maxTtl: 1,
-      parametersInCacheKeyAndForwardedToOrigin: {
-        enableAcceptEncodingGzip: true,
-        headersConfig: { headerBehavior: "whitelist", headers: ["Authorization"] },
-        cookiesConfig: { cookieBehavior: "none" },
-        queryStringsConfig: { queryStringBehavior: "all" },
-      },
-    },
-  });
+  // Free only accepts managed policies. Forward viewer headers except Host with caching off.
   const behavior = {
-    viewerProtocolPolicy: "https-only", cachePolicyId: policy.ref,
+    viewerProtocolPolicy: "https-only", cachePolicyId: CachePolicy.CACHING_DISABLED.cachePolicyId,
     originRequestPolicyId: OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER.originRequestPolicyId,
     compress: false,
   };

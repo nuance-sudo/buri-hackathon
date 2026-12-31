@@ -16,7 +16,6 @@ function synth(overrides = {}) {
   }
   return {
     config: properties("AWS::CloudFront::Distribution").DistributionConfig,
-    policy: properties("AWS::CloudFront::CachePolicy").CachePolicyConfig,
     oac: properties("AWS::CloudFront::OriginAccessControl").OriginAccessControlConfig,
     acl: properties("AWS::WAFv2::WebACL"),
     plan: properties("AWS::PricingPlanManager::Subscription"),
@@ -52,12 +51,7 @@ test("the disabled distribution and its dedicated ACL share one Free subscriptio
 });
 
 test("only the three exact POST paths use conversation, with viewer headers except Host and no cache", () => {
-  const { config, policy } = synth({ serveApi: "true" });
-  assert.equal(policy.MinTTL, 0);
-  assert.equal(policy.DefaultTTL, 0);
-  assert.equal(policy.MaxTTL, 1);
-  assert.deepEqual(policy.ParametersInCacheKeyAndForwardedToOrigin.HeadersConfig,
-    { HeaderBehavior: "whitelist", Headers: ["Authorization"] });
+  const { config } = synth({ serveApi: "true" });
   for (const error of config.CustomErrorResponses) assert.equal(error.ErrorCachingMinTTL, 0);
   assert.equal(config.Enabled, true);
   assert.deepEqual(config.CacheBehaviors.map((b: { PathPattern: string }) => b.PathPattern),
@@ -67,22 +61,17 @@ test("only the three exact POST paths use conversation, with viewer headers exce
     assert.equal(b.TargetOriginId, b.PathPattern ? "conversation" : "analytics");
     assert.ok(b.AllowedMethods.includes("OPTIONS") && b.AllowedMethods.includes("GET"));
     assert.equal(b.AllowedMethods.includes("POST"), !!b.PathPattern);
-    assert.deepEqual(b.CachePolicyId, { Ref: "ViewerAuth" });
+    assert.equal(b.CachePolicyId, "4135ea2d-6df8-44a3-9df3-4b5a84be39ad");
     assert.equal(b.OriginRequestPolicyId, "b689b0a8-53d0-40ab-baf2-68738e2966ac");
     assert.equal(b.Compress, false);
   }
 });
 
-test("the optional conversation rate rule can be evaluated and enforced independently", () => {
-  const { acl } = synth({ splitConversation: "true", conversationLimit: "450", allApiBlock: "true" });
-  const [chat, all] = acl.Rules;
-  assert.deepEqual(chat.Action, { Count: {} });
-  assert.deepEqual(all.Action, { Block: {} });
-  const rate = chat.Statement.RateBasedStatement;
-  assert.equal(rate.Limit, 450);
-  assert.deepEqual(rate.ScopeDownStatement.OrStatement.Statements.map(
-    (s: { ByteMatchStatement: { SearchString: string } }) => s.ByteMatchStatement.SearchString),
-    ["/conversation", "/event/conversation"]);
+test("the shared rate rule can be enforced after measuring, without adding a paid rule", () => {
+  const { acl } = synth({ allApiLimit: "7200", allApiBlock: "true" });
+  assert.deepEqual(acl.Rules[0].Action, { Block: {} });
+  assert.equal(acl.Rules[0].Statement.RateBasedStatement.Limit, 7200);
+  assert.throws(() => synth({ splitConversation: "true" }), /unavailable on Free/);
 });
 
 test("rejects ambiguous origins and unsafe flags", () => {
