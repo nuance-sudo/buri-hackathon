@@ -18,7 +18,7 @@ function mentionsEvent(q:string,name:string) {
   const term = short(name);
   return term.length>=3 && !placeNames.has(term) && q.includes(term);
 }
-function matchesSchedule(q:string, item:Schedule[number]["item"]) {
+export function matchesSchedule(q:string, item:Schedule[number]["item"]) {
   if (mentionsEvent(q,item.name)) return true;
   // A catalog title such as 「画家：色の世界」 can be asked for as 「画家展」.
   const title = normalize(item.name).split(/[:(]/)[0];
@@ -106,7 +106,7 @@ export function searchEvents(text:string, rows:Schedule, calendar:Calendar, date
 
 // Half-open intervals in Japan time. A partial hour cannot be split into minute counts.
 export function overlap(detail:AreaSummary, day:string, hour:number) {
-  if (!detail.startAt || !detail.endAt) return undefined;
+  if ((detail.end && detail.end!==detail.start) || !detail.startAt || !detail.endAt) return undefined;
   const start = Date.parse(detail.startAt), end = Date.parse(detail.endAt);
   if (!(start<end)) return undefined;
   const t = Date.parse(day+"T00:00:00+09:00")+hour*3600000;
@@ -166,8 +166,18 @@ export function passageEvent(text:string, rows:Schedule, today:string) {
 }
 
 export function venueFor(text:string, rows:Schedule) {
-  if (!/イベント|催し/.test(text)) return;
+  text = normalize(activeTerms(text.normalize("NFKC")));
   const names = new Set(rows.flatMap(r=>[r.item.venue,...r.labels])
-    .filter(name=>name.length>=3 && text.includes(name)));
-  if (names.size===1) return {kind:"venue" as const,name:[...names][0]};
+    .filter(name=>name.length>=3 && text.includes(normalize(name))));
+  if (names.size!==1) return;
+  const [name]=names;
+  if (!/^(総曲輪|富山駅|西町|駅前)$/.test(name)) return {kind:"venue" as const,name};
+}
+
+// A period spanning several dates does not describe daily opening hours.
+export function opening(d:AreaSummary, day:string) {
+  if (!d.startAt || (d.end && d.end!==d.start) || day!==d.start) return;
+  const t=Date.parse(d.startAt);
+  if (Number.isFinite(t) && new Date(t+9*3600000).toISOString().slice(0,10)===day)
+    return new Date(t).toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit"});
 }

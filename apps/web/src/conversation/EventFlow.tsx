@@ -9,7 +9,7 @@ import { labels, type DemoData } from "./snapshot.js";
 
 type Apply = (next:Plan,route?:string,done?:()=>void,question?:string)=>void;
 type Saved = {revision:number; value:Flow};
-export type EventClick = {name:string; start:string; end?:string; date:string; id:string; week:boolean; from:number; to:number; age:number|null};
+export type EventClick = {peak?:boolean; reference?:string;name:string; start:string; end?:string; date:string; id:string; week:boolean; from:number; to:number; age:number|null};
 
 function readings(data:DemoData) {
   return (date:string,id:string,hour:number,age:number|null)=>{
@@ -94,7 +94,12 @@ export function useEventFlow(data:DemoData,rows:Schedule,plan:Plan,text:string,e
     const event={name:info.name,dates:[info.start],end:info.end};
     const next=reduceFlow(undefined,text,event,data.sites,observe,info);
     if (!next || next.kind==="ask") return false;
-    commit({...next,from:info.from,to:info.to,age:info.age});
+    const selected={...next,reference:info.reference,from:info.from,to:info.to,age:info.age};
+    if (info.peak) {
+      const result=reduceFlow(selected,"ピーク",undefined,data.sites,observe);
+      if (!result || result.peak===null) return false;
+      commit(result);
+    } else commit(selected);
     return true;
   }
   return {current,draft,interpret,click,chooseDate,failure,reset:()=>ask(undefined)};
@@ -136,6 +141,7 @@ export function EventAnswer({s,data,select}:{s:Flow;data:DemoData;select?:(date:
   }
   return <div className="as-event-answer" role="status">
     <strong>{s.event} · {s.places.map(name).join("、")}</strong>
+    {s.reference && <small>{s.reference} · 来場者数や増減の原因は分かりません。</small>}
     <small>{data.synthetic?"合成データ · ":""}延べ通過数 · {s.age===null?"全体":"推定"+labels[s.age]} · {s.from}{s.to!==s.from?"〜"+s.to:""}時台</small>
     {answer()}
   </div>;

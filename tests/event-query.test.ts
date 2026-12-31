@@ -108,3 +108,13 @@ it("finds an exhibition by its short title and offers the latest measured day wi
   expect(searchEvents(q,[...feed,other],measured,today,false).hits).toHaveLength(2);
   expect(eventIntent(q,[{...feed[0],item:{...show,category:"festival"}}],today)).toBeUndefined();
 });
+
+it("keeps the same venue for colloquial and explicit questions",()=>{
+  const fixture=collect([{run_id:"20261230-manual",discovered_by:"grok-web",status:"success",items:[
+    {...item,name:"駅の催し",venue:"富山駅",date:"2026-12-29"},
+    {...item,name:"エコリンク",date:"2026-12-20",end_date:"2027-01-10"}]}]).rows;
+  for(const q of ["12月29日、グランドプラザでは何かやってた？","12月29日のグランドプラザのイベント"]){
+    expect(searchEvents(q,fixture,calendar,today,false,undefined,venueFor(q,fixture)).hits.map(h=>h.detail.name))
+      .toEqual(["エコリンク"]);
+  }
+});
