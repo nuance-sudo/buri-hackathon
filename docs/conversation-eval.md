@@ -6,6 +6,22 @@
 
 [Issue #126](https://github.com/nuance-sudo/buri-hackathon/issues/126) の初回正解率は、実モデルが最終評価用の自由文100問中91問以上で正しい目的を選ぶと達成。再判定による訂正は初回の点数に足さない。固定応答の成功は接続先や実モデルの精度を保証しない。
 
+## イベント会話の48操作を再生する
+
+Node.js 24 と `make setup` で依存関係と Chromium を用意し、リポジトリのルートで実行する。
+
+```sh
+npm run conversation:events
+```
+
+[固定ケース](../tools/conversation-eval/event-flow/cases.tsv)は4操作の会話10組と単発8件。通常版の入力サポートを1280px・390pxで動かし、合成の開催情報と人流を使う。ブラウザーはオフラインで、認証、モデル、検索サービスは不要。実行は手動で、通常のCIには含まれない。
+
+- [再生と採点](../tools/conversation-eval/event-flow/run48.mjs)では、現在の回答と日別表示、対象カード、地図に渡す条件と更新回数を記録する。パネル全体の文は不要な確認の検出と調査に使う。件数や日付の正解を過去の発話から拾わない。
+- [採点器の検査](../tools/conversation-eval/event-flow/check-score.mjs)では、地図条件や回答を1操作ずつ壊し、対応する操作だけが不合格になることを確認する。比較解除前の表示、因果や実人数の断定、欠測とゼロの混同などを含む。
+- [追加の会話](../tools/conversation-eval/event-flow/dialogue.mjs)では、会場の再質問、ピークと普段の比較、地図から戻った後の周辺表示、読み込み中の話題変更を扱う。48操作の点数には含めない。
+
+結果は `.artifacts/event-flow/` の幅別JSON、`*-scores.json`、代表画面のPNGに保存する。失敗時は終了コードと今回のログを確認し、中断した実行の未出力分を以前の結果で補わない。実際の地図移動とピンの位置は[会場地図のE2E](../tools/loop/tests/conversation-event-map.e2e.mjs)で確認する。固定ケースの合格は実データでの精度や任意の言い換えへの対応を保証しない。
+
 ## 何を評価するか
 
 従来の3方式は `kanburi-ja-2`。[#152 の原文選択比較](conversation-extraction.md) は新しい最終100問を持つ `kanburi-ja-3`。[調整用50問](../tools/conversation-eval/calibration.ts)で再判定の閾値を決め、[最終評価用100問](../tools/conversation-eval/holdout.ts)で効果を測る。旧版で35問あった割合に関する設問を最終評価で5問に絞り、会話の途中で時間や場所を変えたとき、指定していない条件が保たれるかを重点的に見る。配分は利用場面に基づく仮説で、実際の質問頻度は未調査。
