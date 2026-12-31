@@ -9,6 +9,7 @@ import { activeTerms } from "./edits.js";
 
 export type Flow = {
   event: string;
+  reference?:string;
   eventDays: string[];
   eventEnd?: string;
   days: string[];
@@ -184,6 +185,7 @@ export function reduceFlow(prev: Flow | undefined, text: string, event: Event | 
   const day = s.days[0] ?? eventDays[0];
   const time = assistTime(q.replace(/最終日/g, ""), day, s.from).parsed;
   if (time.kind === "ask" || time.kind === "pair") return;
+  if (sameEvent && prior?.places.join()===s.places.join()) s.reference=prior.reference;
   const reference = /その時間|その時刻|ピークの時間/.test(q);
   if (reference && s.peak != null) {
     if (time.kind !== "inherit") return;
@@ -195,10 +197,12 @@ export function reduceFlow(prev: Flow | undefined, text: string, event: Event | 
     s.to = time.to;
   } else if (reference && !prior) return;
   if (s.days.some(d => s.from < firstObservationHour(d))) return;
+  // Resolve the reference against the previous result before invalidating it.
+  s.peak = null;
   const age = attribute(q, s.age);
   if (age === undefined) return;
   s.age = age;
-  const peak = !reference && /ピーク|最多|一番多い時間|何時(?!台)/.test(q);
+  const peak = !reference && /ピーク|最多|一番多い時間|何時(?!台)|いつ.*人通り.*多/.test(q);
   if (!click && !dates.length && !ids.length && !week && !clear && !peak && !reference &&
       time.kind === "inherit" && age === prior?.age) return;
   if (event && !click && !dates.length && !week && !peak && !compare && time.kind === "inherit" &&

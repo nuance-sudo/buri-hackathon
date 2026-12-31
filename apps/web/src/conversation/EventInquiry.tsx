@@ -7,7 +7,8 @@ import { firstObservationHour } from "../../../../src/conversation/time.js";
 import { haversineDistanceMeters as distance } from "../tram/analysis.js";
 import type { Position } from "../pulse/geometry.js";
 import { MapDates } from "./map-events.js";
-import { hourlyDifference, overlap, searchEvents, summarizeDifference } from "./event-query.js";
+import { searchTopic, selectHit, type Topic } from "./event-dialogue.js";
+import { opening, hourlyDifference, overlap, searchEvents, summarizeDifference } from "./event-query.js";
 import { nameOf } from "./assist-draft.js";
 import { reading, type DemoData } from "./snapshot.js";
 import type { SharedSelection as Plan } from "./selection-state.js";
@@ -17,6 +18,7 @@ const clock = (t:string) => new Date(t).toLocaleTimeString("ja-JP",{timeZone:"As
 type Mode = "search" | "why";
 export type ChooseEvent = (text:string,signal:AbortSignal)=>Promise<EventInquiryReply["intent"]>;
 type Props = {
+  remember?:(topic:Topic)=>void;
   passages?:boolean;
   onPassages?(info:import("./EventFlow.js").EventClick):boolean;
   focus?: import("../../../../src/conversation/assist-c.js").Candidate;
@@ -62,7 +64,7 @@ function EventChoice({chooseEvent,...props}:Props & {chooseEvent?:ChooseEvent}) 
   </>;
 }
 
-function EventResults({onPassages,passages,focus,text,data,base,draft,why,apply,busy}:Props & {why:boolean}) {
+function EventResults({remember,onPassages,passages,focus,text,data,base,draft,why,apply,busy}:Props & {why:boolean}) {
   const map = useContext(MapDates);
   const {calendar,sites} = data;
   const [choice,choose] = useState("");
@@ -73,6 +75,9 @@ function EventResults({onPassages,passages,focus,text,data,base,draft,why,apply,
     /総曲輪|西町|駅前|富山駅/.test(text) ? undefined : current);
   const {dates,hits,area,missing} = searchEvents(text,map.rows,calendar,map.date ?? base.date,why,site && point(site),focus);
   const day = dates.length===1 ? dates[0] : undefined;
+  const topic=searchTopic(text,hits,day,map.rows);
+  const record=useEffectEvent(()=>{if (!why) remember?.(topic);});
+  useEffect(()=>{record();},[why,text,day,map.rows]);
   const measured = day && calendar.observed.has(day);
   const preview=passages && !why && hits.length===1 && focus?.kind==="event";
   useEffect(()=>{
@@ -166,11 +171,11 @@ function EventResults({onPassages,passages,focus,text,data,base,draft,why,apply,
         <strong>{d.name}</strong>
         <div>{date} · {d.venue}</div>
         {d.end && d.start!==d.end && <small>開催期間 {d.start}〜{d.end}</small>}
-        <small>{d.startAt && d.endAt ? clock(d.startAt)+"〜"+clock(d.endAt) : "開催時間未確認"}</small>
+        <small>{opening(d,date) ? opening(d,date)+(d.endAt?"〜"+clock(d.endAt):"開始") : "開催時間未確認"}</small>
         {passageSummary(center)}
         {top && <p>{same===undefined?"同日開催 · 時間の重なりは不明":top.hour+"時台と開催時間が"+(same?"重なります":"重なりません")}</p>}
         <div className="as-options">
-          <button disabled={busy} onClick={()=>map.show(date,{ring,venue:d.venue})}>地図で見る</button>
+          <button disabled={busy} onClick={()=>{remember?.(selectHit(topic,hits[i]));map.show(date,{ring,venue:d.venue});}}>地図で見る</button>
           {d.sources.filter(url=>/^https?:\/\//i.test(url)).map((url,j)=><a key={url} href={url} target="_blank" rel="noreferrer">出典{j+1}</a>)}
         </div>
         {calendar.observed.has(date) ? choices.length ? <>

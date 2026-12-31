@@ -78,6 +78,8 @@ export function useEventSchedule() {
 export const MapDates = createContext<{
   rows: Schedule;
   date?: string;
+  dialogue?:{current:{revision:number;topic:import("./event-dialogue.js").Topic}|undefined};
+  nearbyRequest?:{current:boolean};
   show(day?:string,focus?:import("../pulse/event-areas.js").AreaFocus):void;
   load?(rows:Schedule):void;
 }>({rows:[],show(){}});
