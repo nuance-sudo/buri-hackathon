@@ -58,9 +58,25 @@ test("invalid data never reaches storage",async t=>{
   for(const change of [{source_url:"file:///secret"},{source_url:"https://example.org/"},{date:"2001-02-30"},
     {published_at:"2099-01-01T00:00:00Z"},{is_first_event:true},{text:"post"},{start_at:"2001-02-10T16:00:00Z"}])
     assert.ok((await call({...batch,items:[{...item,...change}]})).isError);
-  for(const change of [{run_id:"../test"},{status:"failed"},{items:Array(51).fill(item)},{verification:"verified"}])
+  for(const change of [{run_id:"../test"},{status:"failed"},{items:Array(101).fill(item)},{verification:"verified"}])
     assert.ok((await call({...batch,...change})).isError);
   assert.equal(objects.size,0);
+});
+test("event batches allow 100 items and split under one run_id; other tools keep 50",async t=>{
+  const {objects,call}=await open(t);
+  const web=n=>({...batch,discovered_by:"grok-web",items:Array.from({length:n},(_,i)=>({...item,name:"web"+n+"-"+i,
+    source_url:"https://example.org/a",source_type:"official_web"}))});
+  assert.equal(read(await call(web(74))).count,74);
+  assert.equal(read(await call(web(100))).count,100);
+  const rest=web(24);
+  assert.equal(read(await call(rest)).result,"saved");
+  assert.equal(read(await call(rest)).result,"duplicate");
+  assert.equal(objects.size,3);
+  assert.equal(new Set([...objects.keys()].map(k=>k.split("/")[3])).size,1);
+  const url=read(await call({},"list_sources"))[0].url;
+  assert.ok((await call({...run,items:Array(51).fill({name:"合成",url:"https://example.org",area:"station",kind:"venue"})},"save_source_candidates")).isError);
+  assert.ok((await call({...run,items:Array(51).fill({url,issue:"broken"})},"report_source_issue")).isError);
+  assert.equal(objects.size,3);
 });
 test("source discovery and issue report stay separate",async t=>{
   const {objects,call}=await open(t);

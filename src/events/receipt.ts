@@ -1,3 +1,4 @@
+import { MAX_EVENT_CANDIDATES } from "./limits.js";
 import { z } from "zod";
 
 const label = z.string().trim().min(1).max(160);
@@ -36,5 +37,5 @@ export const receipt = z.object({
   discovered_by: z.enum(["grok-x", "grok-web"]),
   status: z.enum(["success", "partial", "failed"]),
   fetched_at: z.iso.datetime({ offset: true }).optional(),
-  items: z.array(event).max(50),
+  items: z.array(event).max(MAX_EVENT_CANDIDATES),
 }).refine(file => file.status !== "failed" || !file.items.length);
