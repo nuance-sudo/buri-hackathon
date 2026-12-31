@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { selection } from "./contract.js";
 
+export type TestLogLimitReason = "global_daily_limit" | "user_daily_limit";
 export const testDurationMs = 60 * 60_000;
 export const testLimit = 100;
 const index = z.int().min(1).max(testLimit);

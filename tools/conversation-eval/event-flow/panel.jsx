@@ -3,6 +3,8 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { fixture } from "../replay.mjs";
+import { TestLogControls } from "../../../apps/web/src/conversation/TestLogControls.tsx";
+import { useTestRecorder } from "../../../apps/web/src/conversation/test-recorder.ts";
 import { AssistPanel } from "../../../apps/web/src/conversation/AssistPanel.tsx";
 import { initialSelection } from "../../../apps/web/src/conversation/selection-state.ts";
 import { cameraNames } from "../../../src/conversation/assist.ts";
@@ -33,13 +35,16 @@ window.start = () => {
   function App() {
     const [plan, set] = useState(() => home(0));
     const [open, show] = useState(true);
+    const recorder = useTestRecorder(window.mockLog ? { token: "mock" } : null, open);
     function apply(p, _, done) {
+      if (window.mockLog) recorder.record(plan, p, {kind: "manual"});
       trace.maps.push(project(p));
       set({ ...p, revision: plan.revision + 1 });
       done?.();
     }
     return open ? <MapDates.Provider value={testMap}>
-      <AssistPanel {...{ plan, data, actions, apply }} busy={false}
+      <AssistPanel {...{ plan, data, actions, apply, layout: window.testLayout }} busy={false}
+        recording={window.mockLog && <TestLogControls {...recorder.controls} assist />}
         cancel={() => {}} close={() => show(false)} clear={() => apply(home(plan.revision + 1))} />
     </MapDates.Provider> : null;
   }

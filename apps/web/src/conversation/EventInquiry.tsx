@@ -16,6 +16,7 @@ const point = (s:Location):Position => [s.longitude,s.latitude];
 const clock = (t:string) => new Date(t).toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit"});
 type Mode = "search" | "why";
 type Props = {
+  selected?: Topic;
   remember?:(topic:Topic)=>void;
   onPassages?(info:import("./EventFlow.js").EventClick):boolean;
   focus?: ReturnType<typeof import("./event-query.js").venueFor>;
@@ -40,7 +41,7 @@ function EventChoice(props:Props) {
   </>;
 }
 
-function EventResults({remember,onPassages,focus,text,data,base,draft,why,apply,busy}:Props & {why:boolean}) {
+function EventResults({selected,remember,onPassages,focus,text,data,base,draft,why,apply,busy}:Props & {why:boolean}) {
   const map = useContext(MapDates);
   const {calendar,sites} = data;
   const [choice,choose] = useState("");
@@ -49,9 +50,10 @@ function EventResults({remember,onPassages,focus,text,data,base,draft,why,apply,
   const current = base.view!=="home" && base.places.length===1 ? base.places[0] : undefined;
   const site = sites.find(s=>s.locationId===choice) ?? (explicit ? explicit.length===1 ? explicit[0] : undefined :
     /総曲輪|西町|駅前|富山駅/.test(text) ? undefined : current);
-  const {dates,hits,area,missing} = searchEvents(text,map.rows,calendar,map.date ?? base.date,why,site && point(site),focus);
+  const {dates,hits,area,missing} = selected ? {dates:[selected.day],hits:selected.hits,area:undefined,missing:[]}
+    : searchEvents(text,map.rows,calendar,map.date ?? base.date,why,site && point(site),focus);
   const day = dates.length===1 ? dates[0] : undefined;
-  const topic=searchTopic(text,hits,day,map.rows);
+  const topic=selected ?? searchTopic(text,hits,day,map.rows);
   const record=useEffectEvent(()=>{if (!why) remember?.(topic);});
   useEffect(()=>{record();},[why,text,day,map.rows]);
   const measured = day && calendar.observed.has(day);

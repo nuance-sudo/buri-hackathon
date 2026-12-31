@@ -2,15 +2,24 @@ import { followEvent, type Topic } from "./event-dialogue.js";
 import { EventFollowup } from "./EventFollowup.js";
 import { EventInquiry } from "./EventInquiry.js";
 import { EventAnswer, useEventFlow } from "./EventFlow.js";
-import { eventIntent, venueFor } from "./event-query.js";
+import { eventIntent, namesEvent, venueFor } from "./event-query.js";
 import { MapDates } from "./map-events.js";
-import { useContext, useEffect, useRef, useState, useLayoutEffect, type ReactNode, type RefObject } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, useLayoutEffect, type ReactNode, type RefObject } from "react";
 import type { Location } from "../../../../src/contracts/models.js";
 import { cardNames, type Card, type Suggestion } from "../../../../src/conversation/assist.js";
 import { shiftDate } from "../../../../src/conversation/calendar.js";
 import { firstObservationHour } from "../../../../src/conversation/time.js";
 import { continuePhrase, interpretDraft, nameOf, needsLayout } from "./assist-draft.js";
 import { readTools, rangeMode } from "./read-tools.js";
+import {
+  hasSearchableTerms,
+  reconcileEventSelection,
+  reconcileSiteSelection,
+  searchAssist,
+  useSearchAssistIndex,
+  type SearchSuggestion,
+} from "./search-assist.js";
+import { SearchSuggestions } from "./SearchSuggestions.js";
 import { selectHour, type SharedSelection as Plan } from "./selection-state.js";
 import { labels, type DemoData } from "./snapshot.js";
 import { AssistInsight } from "./AssistInsight.js";
@@ -102,16 +111,22 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
   const text = partial ? continuePhrase(ghost,(typed + partial).slice(0,160)) : typed;
   const editing = typing || !!partial;
   const overrides: Edits = partial ? {} : edits;
-  const { rows, nearbyRequest, dialogue } = useContext(MapDates);
+  const { rows, date: mapDate, nearbyRequest, dialogue } = useContext(MapDates);
+  const searchIndex = useSearchAssistIndex(rows, sites);
+  const [searchNotice, setSearchNotice] = useState<string>();
   const fallback=useRef<{revision:number; topic:Topic} | undefined>(undefined);
   const memory=dialogue ?? fallback;
-  const [turn,setTurn]=useState<{revision:number; topic?:Topic; chosen?:Topic; id:number}>({revision:plan.revision,id:0});
+  const [turn,setTurn]=useState<{
+    revision:number; topic?:Topic; chosen?:Topic; id:number;
+    source?:"search";
+  }>({revision:plan.revision,id:0});
   const remember=(topic:Topic)=>{ memory.current={revision:plan.revision,topic}; };
   const lastFlow=useRef<ReturnType<typeof useEventFlow>["current"]>(undefined);
   function resolve(value:string,topic?:Topic) {
     if (!hint && value) return followEvent(value,topic,lastFlow.current,rows,calendar,plan.date,sites);
   }
   const follow=editing && turn.revision===plan.revision ? turn.chosen ?? resolve(text,turn.topic) : undefined;
+  const selectedSearchEvent = editing && turn.revision===plan.revision && turn.source==="search" && turn.chosen?.action==="list";
   useLayoutEffect(()=>{
     if (follow && (!follow.issue || follow.issue.includes("対象日")) && !unconfirmed && composition===undefined) remember(follow);
   },[text,turn,composition,unconfirmed]);
@@ -124,16 +139,53 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
   },[nearbyRequest]);
   const local = interpretDraft(text,context,sites,calendar);
   const flow = useEventFlow(data,rows,plan,editing && !follow ? text : "",!hint,
-    editing && auto && !busy && !error && !unconfirmed && composition===undefined,apply);
+    editing && auto && !busy && !error && !unconfirmed && composition===undefined && !local.incomplete,apply);
   useLayoutEffect(()=>{lastFlow.current=flow.current;},[plan.revision,flow.current]);
   const venue = editing ? venueFor(text,rows) : undefined;
-  const inquiry = follow ? "search" : editing && !flow.draft && eventIntent(text,rows,calendar.today);
+  const intent = follow ? "search" : editing && !flow.draft && eventIntent(text,rows,calendar.today);
   const assess = ai.on && import.meta.env.VITE_ASSIST_ANSWERABILITY === "true";
   const followUp = assess && ai.activeTurn?.context.followUp;
   const review = followUp ? "analysis" : assess ? local.review : undefined;
-  const deciding = !flow.draft && !inquiry && !unconfirmed && ai.on && (!!followUp || requestWhen(text,local,assess));
+  const isSearchEligible = (draftObj: typeof local, isFollowUp: boolean) =>
+    !hint &&
+    !draftObj.comparePrior &&
+    !draftObj.eventPeriod &&
+    !draftObj.issue &&
+    !isFollowUp &&
+    draftObj.review !== "analysis" &&
+    draftObj.review !== "unsupported" &&
+    draftObj.review !== "time" &&
+    draftObj.named === 0 &&
+    (draftObj.card === "single" || draftObj.card === "compare");
+  const canSearch =
+    editing &&
+    !flow.draft &&
+    (!intent || (intent==="search" && !venue && !namesEvent(text,rows,calendar.today))) &&
+    !follow &&
+    !unconfirmed &&
+    composition === undefined &&
+    !overrides.places?.some(Boolean) &&
+    !overrides.card &&
+    isSearchEligible(local, !!followUp);
+  const searchResults = useMemo(
+    () => (canSearch ? searchAssist(searchIndex, text, calendar, mapDate ?? context.date) : []),
+    [canSearch, searchIndex, text, calendar, mapDate, context.date],
+  );
+  const inquiry = searchResults.length ? false : intent;
+  const deciding = !flow.draft && !inquiry && !unconfirmed && ai.on && ai.active;
   const decision = deciding ? ai.reply : undefined;
-  const waiting = deciding && !decision;
+  const waiting = deciding && (ai.sending || !!ai.failure);
+  const holdingAi = deciding && ai.scheduled;
+  useEffect(() => {
+    if (searchResults.length > 0 && ai.active) ai.reset();
+  }, [searchResults.length, ai.active]);
+  const showNoMatch =
+    canSearch &&
+    !decision &&
+    !searchResults.length &&
+    !local.incomplete &&
+    !inquiry &&
+    hasSearchableTerms(text);
   const draft = decision ? interpretDraft(text, context, sites, calendar, decision) : local;
   const rangeFragment = draft.hasDate && !draft.issue && !draft.plan.forecast &&
     /(?:日|\d)[〜~−–—-]$|(?:日|\d)から$/.test(text.trim());
@@ -193,7 +245,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
   const partialInput = decision?.readiness === "partial" && !rangeFragment &&
     (slot < 0 && !askAge && !askTime && !askDate && !overrides.places?.some(Boolean) &&
       overrides.age === undefined && !overrides.time && !overrides.date);
-  const blocked = waiting || unsupported || analysis || partialInput || uncertain ||
+  const blocked = waiting || holdingAi || unsupported || analysis || partialInput || uncertain ||
     conflict || (!!decision && draft.incomplete && !overrides.places && !rangeFragment);
   const problem = (unsupported ? "このデータで調べられるのは観測地点の延べ通過数です。" : "") ||
     (analysis && (!issue || local.weeklyComparison)
@@ -230,14 +282,22 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
   if (revision !== plan.revision) {
     setRevision(plan.revision); setPendingFilters(undefined); setEditingSlot(undefined);
     setText(""); setEditing(false); set({}); setTarget(undefined);
-    setAnswer(undefined); setAuto(false);
+    setAnswer(undefined); setAuto(false); setSearchNotice(undefined);
     if (plan.view === "home") { setLastInput(undefined); setPicker(undefined); }
   }
-  function edit(patch: Edits) { cancel(); settled.current = false; setAuto(true); set(old => ({ ...old, ...patch })); }
+  function edit(patch: Edits) { ai.reset(); cancel(); settled.current = false; setAuto(true); set(old => ({ ...old, ...patch })); }
   function route(value: string, next: typeof local, topic?:Topic) {
     if (resolve(value,topic)) { ai.reset(); setPicker(undefined); return; }
     if (flow.interpret(value) || eventIntent(value,rows,calendar.today)) { ai.reset(); setPicker(undefined); return; }
-    if (ai.on && ((assess && ai.turn(value).context.followUp) || requestWhen(value,next,assess))) {
+    const nextFollowUp = assess && ai.turn(value).context.followUp;
+    const found = isSearchEligible(next, !!nextFollowUp)
+      ? searchAssist(searchIndex, value, calendar, mapDate ?? context.date)
+      : [];
+    if (found.length || (next.named && next.groups.some(group=>group.length>1))) {
+      ai.reset(); setPicker(undefined); return;
+    }
+    if (ai.on && !next.incomplete && (nextFollowUp || requestWhen(value,next,assess) ||
+        (next.filtersOnly && isSearchEligible(next,false) && hasSearchableTerms(value)))) {
       ai.request(value,assess); setPicker(undefined);
     } else {
       ai.reset(); suggestPicker(next.askTime ? "time" : next.picker);
@@ -245,6 +305,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
   }
   function type(raw: string, pickedDay = false) {
     settled.current = false;
+    setSearchNotice(undefined);
     const value = continuePhrase(ghost,raw);
     const sameInput=!!text && !!value && (value.startsWith(text) || text.startsWith(value));
     const previous=sameInput && !turn.chosen ? turn.topic :
@@ -274,27 +335,73 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
       }),
     }));
   }
-  function show(chosen: Location[], last: Edits = {}, automatic = false) {
+  function show(chosen: Location[], last: Edits = {}, automatic = false, explicitChoice = false) {
     const changed = last.date ? onDay(p,last.date.date,last.date.assistDates ?? [],last.date.forecast,last.date.assistEvent ?? "") : p;
     const next = last.time ? withTime(changed,last.time) : changed;
     const adjusted = last.age === undefined ? next : { ...next, age:last.age };
-    if (unconfirmed || blocked || ((askDate || rangeStart) && !last.date) || composing.current || needsTarget || (selectedDays(adjusted).length > 1 && (rank || card === "peak")) ||
+    const isBlocked = explicitChoice
+      ? (unsupported || analysis || conflict)
+      : blocked;
+    if (unconfirmed || isBlocked || ((askDate || rangeStart) && !last.date) || composing.current || needsTarget || (selectedDays(adjusted).length > 1 && (rank || card === "peak")) ||
         (last.date ? draft.nonDateIssue : issue) || (adjusted.forecast && adjusted.age !== null) || (askAge && last.age === undefined) ||
         (askTime && !last.time) || chosen.length !== count || new Set(chosen).size !== count) return;
+    const routeTag = decision ? ai.route : undefined;
+    if (!decision) ai.reset();
     settled.current = true;
     setAuto(false);
     apply({ ...adjusted, places: chosen, view: rank ? "rank" : count === 2 ? "compare" : "chart",
-      metric: card === "peak" ? "peak" : adjusted.metric }, decision ? ai.route : undefined, () => {
+      metric: card === "peak" ? "peak" : adjusted.metric }, routeTag, () => {
         setLastInput(automatic && !last.date && last.age === undefined
           ? {text,revision:plan.revision+1} : undefined);
         if (!automatic) setPicker(undefined);
         input.current?.focus({preventScroll:true});
       }, text.trim() ? text : undefined);
   }
+  function selectSearchSuggestion(item: SearchSuggestion) {
+    ai.reset();
+    cancel();
+    settled.current = true;
+    setAuto(false);
+    if (item.kind === "event") {
+      const reconciled = reconcileEventSelection(item.event, rows, calendar, mapDate ?? context.date, text);
+      if (reconciled.status === "missing") {
+        setSearchNotice("最新の開催情報に該当する催しが見つかりませんでした。下の条件から手動で選べます。");
+        return;
+      }
+      setSearchNotice(undefined);
+      if (local.timeGiven || overrides.time) {
+        reconciled.topic.from=p.metric==="hour" ? p.hour : p.from;
+        reconciled.topic.to=p.metric==="hour" ? p.hour : p.to;
+      }
+      remember(reconciled.topic);
+      setTurn(old => ({
+        revision: plan.revision,
+        id: old.id + 1,
+        topic: reconciled.topic,
+        chosen: reconciled.topic,
+        source: "search",
+      }));
+
+      setEditing(true);
+      setPicker(undefined);
+      return;
+    }
+    const reconciled = reconcileSiteSelection(item.locationId, sites);
+    if (reconciled.status === "missing") {
+      setSearchNotice("最新の観測地点情報に該当する地点が見つかりませんでした。");
+      return;
+    }
+    setSearchNotice(undefined);
+    if (slot<0 && places.length>1) {
+      setSearchNotice("変更する地点を下の A・B から選んでください。");
+      return;
+    }
+    choose(reconciled.site, Math.max(slot,0));
+  }
   // Never settle a partial/ambiguous phrase, a cancelled request or an IME conversion.
   const hold = !active && draft.filtersOnly && !used.length && ready && card === "single";
   const autoApply = !flow.draft && !inquiry && !unconfirmed && auto && !busy && !error && !hint && editing &&
-    composition === undefined && (canShow || hold) && draft.recognized &&
+    composition === undefined && !searchResults.length && !showNoMatch && !holdingAi && (canShow || hold) && draft.recognized &&
     (!draft.incomplete || !!(rangeFragment && overrides.date));
   useEffect(() => {
     if (!autoApply || composing.current) return;
@@ -322,15 +429,16 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
   }
   function choose(site: Location, i: number) {
     if (i < 0 || used.includes(site)) return;
+    ai.reset();
     const selected = places.slice();
     selected[i] = site;
-    if (ready && selected.every((s): s is Location => !!s)) show(selected);
+    if (!problem && !askDate && !askTime && !askAge && (ready || holdingAi || waiting) && selected.every((s): s is Location => !!s)) show(selected, {}, false, true);
     else edit({ places: selected });
   }
   useLayoutEffect(() => {
     actions.current = {
       pick(site) {
-        if (flow.draft || inquiry || unconfirmed || waiting || (editing && reviewHold)) return true;
+        if (flow.draft || inquiry || unconfirmed || (editing && reviewHold)) return true;
         if (!editing || slot < 0) return false;
         if (!composing.current) choose(site, slot);
         return true;
@@ -360,6 +468,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
     (p.forecast ? data.predictions.has(p.date) : data.days.has(p.date));
   // A timer must not take the picker away while the user is choosing endpoints.
   function pauseAuto() {
+    ai.reset();
     settled.current = true;
     setAuto(false);
   }
@@ -410,7 +519,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
       <h2>{generation && "plan" in generation ? "追加分析" : editing ? "プレビュー" : active ? "地図に表示中" : "人通りを調べる"}</h2>
       {!flow.draft && !inquiry && !unconfirmed && editing && !layout && <small>条件がそろうと自動で反映</small>}
       {chat && <button onClick={chat}>会話に戻る</button>}
-      {(active || editing) && <button onClick={() => { cancelVoice(); ai.forget(); memory.current=undefined; clear(); }}>クリア</button>}
+      {(active || editing) && <button onClick={() => { cancelVoice(); ai.reset(); ai.forget(); setSearchNotice(undefined); setTurn({revision:plan.revision,id:0}); memory.current=undefined; clear(); }}>クリア</button>}
       <button className="lp-close" aria-label="閉じる" onClick={close}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
       </button>
@@ -430,7 +539,11 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
         placeholder={ghost || (active && !editing ? "条件を追加・変更　例　前日、30代" : "例　マルート前と北口の20代")}
         onCompositionStart={() => { composing.current = true; ai.reset(); setComposition(text); cancel(); }}
         onCompositionEnd={e => { composing.current = false; type(e.currentTarget.value); }}
-        onChange={e => composing.current ? setComposition(e.target.value) : type(e.target.value)}
+        onChange={e => {
+          const isComposing = composing.current || !!(e.nativeEvent as InputEvent | undefined)?.isComposing;
+          if (isComposing) { ai.reset(); cancel(); setComposition(e.target.value); }
+          else type(e.target.value);
+        }}
         onKeyDown={e => {
           if (speaking) {
             if (e.key === "Escape") cancelVoice();
@@ -448,6 +561,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
         disabled={speaking ? voice.phase !== "listening" : busy || (waiting && !ai.failure) || composition !== undefined || typed.length >= 160}
         onClick={() => {
           if (speaking) { voice.finish(); return; }
+          ai.reset();
           settled.current = true;
           setAuto(false);
           cancel();
@@ -464,6 +578,9 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
     </div>
     <div ref={body} className="lp-body" inert={unconfirmed}>
       {recording}
+      {waiting && <div className="as-status" role="status">
+        {ai.failure ? <>{ai.failure} <button onClick={() => ai.request(text,assess,0)}>再試行</button></> : "入力に合う表示を選んでいます…"}
+      </div>}
       {error && <p className="as-warn" role="alert">{error}</p>}
       {busy && <div className="lp-row" role="status">読み込み中…<button onClick={()=>{if (flow.draft) type(""); else {setAuto(false);cancel();}}}>中止</button></div>}
       {editing && prompt && <p className="as-label" role="status">{promptText}</p>}
@@ -483,19 +600,25 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
           <EventAnswer s={flow.draft} data={data} select={date=>type(date,true)}/> :
           !error && !busy && auto && <p role="status">実測を確認中…</p> :
       follow && (follow.issue || follow.action!=="list") ? <EventFollowup key={turn.id} topic={follow} data={data}
-        plan={plan} active={auto && !unconfirmed && composition===undefined && !busy && !error} commit={flow.click}
-        select={chosen=>{cancel();setTurn(old=>({...old,id:old.id+1,chosen}));}}/>
-      : inquiry ? <EventInquiry key={text} remember={!unconfirmed && composition===undefined ? remember : undefined}
-        text={follow?.day ? [follow.day,follow.scope.venue ?? follow.scope.event ?? (follow.scope.region==="2"?"総曲輪":follow.scope.region==="1"?"富山駅":""),"のイベント"].join(" ") : text} data={data} base={context} draft={local}
+        plan={plan} active={auto && !unconfirmed && composition===undefined && !busy && !error && !local.incomplete}
+        commit={flow.click}
+        select={chosen=>{cancel();remember(chosen);setTurn(old=>({...old,id:old.id+1,chosen}));}}/>
+      : inquiry ? <EventInquiry selected={selectedSearchEvent ? turn.chosen : undefined} key={text} remember={!unconfirmed && composition===undefined ? remember : undefined}
+        text={follow?.day ? [follow.day,follow.scope.venue ?? follow.scope.event ?? (follow.scope.region==="2"?"総曲輪":follow.scope.region==="1"?"富山駅":""),"のイベント"].join(" ") : text} data={data} base={context} draft={selectedSearchEvent ? {...local,plan:p,timeGiven:local.timeGiven || !!overrides.time} : local}
         focus={follow?.scope.venue ? {kind:"venue",name:follow.scope.venue} : venue} onPassages={flow.click} intent={inquiry}
-        busy={busy} apply={next=>apply(next)}/> : waiting ? <div className="as-status" role="status">
-        {ai.failure ? <>{ai.failure} <button onClick={() => ai.request(text,assess)}>再試行</button></> : "入力に合う表示を選んでいます…"}
-      </div> : editing && generation ? ("plan" in generation
+        busy={busy} apply={next=>apply(next)}/> : editing && generation ? ("plan" in generation
         ? <AssistInsight key={ai.route} data={data} context={ai.activeTurn?.selection ?? context} text={ai.activeTurn?.text ?? text} plan={generation.plan}
             expected={ai.activeTurn?.expected} remember={ai.remember}
             onDisplay={result => { if (ai.route) onInsight?.(text,ai.route,result); }}/>
         : <p className="as-warn" role="status">{generationError}</p>)
       : editing && reviewHold ? <p className="as-warn" role="status">{problem}</p> : editing ? <>
+        <SearchSuggestions
+          results={searchResults}
+          busy={busy}
+          notice={searchNotice}
+          noMatch={showNoMatch && !waiting && !holdingAi}
+          onSelect={selectSearchSuggestion}
+        />
         {partialInput && <p className="as-label">続きを入力してください</p>}
         {(uncertain || conflict) && !unsupported && <p className="as-label">表示したい内容を選んでください</p>}
         {askDate && <p className="as-label">日付を選んでください</p>}
@@ -504,7 +627,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
             <div className="as-tabs">{cards.map(c => <button key={c} aria-pressed={card === c}
               onClick={() => edit({ card: c })}>{({single:"地点",compare:"比較",peak:"ピーク",rank:"順位"})[c]}</button>)}</div>
             {needsTarget && <div className="as-options">どちらを変更しますか？
-              {plan.places.map((site,i)=><button key={site.locationId} onClick={()=>setTarget(i)}>{i ? "B" : "A"} を変更 · {nameOf(site)}</button>)}
+              {plan.places.map((site,i)=><button key={site.locationId} onClick={()=>{ ai.reset(); setTarget(i); }}>{i ? "B" : "A"} を変更 · {nameOf(site)}</button>)}
               <button onClick={()=>edit({card:"single"})}>この地点だけ</button>
             </div>}
             {problem && <p className="as-warn">{problem}</p>}

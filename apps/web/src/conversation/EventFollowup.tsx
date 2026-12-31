@@ -21,10 +21,13 @@ export function EventFollowup(props:Props) {
   const single=t.hits.length===1 ? t.hits[0] : undefined;
   const district=t.scope.region && !t.scope.venue && !t.scope.event && !t.site;
   if (t.action==="opening" && single) {
-    const at=opening(single.detail,single.day);
-    return <div className="as-events"><strong>{single.detail.name} · {single.day}</strong>
-      <p>{at ? at+"開始" : "この日の開始時刻は未確認です。"}</p>
-      <small>{single.detail.venue}</small></div>;
+    const d=single.detail;
+    const multiDay=!!(d.end && d.end!==d.start);
+    const at=opening(d,single.day);
+    return <div className="as-events"><strong>{d.name} · {single.day}</strong>
+      {multiDay && <small>開催期間 {d.start}〜{d.end}</small>}
+      <p>{at ? at+"開始" : multiDay ? "長期開催のため、この日の開始時刻は未確認です。" : "この日の開始時刻は未確認です。"}</p>
+      <small>{d.venue}</small></div>;
   }
   if (!t.site && (t.action==="opening" || (!district && !t.scope.venue))) {
     return <div className="as-events">どの催し・会場ですか？
