@@ -126,3 +126,37 @@ export function summarizeDifference(rows:ReturnType<typeof hourlyDifference>, te
     .sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta))[0];
   return {complete,actual,average,delta,percent,direction,top};
 }
+
+// Resolve one edition only. A short title shared by several events must stay a search.
+export function passageEvent(text:string, rows:Schedule, today:string) {
+  const q = normalize(activeTerms(text.normalize("NFKC")));
+  const history = namedEvents(q,today);
+  if (history.matches.length) {
+    const ordered = history.candidates.slice().sort((a,b)=>b.dates[0].localeCompare(a.dates[0]));
+    const latest = ordered[0];
+    if (!latest || ordered.some(e=>e.label!==latest.label ||
+      (e!==latest && e.dates[0].slice(0,4)===latest.dates[0].slice(0,4)))) return;
+    return latest;
+  }
+  const matches = rows.filter(({item})=>mentionsEvent(q,item.name) ||
+    item.name.split(/[\s（(]+/).some(word=>word.length>=3 && /展$|祭$|まつり$/.test(word) && mentionsEvent(q,word)));
+  if (!matches.length || new Set(matches.map(r=>r.item.name)).size!==1) return;
+  const {name} = matches[0].item;
+  const dates = new Set<string>();
+  for (const {item} of matches) {
+    for (let day=item.date; day<=(item.end_date ?? item.date); day=shiftDate(day,1)) {
+      dates.add(day);
+      if (dates.size>7) return;
+    }
+  }
+  const days = [...dates].sort();
+  if (days.some((d,i)=>i>0 && d!==shiftDate(days[i-1],1))) return;
+  return {name,dates:days};
+}
+
+export function venueFor(text:string, rows:Schedule) {
+  if (!/イベント|催し/.test(text)) return;
+  const names = new Set(rows.flatMap(r=>[r.item.venue,...r.labels])
+    .filter(name=>name.length>=3 && text.includes(name)));
+  if (names.size===1) return {kind:"venue" as const,name:[...names][0]};
+}

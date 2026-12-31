@@ -64,6 +64,10 @@ function reviewInput(text: string, card: Card, pair: boolean, multiple: boolean,
     return "time";
 }
 
+export function incompletePhrase(q: string) {
+  return !/(?:にする|に変える|で見る)と$/.test(q) && /(?:[と、,~〜/-]|から|\d+月|\d+月\d+|[a-zA-Z])$/.test(q);
+}
+
 export function interpretDraft(raw: string, base: SharedSelection, sites: Location[], calendar: Calendar, layout?: Layout) {
   const q = activeTerms(raw.normalize("NFKC").trim()).replace(/きょう/g,"今日");
   const groups = placeGroups(q, sites);
@@ -153,7 +157,7 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
   const picker = layout && (layout.showAge !== "hide" || layout.showGender !== "hide") ? "age" as const
     : layout && (layout.showCalendar !== "hide" || layout.multiDay === "yes") ? "date" as const
     : ageGiven ? "age" as const : period.explicit || /\d+月|\d+\/|日付|期間|カレンダー/.test(q) ? "date" as const : undefined;
-  const incomplete = !/(?:にする|に変える|で見る)と$/.test(q) && /(?:[と、,~〜/-]|から|\d+月|\d+月\d+|[a-zA-Z])$/.test(q);
+  const incomplete = incompletePhrase(q);
   return { eventPeriod:"eventPeriod" in period, plan, card, groups, named, comparePrior, preset, ageGiven, timeGiven, hasDate:period.hasDate, askTime, askAge, issue:issue || period.issue || "", nonDateIssue:issue,
     recognized, filtersOnly, replace, picker, incomplete, review, weeklyComparison, inheritedTime:parsedTime.kind === "inherit" };
 }

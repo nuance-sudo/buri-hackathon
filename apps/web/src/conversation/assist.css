@@ -195,3 +195,9 @@
 .as-event-hour small {grid-column:2/-1}
 .as-event-bar {height:10px; position:relative; background:linear-gradient(to right,transparent 49.5%,currentColor 50%,transparent 50.5%)}
 .as-event-bar i {position:absolute; height:100%}
+.as-event-answer {
+  display:grid;gap:5px;padding:12px;margin-block:8px;border-radius:10px;
+  background:#eef6ff;color:#132542;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.as-event-answer small {color:var(--dim)}
+.as-event-answer b {color:var(--ac)}

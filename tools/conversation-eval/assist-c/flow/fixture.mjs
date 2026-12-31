@@ -1,0 +1,44 @@
+const iso = day => "2026-" + day.slice(0, 2) + "-" + day.slice(2);
+export const short = date => date.slice(5).replace("-", "");
+
+export function setup(data, map) {
+  const days = "0524 0525 0526 0531 0601 0602 0606 0613 0919 0920 0926 0927".split(" ");
+  for (const [name, venue, dates] of [
+    ["山王まつり", "日枝神社", days.slice(3, 6)],
+    ["富山まつり", "城址公園", days.slice(-2)],
+  ]) {
+    for (const day of dates) {
+      map.rows.push({ ...map.rows[0], labels: [venue], item: { name, venue, date: iso(day) } });
+    }
+  }
+  data.sites.forEach((site, i) => {
+    site.longitude = 137.214 + i / 10000;
+    site.latitude = 36.689;
+  });
+  data.calendar.today = data.calendar.latest = iso(days.at(-1));
+  data.calendar.predicted.clear();
+  data.days.clear();
+  days.forEach((day, index) => {
+    data.days.set(iso(day), {
+      hasAttributes: true,
+      observe({ locationId: id }, hour, age) {
+        if (day === "0613" && id === "20" && hour === 14) return null;
+        if (day === "0613" && id === "20" && hour === 15) return 0;
+        let count = 10 + 7 * index + 3 * Number(id) + hour;
+        if (day === "0613" && ["17", "09"].includes(id) && hour >= 16 && hour <= 18) {
+          count = hour + 103;
+        }
+        if (day === "0531" && id === "20" && hour === 17) count = 500;
+        return age === 2 ? Math.floor(count / 4) : count;
+      },
+    });
+  });
+
+  // Only S08 lacks the comparison date. Restore it before the next conversation.
+  const previousWeek = data.days.get(iso("0606"));
+  window.configure = missing => {
+    if (missing) data.days.delete(iso("0606"));
+    else data.days.set(iso("0606"), previousWeek);
+    data.calendar.observed = new Set(data.days.keys());
+  };
+}

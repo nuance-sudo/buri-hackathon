@@ -18,6 +18,7 @@ type Mode = "search" | "why";
 export type ChooseEvent = (text:string,signal:AbortSignal)=>Promise<EventInquiryReply["intent"]>;
 type Props = {
   passages?:boolean;
+  onPassages?(info:import("./EventFlow.js").EventClick):boolean;
   focus?: import("../../../../src/conversation/assist-c.js").Candidate;
   text:string; data:DemoData; base:Plan; draft:ReturnType<typeof import("./assist-draft.js").interpretDraft>;
   apply(p:Plan):void; busy:boolean;
@@ -61,7 +62,7 @@ function EventChoice({chooseEvent,...props}:Props & {chooseEvent?:ChooseEvent}) 
   </>;
 }
 
-function EventResults({passages,focus,text,data,base,draft,why,apply,busy}:Props & {why:boolean}) {
+function EventResults({onPassages,passages,focus,text,data,base,draft,why,apply,busy}:Props & {why:boolean}) {
   const map = useContext(MapDates);
   const {calendar,sites} = data;
   const [choice,choose] = useState("");
@@ -92,7 +93,9 @@ function EventResults({passages,focus,text,data,base,draft,why,apply,busy}:Props
     const to = keepTime ? (p.metric==="hour"?p.hour:p.to) : 23;
     return {from,to,hour:from};
   }
-  function display(date:string,s:Location,compare:boolean) {
+  function display(date:string,s:Location,compare:boolean,detail:import("./event-query.js").Hit["detail"]) {
+    if (!why && onPassages?.({name:detail.name,start:detail.start,end:detail.end,
+      date,id:s.locationId,week:compare,...windowFor(date),age:p.age})) return;
     apply({...p,...windowFor(date),date,places:[s],forecast:false,view:"chart",metric:"sum",
       all:false,area:null,areaIds:undefined,slots:undefined,baseline:undefined,assistEvent:undefined,
       assistDates:compare?[shiftDate(date,-7),date]:undefined});
@@ -170,8 +173,8 @@ function EventResults({passages,focus,text,data,base,draft,why,apply,busy}:Props
         </div>
         {calendar.observed.has(date) ? (site && why ? [site] : near(center).slice(0,3)).map(s=>
           <div className="as-options" key={s.locationId}>
-            <button disabled={busy} onClick={()=>display(date,s,false)}>{nameOf(s)}の人通り</button>
-            {calendar.observed.has(prior) && <button disabled={busy} onClick={()=>display(date,s,true)}>前週と比較</button>}
+            <button disabled={busy} onClick={()=>display(date,s,false,d)}>{nameOf(s)}の人通り</button>
+            {calendar.observed.has(prior) && <button disabled={busy} onClick={()=>display(date,s,true,d)}>前週と比較</button>}
           </div>) : <small>この日の人流実測はありません。</small>}
       </article>;
     })}

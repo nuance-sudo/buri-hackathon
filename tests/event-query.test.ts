@@ -1,6 +1,6 @@
 import {expect,it} from "vitest";
 import {collect} from "../src/events/intake.js";
-import {eventIntent,searchEvents,overlap,hourlyDifference,summarizeDifference} from "../apps/web/src/conversation/event-query.js";
+import {passageEvent,venueFor,eventIntent,searchEvents,overlap,hourlyDifference,summarizeDifference} from "../apps/web/src/conversation/event-query.js";
 
 const today="2026-12-30";
 const calendar={today,latest:today,observed:new Set<string>(),predicted:new Set<string>()};
@@ -81,4 +81,14 @@ it("uses a resolved entity without rewriting the date or widening a venue search
   const event={kind:"event" as const,name:item.name};
   expect(searchEvents("マルシェはいつ？",rows,calendar,today,false,undefined,event).hits[0].day).toBe(item.date);
   expect(searchEvents("今日のマルシェ",rows,calendar,today,false,undefined,event).hits).toEqual([]);
+});
+
+it("resolves the published edition and avoids choosing between ambiguous short titles",()=>{
+  expect(passageEvent("去年の山王まつり",rows,today)?.dates[0]).toBe("2025-05-31");
+  expect(passageEvent("2024年の山王まつり",rows,today)).toBeUndefined();
+  const exhibitions=rows.map((r,i)=>({...r,item:{...r.item,name:"企画展 春の美術展 会場"+i}}));
+  expect(passageEvent("春の美術展",exhibitions,today)).toBeUndefined();
+  expect(passageEvent("春の美術展",exhibitions.slice(0,1),today)?.dates).toEqual([item.date]);
+  expect(venueFor("グランドプラザのイベント",rows)?.name).toBe(item.venue);
+  expect(venueFor("富山駅とグランドプラザのイベント",rows)).toBeUndefined();
 });
