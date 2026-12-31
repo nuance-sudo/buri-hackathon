@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { redact, testDurationMs, testLimit, testLogRequest, type TestLogRequest, type TestStep } from "../../../../src/conversation/test-log.js";
 import type { PreviewAuthValue } from "../api/client.js";
-import { project, teamOrigin } from "./decision.js";
+import { project, allowedTeamOrigin } from "./decision.js";
 import type { SharedSelection } from "./selection-state.js";
 
 type Session = { id: string; startedAt: number };
@@ -11,7 +11,7 @@ const initial: State = { status: "idle", saved: 0, pending: 0, marked: false };
 
 export async function sendTestLog(request: TestLogRequest, token: string) {
   const origin = import.meta.env.VITE_CONVERSATION_ORIGIN;
-  if (!token || !origin || !teamOrigin.test(origin)) throw Error("Test log unavailable");
+  if (!token || !origin || !allowedTeamOrigin(origin)) throw Error("Test log unavailable");
   const response = await fetch(origin + "/test-log", {
     method: "POST", credentials: "omit", redirect: "error", cache: "no-store",
     headers: { authorization: "Bearer " + token, "content-type": "application/json" },

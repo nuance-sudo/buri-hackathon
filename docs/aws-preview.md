@@ -20,6 +20,48 @@ CloudFormation の出力 `RefreshFunctionName` から更新 Lambda を特定す�
 
 異常時は対象スタックの `RefreshSchedule` を無効化し、実行中の更新が終わってから調べる。未着・台帳側のエラーなら次の照合後に更新 Lambda を空の JSON で再実行する。配信を戻す場合は S3 のバージョン履歴から検証済み ZIP を選び、保存済み SHA-256 と照合する。現在の ETag を条件に同じキーへ `sha256` メタデータ付きで保存し、60 秒以上待って版を確認する。復旧後に再有効化する。台帳自体は上書きしない。
 
+### 公開 API の保護
+
+[#196](https://github.com/nuance-sudo/buri-hackathon/issues/196) で 2026-12-31 に切替済み。**通常の再配備でも両公開スタックに同じ `api_distribution_id` を指定する。** 現在の両エンドポイントの AuthType とリソースポリシーを確認し、直結運用中だけ `api_distribution_id=direct`、移行後は `KanburiApiEdge` の出力 `ApiDistributionId` を使う。未指定は合成時に停止する。
+
+公開画面の通常版と評価版の両方で `VITE_API_ORIGIN` と `VITE_CONVERSATION_ORIGIN` に `KanburiApiEdge` の `ApiOrigin` を使う。配信スタックを更新するときは **`-c serveApi=true` を維持する**。下の配信無効の例は新規構築専用。WAF は Count で、IP 別の遮断は行っていない。
+
+初回切替では配信を有効化し、公開状況とプリフライトを確認後、Amplify ジョブ 44 の通常版・評価版の接続先と許可ホストを変更してジョブ 45 で配備した。続いて東京の各スタックではエンドポイントの認証方式と関数ポリシーだけを更新した。未署名の旧 URL は双方で 403。開いたままの画面は再読み込みが必要。
+
+#### 費用と配備前の確認
+
+- STS で東京の公開スタックと同じアカウントか確認する。us-east-1 で `aws freetier get-account-plan-state` と `aws pricing-plan-manager list-subscriptions` を確認する。AWS Free Tier の対象、Free 3件使用済み、全プラン100件使用済み、契約上の対象外や判定不能なら停止する。[Free の制限と対象外](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html)を照合する。空きだけでは加入を保証できない。
+- [CDK](../infra/cdk/api-edge.ts) は米国東部に専用 ACL、OAC、配信と [FREE 契約](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-pricingplanmanager-subscription.html)を定義する。配信と ACL が先に作られるため、契約成立前や失敗時に従量料金が発生し得る。新規課金の承認前は synth まで。加入失敗時は残存リソースと請求を確認し、有料プランや従量運用への変更は別途判断する。
+- Free の目安は月100万リクエスト、100 GB、ビヘイビア5、WAF 5ルール。上限超過で即停止しない。利用量通知（50/80/100%）と配信の 4xx・5xx、WAF の CountedRequests・BlockedRequests、関数の実行数・429、会話の日次残枠を監視する。Lambda、Decisions、ログ保存などは別料金。JWT や本文の記録を避けるため WAF のサンプリングは無効にする。
+
+#### 切替と検証
+
+1. 検証環境で東京の出力 `ApiEndpoint` と `ConversationOrigin` をそれぞれ下の変数に設定する。元の画面 ZIP と各スタックの設定を保存する。us-east-1 の CDK 実行環境を確認し、以下を合成して差分を確認する。初回は配信無効、Count のみ。配備する場合は合成したディレクトリを指定して `cdk deploy --app cdk.out KanburiApiEdge` を実行する。
+
+   ```bash
+   npm --prefix infra/cdk run build
+   npm --prefix infra/cdk run synth -- --app 'node dist/api-edge.js' \
+     -c analyticsOrigin="${analytics_origin:?}" -c conversationOrigin="${conversation_origin:?}"
+   ```
+
+2. 契約が ACTIVE で配信と ACL の両 ARN を含むことを確認する。配信 ID を指定し、下の自動更新手順と一般公開版の手順 3 で東京の両スタックを更新する。毎回 diff で固定 SHA、dailyBucket、会話の既存設定、両方の IamAuth と配信限定のポリシーを照合する。既存の別の関数ポリシーがある場合は上書きしない。[OAC の署名](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda-web.html)は JWT を保持する。未署名の旧 URL は許可 Origin と有効な JWT を付けても 403 になり、関数の実行数が増えないことを両系で確認する。
+3. 同じ edge 合成に `-c serveApi=true` を追加して配備し、Deployed を待つ。以後の更新でもこの指定と設定済みの WAF 引数を維持する。Host を除くヘッダーとクエリを転送する。管理ポリシー CachingDisabled と AllViewerExceptHostHeader を使い、エラーの TTL も0秒にする。両 API の no-store を維持し、同じ要求を繰り返しても Hit せず、別利用者に応答が再利用されないことを確認する。
+4. [AWS の一般手順](https://repost.aws/knowledge-center/cloudfront-authorization-header)ではキャッシュ無効時にこの組合せで Authorization を転送できる。一方、[Web Functions 専用手順](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda-web.html)は GET と HEAD でキャッシュポリシーに Authorization を含めるよう求める。認証済み GET /health が成功するまで本番には進まない。下表を検証し、本番は保守時間に同じ順で切り替える。旧タブは手順 2 から API を利用できない。「一般公開版の準備」の手順 4 で画面をビルドする前に `VITE_API_ORIGIN` と `VITE_CONVERSATION_ORIGIN` を共に出力 `ApiOrigin` に設定して Amplify に配備し、再読み込みを案内する。ログイン先と許可 Origin は Amplify のまま。
+
+| 確認 | 期待する結果 |
+| --- | --- |
+| 正常な JWT と許可 Origin | GET /health、クエリ付き分析、gzip の /map-bootstrap、POST /conversation と /test-log の合成 JSON が成功。記録と会話の処理が混ざらない |
+| 欠落・無効 JWT、許可外 Origin | 通常経路で前者は401、後者は403。OPTIONS は許可 Origin と正しいメソッド・ヘッダーで204 |
+| ゲスト | /event/status は常に200。期間内は /event/map-bootstrap と /event/conversation が成功。期間外は順に401、410。期間の両側は固定時刻のテストも使い、本番の開催設定は変えない |
+
+#### Count から Block への移行と復旧
+
+全体は1 IP あたり5分6000件を仮置きした。共有 Wi-Fi で100台が毎分12件送る想定で、実測値ではない。2026-12-31 に us-east-1 で WAF CheckCapacity は共通ルールだけで2 WCU、通常・ゲストの会話パスを URI 完全一致でまとめる追加ルール込みで8 WCU だった。後者の ACL は Free 加入時に対象外と判定された。共通ルールだけに戻すと拒否対象は配信のみになった。Free では会話専用ルールを使わず、会話の関数上限と日次枠を維持する。
+
+同じ NAT で通常操作と集中時を再現し、端末側の5分間の総送信数（OPTIONS 込み）と CountedRequests を比較する。Count は閾値超過分だけを示す。正規利用のピークに余裕を持たせて `-c allApiLimit=値` を調整し、再試験で誤検知がなければ `-c allApiBlock=true` を適用する。誤遮断時は該当フラグを false に戻す。
+
+配信障害時はまず直前の正常な配信設定を復元する。未署名の直結を再開する必要がある場合はリスクを確認し、両スタックを `direct` で復旧してから直結版の画面 ZIP を戻す。新しい画面を再読み込みし両 API を確認後、配信を無効化する。契約削除は月末解約になり得るため、ロールバックで ACL を外したりスタックを削除したりしない。
+
 ### 自動更新を維持した再配備
 
 東京の `KanburiPublic` で、過年度と 2026-12-19 までの実測を含む確認済み ZIP を固定版に指定する。下記の `sha` は固定版の `TOYAMA_SHA256`、`daily_bucket` は同じアカウントの `toyama-daily` の出力 `Bucket`。初期化時のみ固定 ZIP と同じ内容を `daily/preview.zip` に `If-None-Match: *`、メタデータ `sha256`、SHA-256 チェックサム付きで置き、読み戻して検証する。既存の自動更新版を初期化し直さない。
@@ -30,22 +72,22 @@ npm run build:lambda -- --toyama
 npm run map:web
 npm --prefix infra/cdk run build
 node --test infra/cdk/dist/preview.test.js
-npm --prefix infra/cdk run synth -- -c deployMode=public \
+npm --prefix infra/cdk run synth -- -c apiDistributionId="${api_distribution_id:?}" -c deployMode=public \
   -c toyamaSha256="${sha:?}" -c dailyBucket="${daily_bucket:?}"
 (cd infra/cdk && ./node_modules/.bin/cdk deploy --app cdk.out KanburiPublic)
 ```
 
-公開版の `ApiEndpoint` は東京の分析用 Web Function、`MapRevision` はそのリビジョン。画面の `VITE_API_ORIGIN` にはこのエンドポイントを使う。会話用の `VITE_CONVERSATION_ORIGIN` は別のまま維持する。配備後は許可 Origin からの OPTIONS とログイン後の一括応答、未認証と開催期間外ゲストの拒否を確認する。
+公開版の `ApiEndpoint` は東京の分析用 Web Function、`MapRevision` はそのリビジョン。直結時だけ、画面の `VITE_API_ORIGIN` にこのエンドポイントを使う。CloudFront 利用時は[共通の接続先](#公開-api-の保護)を使う。配備後は許可 Origin からの OPTIONS とログイン後の一括応答、未認証と開催期間外ゲストの拒否を確認する。
 
 - `npm run map:web` は lockfile に従って Linux Arm64 用 DuckDB を一時ディレクトリに用意し、[HTTP サーバー](../src/api/map-web.ts)を含む配備用コードを生成する。更新関数は Linux x64 のまま。
-- 認証方式は ApplicationManaged。関数で Origin と Cognito の署名・発行元・クライアント・トークン種別・スコープを確認する。[ゲスト制限](adr/0009-public-access.md)はサーバー時刻で判定する。認証に失敗する要求でも実行費が発生しうる。最大 2 環境、各 4 件同時、エンドポイント上限は毎秒 100 件。緊急停止は分析用 Web Function のエンドポイントの上限を 0 にする。
+- 直結時の認証方式は ApplicationManaged。関数で Origin と Cognito の署名・発行元・クライアント・トークン種別・スコープを確認する。[ゲスト制限](adr/0009-public-access.md)はサーバー時刻で判定する。認証に失敗する要求でも実行費が発生しうる。最大 2 環境、各 4 件同時、エンドポイント上限は毎秒 100 件。緊急停止は分析用 Web Function のエンドポイントの上限を 0 にする。
 - [配信版ごとのキャッシュ](../src/api/map-cache.ts)は、gzip 対応の `GET /map-bootstrap` でクエリなしの成功応答を再利用する。ブラウザーには no-store を返す。各環境では 60 秒ごとに次の要求で日次 ZIP を確認し、新しい版を開けたら交換する。処理中の旧版は最後の読み取りが終わってから閉じる。日次版の読込に失敗した場合は検証済みの版を維持し、初回に限り固定版を読み込む。
 
 `dailyBucket` を省いた再配備ではスケジュールと更新関数を撤収し、API を固定版に戻す。旧環境の配備手順や初回用の手順を稼働中の自動更新環境にそのまま適用しない。
 
 ### 画面だけを更新する
 
-公開版のスタック出力を使い、[一般公開版の準備](#一般公開版の準備)の手順 2 と 3 で環境変数を設定する。既存の会話 API を使うときは手順 3 の `ConversationOrigin` の取得だけでよい。手順 4 と 5 で画面を配備し、通常日の初回と再訪で分析用の `GET /map-bootstrap` が各 1 回になることを確認する。認証、公開期間の確認、静的ファイルは別に数える。
+CloudFront 切替後は手順 3 と 4 の API 接続先を両方とも `ApiOrigin` に読み替える。公開版のスタック出力を使い、[一般公開版の準備](#一般公開版の準備)の手順 2 と 3 で環境変数を設定する。既存の会話 API を使うときは手順 3 の `ConversationOrigin` の取得だけでよい。手順 4 と 5 で画面を配備し、通常日の初回と再訪で分析用の `GET /map-bootstrap` が各 1 回になることを確認する。認証、公開期間の確認、静的ファイルは別に数える。
 
 ### 公開するイベントの更新
 
@@ -61,9 +103,9 @@ node dist/events/public-feed.js /private/grok-web.json /private/grok-x.json
 
 [公開期間と利用上限](adr/0009-public-access.md)に従う。以下は独立した公開版用。新規リソースと継続費用の承認、実測データの加工・公開条件と掲載範囲の確認を済ませてから配備する。
 
-1. 以下は初回構築専用。稼働中は [自動更新を維持した再配備](#自動更新を維持した再配備) を使う。公開可能な固定 ZIP を[固定 ZIP の作成と照合](#固定-zip-の作成と照合)でローカルに作成する。東京で `npm run build`、`npm run build:lambda -- --toyama`、`npm run map:web` と `npm --prefix infra/cdk run build` を済ませ、`npm --prefix infra/cdk run synth -- -c deployMode=public -c toyamaSha256="$sha"` を実行する。`KanburiPublic` を配備し、このスタックの `SnapshotBucketName` のみに固定 ZIP を同じキーで登録・照合する。固定 ZIP の照合後に日次 ZIP を初期化し、[再配備手順](#自動更新を維持した再配備)で `dailyBucket` を指定して更新関数を配備する。初回は手動で起動し、[更新結果を確認](#更新確認と復旧)する。通常経路の JWT と当日専用 GET の一覧を確認する。
+1. 以下は初回構築専用。稼働中は [自動更新を維持した再配備](#自動更新を維持した再配備) を使う。公開可能な固定 ZIP を[固定 ZIP の作成と照合](#固定-zip-の作成と照合)でローカルに作成する。東京で `npm run build`、`npm run build:lambda -- --toyama`、`npm run map:web` と `npm --prefix infra/cdk run build` を済ませ、`npm --prefix infra/cdk run synth -- -c apiDistributionId="${api_distribution_id:?}" -c deployMode=public -c toyamaSha256="$sha"` を実行する。`KanburiPublic` を配備し、このスタックの `SnapshotBucketName` のみに固定 ZIP を同じキーで登録・照合する。固定 ZIP の照合後に日次 ZIP を初期化し、[再配備手順](#自動更新を維持した再配備)で `dailyBucket` を指定して更新関数を配備する。初回は手動で起動し、[更新結果を確認](#更新確認と復旧)する。通常経路の JWT と当日専用 GET の一覧を確認する。
 2. `KanburiPublic` の出力 `WebOrigin`、`UserPoolId`、`ClientId` を順に `WEB_ORIGIN`、`VITE_COGNITO_POOL_ID`、`VITE_COGNITO_CLIENT_ID` に設定する。公開版は CDK で Essentials のマネージドログインにロゴと配色を設定する。従来の CSS 適用手順は不要。配信後はトップページから認可リクエストに `lang=ja` が付き、ログイン・新規登録・パスワード再設定が日本語で表示されることを確認する。
-3. [会話 API](conversation.md#公開版の会話-api)の承認済み `OPENAI_SECRET_ARN` を使う。`TRIAL_TABLE` と `TRIAL_END_MS` を解除し、`PUBLIC_EVENT=burikaigi2027` を設定して `npm run conversation:web` と `(cd infra/cdk && ./node_modules/.bin/cdk synth --app 'node dist/conversation-web.js' ToyamaPulseEventConversationWeb)` を実行する。このスタックを配備し、`ConversationOrigin` を `VITE_CONVERSATION_ORIGIN` に設定する。日次用と当日用のカウンターを新設する。緊急停止時はこの Web Function のリクエスト上限を 0 にする。
+3. [会話 API](conversation.md#公開版の会話-api)の承認済み `OPENAI_SECRET_ARN` を使う。`TRIAL_TABLE` と `TRIAL_END_MS` を解除し、`PUBLIC_EVENT=burikaigi2027` を設定して `npm run conversation:web` と `(cd infra/cdk && ./node_modules/.bin/cdk synth --app 'node dist/conversation-web.js' -c apiDistributionId="${api_distribution_id:?}" ToyamaPulseEventConversationWeb)` を実行する。このスタックを配備し、`ConversationOrigin` を `VITE_CONVERSATION_ORIGIN` に設定する。日次用と当日用のカウンターを新設する。緊急停止時はこの Web Function のリクエスト上限を 0 にする。
    [入力支援 C の追加分析](../tools/conversation-eval/assist-b/answerability.md#aws-で追加分析を試す)は休止中。Decisions の回答可否判定には従来どおり `VITE_ASSIST_ANSWERABILITY=true` を使う。追加分析を再開するときだけ、会話 API で `ASSIST_RESPONSES_ENABLED=true` と `ASSIST_RESPONSES_MODEL=gpt-6-luna`、Web で `VITE_ASSIST_RESPONSES_ENABLED=true` を追加する。Decisions と Responses を利用できる同じキーを使う。
 4. [音声入力](conversation.md#音声で入力する)の初回配備では、先に `KanburiPublic` の Amplify カスタムヘッダーを更新する。Web の ZIP だけではクロスオリジン分離が有効にならない。公開版のビルドは Python 3 で Moonshine の GitHub リリース v0.1.6 と日本語 Tiny を取得し、SHA-256 を照合して `assets/` に同梱する。配信後は `window.crossOriginIsolated` が true であること、マイク、地図タイル、ログインからの復帰を確認する。
 
