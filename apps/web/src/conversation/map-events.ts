@@ -1,7 +1,7 @@
 import { useApiRequest, usePreviewAuth } from "../api/client.js";
 import { z } from "zod";
 import type { Feed } from "../../../../src/events/intake.js";
-import { createContext, useEffect, useState } from "react";
+import { createContext, useEffect, useRef, useState } from "react";
 import { eventAreas, sanno, type AreaSummary } from "../pulse/event-areas.js";
 import { collect } from "../pulse/event-intake.js";
 import type { Position } from "../pulse/geometry.js";
@@ -27,37 +27,55 @@ const mapFeed = z.object({
 
 export function useEventSchedule() {
   const [rows, setRows] = useState(localSchedule);
+  const apiLoadedRef = useRef(false);
   const request = useApiRequest();
   const auth = usePreviewAuth();
   const publicSite = import.meta.env.VITE_PUBLIC_SITE === "true";
+  const eventAreasEnabled = import.meta.env.VITE_EVENT_AREAS === "true";
+  const publicApiEnabled = publicSite && eventAreasEnabled && !!auth;
   const apiEnabled = import.meta.env.VITE_TEAM_PREVIEW === "true" &&
-    !publicSite && import.meta.env.VITE_EVENT_AREAS === "true" &&
-    !!auth && !auth.guest;
-  const mode = publicSite ? "public" : apiEnabled ? "api" : "off";
-  const apiRequest = mode === "api" ? request : undefined;
+    !publicSite && eventAreasEnabled && !!auth && !auth.guest;
+  const mode = publicApiEnabled ? "public-api" : publicSite ? "public" : apiEnabled ? "api" : "off";
+  const apiRequest = mode === "api" || mode === "public-api" ? request : undefined;
   useEffect(() => {
+    if (mode !== "public-api") apiLoadedRef.current = false;
     if (mode === "off") return;
     const controller = new AbortController();
     let timer: number | undefined;
     let previous: string | undefined;
+    async function fetchPublic() {
+      const response = await fetch(PUBLIC_EVENTS_URL, {
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+        signal: controller.signal,
+      });
+      if (!response.ok) return undefined;
+      return mapFeed.parse(await response.json());
+    }
     async function refresh() {
       try {
-        let raw: unknown;
+        let feed: ReturnType<typeof mapFeed.parse> | undefined;
         if (mode === "public") {
-          const response = await fetch(PUBLIC_EVENTS_URL, {
-            cache: "no-store",
-            credentials: "omit",
-            redirect: "error",
-            signal: controller.signal,
-          });
-          if (!response.ok) return;
-          raw = await response.json();
-        } else if (apiRequest) {
-          const response = await apiRequest<Feed>("event-areas", undefined, controller.signal);
-          raw = response?.result;
+          feed = await fetchPublic();
+        } else {
+          if (apiRequest) {
+            try {
+              const response = await apiRequest<Feed>("event-areas", undefined, controller.signal);
+              const parsed = mapFeed.parse(response?.result);
+              if (!controller.signal.aborted) {
+                feed = parsed;
+                if (mode === "public-api") apiLoadedRef.current = true;
+              }
+            } catch {
+              // Fall back to static JSON in public mode before first API success.
+            }
+          }
+          if (!feed && mode === "public-api" && !apiLoadedRef.current && !controller.signal.aborted) {
+            feed = await fetchPublic();
+          }
         }
-        const feed = mapFeed.parse(raw);
-        if (!controller.signal.aborted) {
+        if (feed && !controller.signal.aborted) {
           const serialized = JSON.stringify(feed.rows);
           if (serialized !== previous) {
             setRows(feed.rows.map(row => ({...row, sources: new Set(row.sources)})));

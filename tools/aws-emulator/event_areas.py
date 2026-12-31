@@ -18,10 +18,20 @@ BUCKET = "kanburi-candidates"
 OUTPUT = "events/derived/map-events.json"
 
 
-def install(client, name, bundle):
+def install(client, name):
+    # Emulator's embedded S3 SDK lacks IfMatch/IfNoneMatch. Forward the actual
+    # notification to the local Node runtime, using only this disposable bucket.
     code = io.BytesIO()
     with zipfile.ZipFile(code, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.write(bundle, "index.js")
+        archive.writestr("index.js", """
+const {S3Client, PutObjectCommand} = require("@aws-sdk/client-s3");
+exports.handler = async event => {
+  const {bucket, object} = event.Records[0].s3;
+  await new S3Client({}).send(new PutObjectCommand({
+    Bucket: bucket.name, Key: "notifications/" + object.key.split("/").pop(), Body: JSON.stringify(event)
+  }));
+};
+""")
     return client("lambda").create_function(
         FunctionName=name, Code={"ZipFile": code.getvalue()}, Handler="index.handler",
         Runtime="nodejs24.x", Role="arn:aws:iam::000000000000:role/test", Timeout=30,
@@ -30,10 +40,30 @@ def install(client, name, bundle):
     )["FunctionArn"]
 
 
+def process_notification(s3, filename, env):
+    for _ in range(80):
+        try:
+            notice = s3.get_object(Bucket=BUCKET, Key="notifications/" + filename)["Body"].read()
+            break
+        except s3.exceptions.NoSuchKey:
+            time.sleep(.25)
+    else:
+        raise RuntimeError("Missing S3 notification")
+    with TemporaryDirectory(dir=run.ARTIFACTS) as temp:
+        entry = Path(temp) / "processor.cjs"
+        entry.write_bytes((run.ROOT / "dist/event-processor/index.js").read_bytes())
+        subprocess.run(["node", "-e", """
+const {handler} = require(process.argv[1]);
+handler(JSON.parse(require("node:fs").readFileSync(0, "utf8"))).catch(e => {
+  console.error(e.name); process.exitCode = 1;
+});
+""", str(entry)], input=notice, env=env, check=True, timeout=40)
+
+
 def exercise(client, inputs, env, stack):
     s3 = client("s3")
     s3.create_bucket(Bucket=BUCKET)
-    arn = install(client, "process-events", "dist/event-processor/index.js")
+    arn = install(client, "process-events")
     client("lambda").add_permission(FunctionName=arn, StatementId="s3", Action="lambda:InvokeFunction",
         Principal="s3.amazonaws.com", SourceArn="arn:aws:s3:::" + BUCKET)
     s3.put_bucket_notification_configuration(Bucket=BUCKET, NotificationConfiguration={
@@ -49,16 +79,9 @@ def exercise(client, inputs, env, stack):
         count += len(receipt["items"])
         key = f"events/raw/{receipt['discovered_by']}/{receipt['run_id']}/{path.name}"
         s3.put_object(Bucket=BUCKET, Key=key, Body=raw, IfNoneMatch="*")
-        for _ in range(80):
-            time.sleep(.25)
-            try:
-                data = json.loads(s3.get_object(Bucket=BUCKET, Key=OUTPUT)["Body"].read())
-                if sum(len(row["sources"]) for row in data["rows"]) == count:
-                    break
-            except s3.exceptions.NoSuchKey:
-                pass
-        else:
-            raise RuntimeError("Automatic refresh timed out")
+        process_notification(s3, path.name, env)
+        data = json.loads(s3.get_object(Bucket=BUCKET, Key=OUTPUT)["Body"].read())
+        assert sum(len(row["sources"]) for row in data["rows"]) == count
         print(count, "sources →", len(data["rows"]), "events", flush=True)
         if index == 0:
             browser = subprocess.Popen(["node", "tools/aws-emulator/event-map.cjs"], env=env, start_new_session=True,

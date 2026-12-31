@@ -37,5 +37,13 @@ const acquire = createMapCache(async etag => {
   return source(await loadArchive({ bytes: await result.Body.transformToByteArray(), sha }), result.ETag);
 }, async () => source(await loadArchive()));
 
-createMapServer({ origin: ALLOWED_ORIGIN, verify: token => verifier.verify(token), acquire })
+const Bucket = process.env.EVENT_BUCKET;
+createMapServer({
+  origin: ALLOWED_ORIGIN, verify: token => verifier.verify(token), acquire,
+  readEvents: Bucket ? async () => {
+    const { Body } = await s3.send(new GetObjectCommand({ Bucket, Key: "events/derived/map-events.json" }));
+    if (!Body) throw Error("Missing event feed");
+    return Body.transformToString();
+  } : undefined,
+})
   .listen(parseWebEndpoint(AWS_LAMBDA_HTTP_ENDPOINT ?? ""));

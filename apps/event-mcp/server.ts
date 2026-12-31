@@ -75,7 +75,7 @@ export function tools(put: Put, sandbox = false) {
     const id = digest(JSON.stringify(input)).toString("hex");
     const test = sandbox || input.run_id.startsWith("test-");
     const key = (test ? "events/test/" : "events/") + prefix + "/" + input.run_id + "/" + id + ".json";
-    const body = JSON.stringify({version: 2, ...input, verification: "pending", fetched_at: new Date().toISOString()});
+    const body = JSON.stringify({version: 2, ...input, fetched_at: new Date().toISOString()});
     try {
       return reply({result: await put(key, body), id, count: input.items.length, storage: sandbox ? "memory" : test ? "test" : "candidate"});
     } catch {
