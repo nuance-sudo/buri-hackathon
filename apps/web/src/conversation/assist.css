@@ -201,3 +201,26 @@
 }
 .as-event-answer small {color:var(--dim)}
 .as-event-answer b {color:var(--ac)}
+
+.as-panel .as-choices {display:grid;gap:8px;color:#132542;font-size:14px}
+.as-panel button.as-choice {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  width:100%;min-height:60px;padding:10px 12px;text-align:left;
+  background:#f5f9ff;border:1px solid #9ebff0;border-radius:12px;
+  font-size:15px;font-weight:700;line-height:1.45;cursor:pointer;
+}
+.as-choice>span:first-child {min-width:0;overflow-wrap:anywhere;white-space:normal}
+.as-choice small {display:block;color:var(--dim);font-size:12px;font-weight:500;margin-bottom:2px}
+.as-choose {display:flex;align-items:center;gap:3px;flex:none;background:var(--ac);color:white;padding:7px 9px 7px 12px;border-radius:8px;font-size:13px}
+.as-panel button.as-manual {background:none;border:0;color:#365a8a;text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:6px 2px}
+.as-panel .as-site-buttons,.as-site-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.as-site-actions {grid-template-columns:minmax(0,1fr) auto}
+.as-panel .as-site-buttons button,.as-panel .as-site-actions button {
+  min-height:44px;white-space:normal;overflow-wrap:anywhere;padding:8px;
+  font-weight:600;color:#124ea8;background:#f5f9ff;border:1px solid #9ebff0;border-radius:9px;
+}
+.as-panel .as-site-actions button:first-child {background:var(--ac);color:white;border-color:var(--ac)}
+.as-panel .as-site-actions button:first-child:hover:not(:disabled) {background:#1049ad;color:white}
+.as-action-label {margin-top:6px}
+.as-panel :is(.as-choice,.as-site-actions button,.as-site-buttons button):focus-visible {outline:3px solid #175ada;outline-offset:2px}
+.as-panel button.as-choice:active {background:#dbeaff}

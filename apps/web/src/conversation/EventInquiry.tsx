@@ -104,7 +104,7 @@ function EventResults({onPassages,passages,focus,text,data,base,draft,why,apply,
   function passageSummary(center:Position) {
     if (!preview || !day || !window || !measured) return;
     const match=explicit?.length===1 ? explicit[0] : near(center)[0];
-    if (!match) return <p>会場から800m以内に観測地点がありません。</p>;
+    if (!match) return;
     if (loaded!==day) return <p>{loaded==="error"?"実測を取得できませんでした。":"実測を確認中…"}</p>;
     const values=Array.from({length:window.to-window.from+1},(_,i)=>
       reading(data,{...p,date:day,forecast:false},match,window.from+i));
@@ -161,6 +161,7 @@ function EventResults({onPassages,passages,focus,text,data,base,draft,why,apply,
     {hits.map(({detail:d,day:date,center,ring},i)=>{
       const same = top && overlap(d,date,top.hour);
       const prior = shiftDate(date,-7);
+      const choices = site && why ? [site] : near(center).slice(0,3);
       return <article key={i}>
         <strong>{d.name}</strong>
         <div>{date} · {d.venue}</div>
@@ -172,11 +173,14 @@ function EventResults({onPassages,passages,focus,text,data,base,draft,why,apply,
           <button disabled={busy} onClick={()=>map.show(date,{ring,venue:d.venue})}>地図で見る</button>
           {d.sources.filter(url=>/^https?:\/\//i.test(url)).map((url,j)=><a key={url} href={url} target="_blank" rel="noreferrer">出典{j+1}</a>)}
         </div>
-        {calendar.observed.has(date) ? (site && why ? [site] : near(center).slice(0,3)).map(s=>
-          <div className="as-options" key={s.locationId}>
-            <button disabled={busy} onClick={()=>display(date,s,false,d)}>{nameOf(s)}の人通り</button>
-            {calendar.observed.has(prior) && <button disabled={busy} onClick={()=>display(date,s,true,d)}>前週と比較</button>}
-          </div>) : <small>この日の人流実測はありません。</small>}
+        {calendar.observed.has(date) ? choices.length ? <>
+          <b className="as-action-label">調べたい地点のボタンを押してください</b>
+          {choices.map(s=>
+            <div className="as-site-actions" key={s.locationId}>
+              <button type="button" disabled={busy} onClick={()=>display(date,s,false,d)}>{nameOf(s)}の人通り</button>
+              {calendar.observed.has(prior) && <button type="button" aria-label={nameOf(s)+"を前週と比較"} disabled={busy} onClick={()=>display(date,s,true,d)}>前週と比較</button>}
+            </div>)}
+        </> : <small>会場から800m以内に観測地点がありません。</small> : <small>この日の人流実測はありません。</small>}
       </article>;
     })}
   </div>;

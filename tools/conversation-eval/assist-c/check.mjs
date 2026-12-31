@@ -25,7 +25,9 @@ const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROM
 try {
   for (const width of [1280,390]) {
     const page=await browser.newPage({offline:true,viewport:{width,height:840}});
-    page.setDefaultTimeout(4000);
+    page.setDefaultTimeout(5000);
+    await page.addStyleTag({path:"apps/web/src/conversation/conversation.css"});
+    await page.addStyleTag({content:"*{box-sizing:border-box}body{margin:0;font-family: Noto Sans CJK JP,sans-serif;width:min(100%,420px)}"});
     const calls=[],errors=[];
     page.on("pageerror",e=>errors.push(e.message));
     let next=normal,delay=0;
@@ -55,7 +57,10 @@ try {
     await panel.getByText(/2026-06-13 · グランドプラザ/).first().waitFor();
     await panel.getByText(/延べ通過数/).waitFor();
     assert.match(await panel.innerText(),/ガウディ展/);
-    await panel.getByRole("button",{name:/の人通り/}).first().click();
+    const actions=panel.locator(".as-site-actions").first();
+    await actions.waitFor();
+    assert.ok(await actions.evaluate(e=>e.scrollWidth<=e.clientWidth && [...e.children].every(b=>b.offsetHeight>=44)));
+    await panel.getByRole("button",{name:/の人通り$/}).first().click();
     assert.deepEqual((await maps())[0].days,[13]);
     await start();
     next={...event,operation:"search",target:"venue"};
@@ -63,6 +68,20 @@ try {
     await panel.locator("article").first().waitFor();
     assert.doesNotMatch(await panel.innerText(),/環水/);
     assert.match(await panel.innerText(),/ガウディ/);
+    await start();
+    next={...event,operation:"search"};
+    await ask.fill("まつりの予定は？");
+    const choices=page.locator(".as-choice");
+    await choices.nth(1).waitFor();
+    assert.ok(await choices.evaluateAll(nodes=>nodes.every(b=>b.offsetHeight>=44 && b.scrollWidth<=b.clientWidth && b.innerText.includes("選ぶ"))));
+    assert.deepEqual(await maps(),[]);
+    if (process.env.ASSIST_CAPTURE) await page.locator(".as-panel").screenshot({path:process.env.ASSIST_CAPTURE+"/choices-"+width+".png"});
+    await choices.first().focus();
+    assert.ok(await choices.first().evaluate(b=>b.matches(":focus")));
+    const name=await choices.first().locator("span:first-child").first().evaluate(e=>e.lastChild.textContent);
+    await page.keyboard.press("Enter");
+    await panel.getByText("対象 · "+name,{exact:true}).waitFor();
+    assert.deepEqual(await maps(),[]);
     await start();
     next=normal; delay=900;
     const count=calls.length;
