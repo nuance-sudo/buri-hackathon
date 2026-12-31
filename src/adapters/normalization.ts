@@ -237,13 +237,14 @@ export function transitHours(feeds: readonly Feed[], days: readonly string[], st
 }
 
 const WEATHER_METRICS = new Map<string, readonly [string, string, boolean, boolean]>([
+  ["天気", ["weather_label", "text", false, false]],
   ["気温", ["air_temperature_c", "degC", false, false]],
   ["降水量", ["precipitation_mm", "mm", true, true]],
   ["日照時間", ["sunshine_hours", "h", true, true]],
   ["降雪", ["snowfall_cm", "cm", true, true]],
   ["積雪", ["snow_depth_cm", "cm", false, true]],
 ]);
-const OBS_METRIC_LABEL = /^(気温|降水量|日照時間|降雪|積雪)(?:\s*[(（].*[)）])?$/;
+const OBS_METRIC_LABEL = /^(天気|気温|降水量|日照時間|降雪|積雪)(?:\s*[(（].*[)）])?$/;
 
 const OBS_QUALITY = new Map<string, WeatherQuality>([
   ["8", WeatherQuality.NORMAL], ["5", WeatherQuality.QUASI_NORMAL], ["4", WeatherQuality.INSUFFICIENT],
@@ -280,7 +281,7 @@ function weatherSlot(day: string, hour: number, station: string, metric: string,
   };
 }
 
-function obsdlMetrics(rows: string[][], stationName?: string) {
+function obsdlMetrics(rows: string[][], stationName?: string, labels = false) {
   const headerIndex = rows.findIndex((row) => ["年月日時", "年月日 時刻"].includes(row[0]?.trim()));
   if (headerIndex < 0) throw new Error("Missing JMA obsdl hourly header");
   const header = rows[headerIndex];
@@ -302,7 +303,7 @@ function obsdlMetrics(rows: string[][], stationName?: string) {
   const groups = new Map<string, Map<string, number>>();
   for (let index = 1; index < header.length; index++) {
     const label = OBS_METRIC_LABEL.exec(header[index].trim())?.[1];
-    if (!label || subheaders.some((row) => row[index].trim())
+    if (!label || (!labels && label === "天気") || subheaders.some((row) => row[index].trim())
         || (stationName && stations && stations[index] !== stationName)) continue;
     const field = detail[index].trim();
     const group = groups.get(label) ?? new Map<string, number>();
@@ -316,9 +317,9 @@ function obsdlMetrics(rows: string[][], stationName?: string) {
   return { dataStart: detailIndex + 1, width: header.length, groups };
 }
 
-export function primaryWeather(path: string, station: string, provenance: SourceIdentity, stationName?: string): Row[] {
+export function primaryWeather(path: string, station: string, provenance: SourceIdentity, stationName?: string, labels = false): Row[] {
   const rows = csvRows(path, "cp932");
-  const { dataStart, width, groups } = obsdlMetrics(rows, stationName);
+  const { dataStart, width, groups } = obsdlMetrics(rows, stationName, labels);
   return rows.slice(dataStart).filter((row) => row.some(Boolean)).flatMap((row) => {
     if (row.length !== width) throw new Error("Invalid JMA obsdl row width");
     const timestamp = /^(\d{4})[/-](\d{1,2})[/-](\d{1,2})\s+(\d{1,2}):00(?::00)?$/.exec(row[0].trim());
@@ -336,6 +337,12 @@ export function primaryWeather(path: string, station: string, provenance: Source
       const number = (row[group.get("均質番号")!] ?? "").trim();
       const [value, quality, absent] = obsdlValue(raw, code, phenomenon, supportsAbsence);
       const local = new Date(midnight + (hour - Number(accumulated)) * 3600_000);
+      if (metric === "weather_label") {
+        const names = ["", "快晴", "晴れ", "薄曇", "曇", "煙霧", "砂じん嵐", "地ふぶき", "霧", "霧雨",
+          "雨", "みぞれ", "雪", "あられ", "ひょう", "雷", "しゅう雨または止み間のある雨", "着氷性の雨"];
+        return weatherSlot(local.toISOString().slice(0, 10), local.getUTCHours(), station, metric,
+          null, names[value ?? 0] ?? "", unit, false, quality, null, number ? integer(number) : null, true, provenance);
+      }
       return weatherSlot(local.toISOString().slice(0, 10), local.getUTCHours(), station, metric,
         value, raw, unit, accumulated, quality, absent, number ? integer(number) : null, true, provenance);
     });

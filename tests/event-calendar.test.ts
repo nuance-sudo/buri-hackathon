@@ -55,7 +55,8 @@ it("does not substitute another year or partially covered week",()=>{
 it("uses noon observations, keeps zero rain distinct from sun and leaves missing data blank",()=>{
   const row = {hourJst:12,metricKey:"weather_label",rawValue:"曇",qualityFlag:"normal",isPrimarySource:true} as WeatherHour;
   expect(noonWeather([row],1)?.title).toContain("観測 曇");
-  expect(noonWeather([{...row,hourJst:11}])).toBeUndefined();
+  expect(noonWeather([{...row,hourJst:11}])?.title).toBe("11時の観測 曇");
+  expect(noonWeather([])).toBeUndefined();
   expect(noonWeather([],0)?.title).toContain("降水予報 0 mm");
   expect(noonWeather([],1)?.icon).toBe("予☂");
 });

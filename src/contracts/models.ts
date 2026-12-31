@@ -333,3 +333,7 @@ export function camelCaseRow(row: Record<string, unknown>): Record<string, unkno
 export function serializeAnalyticsResult<T>(result: AnalyticsResult<T>): string {
   return JSON.stringify(result);
 }
+
+export interface SkyHour {
+  time: string; temperature: number | null; code: number | null; rain: number | null; sunshineSeconds: number | null;
+}

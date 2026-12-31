@@ -13,6 +13,7 @@ import { isIsoDate } from "../contracts/dates.js";
 import { rangeTargets, timestampJst } from "../passages/receipts.js";
 import { buildPassages } from "../passages/snapshot.js";
 import { readLocalForecast } from "./local-forecast.js";
+import { prepareWeather, installWeather } from "./daily-weather.js";
 import { digest, openToyamaArchive, parquetFiles } from "./toyama-archive.js";
 
 // Rebuild the exhibition window from the private ledger, including late corrections.
@@ -87,7 +88,8 @@ export function checkObservations(day: ForecastDay, observed: ReadonlyMap<string
   }
 }
 
-export async function buildDailyArchive(base: Uint8Array, sha: string, ledger: Uint8Array, now: Date) {
+export async function buildDailyArchive(base: Uint8Array, sha: string, ledger: Uint8Array, now: Date,
+  weather?: { current: Uint8Array; seed: Uint8Array }) {
   if (digest(base) !== sha) throw new Error("Base archive hash mismatch");
   const today = timestampJst(now.toISOString()).slice(0, 10);
   const through = new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10);
@@ -110,6 +112,8 @@ export async function buildDailyArchive(base: Uint8Array, sha: string, ledger: U
       writeFileSync(path, files[name], { flag: "wx" });
     }
     const forecast = mergeForecast(unpack(files["forecast.json"]), await readLocalForecast(root), end);
+    const met = weather && await prepareWeather(root,weather.current,today,weather.seed);
+    if (met) Object.assign(files,met.files);
     const replaced: string[] = [];
     const { db, close } = await connect([root]);
     try {
@@ -117,6 +121,8 @@ export async function buildDailyArchive(base: Uint8Array, sha: string, ledger: U
         const paths = Object.keys(manifest.tables[name].files).map(path => sqlString(join(root, path)));
         return `read_parquet([${paths.join(",")}])`;
       };
+      if (met) await installWeather(db, root, met, source("fact_weather_hourly"),
+        manifest.generation.primary_weather_source_id, manifest.generation.primary_weather_station_id);
       const cameras = (await select(db, `SELECT location_id, supports_attributes FROM ${source("dim_location")}
         WHERE location_type = 'camera'`)).map(row => ({
         location_id: String(row.location_id), supports_attributes: row.supports_attributes === true,
@@ -135,7 +141,8 @@ export async function buildDailyArchive(base: Uint8Array, sha: string, ledger: U
           : `(source_id, dataset_version) NOT IN (SELECT source_id, dataset_version FROM ${source("fact_pedestrian_hourly")}
             WHERE observed_date_jst >= DATE '${first}')`;
         await db.run(`CREATE VIEW ${name} AS SELECT * FROM ${source(name)} WHERE ${keep}
-          UNION ALL BY NAME SELECT ${columns} FROM read_parquet(${path})`);
+          UNION ALL BY NAME SELECT ${columns} FROM read_parquet(${path})
+          ${met && name === "dim_dataset_provenance" ? "UNION ALL BY NAME SELECT * FROM weather_sources" : ""}`);
       }
       await createTable(db, TABLES.dim_datetime_jst);
       await upsert(db, TABLES.dim_datetime_jst, datetimeRows(dates, holidays));
@@ -157,7 +164,7 @@ export async function buildDailyArchive(base: Uint8Array, sha: string, ledger: U
         FROM fact_pedestrian_hourly p JOIN dim_datetime_jst d USING (observed_at_jst) GROUP BY ALL`);
       manifest.generation.transit_target_dates.push(...dates);
       for (const name of ["fact_pedestrian_hourly", "dim_dataset_provenance", "dim_datetime_jst",
-        "fact_transit_stop_hourly", "gold_pedestrian_by_hour_dow"]) {
+        "fact_transit_stop_hourly", "gold_pedestrian_by_hour_dow", ...(met ? ["fact_weather_hourly"] : [])]) {
         const table = manifest.tables[name];
         const key = table.primary_key.join(", ");
         const [{ n, unique_rows }] = await select(db, `SELECT count(*) n, count(DISTINCT (${key})) unique_rows FROM ${name}`);
@@ -204,12 +211,17 @@ export async function buildDailyArchive(base: Uint8Array, sha: string, ledger: U
       for (const day of forecast.days.filter(d => d.day >= first && d.day <= end)) {
         checkObservations(day, observed);
       }
+      if (met) {
+        const readings = await candidate.repository.getWeatherHourly({dateFrom: met.end, dateTo: met.end,
+          stationId: manifest.generation.primary_weather_station_id});
+        if (readings.items.length !== 24 * 6) throw Error("Incomplete weather archive");
+      }
       const stops = await candidate.repository.getTransitStopHourly(end);
       if (stops.items.length !== 39 * 24) throw new Error("Missing tram service");
     } finally {
       await candidate.close();
     }
-    return { bytes, hash, end };
+    return { bytes, hash, end, weatherThrough: met?.end };
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

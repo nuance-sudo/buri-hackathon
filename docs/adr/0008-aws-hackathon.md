@@ -404,3 +404,7 @@ Decisions の判定条件と質問数、端末優先の振り分けを維持し�
 [#196](https://github.com/nuance-sudo/buri-hackathon/issues/196) では、公開日にも未署名の直結要求を関数実行前に拒否したい。Amplify と Cognito は維持する。API Gateway の追加や API ごとの配信分割は避け、東京の両 Web Functions を1つの CloudFront と WAF で保護する。[Web Functions 用 OAC](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-endpoint-access-control.html) なら、利用者の JWT を保持しながら配信の署名を検証できる。関数での JWT、Origin、開催期間と利用枠の検査を続ける。
 
 東京のスタックが配信 ID を必要とし、配信は既存の2つのホスト名を必要とする。リージョンをまたぐ循環参照を避けるため、us-east-1 の配信スタックとは出力値を明示的に渡し合う。ID 省略で直結に戻すと再配備で保護が外れるため、直結にも明示指定を求める。会場の共有 IP での誤遮断を避け、Count で評価してから Block に移る。検証では、URI 条件付きの会話専用ルールを加えた ACL とカスタムキャッシュポリシーを使う配信が Free の対象外となった。全 API 共通の IP 制限と AWS 管理ポリシーを採用する。公開版は両 API の入口を CloudFront に切り替えた。ログイン後の JWT 転送は[切替手順](../aws-preview.md#公開-api-の保護)に沿って検証する。
+
+### 2026-12-31 気象を日次配信に統合
+
+カレンダーと地図で同じ実測値を参照するため、ブラウザからの個別取得を避け、既存の配信 ZIP に富山の [気象庁 obsdl 原本](../../data/weather/README.md)と時別値を収録する。固定 ZIP だけから再作成すると追加分が消えるため、前回配信済みの原本を継承する。Open-Meteo の予報は観測値と別に保持する。正午の天気が欠測の場合は同日の最寄りの有効な観測時刻を明示する。等距離なら早い方とする。推定値で実測の欠測を埋めない。

@@ -56,7 +56,9 @@ export function Calendar({ forecasts, version, days, events, venues, today, fore
   }, [events, venueById]);
 
   const months = useMemo(() => {
-    const dates = [...byDate.keys(), ...eventsByDate.keys(), ...editions.flatMap(e=>e.dates), ...forecastByDate, today, selectedDate, baselineDate];
+    const lastWeatherDay = new Date(Date.parse(today)+6*86400000);
+    const week = Number.isFinite(lastWeatherDay.getTime()) ? [lastWeatherDay.toISOString().slice(0,10)] : [];
+    const dates = [...week, ...byDate.keys(), ...eventsByDate.keys(), ...editions.flatMap(e=>e.dates), ...forecastByDate, today, selectedDate, baselineDate];
     return [...new Set(dates.filter(Boolean).map((date) => date.slice(0, 7)))].sort();
   }, [byDate, eventsByDate, forecastByDate, today, selectedDate, baselineDate]);
   const selectedMonth = (selectedDate || today).slice(0, 7);
@@ -70,7 +72,8 @@ export function Calendar({ forecasts, version, days, events, venues, today, fore
   const weather = useCalendarWeather(month,version);
   function sky(date:string) {
     const rain = !backtestDates.includes(date) && date>=today ? forecasts?.find(f=>f.day===date)?.rain?.[12] : undefined;
-    return noonWeather(weather.days.get(date) ?? [],rain);
+    return noonWeather(weather.days.get(date) ?? []) ?? (date>=today ? weather.forecast.get(date) : undefined)
+      ?? noonWeather([],rain);
   }
   const extra = (date:string)=>editions.filter(e=>e.dates.includes(date) &&
     !eventsByDate.get(date)?.some(row=>row.event.eventName===e.name));
@@ -150,7 +153,7 @@ export function Calendar({ forecasts, version, days, events, venues, today, fore
           if (!entry && !isToday && !isSelected && !isBaseline && !hasForecast && !names.length) {
             return (
               <span key={key} className="calendar-date calendar-empty">
-                <span className="day-number">{day}</span>
+                <span className="day-number" title={reading?.title}>{day} {reading?.icon}</span>
                 <span className="day-event" />
                 <span className="day-total" />
               </span>
@@ -215,7 +218,7 @@ export function Calendar({ forecasts, version, days, events, venues, today, fore
         {forecastDates.length > backtestDates.length && <span><i className="forecast-key" aria-hidden="true" /> 予測あり</span>}
         {backtestDates.length > 0 && <span><i className="forecast-key backtest-key" aria-hidden="true" /> 過去検証</span>}
       </p>
-      <p className="calendar-key">{weather.error ? "天気を取得できません" : "12時の観測 · 予は降水予報"}　{selectedDate.startsWith(month) && sky(selectedDate)?.title}</p>
+      <p className="calendar-key">{weather.error ? "天気を取得できません" : "原則12時の観測 · 予は予報"}　{selectedDate.startsWith(month) && sky(selectedDate)?.title}</p>
       {extra(selectedDate).map(e=><div className="event-card" key={e.name}>{e.name}（公表日程）</div>)}
       {selectedEvents.length > 0 && (
         <div className="event-summary" aria-label="選択日のイベント">

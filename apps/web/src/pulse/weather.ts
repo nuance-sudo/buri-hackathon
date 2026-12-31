@@ -18,7 +18,7 @@ function amount(value?: number | null) {
   return value != null && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
-export function usableReadings(rows: readonly Reading[]) {
+export function usableReadings<T extends Reading>(rows: readonly T[]) {
   return rows.filter(r => r.isPrimarySource && ["normal", "quasi_normal", "no_phenomenon"].includes(r.qualityFlag));
 }
 

@@ -9,6 +9,7 @@ import { FABRIC_MANIFEST } from "../adapters/storage.js";
 import { loadLocalExtensions } from "../adapters/local-extensions.js";
 import type { SnapshotManifest } from "../adapters/ports.js";
 import type { ForecastResponse } from "../contracts/forecast.js";
+import type { SkyHour } from "../contracts/models.js";
 import { withPrototypeEvents } from "./preview-events.js";
 
 const tables = [
@@ -59,6 +60,17 @@ export async function openToyamaArchive(bytes: Uint8Array, sha: string) {
     const forecast: ForecastResponse = read("forecast.json");
     const base = new FabricLakehouseSnapshotAdapter(directory, await loadLocalExtensions({ extensions: directory }));
     const repository = withPrototypeEvents(base, extra);
+    if (files["weather/week.json"]) {
+      const week: { hours: SkyHour[]; issued: string; source: string } = read("weather/week.json");
+      const observed = base.getWeatherHourly.bind(base);
+      repository.getWeatherHourly = async (filter = {}) => {
+        const result = await observed(filter);
+        if (filter.stationId && filter.stationId !== base.snapshotMetadata.generation.primary_weather_station_id) return result;
+        const hours = week.hours.filter(({time}) => (!filter.dateFrom || time.slice(0,10) >= filter.dateFrom)
+          && (!filter.dateTo || time.slice(0,10) <= filter.dateTo));
+        return { ...result, weatherForecast: { ...week, hours } };
+      };
+    }
     const listDates = base.listPedestrianDates.bind(base);
     // Avoid materializing a year of hourly rows each time the calendar is opened.
     repository.listPedestrianDates = async (filter = {}) =>

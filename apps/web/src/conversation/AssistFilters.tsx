@@ -70,7 +70,10 @@ export function CalendarPicker({data,p:initial,calendar,rangeStart,change,close}
     .sort((a,b)=>Number(b.dates.includes(p.date))-Number(a.dates.includes(p.date)) || a.dates[0].localeCompare(b.dates[0]));
   const cells = Array.from({length:31}, (_,i) => shiftDate(first,i)).filter(d => d.startsWith(month));
   const last = cells.at(-1)!;
-  const available = [...eventMonths(local.rows),...calendar.observed,...calendar.predicted,...editions.flatMap(e=>e.dates)];
+  const available = [...eventMonths(local.rows),...calendar.observed,...calendar.predicted,...editions.flatMap(e=>e.dates),calendar.today,shiftDate(calendar.today,6)];
+  const skyOf = (d:string,forecast:boolean) =>
+    noonWeather(weather.days.get(d) ?? []) ??
+    (d>=calendar.today ? weather.forecast.get(d) ?? (forecast ? noonWeather([],data.predictions.get(d)?.rain?.[12]) : undefined) : undefined);
   function pick(d:string) {
     setDirty(true);
     if (range) {
@@ -113,7 +116,7 @@ export function CalendarPicker({data,p:initial,calendar,rangeStart,change,close}
       {Array.from("月火水木金土日",d=><small key={d}>{d}</small>)}
       {cells.map((d,i)=>{
         const predicted = !calendar.observed.has(d) && calendar.predicted.has(d);
-        const sky = noonWeather(weather.days.get(d) ?? [],predicted && d>=calendar.today ? data.predictions.get(d)?.rain?.[12] : undefined);
+        const sky = skyOf(d,predicted);
         const names = events.filter(e=>e.dates.includes(d)).map(e=>e.name);
         const dayEvents = onDate(local.rows,d);
         for(const {item} of dayEvents) if(!names.some(n=>sameName(n,item.name)))names.push(item.name);
@@ -126,7 +129,7 @@ export function CalendarPicker({data,p:initial,calendar,rangeStart,change,close}
           data-focus={range ? d===start || d===end : p.date===d} onClick={()=>pick(d)}>{i+1}{predicted && <sup>予</sup>}{sky && <span className="as-sky">{sky.icon}</span>}</button>;
       })}
     </div>
-    <small>{weather.error ? "天気を取得できません" : "12時の観測 · 予は降水予報"}　{p.date.startsWith(month) && noonWeather(weather.days.get(p.date) ?? [],p.forecast && p.date>=calendar.today ? data.predictions.get(p.date)?.rain?.[12] : undefined)?.title}</small>
+    <small>{weather.error ? "天気を取得できません" : "原則12時の観測 · 予は予報"}　{p.date.startsWith(month) && skyOf(p.date,!!p.forecast)?.title}</small>
     {p.date.startsWith(month) && active.length>0 && <div className="calendar-events">
       <strong>{short(p.date)} のイベント · {active.length}件</strong>
       {active.map(({item,labels},i)=><div key={i}>{item.name}<small>{labels.join("・") || item.venue}　{short(item.date)}{item.end_date?"〜"+short(item.end_date):""}</small></div>)}
