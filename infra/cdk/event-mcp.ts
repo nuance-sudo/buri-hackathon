@@ -64,19 +64,19 @@ export function eventMcpStack(app: App, asset = join(__dirname, "../../../apps/e
   if (processor) {
     const writer = new Function(stack, "MapEvents", {
       code: Code.fromAsset(processor), handler: "index.handler", runtime: Runtime.NODEJS_24_X,
-      timeout: Duration.minutes(2), memorySize: 512, reservedConcurrentExecutions: 1,
+      timeout: Duration.minutes(2), memorySize: 512,
       environment: { EVENT_BUCKET: candidates.bucketName },
     });
     const inputs = ["events/raw/grok-x/", "events/raw/grok-web/"];
     writer.addToRolePolicy(new PolicyStatement({
       actions: ["s3:ListBucket"], resources: [candidates.bucketArn],
-      conditions: { StringEquals: { "s3:prefix": inputs } },
+      conditions: { StringEquals: { "s3:prefix": [...inputs, "events/derived/map-events.json"] } },
     }));
     writer.addToRolePolicy(new PolicyStatement({
       actions: ["s3:GetObject"], resources: inputs.map(prefix => candidates.arnForObjects(prefix + "*")),
     }));
     writer.addToRolePolicy(new PolicyStatement({
-      actions: ["s3:PutObject"], resources: [candidates.arnForObjects("events/derived/map-events.json")],
+      actions: ["s3:GetObject", "s3:PutObject"], resources: [candidates.arnForObjects("events/derived/map-events.json")],
     }));
     for (const prefix of inputs)
       candidates.addEventNotification(EventType.OBJECT_CREATED, new LambdaDestination(writer), {prefix});

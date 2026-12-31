@@ -16,8 +16,8 @@ let release: ReturnType<typeof vi.fn>;
 let verify: ReturnType<typeof vi.fn>;
 const savedEvent = process.env.PUBLIC_EVENT;
 
-async function start() {
-  server = createMapServer({ origin: ORIGIN, verify, acquire } as Parameters<typeof createMapServer>[0]);
+async function start(readEvents?: () => Promise<string>) {
+  server = createMapServer({ origin: ORIGIN, verify, acquire, readEvents } as Parameters<typeof createMapServer>[0]);
   await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
@@ -140,4 +140,24 @@ describe("map web function", () => {
     expect(query.get("b")).toBe("x");
     expect(typeof gzip).toBe("boolean");
   });
+});
+
+it("gates the optional feed by origin, token and guest hours without opening the forecast", async () => {
+  expect((await get("/event-areas", bearer)).status).toBe(404);
+  await new Promise<void>(resolve => server!.close(() => resolve()));
+  const read = vi.fn(async () => '{"version":1,"rows":[]}');
+  await start(read);
+  expect((await get("/event-areas", origin)).status).toBe(401);
+  expect((await get("/event-areas", { ...bearer, origin:"https://outside.invalid" })).status).toBe(403);
+  vi.mocked(Date.now).mockReturnValue(BEFORE_EVENT);
+  expect((await get("/event/event-areas", origin)).status).toBe(401);
+  expect(read).not.toHaveBeenCalled();
+  expect(await (await get("/event-areas", bearer)).json()).toEqual({version:1,rows:[]});
+  vi.mocked(Date.now).mockReturnValue(IN_EVENT);
+  expect((await get("/event/event-areas", origin)).status).toBe(200);
+  read.mockRejectedValueOnce(Error("private"));
+  const failed = await get("/event-areas", bearer);
+  expect(failed.status).toBe(503);
+  expect(await failed.text()).not.toContain("private");
+  expect(acquire).not.toHaveBeenCalled();
 });

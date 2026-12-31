@@ -45,7 +45,7 @@ test("retry, cancellation, new run and cross-channel provenance",async t=>{
   await call({...batch,run_id:"20010210-1900"});
   await call({...batch,discovered_by:"grok-web",items:[{...item,source_url:"https://example.org/a",source_type:"official_web"}]});
   assert.equal(objects.size,4);
-  assert.ok([...objects.values()].every(x=>x.verification==="pending" && Date.parse(x.fetched_at)));
+  assert.ok([...objects.values()].every(x=>!("verification" in x) && Date.parse(x.fetched_at)));
 });
 test("empty result and failure are distinct",async t=>{
   const {objects,call}=await open(t);

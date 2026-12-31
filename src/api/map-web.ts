@@ -12,6 +12,7 @@ const paths = new Set([...ANALYTICS_PATHS, "/forecast", "/map-bootstrap"]);
 export function createMapServer(options: {
   origin: string;
   verify(token: string): Promise<unknown>;
+  readEvents?: () => Promise<string>;
   acquire: ReturnType<typeof createMapCache>;
 }) {
   return createServer(async (req, res) => {
@@ -29,7 +30,8 @@ export function createMapServer(options: {
       const raw = split < 0 ? target : target.slice(0, split);
       const guest = raw.startsWith("/event/");
       const path = guest ? raw.slice(6) : raw;
-      if (guest ? !guestPaths.has(path) && path !== "/status" : !paths.has(path)) return send(404);
+      const events = path === "/event-areas" && options.readEvents;
+      if (!events && (guest ? !guestPaths.has(path) && path !== "/status" : !paths.has(path))) return send(404);
       if (req.method === "OPTIONS") {
         const headers = req.headers["access-control-request-headers"]?.split(",") ?? [];
         if (req.headers["access-control-request-method"] !== "GET" ||
@@ -56,6 +58,10 @@ export function createMapServer(options: {
             error instanceof WaitPeriodNotYetEndedJwkError;
           return send(unavailable ? 503 : 401);
         }
+      }
+      if (events) {
+        const body = await events();
+        return res.writeHead(200).end(body);
       }
       const gzip = req.headers["accept-encoding"]?.split(",").some(item => item.trim().toLowerCase() === "gzip") ?? false;
       const query = new URLSearchParams(split < 0 ? "" : target.slice(split + 1));

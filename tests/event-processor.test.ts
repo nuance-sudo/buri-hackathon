@@ -24,15 +24,15 @@ it("merges runs, drops unknown venues and exposes only map fields",()=>{
 });
 it("ignores test and output keys, follows pages and never replaces the feed after a failed read",async()=>{
   vi.stubEnv("EVENT_BUCKET","private");
-  const send = vi.fn().mockResolvedValueOnce({Contents:[],NextContinuationToken:"p2"})
+  const send = vi.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({Contents:[],NextContinuationToken:"p2"})
     .mockResolvedValueOnce({Contents:[{Key:key}]}).mockRejectedValueOnce(Error("unavailable"));
   vi.spyOn(S3Client.prototype,"send").mockImplementation(send);
   for(const name of [key.replace("/raw/","/test/"),"events/derived/map-events.json",key.replace("2027","test-2027")])
     await rebuild(notice(name));
   expect(send).not.toHaveBeenCalled();
   await expect(rebuild(notice(key))).rejects.toThrow("unavailable");
-  expect(send.mock.calls[1][0].input).toMatchObject({ContinuationToken:"p2"});
-  expect(send).toHaveBeenCalledTimes(3);
+  expect(send.mock.calls[2][0].input).toMatchObject({ContinuationToken:"p2"});
+  expect(send).toHaveBeenCalledTimes(4);
 });
 it("checks preview claims, origin and method before reading the derived object",async()=>{
   vi.stubEnv("ALLOWED_ORIGIN",request.headers.origin).stubEnv("PREVIEW_CLIENT_ID","local")
@@ -51,4 +51,52 @@ it("checks preview claims, origin and method before reading the derived object",
   expect(await preview(request)).toMatchObject({statusCode:200,headers:{"cache-control":"private, no-store"}});
   expect(send.mock.calls[0][0].input).toEqual({Bucket:"private",Key:"events/derived/map-events.json"});
   expect(await preview(request)).toMatchObject({statusCode:503,body:"{}"});
+});
+
+it("publishes a legacy receipt and a new one without leaking receipt fields", async () => {
+  vi.stubEnv("EVENT_BUCKET","private");
+  const web = {...file,discovered_by:"grok-web",items:[{...item,source_url:"https://example.org/web"}]};
+  const body = (value:unknown) => ({Body:{transformToString:async()=>JSON.stringify(value)}});
+  const send = vi.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({Contents:[{Key:key}]})
+    .mockResolvedValueOnce(body({...file,verification:"pending"}))
+    .mockResolvedValueOnce({Contents:[{Key:key.replace("grok-x","grok-web")}]})
+    .mockResolvedValueOnce(body(web)).mockResolvedValueOnce({});
+  vi.spyOn(S3Client.prototype,"send").mockImplementation(send);
+  await rebuild(notice(key));
+  const output = send.mock.calls[5][0].input;
+  expect(output.IfNoneMatch).toBe("*");
+  expect(output.Key).toBe("events/derived/map-events.json");
+  expect(JSON.parse(output.Body).rows[0].sources).toHaveLength(2);
+  expect(output.Body).not.toMatch(/verification|pending|run_id|observations/);
+});
+
+it("applies explicit corrections newest first and preserves other performances", () => {
+  const early = {...item,start_at:"2027-01-08T10:00:00+09:00"};
+  const late = {...item,start_at:"2027-01-08T15:00:00+09:00"};
+  const cancel = {...file,items:[{...early,event_status:"cancelled"}]};
+  const previous = {...file,items:[early,late]};
+  const result = mapData([cancel,previous]);
+  expect(result.data.rows.map(r=>r.item.start_at)).toEqual([late.start_at]);
+  expect(mapData([cancel,{...file,items:[early]}])).toMatchObject({removed:1,data:{rows:[]}});
+  const moved = {...item,event_status:"changed",previous_date:item.date,date:"2027-01-09"};
+  expect(mapData([{...file,items:[moved]},file]).data.rows.map(r=>r.item.date)).toEqual([moved.date]);
+  expect(mapData([file,{...file,items:[{...item,event_status:"postponed"}]}]).data.rows).toHaveLength(1);
+});
+
+it("rebuilds against a new ETag after a conflicting write", async () => {
+  vi.stubEnv("EVENT_BUCKET","private");
+  const output = "events/derived/map-events.json";
+  const send = vi.fn();
+  for (const etag of ["old","new"]) {
+    send.mockResolvedValueOnce({Contents:[{Key:output,ETag:etag}]})
+      .mockResolvedValueOnce({Contents:[{Key:key}]})
+      .mockResolvedValueOnce({Body:{transformToString:async()=>JSON.stringify(file)}})
+      .mockResolvedValueOnce({});
+    if (etag==="old") send.mockRejectedValueOnce({$metadata:{httpStatusCode:412}});
+    else send.mockResolvedValueOnce({});
+  }
+  vi.spyOn(S3Client.prototype,"send").mockImplementation(send);
+  await rebuild(notice(key));
+  expect(send.mock.calls[4][0].input.IfMatch).toBe("old");
+  expect(send.mock.calls[9][0].input.IfMatch).toBe("new");
 });

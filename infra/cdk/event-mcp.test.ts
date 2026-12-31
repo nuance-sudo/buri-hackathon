@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { App } from "aws-cdk-lib";
-import { Template } from "aws-cdk-lib/assertions";
+import { Match, Template } from "aws-cdk-lib/assertions";
 import { eventMcpStack } from "./event-mcp";
 
 function fixture(enabled = false) {
@@ -104,11 +104,11 @@ test("intake role only appends to five paths, reads its token and writes its sev
   ]);
 });
 
-test("map processing is opt-in, serialized and triggered only by the two receipt prefixes", () => {
+test("map processing is opt-in, unreserved and triggered only by the two receipt prefixes", () => {
   template.resourceCountIs("Custom::S3BucketNotifications", 0);
   const enabled = fixture(true);
   enabled.hasResourceProperties("AWS::Lambda::Function", {
-    Runtime: "nodejs24.x", ReservedConcurrentExecutions: 1, Handler: "index.handler",
+    Runtime: "nodejs24.x", ReservedConcurrentExecutions: Match.absent(), Handler: "index.handler",
   });
   const [config] = Object.values(enabled.findResources("Custom::S3BucketNotifications"));
   const rules = config.Properties.NotificationConfiguration.LambdaFunctionConfigurations;
@@ -118,7 +118,7 @@ test("map processing is opt-in, serialized and triggered only by the two receipt
   ]);
   const policies = Object.values(enabled.findResources("AWS::IAM::Policy"));
   const writes = policies.flatMap(p => p.Properties.PolicyDocument.Statement)
-    .filter(s => s.Action === "s3:PutObject" && JSON.stringify(s.Resource).includes("events/derived"));
+    .filter(s => Array.isArray(s.Action) && s.Action.includes("s3:PutObject") && JSON.stringify(s.Resource).includes("events/derived"));
   assert.equal(writes.length, 1);
   assert.equal(writes[0].Resource["Fn::Join"][1][1], "/events/derived/map-events.json");
 });
