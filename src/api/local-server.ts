@@ -27,14 +27,13 @@ const CONTENT_TYPES: Record<string, string> = {
   svg: "image/svg+xml",
   png: "image/png",
   wasm: "application/wasm",
-  ort: "application/octet-stream",
-  bin: "application/octet-stream",
+  gguf: "application/octet-stream",
   woff2: "font/woff2",
   json: "application/json; charset=utf-8",
 };
 
 async function serveAsset(path: string, root: string, response: ServerResponse): Promise<boolean> {
-  const voice = /^\/assets\/moonshine-0\.1\.6-ja\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|wasm|ort|bin|json)$/.test(path);
+  const voice = /^\/assets\/chibi-asr\/(?:model\.gguf|js\/(?:asr|load|catalog|fetch)\.mjs|dist\/asr\/web\/(?:simd|relaxed)\/chibi_asr(?:\.js|_bg\.wasm))$/.test(path);
   if (!voice && path !== "/" && !/^\/assets\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|css|svg|png|woff2|json)$/.test(path)) return false;
   const file = path === "/" ? "index.html" : path.slice(1);
   try {

@@ -12,7 +12,11 @@ export default defineConfig({
   base: "./",
   server: { headers },
   preview: { headers },
-  define: { "import.meta.env.VITE_VOICE_READY": existsSync("public/assets/moonshine-0.1.6-ja/moonshine.wasm"), __CITY_ASSET__: JSON.stringify("./" + asset.fileName) },
+  define: {
+    "import.meta.env.VITE_VOICE_READY": existsSync("public/assets/chibi-asr/model.gguf")
+      || (process.env.VOICE_FIXTURE === "1" && process.env.VITE_PUBLIC_SITE !== "true"),
+    __CITY_ASSET__: JSON.stringify("./" + asset.fileName),
+  },
   plugins: [{
     name: "toyama-city",
     configureServer(server) {
