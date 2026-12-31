@@ -179,3 +179,14 @@ it("uses the hybrid gate for additional decisions and keeps invalid dates local"
   const q = "昨日の退勤後のマルート前を見たい";
   expect(needsLayout(q,live(q))).toBe(false);
 });
+
+it("routes an explicit busiest-place question to all cameras even after a pair", () => {
+  const pair = {...plan,view:"compare" as const, places:data.sites.slice(0,2)};
+  for (const base of [plan,pair]) {
+    const result = interpretDraft("6月13日に一番人が多かった地点は？",base,data.sites,data.calendar);
+    expect(result).toMatchObject({card:"rank",groups:[],plan:{date:"2026-06-13"}});
+    expect(needsLayout("6月13日に一番人が多かった地点は？",result,true)).toBe(false);
+  }
+  expect(interpretDraft("6月13日にして",pair,data.sites,data.calendar).card).toBe("compare");
+  expect(draft("マルート前で一番人が多い時間は何時？").card).toBe("peak");
+});

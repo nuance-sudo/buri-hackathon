@@ -270,3 +270,8 @@ export function resolveDate(text: string, base: Period, calendar: Calendar): Res
   if (!r.period) return fail(r.issue!);
   return ok(r.period, true);
 }
+
+// Event schedules can extend beyond both the measured and predicted windows.
+export function scheduleDates(text: string, base: Period, calendar: Calendar) {
+  return extract(text.normalize("NFKC")).map(entry => raw(entry, base, calendar));
+}
