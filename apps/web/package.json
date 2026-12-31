@@ -3,12 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "voice:prepare": "python3 scripts/voice.py",
-    "prebuild": "python3 scripts/voice.py --public",
+    "voice:prepare": "node scripts/voice.mjs",
+    "prebuild": "node scripts/voice.mjs --public",
     "typecheck": "tsc --noEmit",
     "build": "vite build"
   },
   "dependencies": {
+    "chibi-runtime": "0.6.0",
     "maplibre-gl": "6.21.0",
     "oidc-client-ts": "3.5.0",
     "react": "19.3.1",

@@ -405,7 +405,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
     {!flow.draft && !inquiry && layout && <small className="as-disclosure">端末で判断できないときは入力文と表示の種類をAIに自動送信（1回1枠）
       {assess && ai.responses && "。追加分析では選択条件と直前の集計方法・条件も送信します。"}</small>}
     {(speaking || voice.error) && <div className="as-voice-status">
-      <span role="status">{voice.phase === "loading" ? "端末で音声入力を準備中…（初回約46 MB）"
+      <span role="status">{voice.phase === "loading" ? "端末で音声入力を準備中…（初回約31 MB）"
         : voice.phase === "permission" ? "マイクの許可を確認中…"
         : voice.phase === "listening" ? "聞き取り中 · 話し終えると自動で反映"
         : voice.phase === "finishing" ? "音声を確認中…" : voice.error}</span>

@@ -14,7 +14,6 @@ export function createPreview(stack: Stack, snapshotVersion: string, publicSite 
   const app = new CfnApp(stack, "PreviewWeb", {
     name: publicSite ? "kanburi" : "toyama-pulse-preview",
     platform: "WEB",
-    // Moonshine's threaded WebAssembly worker needs cross-origin isolation.
     customHeaders: JSON.stringify({ customHeaders: [{ pattern: "**/*", headers: [
       { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
       { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },

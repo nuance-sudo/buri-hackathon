@@ -20,31 +20,39 @@ try {
       const tone = ctx.createOscillator();
       tone.connect(output);
       tone.start();
+      window.stopTone = () => tone.stop();
       window.track = output.stream.getAudioTracks()[0];
       return output.stream;
     };
   });
-  // Replace only the SDK. Exercise the real capture worklet, Worker and preview UI.
   await loadConversation(page, origin, { fullDay:true, passthrough(route) {
     const path = new URL(route.request().url()).pathname;
-    if (!path.includes("/moonshine-")) return route.continue();
-    if (!path.endsWith("/index.js")) return route.fulfill({body:"fixture"});
-    return route.fulfill({contentType:"text/javascript",body:`
-      export const ModelArch = { TinyStreaming: 2 };
-      export const Transcriber = { load({options}) {
-        if (options.keyterm_boost !== "2.0") throw Error();
-        let terms = [];
-        return { setKeyterms(t) { terms = t; }, createStream() {
-          let stopped = false;
+    if (route.request().url().endsWith("?real") || !path.endsWith("/chibi-asr/js/asr.mjs")) return route.continue();
+    // Run the real WASM initialization, replacing only the model and decoder.
+    return route.fulfill({contentType:"text/javascript",body: `
+      import { runtime } from "./asr.mjs?real";
+      let loaded = false, listening = false;
+      export async function load(name, { url }) {
+        if (loaded || name !== "chibi-asr" || url.href !== new URL("/assets/chibi-asr/model.gguf", location.href).href) throw Error();
+        await runtime();
+        loaded = true;
+        return { listen() {
+          if (listening) throw Error();
+          listening = true;
+          let first = true;
           return {
-            start() { if (terms.length) throw Error(); },
-            addAudio() { if (terms.length) throw Error(); },
-            stop() { if (terms.length !== 27) throw Error(); stopped = true; },
-            transcribe() { return {lines:[{text:stopped ? "浸水広場" : "マルート前"}]}; },
-            close() {},
+            push(samples) {
+              if (!(samples instanceof Int16Array) || samples.length > 1600) throw Error();
+              if (first && !samples.some(x => Math.abs(x) > 100)) return JSON.stringify({utterances:[],partial:""});
+              const utterances = first ? [{text:"浸水"}] : [];
+              first = false;
+              return JSON.stringify({utterances, partial:"ひろば"});
+            },
+            finish() { return JSON.stringify({utterances:[{text:"広場"}], partial:""}); },
+            free() { listening = false; },
           };
         }};
-      }};
+      }
     `});
   }});
   await page.goto(origin+"/?assist=1&copilot=chat&basemap=offline-grid&motion=reduce");
@@ -52,9 +60,9 @@ try {
   const input = page.getByLabel("人通りを調べる", {exact:true});
   const panel = page.locator(".as-panel");
   await expect(start).toBeVisible();
-  assert(!requests.some(r => r.url().includes("moonshine-")));
+  assert(!requests.some(r => r.url().includes("chibi-asr/")));
   await start.click();
-  await expect(input).toHaveValue("マルート前");
+  await expect(input).toHaveValue("浸水ひろば");
   await page.waitForTimeout(750);
   await expect(panel).toHaveAttribute("data-stage","draft");
   await page.getByLabel("音声入力を終了").click();
@@ -63,9 +71,16 @@ try {
   assert.equal(await page.evaluate(() => window.track.readyState),"ended");
   await input.fill("昨日の");
   await start.click();
-  await expect(input).toHaveValue("昨日のマルート前");
+  await expect(input).toHaveValue("昨日の浸水ひろば");
   await page.getByRole("button",{name:"取り消す",exact:true}).click();
   await expect(input).toHaveValue("昨日の");
+  assert.equal(await page.evaluate(() => window.track.readyState),"ended");
+  await input.fill("");
+  await start.click();
+  await expect(input).toHaveValue("浸水ひろば");
+  await page.evaluate(() => window.stopTone());
+  await expect(panel).toHaveAttribute("data-stage","result");
+  await expect(panel).toContainText("親水広場");
   assert.equal(await page.evaluate(() => window.track.readyState),"ended");
   await page.evaluate(() => { window.deny = true; });
   await start.click();

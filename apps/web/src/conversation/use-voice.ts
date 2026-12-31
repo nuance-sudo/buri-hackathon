@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { cameraNames } from "../../../../src/conversation/assist.js";
 import { normalizeSpeech } from "./voice-normalize.js";
 
 type Phase = "loading" | "permission" | "listening" | "finishing";
@@ -34,7 +33,7 @@ export function useVoice(revision: number, commit: (text: string) => void) {
   function start() {
     if (current.current) return;
     setError("");
-    if (!window.crossOriginIsolated || !navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) {
+    if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) {
       setError("この環境では音声入力を利用できません。文字で入力してください。");
       return;
     }
@@ -79,8 +78,7 @@ export function useVoice(revision: number, commit: (text: string) => void) {
       if (!data) {
         releaseMic();
         if (!heard) return dispose(noSpeech);
-        // Keep only a short tail. Longer trailing silence may finalize an unboosted segment.
-        if (pending.length) worker!.postMessage(pending[0]);
+        for (const chunk of pending) worker!.postMessage(chunk);
         worker!.postMessage({finish: true});
         return;
       }
@@ -147,7 +145,7 @@ export function useVoice(revision: number, commit: (text: string) => void) {
           latest.current(normalizeSpeech(data.final));
         }
       };
-      worker.postMessage({terms: cameraNames});
+      worker.postMessage({start: true});
     } catch { fail(); }
   }
   return { phase, partial, error, start, finish: () => current.current?.finish(),

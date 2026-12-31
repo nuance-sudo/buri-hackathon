@@ -1,39 +1,31 @@
-import { Transcriber, ModelArch } from "./moonshine-0.1.6-ja/index.js";
+import { load } from "./chibi-asr/js/asr.mjs";
 
-const files = ["frontend.model.ort", "frontend.weights.ort", "encoder.ort", "adapter.ort",
-  "decoder_kv.ort", "cross_kv.ort", "streaming_config.json", "tokenizer.bin"];
-let model, stream, terms, last = "";
-function read() {
-  return stream.transcribe().lines.map(line => line.text).join("").trim();
+let model, listener;
+let confirmed = "", last = "";
+
+function append(json) {
+  const { utterances, partial } = JSON.parse(json);
+  // One 20-second recording can contain several finalized utterances.
+  for (const { text } of utterances) confirmed += text;
+  return (confirmed + (partial ?? "")).trim();
 }
+
 self.onmessage = async ({ data }) => {
   try {
-    if (data.terms) {
-      terms = data.terms;
-      if (!model) {
-        const pairs = await Promise.all(files.map(async name => {
-          const response = await fetch("./moonshine-0.1.6-ja/" + name, {cache: "force-cache"});
-          if (!response.ok) throw new Error(name);
-          return [name, new Uint8Array(await response.arrayBuffer())];
-        }));
-        model = await Transcriber.load({ files: Object.fromEntries(pairs),
-          modelArch: ModelArch.TinyStreaming, options: { keyterm_boost: "2.0" } });
-      }
-      last = "";
-      stream = model.createStream();
-      stream.start();
+    if (data.start) {
+      model ??= await load("chibi-asr", { url: new URL("./chibi-asr/model.gguf", self.location.href) });
+      listener = model.listen();
+      confirmed = last = "";
       postMessage({ready: true});
     } else if (data.finish) {
-      // Bias only the final pass. Never send the final candidate list during dictation.
-      model.setKeyterms(terms);
-      stream.stop();
-      const text = read();
-      stream.close();
-      model.setKeyterms([]);
-      postMessage({final: text});
+      append(listener.finish());
+      listener.free();
+      listener = undefined;
+      postMessage({final: confirmed.trim()});
+      confirmed = last = "";
     } else {
-      stream.addAudio(data, 16000);
-      const partial = read();
+      const pcm = Int16Array.from(data, x => Math.max(-32768, Math.min(32767, Math.round(x * 32768))));
+      const partial = append(listener.push(pcm));
       if (partial !== last) postMessage({partial: last = partial});
     }
   } catch {
