@@ -22,6 +22,8 @@ import { useAssistLayout, type ChooseLayout } from "./use-assist-layout.js";
 import { useVoice } from "./use-voice.js";
 import styles from "./assist.css?inline";
 
+const candidateKinds = {event:"イベント",venue:"会場",area:"エリア",observation_point:"観測地点"};
+
 type Answer = { title?: string; body: string; advice?: string; facts?: string[]; provider?: string };
 type Props = {
   data: DemoData; plan: Plan; busy: boolean; error?: string;
@@ -456,13 +458,17 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
       {flow.draft ? flow.failure ? <p role="alert">{flow.failure}</p> :
         ["ask","purpose","unique","cause"].includes(flow.draft.kind) ?
           <EventAnswer s={flow.draft} data={data} select={date=>type(date,true)}/> :
-          !error && !busy && auto && <p role="status">実測を確認中…</p> : c.hold ? <div className="as-status" role="status">
-        {c.pending ? "質問を確認中…" : !c.route ? "判定できませんでした。" :
-          c.candidates.length ? "対象の候補" : "対象を特定できませんでした。"}
-        <div className="as-options">
-          {c.candidates.map(d=><button key={d.name} onClick={()=>c.select(d)}>{d.name}</button>)}
-          <button onClick={()=>{setAuto(false); c.select("manual");}}>手動で選ぶ</button>
-        </div>
+          !error && !busy && auto && <p role="status">実測を確認中…</p> : c.hold ? <div className="as-status as-choices">
+        <div role="status">{c.pending ? "質問を確認中…" : !c.route ? "判定できませんでした。" :
+          c.candidates.length ? <strong>調べたいものを下のボタンで選んでください</strong> : "対象を特定できませんでした。"}</div>
+        {c.candidates.map(d=>
+          <button type="button" className="as-choice" key={d.kind+":"+d.name} onClick={()=>c.select(d)}>
+            <span><small>{candidateKinds[d.kind]}</small>{d.name}</span>
+            <span className="as-choose">選ぶ<svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16">
+              <path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg></span>
+          </button>)}
+        <div><button type="button" className="as-manual" onClick={()=>{setAuto(false); c.select("manual");}}>手動で選ぶ</button></div>
       </div> : inquiry ? <EventInquiry key={text} text={text} data={data} base={context} draft={local}
         focus={c.hit ?? venue} onPassages={router ? undefined : flow.click} passages={c.route?.operation==="normal"} intent={inquiry} chooseEvent={router || speaking || composition !== undefined ? undefined : chooseEvent}
         busy={busy} apply={next=>apply(next)}/> : waiting ? <div className="as-status" role="status">
@@ -491,9 +497,9 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
                 <option value="" disabled>地点を選択</option>
                 {sites.map(s => <option key={s.locationId} value={s.locationId} disabled={used.includes(s) && site !== s}>{nameOf(s)}</option>)}
               </select></label>)}</div>}
-            {slot >= 0 && <><p className="as-label">{count === 2 && slot ? "比較する地点" : "観測地点"}を選択 · 地図からも選べます</p>
-              <div className="as-options">{options.slice(0, picks.length || 4).map(s =>
-                <button key={s.locationId} onClick={() => choose(s,slot)}>{nameOf(s)}</button>)}</div></>}
+            {slot >= 0 && <><p className="as-label">{count === 2 && slot ? "比較する地点" : "観測地点"}を下のボタンか地図から選んでください</p>
+              <div className="as-options as-site-buttons">{options.slice(0, picks.length || 4).map(s =>
+                <button type="button" key={s.locationId} onClick={() => choose(s,slot)}>{nameOf(s)}</button>)}</div></>}
           </div>
           <div className="as-details">
             {askAge && <p className="as-label">年代か性別を1つ選択</p>}
