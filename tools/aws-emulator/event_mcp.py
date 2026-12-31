@@ -52,7 +52,7 @@ def check(work, port, directory):
         require(len(objects) == 1, "Expected one object")
         body = json.load(s3.get_object(Bucket=bucket, Key=objects[0]["Key"])["Body"])
         require(objects[0]["Key"].startswith("events/test/raw/grok-web/"), "Test escaped sandbox")
-        require(body["verification"] == "pending" and body["version"] == 2, "Unexpected object")
+        require("verification" not in body and body["version"] == 2, "Unexpected object")
         event = body["items"][0]
         require(event["observations"][0]["value"] == 250 and
                 event["previous_editions"][0]["observations"][0]["value"] == 180, "Metrics mixed")

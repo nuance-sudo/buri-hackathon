@@ -43,8 +43,8 @@ export class ToyamaPulseApiStack extends Stack {
       throw new Error("toyamaSha256 requires deployMode=preview and a lowercase 64-digit SHA-256");
     }
     if (eventBucket !== undefined && (
-      !preview || publicSite || emulator || !toyamaSha256 || !validBucketName(eventBucket)
-    )) throw new Error("eventBucket requires authenticated Toyama preview and a valid bucket");
+      !preview || emulator || !toyamaSha256 || !validBucketName(eventBucket)
+    )) throw new Error("eventBucket requires authenticated Toyama preview or public site and a valid bucket");
     if (dailyBucket !== undefined && (
       !preview || emulator || !toyamaSha256 || !validBucketName(dailyBucket)
     )) {
@@ -136,10 +136,14 @@ export class ToyamaPulseApiStack extends Stack {
           ALLOWED_ORIGIN: team.origin, USER_POOL_ID: team.pool.userPoolId,
           PREVIEW_CLIENT_ID: team.client.userPoolClientId, PUBLIC_EVENT: "burikaigi2027",
           SNAPSHOT_BUCKET: snapshotBucket.bucketName,
+          ...(eventBucket ? { EVENT_BUCKET: eventBucket } : {}),
           SNAPSHOT_VERSION: snapshotVersion, TOYAMA_SHA256: toyamaSha256,
           ...(dailyBucket ? { DAILY_KEY: dailyKey } : {}),
         },
       });
+      if (eventBucket) map.addToRolePolicy(new PolicyStatement({
+        actions: ["s3:GetObject"], resources: [`arn:aws:s3:::${eventBucket}/events/derived/map-events.json`],
+      }));
       map.addToRolePolicy(new PolicyStatement({
         actions: ["s3:GetObject"],
         resources: [

@@ -22,7 +22,7 @@ CloudFormation の出力 `RefreshFunctionName` から更新 Lambda を特定す�
 
 ### 自動更新を維持した再配備
 
-東京の `KanburiPublic` で、過年度と 2026-12-19 までの実測を含む確認済み ZIP を固定版に指定する。下記の `sha` は固定版の `TOYAMA_SHA256`、`daily_bucket` は同じアカウントの `toyama-daily` の出力 `Bucket`。初期化時のみ固定 ZIP と同じ内容を `daily/preview.zip` に `If-None-Match: *`、メタデータ `sha256`、SHA-256 チェックサム付きで置き、読み戻して検証する。既存の自動更新版を初期化し直さない。
+東京の `KanburiPublic` で、過年度と 2026-12-19 までの実測を含む確認済み ZIP を固定版に指定する。下記の `event_bucket` は `KanburiEventMcp` の出力 `CandidateBucket`、`sha` は固定版の `TOYAMA_SHA256`、`daily_bucket` は同じアカウントの `toyama-daily` の出力 `Bucket`。初期化時のみ固定 ZIP と同じ内容を `daily/preview.zip` に `If-None-Match: *`、メタデータ `sha256`、SHA-256 チェックサム付きで置き、読み戻して検証する。既存の自動更新版を初期化し直さない。
 
 ```bash
 npm run build
@@ -31,7 +31,7 @@ npm run map:web
 npm --prefix infra/cdk run build
 node --test infra/cdk/dist/preview.test.js
 npm --prefix infra/cdk run synth -- -c deployMode=public \
-  -c toyamaSha256="${sha:?}" -c dailyBucket="${daily_bucket:?}"
+  -c toyamaSha256="${sha:?}" -c dailyBucket="${daily_bucket:?}" -c eventBucket="${event_bucket:?}"
 (cd infra/cdk && ./node_modules/.bin/cdk deploy --app cdk.out KanburiPublic)
 ```
 
@@ -49,7 +49,11 @@ npm --prefix infra/cdk run synth -- -c deployMode=public \
 
 ### 公開するイベントの更新
 
-公開版の画面をビルドした後、ZIP を作る前に毎回実行する。リポジトリのルートで `npm run build` を済ませ、公開する日程・会場・出典を確認した受付 JSON（v2）だけを指定する。原本は配信ディレクトリと Git に置かない。
+[受付スタック](../apps/event-mcp/README.md)を `-c eventAreas=true` で配備する。公開版は上記の `eventBucket` と画面の `VITE_EVENT_AREAS=true` を維持する。ログイン時の `GET /event-areas` と開催期間中の `GET /event/event-areas` は、収集ごとに更新する非公開の `events/derived/map-events.json` を返す。初回と15分ごとに取得する。
+
+初回配備時は過去の保存通知が届かない。集計関数 `MapEvents` に実在の通常原本を指定した S3 通知形式の JSON（`Records[0].s3.bucket.name` と `Records[0].s3.object.key`）を1回渡し、出力の行数と更新日時を確認する。再集計で原本を再投稿しない。地図 API の失敗時は初回だけ静的版を使い、取得成功後は前の表示を維持する。静的版に切り戻すときは画面の `VITE_EVENT_AREAS` を外す。
+
+画面配備時には前回の静的版を引き継ぐ。匿名で読める静的版を別途更新する場合だけ、画面ビルド後、ZIP 作成前に以下を実行する。リポジトリのルートで `npm run build` を済ませ、公開する日程・会場・出典を確認した受付 JSON（v2）だけを指定する。原本は配信ディレクトリと Git に置かない。
 
 ```sh
 node dist/events/public-feed.js /private/grok-web.json /private/grok-x.json
@@ -67,7 +71,7 @@ node dist/events/public-feed.js /private/grok-web.json /private/grok-x.json
    [入力支援 C の追加分析](../tools/conversation-eval/assist-b/answerability.md#aws-で追加分析を試す)は休止中。Decisions の回答可否判定には従来どおり `VITE_ASSIST_ANSWERABILITY=true` を使う。追加分析を再開するときだけ、会話 API で `ASSIST_RESPONSES_ENABLED=true` と `ASSIST_RESPONSES_MODEL=gpt-6-luna`、Web で `VITE_ASSIST_RESPONSES_ENABLED=true` を追加する。Decisions と Responses を利用できる同じキーを使う。
 4. [音声入力](conversation.md#音声で入力する)の初回配備では、先に `KanburiPublic` の Amplify カスタムヘッダーを更新する。Web の ZIP だけではクロスオリジン分離が有効にならない。公開版のビルドは Python 3 で Moonshine の GitHub リリース v0.1.6 と日本語 Tiny を取得し、SHA-256 を照合して `assets/` に同梱する。配信後は `window.crossOriginIsolated` が true であること、マイク、地図タイル、ログインからの復帰を確認する。
 
-   `KanburiPublic` の `ApiEndpoint` と `LoginOrigin` を `VITE_API_ORIGIN` と `VITE_LOGIN_ORIGIN` に設定し、上の `VITE_*` をエクスポートしたシェルで `VITE_PUBLIC_SITE=true VITE_MAP_BOOTSTRAP=true VITE_DIRECT_SPANS=true VITE_CONVERSATION_TRACE=true npm --prefix apps/web run build` を実行する。[イベントを更新](#公開するイベントの更新)し、`apps/web/dist` の `index.html` と `assets/` を ZIP にし、同スタックの `WebAppId` の `preview` ブランチに手動配備する。
+   `KanburiPublic` の `ApiEndpoint` と `LoginOrigin` を `VITE_API_ORIGIN` と `VITE_LOGIN_ORIGIN` に設定し、上の `VITE_*` をエクスポートしたシェルで `VITE_PUBLIC_SITE=true VITE_EVENT_AREAS=true VITE_MAP_BOOTSTRAP=true VITE_DIRECT_SPANS=true VITE_CONVERSATION_TRACE=true npm --prefix apps/web run build` を実行する。[イベントを更新](#公開するイベントの更新)し、`apps/web/dist` の `index.html` と `assets/` を ZIP にし、同スタックの `WebAppId` の `preview` ブランチに手動配備する。
    [公開版のテスト記録](conversation.md#公開版のテスト記録)を有効にする場合は、先に `POST /test-log` 対応の会話 API を配備する。停止するときは `VITE_CONVERSATION_TRACE=false` で再ビルドして配備する。開いたままの画面も含めて受け付けを止める場合は、画面の切り戻し後に会話 API も対応前の版に戻す。
    [会話の直接選択](conversation-routing.md#公開版で原文の語句を選ぶ経路)を更新するときは、先に既存の会話 Web Function に辞書を含むコードを配備する。既存の Origin、Cognito、利用枠、シークレットと旧画面用の再判定設定は維持する。配信後は通常の URL でビルドと配信ファイルを照合する。切り戻しは直前の画面 ZIP を先に再配信する。旧画面は新しい API でも動く。必要なら続いて直前の会話 API を配備する。
 5. [通常日の入口](images/kanburi-entry-1280.png)からメール登録・確認・ログイン・再ログイン・ログアウトを試し、未認証で地図と AI を利用できないことを確認する。[当日の入口](images/kanburi-entry-390.png)は新しいブラウザーで「地図を開く」から質問まで確認する。公開停止時は画面だけでなく公開 API も止める。公開用ユーザープールはスタック削除後も保持する設定のため、利用者データの管理を継続する。

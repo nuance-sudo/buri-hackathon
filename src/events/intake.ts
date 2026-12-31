@@ -12,6 +12,7 @@ type Place = { name: string; venue_reference?: Point | null; reported_point?: Po
 type Item = Place & {
   category?:string; conditions?:{admission?:"free"|"paid"|"mixed"};
   date: string; end_date?: string; start_at?: string; end_at?: string; event_status: string;
+  previous_date?: string; previous_venue?: string;
   venue: string; venues?: Place[]; source_url: string;
 };
 export type Receipt = { version?: number; fetched_at?: string; run_id: string; discovered_by: string; status: string; items: Item[] };

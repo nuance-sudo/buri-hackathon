@@ -268,12 +268,20 @@ test("the public Web Function only reads the fixed and daily ZIPs and keeps the 
   assert.ok(template.findOutputs("RefreshFunctionName").RefreshFunctionName);
 });
 
-test("only the authenticated Toyama preview can opt into the derived event file", t => {
+test("authenticated preview and public maps can opt into the derived event file", t => {
   const props = {emulator:false, preview:true, assetRoot:testAssets(t), toyamaSha256:"a".repeat(64),
     env:{region:"ap-northeast-1"}, eventBucket:"private-event-candidates"};
   const stack = (extra = {}) => new ToyamaPulseApiStack(new App(), "AreaPreview", {...props,...extra});
-  for (const overrides of [{publicSite:true},{toyamaSha256:undefined},{eventBucket:"invalid/*"}])
+  for (const overrides of [{preview:false,toyamaSha256:undefined},{toyamaSha256:undefined},{eventBucket:"invalid/*"}])
     assert.throws(()=>stack(overrides), /eventBucket/);
+  const live = Template.fromStack(stack({publicSite:true}));
+  live.hasResourceProperties("AWS::Lambda::WebFunctionRevision", {
+    ServiceConfig: {EnvironmentVariables: {EVENT_BUCKET:props.eventBucket}},
+  });
+  live.hasResourceProperties("AWS::IAM::Policy", {PolicyDocument:{Statement:Match.arrayWith([
+    {Action:"s3:GetObject", Effect:"Allow", Resource:"arn:aws:s3:::private-event-candidates/events/derived/map-events.json"},
+  ])}});
+  assert.doesNotMatch(JSON.stringify(live.toJSON()), /events\/raw/);
   const template = Template.fromStack(stack());
   template.hasResourceProperties("AWS::ApiGatewayV2::Route", {RouteKey:"GET /event-areas", AuthorizationType:"JWT"});
   template.hasResourceProperties("AWS::IAM::Policy", {PolicyDocument:{Statement:Match.arrayWith([
