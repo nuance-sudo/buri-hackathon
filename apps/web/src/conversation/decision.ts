@@ -11,6 +11,7 @@ import { groundedCandidates } from "./candidates.js";
 import { localConditionReply } from "../../../../src/conversation/condition-decision.js";
 import { applyConditions, conditionValue } from "../../../../src/conversation/conditions.js";
 import { apiUrl } from "../api/url.js";
+import { edgeOriginAllowed } from "../api/edge-origin.js";
 import { expectedTool, maxTurnBytes, purposeForTurn, reconcile, resolvePurpose, response, selection, turn } from "../../../../src/conversation/contract.js";
 import { evidence } from "../../../../src/conversation/review.js";
 import type { Purpose, Selection, Turn } from "../../../../src/conversation/contract.js";
@@ -48,7 +49,10 @@ type Auth = { guest?: boolean; token: string; onUnauthorized: () => void } | nul
 // VITE_CONVERSATION_ORIGIN is fixed when the team bundle is built. Keep the previous API for rollback.
 const dateOnly = /^(?:最新|直近|一昨日|昨日|今日|本日|明日|明後日|(?:\d{4}年)?\d{1,2}月\d{1,2}日|\d{4}-\d{1,2}-\d{1,2}|(?:\d{4}\/)?\d{1,2}\/\d{1,2})(?:の?(?:実測|実績|予測))?(?:に戻って|にして|を見せて|を表示して|を表示|は)?[?。]?$/;
 
-export const teamOrigin = /^https:\/\/(?:[a-z0-9]+\.execute-api\.ap-northeast-1\.amazonaws\.com|[a-z0-9]+\.[a-z0-9]+\.lambda-web\.ap-northeast-1\.on\.aws)$/;
+export function allowedTeamOrigin(origin: string) {
+  return directOrigin.test(origin) || edgeOriginAllowed(origin);
+}
+const directOrigin = /^https:\/\/(?:[a-z0-9]+\.execute-api\.ap-northeast-1\.amazonaws\.com|[a-z0-9]+\.[a-z0-9]+\.lambda-web\.ap-northeast-1\.on\.aws)$/;
 
 export function project(plan: Plan) {
   const { view, places, date, hour, from, to, age, metric, area, all, zoom } = plan;
@@ -190,7 +194,7 @@ export async function resolveTurn({ text, base, log, req, phase, signal, auth, a
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (team) {
     const origin = import.meta.env.VITE_CONVERSATION_ORIGIN;
-    if ((!auth?.guest && !auth?.token) || !origin || !teamOrigin.test(origin)) throw new Error("Conversation unavailable");
+    if ((!auth?.guest && !auth?.token) || !origin || !allowedTeamOrigin(origin)) throw new Error("Conversation unavailable");
     url = apiUrl(auth.guest ? "event/conversation" : "conversation", {}, origin);
     if (!auth.guest) headers.authorization = `Bearer ${auth.token}`;
   }

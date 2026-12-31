@@ -9,6 +9,7 @@ import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
 import { PolicyStatement, Role, ServicePrincipal } from "aws-cdk-lib/aws-iam";
 import { CfnSchedule } from "aws-cdk-lib/aws-scheduler";
 import { createPreview, previewVersion } from "./preview";
+import { apiDistributionId, grantDistributionInvoke } from "./edge-auth";
 import type { Construct } from "constructs";
 
 interface ToyamaPulseApiStackProps extends StackProps {
@@ -53,6 +54,7 @@ export class ToyamaPulseApiStack extends Stack {
     if (publicSite && (!preview || !toyamaSha256)) {
       throw new Error("Public access requires a separately approved fixed archive");
     }
+    const distributionId = apiDistributionId(this, publicSite === true);
     const snapshotVersion = toyamaSha256 ? `toyama-${toyamaSha256.slice(0, 16)}` : previewVersion;
     const team = preview ? createPreview(this, snapshotVersion, publicSite) : undefined;
     const snapshotBucket = new Bucket(this, "SnapshotBucket", {
@@ -130,7 +132,7 @@ export class ToyamaPulseApiStack extends Stack {
         }),
         timeout: Duration.seconds(30),
         maxConcurrencyPerEnvironment: 4,
-        defaultEndpointAuth: WebFunctionAuthType.APPLICATION_MANAGED,
+        defaultEndpointAuth: distributionId ? WebFunctionAuthType.IAM_AUTH : WebFunctionAuthType.APPLICATION_MANAGED,
         defaultEndpoint: { maxEnvironments: 2, rateLimit: 100 },
         environment: {
           ALLOWED_ORIGIN: team.origin, USER_POOL_ID: team.pool.userPoolId,
@@ -140,6 +142,7 @@ export class ToyamaPulseApiStack extends Stack {
           ...(dailyBucket ? { DAILY_KEY: dailyKey } : {}),
         },
       });
+      if (distributionId) grantDistributionInvoke(map, distributionId);
       map.addToRolePolicy(new PolicyStatement({
         actions: ["s3:GetObject"],
         resources: [

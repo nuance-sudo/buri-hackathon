@@ -54,6 +54,7 @@ afterEach(async () => {
 describe("map web function", () => {
   it("authenticates GET from the allowed origin and releases the lease", async () => {
     const res = await get("/locations", bearer);
+    expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
     expect(verify).toHaveBeenCalledWith("good");

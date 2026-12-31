@@ -112,3 +112,15 @@ it("uses only the fixed conversation origin and keeps authorization out of paylo
     credentials: "omit", redirect: "error", body: '{"action":"start"}',
   }));
 });
+
+it("sends test logs only to the same public CloudFront origin as analytics", async () => {
+  const fetch = vi.fn(async () => Response.json(session));
+  const edge = "https://d123example.cloudfront.net";
+  vi.stubGlobal("fetch", fetch).stubEnv("VITE_PUBLIC_SITE", "true")
+    .stubEnv("VITE_CONVERSATION_ORIGIN", edge).stubEnv("VITE_API_ORIGIN", "https://d234example.cloudfront.net");
+  await expect(sendTestLog({ action: "start" }, auth.token)).rejects.toThrow();
+  expect(fetch).not.toHaveBeenCalled();
+  vi.stubEnv("VITE_API_ORIGIN", edge);
+  await sendTestLog({ action: "start" }, auth.token);
+  expect(fetch).toHaveBeenCalledWith(edge + "/test-log", expect.objectContaining({ method: "POST" }));
+});

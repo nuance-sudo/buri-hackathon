@@ -8,6 +8,10 @@ import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { ToyamaPulseApiStack } from "./toyama-pulse-api-stack";
 
+function directApp() {
+  return new App({ context: { apiDistributionId: "direct" } });
+}
+
 function testAssets(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "toyama-preview-cdk-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -208,8 +212,10 @@ test("dailyBucket requires preview mode, a fixed archive and a valid bucket name
 
 test("the public site uses verified email and the application-managed Web endpoint", t => {
   const props = { emulator: false, preview: true, publicSite: true, assetRoot: testAssets(t) };
-  assert.throws(() => new ToyamaPulseApiStack(new App(), "Missing", props), /fixed archive/);
-  const template = Template.fromStack(new ToyamaPulseApiStack(new App(), "Public", {
+  assert.throws(() => new ToyamaPulseApiStack(directApp(), "Missing", props), /fixed archive/);
+  assert.throws(() => new ToyamaPulseApiStack(new App(), "Public", { ...props, toyamaSha256: "a".repeat(64) }),
+    /require apiDistributionId/);
+  const template = Template.fromStack(new ToyamaPulseApiStack(directApp(), "Public", {
     ...props, toyamaSha256: "a".repeat(64),
   }));
   template.hasResourceProperties("AWS::Cognito::UserPool", {
@@ -224,6 +230,7 @@ test("the public site uses verified email and the application-managed Web endpoi
   });
   template.resourceCountIs("AWS::ApiGatewayV2::Api", 0);
   template.resourceCountIs("AWS::Lambda::WebFunction", 1);
+  template.resourceCountIs("AWS::Lambda::ResourcePolicy", 0);
   template.hasResourceProperties("AWS::Lambda::WebFunctionEndpoint", {
     AuthType: "ApplicationManaged", ScalingConfig: { MaxEnvironments: 2 }, ThrottleConfig: { RateLimit: 100 },
   });
@@ -241,12 +248,45 @@ test("the public site uses verified email and the application-managed Web endpoi
   assert.ok(ratio >= 1 && ratio <= 4);
 });
 
+test("the public map endpoint grants only the configured CloudFront distribution access", t => {
+  const props = {
+    emulator: false, preview: true, publicSite: true, assetRoot: testAssets(t),
+    toyamaSha256: "a".repeat(64), env: { region: "ap-northeast-1", account: "123456789012" },
+  };
+  const edgeApp = () => new App({ context: { apiDistributionId: "E123456789ABC" } });
+  assert.throws(() => new ToyamaPulseApiStack(edgeApp(), "Preview", { ...props, publicSite: false }),
+    /apiDistributionId requires a public stack/);
+  const template = Template.fromStack(new ToyamaPulseApiStack(edgeApp(), "Public", props));
+  template.hasResourceProperties("AWS::Lambda::WebFunctionEndpoint", {
+    AuthType: "IamAuth", ScalingConfig: { MaxEnvironments: 2 }, ThrottleConfig: { RateLimit: 100 },
+  });
+  const [endpoint] = Object.keys(template.findResources("AWS::Lambda::WebFunctionEndpoint"));
+  const [policy] = Object.values(template.findResources("AWS::Lambda::ResourcePolicy"));
+  assert.deepEqual(policy.Properties.PolicyDocument.Statement, [{
+    Sid: "0", Effect: "Allow", Principal: { Service: "cloudfront.amazonaws.com" },
+    Action: "lambda:InvokeWebFunctionEndpoint", Resource: { "Fn::GetAtt": [endpoint, "EndpointArn"] },
+    Condition: { StringEquals: { "aws:SourceArn": {
+      "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, ":cloudfront::123456789012:distribution/E123456789ABC"]],
+    } } },
+  }]);
+});
+
+test("the API distribution context rejects malformed or wildcard identifiers", t => {
+  const props = {
+    emulator: false, preview: true, publicSite: true, assetRoot: testAssets(t), toyamaSha256: "a".repeat(64),
+  };
+  for (const apiDistributionId of ["", "E12345678", "E12345678901234567890", "E123456789*", "e123456789", 123]) {
+    const app = new App({ context: { apiDistributionId } });
+    assert.throws(() => new ToyamaPulseApiStack(app, "Public", props), /Invalid apiDistributionId/);
+  }
+});
+
 test("the public Web Function only reads the fixed and daily ZIPs and keeps the isolated refresh", t => {
   const props = { emulator: false, preview: true, publicSite: true, assetRoot: testAssets(t), toyamaSha256: "a".repeat(64) };
-  const template = Template.fromStack(new ToyamaPulseApiStack(new App(), "PublicDaily", {
+  const template = Template.fromStack(new ToyamaPulseApiStack(directApp(), "PublicDaily", {
     ...props, dailyBucket: "source-daily-bucket",
   }));
-  assert.throws(() => new ToyamaPulseApiStack(new App(), "PublicBadBucket", { ...props, dailyBucket: "UPPER" }), /dailyBucket/);
+  assert.throws(() => new ToyamaPulseApiStack(directApp(), "PublicBadBucket", { ...props, dailyBucket: "UPPER" }), /dailyBucket/);
   template.hasResourceProperties("AWS::Lambda::WebFunctionRevision", {
     ServiceConfig: { EnvironmentVariables: {
       DAILY_BUCKET: Match.absent(), DAILY_KEY: "daily/preview.zip", PUBLIC_EVENT: "burikaigi2027",
