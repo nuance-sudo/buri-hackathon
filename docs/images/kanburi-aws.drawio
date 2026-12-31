@@ -365,22 +365,28 @@
           <mxGeometry x="0" y="90" width="210" height="32" as="geometry" />
         </mxCell>
         <mxCell id="sources" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
-          <mxGeometry x="32" y="375" width="214" height="76" as="geometry" />
+          <mxGeometry x="32" y="350" width="214" height="126" as="geometry" />
+        </mxCell>
+        <mxCell id="sources-icon" value="" parent="sources" vertex="1" style="shape=image;aspect=fixed;imageAspect=1;image=data:image/svg+xml,PHN2ZyB3aWR0aD0iMTIwMCIgaGVpZ2h0PSIxMjI3IiB2aWV3Qm94PSIwIDAgMTIwMCAxMjI3IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgo8cGF0aCBkPSJNNzE0LjE2MyA1MTkuMjg0TDExNjAuODkgMEgxMDU1LjAzTDY2Ny4xMzcgNDUwLjg4N0wzNTcuMzI4IDBIMEw0NjguNDkyIDY4MS44MjFMMCAxMjI2LjM3SDEwNS44NjZMNTE1LjQ5MSA3NTAuMjE4TDg0Mi42NzIgMTIyNi4zN0gxMjAwTDcxNC4xMzcgNTE5LjI4NEg3MTQuMTYzWk01NjkuMTY1IDY4Ny44MjhMNTIxLjY5NyA2MTkuOTM0TDE0NC4wMTEgNzkuNjk0NEgzMDYuNjE1TDYxMS40MTIgNTE1LjY4NUw2NTguODggNTgzLjU3OUwxMDU1LjA4IDExNTAuM0g4OTIuNDc2TDU2OS4xNjUgNjg3Ljg1NFY2ODcuODI4WiIgZmlsbD0iYmxhY2siLz4KPC9zdmc+Cg==;">
+          <mxGeometry x="84.0" y="2.483" width="46" height="47.035" as="geometry" />
         </mxCell>
         <mxCell id="sources-name" value="X・Web" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=23;fontStyle=1;fontColor=#172D46;" parent="sources" vertex="1">
-          <mxGeometry x="0" y="7" width="214" height="34" as="geometry" />
+          <mxGeometry x="0" y="57" width="214" height="34" as="geometry" />
         </mxCell>
         <mxCell id="sources-what" value="イベント告知" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="sources" vertex="1">
-          <mxGeometry x="0" y="41" width="214" height="34" as="geometry" />
+          <mxGeometry x="0" y="90" width="214" height="34" as="geometry" />
         </mxCell>
         <mxCell id="bot" value="" style="group;fillColor=none;strokeColor=none;" parent="1" vertex="1">
-          <mxGeometry x="326" y="375" width="214" height="76" as="geometry" />
+          <mxGeometry x="326" y="350" width="214" height="126" as="geometry" />
+        </mxCell>
+        <mxCell id="bot-icon" value="" parent="bot" vertex="1" style="shape=image;aspect=fixed;imageAspect=1;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHNoYXBlLXJlbmRlcmluZz0iZ2VvbWV0cmljUHJlY2lzaW9uIiB0ZXh0LXJlbmRlcmluZz0iZ2VvbWV0cmljUHJlY2lzaW9uIiBpbWFnZS1yZW5kZXJpbmc9Im9wdGltaXplUXVhbGl0eSIgZmlsbC1ydWxlPSJldmVub2RkIiBjbGlwLXJ1bGU9ImV2ZW5vZGQiIHZpZXdCb3g9IjAgMCA1MTIgNTA5LjY0MSI+PHBhdGggZD0iTTExNS42MTIgMGgyODAuNzc2QzQ1OS45NzUgMCA1MTIgNTIuMDI2IDUxMiAxMTUuNjEydjI3OC40MTZjMCA2My41ODctNTIuMDI1IDExNS42MTMtMTE1LjYxMiAxMTUuNjEzSDExNS42MTJDNTIuMDI2IDUwOS42NDEgMCA0NTcuNjE1IDAgMzk0LjAyOFYxMTUuNjEyQzAgNTIuMDI2IDUyLjAyNiAwIDExNS42MTIgMHoiLz48cGF0aCBmaWxsPSIjZmZmIiBkPSJNMjEzLjIzNSAzMDYuMDE5bDE3OC45NzYtMTgwLjAwMnYuMTY5bDUxLjY5NS01MS43NjNjLS45MjQgMS4zMi0xLjg2IDIuNjA1LTIuNzg1IDMuODktMzkuMjgxIDU0LjE2NC01OC40NiA4MC42NDktNDMuMDcgMTQ2LjkyMmwtLjA5LS4xMDFjMTAuNjEgNDUuMTEtLjc0NCA5NS4xMzctMzcuMzk4IDEzMS44MzYtNDYuMjE2IDQ2LjMwNi0xMjAuMTY3IDU2LjYxMS0xODEuMDYzIDE0LjkyOGw0Mi40NjItMTkuNjc1YzM4Ljg2MyAxNS4yNzggODEuMzkyIDguNTcgMTExLjk0Ny0yMi4wMyAzMC41NjYtMzAuNiAzNy40MzItNzUuMTU5IDIyLjA2NS0xMTIuMjUyLTIuOTItNy4wMjUtMTEuNjctOC43OTUtMTcuNzkyLTQuMjYzbC0xMjQuOTQ3IDkyLjM0MXptLTI1Ljc4NiAyMi40MzdsLS4wMzMuMDM0TDY4LjA5NCA0MzUuMjE3YzcuNTY1LTEwLjQyOSAxNi45NTctMjAuMjk0IDI2LjMyNy0zMC4xNDkgMjYuNDI4LTI3LjgwMyA1Mi42NTMtNTUuMzU5IDM2LjY1NC05NC4zMDItMjEuNDIyLTUyLjExMi04Ljk1Mi0xMTMuMTc3IDMwLjcyNC0xNTIuODk4IDQxLjI0My00MS4yNTQgMTAxLjk4LTUxLjY2MSAxNTIuNzA2LTMwLjc1OCAxMS4yMyA0LjE3MiAyMS4wMTYgMTAuMTE0IDI4LjYzOCAxNS42MzlsLTQyLjM1OSAxOS41ODRjLTM5LjQ0LTE2LjU2My04NC42MjktNS4yOTktMTEyLjIwNyAyMi4zMTMtMzcuMjk4IDM3LjMwOC00NC44NCAxMDIuMDAzLTEuMTI4IDE0My44MXoiLz48L3N2Zz4=;">
+          <mxGeometry x="81.0" y="0.12" width="52" height="51.76" as="geometry" />
         </mxCell>
         <mxCell id="bot-name" value="Grok Bot" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=23;fontStyle=1;fontColor=#172D46;" parent="bot" vertex="1">
-          <mxGeometry x="0" y="7" width="214" height="34" as="geometry" />
+          <mxGeometry x="0" y="57" width="214" height="34" as="geometry" />
         </mxCell>
         <mxCell id="bot-what" value="毎日 8 時・19 時" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=19;fontStyle=0;fontColor=#415571;" parent="bot" vertex="1">
-          <mxGeometry x="0" y="41" width="214" height="34" as="geometry" />
+          <mxGeometry x="0" y="90" width="214" height="34" as="geometry" />
         </mxCell>
         <mxCell id="sources-to-bot" parent="1" edge="1" source="sources" target="bot" style="edgeStyle=none;rounded=0;strokeWidth=2.6;strokeColor=#AC5317;endArrow=block;endFill=1;endSize=9;startArrow=none;startSize=9;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;dashed=0;">
           <mxGeometry relative="1" as="geometry" />
