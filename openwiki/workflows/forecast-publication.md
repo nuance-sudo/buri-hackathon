@@ -5,8 +5,10 @@ description: 日次の人流取得から翌日予報、気象・行事補正、�
 tags: [forecasting, publication, pedestrian-counts, weather, reconciliation]
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-27T00:06:47.290Z
+    at: 2026-12-31T01:09:35.706Z
 sources:
+  - id: openwiki-source-33bced92c7fb3245a55ed953
+    resource: repo://docs/aws-preview.md
   - id: openwiki-source-883a9c8c14d260c50e95a15e
     resource: repo://docs/forecast-flow.md
   - id: openwiki-source-03c1c947edc5b626ac66dede
@@ -17,6 +19,8 @@ sources:
     resource: repo://src/api/local-forecast.ts
   - id: openwiki-source-7f714c939052c46a5f26fb03
     resource: repo://src/api/refresh.ts
+  - id: openwiki-source-039363fd0de3b612733231e6
+    resource: repo://src/passages/annual-events.ts
   - id: openwiki-source-ca8c5262c3d8f4ebd12f8344
     resource: repo://src/passages/daily.ts
   - id: openwiki-source-271bc74dcea2aa0d62f1ac94
@@ -39,7 +43,7 @@ sources:
     resource: repo://tests/update-today.test.ts
   - id: openwiki-source-313554c720a148c127a176d9
     resource: repo://tools/daily_lambda/app.py
-generated: { by: "openwiki/0.11.0", at: "2026-12-27T00:06:47.290Z" }
+generated: { by: "openwiki/0.11.0", at: "2026-12-31T01:09:35.706Z" }
 ---
 
 予報の**発行**は、予測した時点の入力と結果を非公開台帳に固定する処理である。**公開**は、台帳と既存の公開ベースから配信用アーカイブを別途組み立て、検証する処理である。実測の後着・訂正があっても、発行済みの予報は上書きしない。
@@ -84,6 +88,12 @@ AWS 東京の CPU Lambda は、01:10・03:10・08:10・12:10・21:10・22:10（J
 
 降水版と追加版は初回版のハッシュを参照する別の発行記録であり、既存版は残す。追加版は降水版のハッシュも参照する。
 
+### 年次行事補正と地図のイベント表示は別経路
+
+[年次行事補正](../../src/passages/annual-events.ts#L72-L169) は、予報用の `annual-events.json` から、公開日時と取得日時がともに予報の締切以前の告知だけを選ぶ。対象年の開催予定と前年の開催実績がそろい、対象日が中止されていない場合に、同じ締切時点で利用可能な前年の人流取得版から地点・時台別の補正を求める。
+
+[イベント候補の受付・公開](event-intake-and-publication.md) は地図で日程や会場を見せる別工程である。受付原本、地図 API 用の `events/derived/map-events.json`、画面に同梱する静的な `assets/map-events.json` は、いずれも年次行事補正の入力ではない。地図のイベントを更新しても予報の発行や補正の再計算は起きず、08:40 の日次 ZIP 更新も地図のイベント配信を更新しない。[公開するイベントの更新](../../docs/aws-preview.md#公開するイベントの更新)
+
 ## 実測との照合
 
 [照合](../../src/passages/evaluate.ts#L102-L150) は実測の公開予定時刻以降に、照合時点で利用可能な取得版を選び、発行済み予報と結び付ける。予報と実測の取得記録から照合IDを作るため、遅着・訂正は新しい照合版に反映され、同じ入力なら既存版を再利用する。予報ファイルは変わらない。[遅着から再照合までのテスト](../../tests/daily.test.ts#L33-L62)
@@ -100,7 +110,9 @@ AWS 東京の CPU Lambda は、01:10・03:10・08:10・12:10・21:10・22:10（J
 
 ## 検証を通った候補だけを公開する
 
-[公開更新 Lambda](../../src/api/refresh.ts#L14-L39) は発行 Lambda とは別に08:40 JSTに起動する。非公開バケットの `forecast/state.zip` は読み取り専用で、公開側の固定ベースと現在の `daily/preview.zip` を参照する。[配備時刻と権限](../../infra/cdk/toyama-pulse-api-stack.ts#L75-L120)
+東京の一般公開スタック `KanburiPublic` では、`toyama-daily` のバケットを `dailyBucket` に指定し、固定 ZIP の SHA-256 も設定して日次公開更新を有効にする。EventBridge Scheduler は、発行側の08:10の照合とは別に、毎朝08:40（JST）に `RefreshFunction` を起動する。最後の起動予定は2027-01-12の08:40、スケジュールの終了は同日10:00（JST）。停止後も配信済みの版は読める。[一般公開版の運用](../../docs/aws-preview.md#毎朝の人流更新) · [更新関数とスケジュールの定義](../../infra/cdk/toyama-pulse-api-stack.ts#L75-L120)
+
+[公開更新 Lambda](../../src/api/refresh.ts#L14-L39) は非公開の `forecast/state.zip` を読み取り専用で参照し、配信用バケットの固定ベースと現在の `daily/preview.zip` を使う。08:40 の読み取りに間に合わなかった実測や昼の補正は次回の候補に回る。分析 API の `PublicMap` は配信用 ZIP を読むが、発行台帳の権限は持たない。`dailyBucket` を省いてスタックを再配備すると更新関数とスケジュールが外れ、API は固定版に戻る。一方、Amplify の画面だけを再配備しても、予報の発行や `daily/preview.zip` の更新は行われない。[自動更新を維持した再配備](../../docs/aws-preview.md#自動更新を維持した再配備) · [画面だけを更新する](../../docs/aws-preview.md#画面だけを更新する)
 
 1. [候補の構築](../../src/api/daily-archive.ts#L90-L212) は固定ベースのハッシュを確認し、一時領域で台帳を展開する。展示期間内の前日までの人流実測を遅着・訂正も含めて作り直す。
 2. 候補 ZIP を読み直し、地点・時台ごとに予報表示の実測と観測テーブルが一致することを確認する。対象最終日の観測と交通時刻表の欠落も検査する。

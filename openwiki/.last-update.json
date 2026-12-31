@@ -1,9 +1,8 @@
 {
-  "updatedAt": "2026-12-27T00:56:25.877Z",
-  "command": "init",
+  "updatedAt": "2026-12-31T01:58:55.156Z",
+  "command": "update",
   "gitHead": "bc6ab8a4bf72437b7940e2cc41b5c394ba872628",
   "model": "gpt-6.2-sol",
-  "status": "complete",
-  "layoutFingerprint": "c33bd29a65d3b306d70916b6c4ed690c75d5b441af9ff48ae03e2369f2684ad1",
+  "status": "interrupted",
   "language": "ja"
 }

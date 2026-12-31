@@ -1,14 +1,32 @@
 ---
 type: architecture
-title: システムアーキテクチャと実行時境界
-description: React 地図、認証付き分析 API、会話 API、定期実行ジョブ、S3／DynamoDB、および CDK スタックの責務と境界を説明します。
+title: 勘ぶり。のシステム構成と実行時の責務
+description: 公開 Web と地図・会話の別エンドポイント、および予測・分析・イベントの各処理が読み書きする成果物と所有境界を説明します。
 tags: [architecture, aws, runtime, data-flow]
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-27T00:06:47.290Z
+    at: 2026-12-31T01:09:35.706Z
 sources:
+  - id: openwiki-source-52ef514fe42424bed02c674c
+    resource: repo://apps/event-mcp/server.ts
+  - id: openwiki-source-c65aba6c434688c96851466b
+    resource: repo://apps/web/src/api/client.ts
+  - id: openwiki-source-0ab7d887aa62e12c6ca4ce3e
+    resource: repo://apps/web/src/conversation/decision.ts
+  - id: openwiki-source-ef80b3a2b9b6b8507580c355
+    resource: repo://apps/web/src/conversation/map-events.ts
+  - id: openwiki-source-8e8b395281c4996e784ae3b5
+    resource: repo://apps/web/src/main.tsx
+  - id: openwiki-source-c54867528f68858b474b0e39
+    resource: repo://apps/web/src/PreviewGate.tsx
   - id: openwiki-source-41126fa7788d8d101553dd66
     resource: repo://docs/adr/0008-aws-hackathon.md
+  - id: openwiki-source-01ca1244cf4e0690642609db
+    resource: repo://docs/adr/0009-public-access.md
+  - id: openwiki-source-853a9ac301135f66f7362f84
+    resource: repo://docs/aws-analytics-real-data.md
+  - id: openwiki-source-d1eead8d200b68e1165d8f17
+    resource: repo://HANDOFF.md
   - id: openwiki-source-9c5cd2de04cc974251171867
     resource: repo://infra/cdk/analytics-daily.ts
   - id: openwiki-source-a29d9f4072672f71223175d0
@@ -17,77 +35,107 @@ sources:
     resource: repo://infra/cdk/app.ts
   - id: openwiki-source-9095b5866aa980f875019c6e
     resource: repo://infra/cdk/conversation-web.ts
+  - id: openwiki-source-4078867a781ef8968c5a6e1d
+    resource: repo://infra/cdk/event-mcp.ts
   - id: openwiki-source-03c1c947edc5b626ac66dede
     resource: repo://infra/cdk/toyama-pulse-api-stack.ts
+  - id: openwiki-source-b9d8055988056c639c00dc24
+    resource: repo://src/api/map-archive.ts
+  - id: openwiki-source-cf3fc734dbea1499d4c721ad
+    resource: repo://src/api/map-cache.ts
+  - id: openwiki-source-3d930482db21f345024001c2
+    resource: repo://src/api/map-entry.ts
+  - id: openwiki-source-102875c3226fae6d9ad48b56
+    resource: repo://src/api/map-web.ts
   - id: openwiki-source-7f714c939052c46a5f26fb03
     resource: repo://src/api/refresh.ts
-  - id: openwiki-source-94d508c9543af6ae9dfcaee3
-    resource: repo://src/api/toyama-lambda.ts
+  - id: openwiki-source-fc1dbc20671c86f51c630895
+    resource: repo://src/api/toyama-archive.ts
   - id: openwiki-source-2d7c5fb169c049fd70f04072
     resource: repo://src/conversation/lambda.ts
-generated: { by: "openwiki/0.11.0", at: "2026-12-27T00:06:47.290Z" }
+  - id: openwiki-source-874baf86653c64daba99a9f2
+    resource: repo://src/conversation/web-entry.ts
+  - id: openwiki-source-cb35e1880d0d3c22a7ebd9b3
+    resource: repo://src/conversation/web-server.ts
+  - id: openwiki-source-fd6514752e342faf85d86855
+    resource: repo://src/events/public-feed.ts
+generated: { by: "openwiki/0.11.0", at: "2026-12-31T01:09:35.706Z" }
 ---
 
-# システムアーキテクチャと実行時境界
+# 勘ぶり。のシステム構成と実行時の責務
 
-勘ぶり。は、富山市の人流・市電・予測を React 地図で可視化し、同じ配信データを使って会話で条件を解釈・分析するアプリケーションです。公開／プレビューでは、画面・地図 API・会話 API・日次ジョブを分け、地図の数値配信を会話モデルの実行から独立させます。したがって任意の会話・分析機能が停止しても、地図と市電（PULSE・TRAM）を利用できることが設計上の前提です。[設計 ADR](../../docs/adr/0008-aws-hackathon.md#予測と任意機能)
+勘ぶり。は、富山市の人流・市電・予測を React 地図で可視化します。地図の数値配信と会話は別のエンドポイントです。会話モデルの実行を地図の読み取りの前提にしないため、会話が使えないときも地図と市電（PULSE・TRAM）を利用できる設計です。[設計 ADR](../../docs/adr/0008-aws-hackathon.md#予測と任意機能)
 
-## 実行環境の全体像
+## 実行時の構成
 
 ```mermaid
 flowchart TD
-    Browser["React map browser"] -->|"authenticated GET"| MapApi["map Web Function"]
-    Browser -->|"conversation POST"| ConvApi["conversation Web Function"]
-    MapApi -->|"read archive"| Snapshot["S3 snapshot archive"]
-    ConvApi -->|"quota updates"| Quota["DynamoDB quota table"]
-    Scheduler["EventBridge Scheduler"] --> Refresh["daily refresh Lambda"]
-    Refresh -->|"validate and publish"| Snapshot
-    Forecast["forecast jobs"] -->|"private state"| PrivateData["private S3 ledger"]
-    Refresh -->|"read forecast state"| PrivateData
-    PrivateData -->|"immutable input"| Analytics["daily analytics Lambda"]
-    Analytics -->|"publish versions"| AnalyticsData["analytics S3 and Athena"]
-    Local["local and CI"] --> Fixed["fixed synthetic responses"]
-    Synthetic["synthetic comparison"] --> Fixed
+    Web["公開 Web · Amplify 上の React"] -->|"地図 GET"| MapApi["PublicMap Web Function"]
+    Web -->|"会話 POST"| ConvApi["ConversationWeb Web Function"]
+    Web -->|"同一オリジンで取得"| StaticEvents["静的 map-events.json"]
+    MapApi -->|"読み取り"| Delivery["配信用 S3 · 固定 ZIP と日次 ZIP"]
+    ConvApi -->|"枠の計上"| Counters["DynamoDB · 通常日用と開催中用"]
+    ConvApi -->|"必要時に呼び出し"| Models["会話モデル"]
+    Forecast["予測 CPU Lambda"] -->|"保存"| Ledger["非公開 S3 · forecast/state.zip"]
+    Refresh["地図の更新 Lambda"] -->|"読み取り"| Ledger
+    Refresh -->|"固定版を読み日次版を更新"| Delivery
+    Analytics["日次分析 Lambda"] -->|"読み取り"| Ledger
+    Analytics -->|"集計と版の照合"| Query["Athena と Glue"]
+    Analytics -->|"分析版と有効版ポインターを発行"| AnalyticsStore["分析用 S3 · snapshots/current.json"]
+    Intake["MCP · Bearer 認証付きの非公開受付"] -->|"候補を書き込み"| Candidates["非公開 S3 · イベント候補"]
+    Receipts["ローカルに用意した受付 JSON"] -->|"検証して書き出し"| StaticEvents
 ```
 
-*公開／プレビューの地図・会話実行系は、合成比較および固定応答を使うローカル／CI 経路から分離される。*
+*矢印は呼び出し先または読み書きする成果物を示します。MCP 受付は画面からの読み取り経路ではなく、分析ポインターも地図配信の切替には使いません。*
 
-### 3 つの経路を混同しない
+[BuriKaigi の発表資料](../../docs/kanburi.html#L318-L322)は展示で使う主な技術の紹介です。上の図は、発表図の範囲に限定せず、配信 ZIP の発行、独立した分析、イベントの受付と画面配信の境界も示しています。
 
-- **公開／プレビュー実行系**: CDK の `deployMode` は `preview` と `public` を東京リージョンに置き、公開モードでは固定アーカイブの SHA-256 指定を必須にします。公開地図は Application Managed 認証の `WebFunction` として、S3 上の固定・日次アーカイブを読みます。[CDK エントリーポイント](../../infra/cdk/app.ts#L5-L20) [地図関数の構成](../../infra/cdk/toyama-pulse-api-stack.ts#L110-L147)
-- **合成比較経路**: 会話の理由説明・出店提案の実モデル接続は承認後の合成評価に限定されます。公開版は国内の Nova 2 Lite を維持し、国外処理の可能性がある Ergo の実行権限を追加しません。[ADR](../../docs/adr/0008-aws-hackathon.md#会話地図の増減理由と出店提案に-strands-harness-を使う)
-- **ローカル／CI 経路**: 通常のローカル起動と CI は固定応答を使います。CDK の `emulator` モードは `us-east-1` とブートストラップ不要の synthesizer を設定するため、AWS 公開／プレビューの構成とは別です。[ADR](../../docs/adr/0008-aws-hackathon.md#会話地図の判定と分析) [CDK エントリーポイント](../../infra/cdk/app.ts#L6-L21)
+## 公開 Web と地図配信
 
-## 地図データ配信の境界
+公開画面は React／Vite のビルドを Amplify に手動配備します。[Web の入口](../../apps/web/src/main.tsx#L5-L17)は `VITE_PUBLIC_SITE` または `VITE_TEAM_PREVIEW` が `true` のとき `PreviewGate` に処理を渡します。公開版のゲートは通常の Cognito ログインに加え、地図 API の `GET /event/status` で開催中と確認できた場合にゲスト入口を出します。この画面分岐を共有していても、公開版とチーム版が同じ配備という意味ではありません。[運用記録](../../HANDOFF.md#L5-L7) [公開ゲート](../../apps/web/src/PreviewGate.tsx#L42-L82) [画面分岐](../../apps/web/src/PreviewGate.tsx#L136-L148)
 
-分析 API／地図関数は **読み取り専用の配信面**です。通常のプレビューは API Gateway の GET ルートとして分析 Lambda を公開し、Cognito のオーソライザーと読み取りスコープ、許可 Origin の CORS を適用します。公開サイトでは代わりに `PublicMap` Web Function を使います。[スタック](../../infra/cdk/toyama-pulse-api-stack.ts#L140-L221)
+[CDK の入口](../../infra/cdk/app.ts#L4-L22)は `deployMode=public` で東京リージョンの `KanburiPublic` を構成します。固定アーカイブの SHA-256 が必須です。`PublicMap` は Application Managed の Lambda Web Function で、公開アクセスを遮断し、暗号化・版管理を有効にした S3 の固定スナップショットと、設定時の日次 ZIP だけを取得できます。公開分岐は API Gateway の構成に進みません。[入力検証とバケット](../../infra/cdk/toyama-pulse-api-stack.ts#L34-L58) [公開地図関数](../../infra/cdk/toyama-pulse-api-stack.ts#L112-L144)
 
-S3 の `SnapshotBucket` は公開アクセスを遮断し、暗号化とバージョニングを有効にします。地図関数は固定スナップショットと、構成された場合の日次アーカイブだけを取得できます。実行環境内では日次アーカイブを最大 60 秒ごとに ETag で確認し、妥当な SHA-256 メタデータを持つアーカイブだけをロードします。新しいアーカイブのロードに失敗しても、既にキャッシュされたデータを返せます。[S3 と IAM](../../infra/cdk/toyama-pulse-api-stack.ts#L55-L64) [関数の限定権限](../../infra/cdk/toyama-pulse-api-stack.ts#L128-L146) [アーカイブ切替](../../src/api/toyama-lambda.ts#L11-L39)
+地図関数は許可 Origin の GET を扱い、通常経路では読み取りスコープ付きの Cognito アクセストークンを検証します。ゲストは開催中に限り `/event/` 配下の許可された地図ルートを使えます。開催状態を返す `/event/status` は ZIP を読みません。[地図の入口](../../src/api/map-entry.ts#L8-L16) [リクエスト分岐](../../src/api/map-web.ts#L7-L62)
 
-日次更新は地図 API と別の `RefreshFunction` です。これは非公開の日次状態 `forecast/state.zip` と固定プレビュー ZIP を読み、配信用バケットの日次キーへ読み書きします。EventBridge Scheduler が JST `08:40` に起動し、失敗時の再試行は最大 1 回です。予測ジョブ自身には配信権限を与えず、検証・公開をこの関数に集約することで、予測発行の障害を地図配信から切り離します。[更新関数とスケジュール](../../infra/cdk/toyama-pulse-api-stack.ts#L76-L108) [設計判断](../../docs/adr/0008-aws-hackathon.md#固定プレビューと日次更新)
+地図の実行環境は、リクエストに応じて 60 秒に一度を上限に日次 ZIP を ETag で条件付き取得し、SHA-256 を検証してから読み込みます。取得・検証に失敗しても、既存のキャッシュ、なければ固定 ZIP を使用します。検索対象は ZIP 内の Parquet であり、地図の GET は Athena を呼びません。[ZIP の取得](../../src/api/map-entry.ts#L27-L41) [キャッシュ](../../src/api/map-cache.ts#L48-L69) [アーカイブ](../../src/api/map-archive.ts#L7-L27) [配信方式の設計記録](../../docs/adr/0008-aws-hackathon.md#L15-L21)
 
-## 会話 API の境界
+## 会話 API
 
-会話 Lambda は分析データを配信する役割ではなく、リクエストのアクセス制御、入力検証、モデル呼出し、利用枠の計上を担います。通常の経路では Origin と Cognito JWT を検査し、イベント向けの `POST /event/conversation` は開催時間中かつ許可 Origin の場合だけ扱います。本文は JSON でサイズ上限内でなければなりません。[会話ハンドラー](../../src/conversation/lambda.ts#L168-L206)
+ブラウザーは地図とは別に設定された `VITE_CONVERSATION_ORIGIN` へ、必要なときだけ会話リクエストを送ります。`conversationWebStack` は公開版の `ToyamaPulseEventConversationWeb` に Application Managed の Web Function を作り、通常日用・開催中用の DynamoDB カウンターを別々に構成します。非公開試行の構成では既存のカウンターを参照します。[送信先の選択](../../apps/web/src/conversation/decision.ts#L187-L196) [会話スタック](../../infra/cdk/conversation-web.ts#L10-L66)
 
-DynamoDB はモデル提供者ごとの全体枠と、ユーザーをハッシュ化した日次枠をトランザクションで同時に増やす利用枠ストアです。通常値は Decisions が 1,000 回、Bedrock が 200 回、個人枠は 30 回です。枠を使い切る・期限切れ・入力／実行の失敗時に、モデル出力やイベント本文をログへ出さず、それぞれ HTTP `429`、`410`、`503` を返します。[カウンター更新](../../src/conversation/lambda.ts#L23-L113) [エラー応答](../../src/conversation/lambda.ts#L284-L296)
+会話の通常経路では Origin と Cognito JWT を検査し、`POST /event/conversation` は許可 Origin かつイベント開催中で、専用カウンターが設定されている場合だけ受け付けます。許可外のルート、JSON 以外、Base64 本文、空本文、サイズ上限超過は拒否します。[Web Function の認証](../../src/conversation/web-entry.ts#L14-L25) [HTTP リクエストの検査](../../src/conversation/web-server.ts#L68-L128) [会話ハンドラー](../../src/conversation/lambda.ts#L158-L196)
 
-会話の分析実行は、サーバーが検証済み操作を受けてから予約します。分析専用リクエストではユーザー枠と Bedrock 枠をまとめて確保し、固定応答構成ではモデルを実行せずにルーティングします。これは地図 API の S3 読み取り経路と、会話の DynamoDB／モデル経路を別々にスケール・停止・検証できるようにする境界です。[会話ルーティング](../../src/conversation/lambda.ts#L247-L283)
+会話 API の責務は入力の検証、必要時のモデル呼び出し、利用枠の計上であり、地図データの配信ではありません。通常日の送信では、提供者ごとの日次枠（Decisions 1,000 回、Bedrock 200 回）と、ハッシュ化した利用者ごとの日次枠（原則 30 回）を DynamoDB のトランザクションで同時に確保します。分析専用要求では、提案された操作をサーバー側で検証してからモデル呼び出し時に枠を確保します。開催中はログイン利用者もゲストと開催中用の枠を共有します。[利用枠](../../src/conversation/lambda.ts#L23-L41) [トランザクション](../../src/conversation/lambda.ts#L74-L113) [開催時間による切替](../../src/conversation/lambda.ts#L158-L182) [分析呼び出し](../../src/conversation/lambda.ts#L272-L312)
 
-## ジョブ、保存先、CDK の責務
+通常日の認証済み `POST /test-log` は、処理ログとは別に同じ通常日用テーブルへ検証用の操作記録を書きます。個人枠・分析実行枠を使い切ると HTTP `429`、全体枠の上限到達や期限切れでは `410`、その他の処理失敗では `503` を返します。会話処理の例外ログにイベント本文やモデル出力は記録しません。[記録の分岐](../../src/conversation/lambda.ts#L183-L191) [例外処理](../../src/conversation/lambda.ts#L315-L324)
 
-日次予測は EventBridge Scheduler が CPU Lambda を 1 日 6 回起動し、実測・予測・照合結果を非公開 S3 の日次台帳に保存します。配信 API はその台帳を直接読むのではなく、固定版と日次版の ZIP を DuckDB で検索します。[ADR の基本構成](../../docs/adr/0008-aws-hackathon.md#基本構成と移行順)
+## 予測・地図更新・日次分析
 
-実データ分析は別の `ToyamaPulseDailyAnalytics` スタックです。この Lambda は予測バケットの `forecast/state.zip` を読むだけの権限で、分析バケットには Bronze／Silver／Gold、スナップショット、実行記録、Athena 問合せ結果の限定プレフィックスにだけ読み書きします。東京リージョンで JST `09:10` に起動し、既存の有効版を確認してから Athena／Glue を使って新しい分析版を発行します。スケジュールは既定で無効化でき、再試行はしません。[日次分析スタック](../../infra/cdk/analytics-daily.ts#L12-L16) [限定 IAM と分析サービス](../../infra/cdk/analytics-daily.ts#L39-L78) [スケジュール](../../infra/cdk/analytics-daily.ts#L80-L100)
+短期の日次予測構成では EventBridge Scheduler が CPU Lambda を 1 日 6 回起動し、実測・予測・照合結果を非公開 S3 の日次台帳 `forecast/state.zip` に保存します。この台帳は地図 API の直接の入力ではありません。[予測構成](../../docs/adr/0008-aws-hackathon.md#L15-L21) [台帳の運用記録](../../HANDOFF.md#L15-L28)
 
-分析ストレージだけを作る `ToyamaPulseRealAnalytics` は、公開アクセスを遮断した暗号化・版管理 S3 と、スキャン上限 100 MB の Athena workgroup を所有します。これは既存の日次ジョブの取得責務を引き継がない、データ／クエリ専用のスタックです。[分析データスタック](../../infra/cdk/analytics-data.ts#L5-L36)
+別の `RefreshFunction` がこの台帳と固定スナップショット ZIP を読み、検証を通過した変更を配信用 S3 の `daily/preview.zip` に反映します。既存の日次 ZIP の ETag を条件に書き込むため、未初期化のキーや並行更新を無条件で上書きしません。`dailyBucket` を設定した場合に、Scheduler が JST `08:40` に起動し、再試行は最大 1 回です。[更新関数とスケジュール](../../infra/cdk/toyama-pulse-api-stack.ts#L76-L109) [配信 ZIP の更新処理](../../src/api/refresh.ts#L13-L38)
 
-CDK の `ToyamaPulseApiStack` は、モード判定、スナップショット S3、地図配信 API／Web Function、日次更新 Lambda とスケジュールを組み立てます。`public`、`preview`、`aws`、`emulator` は同一ソースから選びますが、公開アクセスには承認済み固定アーカイブを要求し、エミュレーターには別アカウント・リージョン設定を使います。会話は別の `conversationWebStack` が Application Managed Web Function と DynamoDB カウンターを構成します。このように地図配信、日次分析、会話は別スタック／別エントリーポイントで所有します。[スタックの入力検証](../../infra/cdk/toyama-pulse-api-stack.ts#L34-L53) [CDK アプリ](../../infra/cdk/app.ts#L1-L22) [会話スタック](../../infra/cdk/conversation-web.ts#L10-L53)
+`ToyamaPulseDailyAnalytics` は、同じ予測台帳を読み取る別スタックです。既存の分析バケットの限定プレフィックスに Bronze／Silver／Gold、スナップショット、実行記録、Athena 問合せ結果を書き、Athena／Glue を使用します。分析バケットの `snapshots/current.json` は照合成功後に切り替える分析専用のポインターであり、地図・予測・配信用 ZIP の切替には使いません。東京リージョンの JST `09:10` スケジュールは CDK の既定で無効、再試行はありません。[日次分析スタック](../../infra/cdk/analytics-daily.ts#L11-L24) [入出力とスケジュール](../../infra/cdk/analytics-daily.ts#L39-L96) [分析版の切替](../../docs/aws-analytics-real-data.md#L103-L113)
 
-## 変更時の指針
+分析ストレージを所有する `ToyamaPulseRealAnalytics` は取得ジョブを作らず、公開アクセスを遮断し SSL を強制した暗号化・版管理付き S3 と、1 クエリあたり 100 MB のスキャン上限を持つ Athena workgroup を構成します。[分析ストレージの定義](../../infra/cdk/analytics-data.ts#L5-L36)
 
-1. 地図へ新しい値を出す変更では、予測台帳を直接地図 API に接続せず、更新 Lambda が検証して配信アーカイブへ反映する境界を保ちます。
-2. 地図 API の認証・Origin・S3 の最小権限と、会話 API の JWT・DynamoDB 枠・モデル枠を一つの権限面に統合しません。
-3. 合成比較やローカル固定応答を公開データ・認証情報に接続しません。実モデルの採用は、合成評価、送信範囲の承認、費用・応答時間の再評価を満たしてから判断します。[ADR](../../docs/adr/0008-aws-hackathon.md#会話地図の増減理由と出店提案に-strands-harness-を使う)
+## イベントの受付と公開
 
-関連: [版付きデータ契約](../concepts/versioned-data-contract.md) · [AWS 配備とガードレール](../operations/aws-deployment-and-guardrails.md) · [会話リクエスト](../workflows/conversation-request.md) · [地図データ配信](../workflows/map-data-delivery.md)
+`KanburiEventMcp` は地図・会話とは別の CDK エントリーポイントです。`/mcp` は Secrets Manager のトークンで Bearer 認証する非公開受付で、候補を公開アクセス遮断済み S3 の限定プレフィックスへ書き込みます。任意の `eventAreas` 処理が生成する `events/derived/map-events.json` は、コード上の認証付きプレビュー用であり、公開 Web の配信元ではありません。[MCP スタック](../../infra/cdk/event-mcp.ts#L10-L93) [受付の認証](../../apps/event-mcp/server.ts#L117-L132) [プレビュー用の読み取り権限](../../infra/cdk/toyama-pulse-api-stack.ts#L222-L232)
+
+公開用の書き出し処理は、ローカルに用意した受付 JSON を検証・集約し、Web ビルドの `apps/web/dist/assets/map-events.json` を置き換えます。公開画面は同一オリジンの `/assets/map-events.json` を資格情報なしで取得し、更新に失敗しても最後に読み込めたイベント表示を維持します。人流データはこれとは独立して読み込みます。[公開用 JSON の書き出し](../../src/events/public-feed.ts#L33-L68) [画面の取得分岐](../../apps/web/src/conversation/map-events.ts#L9-L10) [取得と失敗時の扱い](../../apps/web/src/conversation/map-events.ts#L28-L72)
+
+## コードに残る別経路
+
+`preview` は公開構成とは別の分岐です。プレビューの分析 API は API Gateway の GET ルートに Cognito オーソライザー、読み取りスコープ、許可 Origin の GET 専用 CORS を適用します。`emulator` は `us-east-1`、別アカウント設定、ブートストラップ不要の synthesizer を使います。これらはコードに残る選択肢であり、撤収済みのチーム版や旧公開 HTTP API は現行の配備図に含めません。[モード選択](../../infra/cdk/app.ts#L4-L22) [API Gateway のルート](../../infra/cdk/toyama-pulse-api-stack.ts#L197-L233) [一般公開版への一本化](../../docs/adr/0009-public-access.md#L1-L3) [旧公開 API の撤収](../../docs/adr/0008-aws-hackathon.md#L23-L27)
+
+通常のローカル起動は固定応答、CI は合成データで検証します。理由説明・出店提案向けの Strands Harness を実モデルにつなぐのは承認後の合成評価に限定する方針です。公開用 CDK は `STRANDS_ANALYSIS=fixed` を受け付けず、Strands 比較のために Ergo の実行権限を公開版に追加しません。既存の公開会話で使う国内の Nova 2 Lite とは別の経路です。[ローカルの運用記録](../../HANDOFF.md#L9-L13) [CI と合成データ](../../docs/adr/0008-aws-hackathon.md#L40-L42) [Strands の評価範囲](../../docs/adr/0008-aws-hackathon.md#L157-L167) [会話 CDK の入力制約](../../infra/cdk/conversation-web.ts#L10-L16)
+
+## 変更時に守る境界
+
+- 地図に新しい値を出すときは、予測台帳を直接公開せず、検証済みの配信 ZIP に反映します。分析版の切替を地図の配備条件にしません。
+- 地図の読み取り権限と会話のモデル・利用枠の権限は別に管理します。イベント候補の受付は、公開用 JSON の生成や Web 配備とは別に扱います。
+- 合成比較やローカル固定応答には実データや公開版の認証情報を持ち込みません。実モデルの採用前には送信範囲の承認、費用・応答時間の再評価を行います。
+
+関連: [AWS 配備とガードレール](../operations/aws-deployment-and-guardrails.md) · [地図データ配信](../workflows/map-data-delivery.md) · [会話リクエスト](../workflows/conversation-request.md) · [予測の発行](../workflows/forecast-publication.md) · [分析の更新](../workflows/analytics-refresh.md) · [イベントの受付と公開](../workflows/event-intake-and-publication.md) · [版付きデータ契約](../concepts/versioned-data-contract.md)

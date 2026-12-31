@@ -1,4 +1,4 @@
 # ファイル
 
-- [AWS デプロイ、アクセス制御、運用ガードレール](aws-deployment-and-guardrails.md) - CDK のデプロイモードとリソース境界、Cognito/API のアクセス制御、イベント公開時の利用制限、日次更新と安全な運用上の制約を説明します。
-- [開発・検証プレイブック](local-and-aws-validation.md) - 変更の種類から Stage 1〜4 の検証、対象を絞った TypeScript テスト、AWS Emulator、実 AWS の制御された確認へ進むためのコマンドと判断基準。決定的 fixture と失敗証跡を維持し、未実行の結果を成功として扱わない。
+- [AWS 配備と運用ガードレール](aws-deployment-and-guardrails.md) - 東京の一般公開版と独立スタックの境界、通常日とイベント当日の認証・会話枠、日次 ZIP の更新と復旧を示す。
+- [ローカルから AWS までの検証](local-and-aws-validation.md) - 変更に応じて、合成 fixture の単体・ブラウザー試験、会話モデル評価、CDK、AWS Emulator、承認済みの実環境確認を選ぶ。CI が実行する範囲と、失敗時に残す証跡を示す。
