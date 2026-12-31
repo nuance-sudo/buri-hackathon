@@ -184,3 +184,31 @@
 .as-voice-status button {flex:none;background:none;border:0;padding:7px;color:var(--ac)}
 .as-panel .as-daily .lp-row .as-week {display:block;width:auto;white-space:nowrap;background:#e5efff;color:#124ca9;border-radius:8px}
 .as-daily a {color:#174eab;font-weight:600;font-size:13px}
+
+.as-events {display:grid; gap:10px; overflow-wrap:anywhere}
+.as-events article {border-top:1px solid currentColor; padding:12px 0; display:grid; gap:6px}
+.as-events select {max-width:100%; font:inherit}
+.as-events a {color:inherit; text-decoration:underline}
+.as-events p {margin:4px 0}
+.as-events summary {cursor:pointer;color:#2456a5;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.as-event-hour {display:grid; grid-template-columns:3em 1fr 6em; align-items:center; font-variant-numeric:tabular-nums}
+.as-event-hour small {grid-column:2/-1}
+.as-event-bar {height:10px; position:relative; background:linear-gradient(to right,transparent 49.5%,currentColor 50%,transparent 50.5%)}
+.as-event-bar i {position:absolute; height:100%}
+.as-event-answer {
+  display:grid;gap:5px;padding:12px;margin-block:8px;border-radius:10px;
+  background:#eef6ff;color:#132542;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.as-event-answer small {color:var(--dim)}
+.as-event-answer b {color:var(--ac)}
+
+.as-panel .as-site-buttons,.as-site-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.as-site-actions {grid-template-columns:minmax(0,1fr) auto}
+.as-panel .as-site-buttons button,.as-panel .as-site-actions button {
+  min-height:44px;white-space:normal;overflow-wrap:anywhere;padding:8px;
+  font-weight:600;color:#124ea8;background:#f5f9ff;border:1px solid #9ebff0;border-radius:9px;
+}
+.as-panel .as-site-actions button:first-child {background:var(--ac);color:white;border-color:var(--ac)}
+.as-panel .as-site-actions button:first-child:hover:not(:disabled) {background:#1049ad;color:white}
+.as-action-label {margin-top:6px}
+.as-panel :is(.as-site-actions button,.as-site-buttons button):focus-visible {outline:3px solid #175ada;outline-offset:2px}

@@ -1,5 +1,5 @@
 import { EventOverview } from "./EventOverview.js";
-import type { AreaSummary } from "./event-areas.js";
+import type { AreaFocus, AreaSummary } from "./event-areas.js";
 import { eventAreas } from "./event-areas.js";
 import { noWeather, type CityWeather } from "./weather.js";
 import { weatherLighting, updateLighting } from "./lighting.js";
@@ -190,6 +190,7 @@ interface Props {
   comparisonId?: string;
   radius?: 250 | 500;
   eventDate?: string;
+  eventFocus?: AreaFocus;
   eventsOnly?: boolean;
   previewAreas?: readonly { summaries?: AreaSummary[]; event: { name: string; label: string }; ring: Position[] }[];
   activeEvents?: readonly DayEventEntry[];
@@ -584,14 +585,25 @@ export function PulseMap(props: Props) {
   },[map,reduced]);
   // Loading a schedule or changing the date must not override the station
   // view, a manual pan, or the place selected in the conversation.
+  const focus = props.eventFocus;
+  useEffect(()=>{
+    if (map && ready && focus) fitAreas(focus.ring);
+  },[map,ready,focus,fitAreas]);
 
   useEffect(()=>{
-    if (!ready || !map || !props.eventDate || areas.length<2) return;
+    if (!ready || !map || !props.eventDate || (areas.length<2 && !focus)) return;
+    const key = focus && JSON.stringify(focus.ring);
     const pins = areas.map(({ring,event},i)=>{
       const button = document.createElement("button");
       button.className="event-number";
-      button.textContent=String(i+1);
-      button.title=event.label+" · "+event.name;
+      if (focus && JSON.stringify(ring)===key) {
+        button.classList.add("event-focus");
+        button.textContent=focus.venue;
+        button.title=focus.venue+" · "+event.name;
+      } else {
+        button.textContent=String(i+1);
+        button.title=event.label+" · "+event.name;
+      }
       button.setAttribute("aria-label",button.title);
       button.onclick=e=>{
         e.stopPropagation();
@@ -620,7 +632,7 @@ export function PulseMap(props: Props) {
     arrange();
     map.on("moveend",arrange);
     return ()=>{map.off("moveend",arrange);pins.forEach(({pin})=>pin.remove());};
-  },[map,ready,areas,fitAreas,props.eventDate]);
+  },[map,ready,areas,fitAreas,props.eventDate,focus]);
 
   const departures = tram.feed.byHour.get(tram.hour);
   useEffect(() => {

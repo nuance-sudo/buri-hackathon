@@ -43,6 +43,10 @@ const places: [RegExp, Position, number][] = [
   [/富山駅|とやマルシェ/, [137.213071,36.70125],200],
   [/総曲輪/, [137.214615,36.689072],180],
 ];
+export function venuePoint(name:string) {
+  const found=places.find(([re])=>re.source.split("|").includes(norm(name)));
+  return found && found[2]<=100 ? found[1] : undefined;
+}
 function area(place: Place) {
   for (const point of [place.venue_reference, place.reported_point]) {
     if (point && Number.isFinite(point.longitude) && Number.isFinite(point.latitude)

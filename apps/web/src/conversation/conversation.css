@@ -383,8 +383,13 @@ button.calendar-date[aria-pressed=true] .day-total{color:white}
 .conversation .event-areas span {font-size:12px;font-weight:400;color:#475470;overflow-wrap:anywhere}
 .conversation .event-number{z-index:4;padding:0;border:2px solid white;border-radius:50%;width:23px;height:23px;background:#7134bc;color:white;font:700 12px/18px system-ui;box-shadow:0 1px 6px #30085e55}
 .conversation .event-number:hover,.conversation .event-number:focus-visible{background:#4e1894;z-index:5}
+.conversation .event-number.event-focus{z-index:6;width:auto;max-width:60vw;height:auto;padding:5px 10px;border-radius:12px;background:#4e1894;box-shadow:0 0 0 3px #7134bc55,0 3px 10px #30085e55;overflow-wrap:anywhere}
 .conversation[data-events-only=true] .map-point:not(:hover):not(:focus) .site-label {display:none}
-.conversation[data-events-only=true] .simple-time{font-size:13px;justify-content:center}
+.conversation[data-events-only=true] .simple-time{font-size:13px;justify-content:center;gap:6px}
+@media(max-width:520px){
+  .conversation[data-events-only=true] .simple-time>span{display:none}
+  .conversation[data-events-only=true] .simple-time>button{min-height:44px;padding:0 10px}
+}
 .event-overview{position:absolute;z-index:9;right:14px;bottom:78px;width:min(342px,calc(100% - 28px));max-height:66%;display:flex;flex-direction:column;background:#fff;border-radius:16px;border:1px solid #d9cee9;box-shadow:0 8px 32px #14254929;color:#172d50;outline:none;overflow:hidden}
 .event-overview header{display:flex;align-items:center;justify-content:space-between;background:#f4eeff;padding:7px 12px 7px 16px;color:#563193;font-weight:700;font-size:13px}
 .event-overview header button{padding:0;border:0;background:transparent;color:inherit;width:32px;height:32px;font-size:22px}
