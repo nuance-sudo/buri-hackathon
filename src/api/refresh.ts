@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { unzipSync } from "fflate";
 import { buildDailyArchive, mergeForecast } from "./daily-archive.js";
@@ -27,7 +28,7 @@ export async function refresh(client: Pick<S3Client, "send">, now: Date) {
   if (digest(current.bytes) !== current.sha) throw new Error("Current preview hash mismatch");
   const base = await get(SNAPSHOT_BUCKET, `snapshots/toyama-${TOYAMA_SHA256.slice(0, 16)}/preview.zip`);
   const ledger = await get(DAILY_BUCKET, "forecast/state.zip");
-  const next = await buildDailyArchive(base.bytes, TOYAMA_SHA256, ledger.bytes, now);
+  const next = await buildDailyArchive(base.bytes, TOYAMA_SHA256, ledger.bytes, now, {current: current.bytes, seed: readFileSync("toyama-2026.zip")});
   mergeForecast(forecast(current.bytes), forecast(next.bytes), next.end);
   if (next.hash !== current.sha) {
     await client.send(new PutObjectCommand({
@@ -36,7 +37,7 @@ export async function refresh(client: Pick<S3Client, "send">, now: Date) {
       ChecksumSHA256: Buffer.from(next.hash, "hex").toString("base64"),
     }));
   }
-  return { through: next.end, version: "toyama-" + next.hash.slice(0, 16), changed: next.hash !== current.sha };
+  return { through: next.end, weatherThrough: next.weatherThrough, version: "toyama-" + next.hash.slice(0, 16), changed: next.hash !== current.sha };
 }
 
 export async function handler() {

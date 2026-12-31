@@ -105,6 +105,7 @@ async function buildToyamaLambda() {
       await cp(directory, join(staging, "node_modules", name), { recursive: true, dereference: true });
     }
     await writeFile(join(staging, "index.js"), bundle);
+    await cp(join(root, "data/weather/toyama-2026.zip"), join(staging, "toyama-2026.zip"));
     await writeFile(join(staging, "refresh.js"), (await bundleLambda(true, true)).bundle);
     await writeFile(join(staging, "package.json"), '{"type":"commonjs"}\n');
     await rm(codeDir, { recursive: true, force: true });
