@@ -169,6 +169,7 @@ export function dailyValues(data:DemoData, p:Plan, dates:string[]) {
   const {read} = readTools(data);
   const unit = p.metric==="mean" ? "件/時" : "件";
   const adjacent = dates.length===2 && shiftDate(dates[0],1)===dates[1];
+  const weekly = dates.length===2 && shiftDate(dates[0],7)===dates[1];
   const values = dates.map(d => {
     const row = onDay(p,d,dates);
     return p.places.map(site=>read(row,site));
@@ -189,14 +190,16 @@ export function dailyValues(data:DemoData, p:Plan, dates:string[]) {
   });
   const current = selection ? totals(selection.event.dates) : [];
   const prior = selection?.comparison ? totals(previousWeek(selection.event)) : [];
-  const changes = prior.length ? prior.map((n,i)=>compareValues(n,current[i])) : adjacent ? values[1].map((n,i)=>compareValues(values[0][i],n)) : [];
-  return { unit, adjacent, values, gapChange, changes, selection, current, prior };
+  const changes = prior.length ? prior.map((n,i)=>compareValues(n,current[i]))
+    : !selection && (adjacent || weekly) ? values[1].map((n,i)=>compareValues(values[0][i],n))
+    : [];
+  return { unit, adjacent, weekly, values, gapChange, changes, selection, current, prior };
 }
 
 export function DailyReadings({data,p,change}:{data:DemoData;p:Plan;change(next:Plan):void}) {
   const dates = selectedDays(p);
   if (dates.length < 2 && !(p.assistDates && p.assistEvent && eventSelection(dates,p.assistEvent))) return null;
-  const { unit, adjacent, values, gapChange, changes, selection, current, prior } = dailyValues(data,p,dates);
+  const { unit, adjacent, weekly, values, gapChange, changes, selection, current, prior } = dailyValues(data,p,dates);
   const format = (n:number|null)=>n==null ? "欠測" : n.toLocaleString("ja-JP",{maximumFractionDigits:1})+unit;
   const week = selection ? previousWeek(selection.event) : [];
   const available = week.every(d=>data.calendar.observed.has(d));
@@ -208,12 +211,12 @@ export function DailyReadings({data,p,change}:{data:DemoData;p:Plan;change(next:
         {selection.comparison ? "開催期間のみ" : available ? "前週と比較" : "前週データなし"}
       </button>
     </div>}
-    <div className="lp-row"><b>{selection ? "公表日程の通過数" : adjacent ? "前日との比較" : "日別の比較"}</b><small>日付を選ぶと地図を切り替え</small></div>
+    <div className="lp-row"><b>{selection ? "公表日程の通過数" : adjacent ? "前日との比較" : weekly ? "前週との比較" : "日別の比較"}</b><small>日付を選ぶと地図を切り替え</small></div>
     <div><small>地図の日付</small>{p.places.map(site=><small key={site.locationId}>{nameOf(site)}</small>)}</div>
     {selection && <div><span>開催期間</span>{current.map((n,i)=><b key={i}>{format(n)}</b>)}</div>}
     {selection?.comparison && <div><span>前週同曜日</span>{prior.map((n,i)=><b key={i}>{format(n)}</b>)}</div>}
-    {(selection?.comparison || (adjacent && !selection)) && <div className="as-deltas" role="status">
-      <span>{selection ? "前週比" : short(dates[1])+"の増減"}</span>
+    {changes.length > 0 && <div className="as-deltas" role="status">
+      <span>{selection || weekly ? "前週比" : short(dates[1])+"の増減"}</span>
       {changes.map(({difference,percent},i)=><b key={p.places[i].locationId}>
         {difference==null ? "比較不可" : difference.toLocaleString("ja-JP",{signDisplay:"exceptZero",maximumFractionDigits:1})+unit}
         {percent!=null && <small>{percent.toLocaleString("ja-JP",{signDisplay:"exceptZero",maximumFractionDigits:1})}%</small>}

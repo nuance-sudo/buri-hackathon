@@ -1,4 +1,5 @@
 import { resolveDate, shiftDate, TOKEN, type Calendar, type Period } from "../../../../src/conversation/calendar.js";
+import { smallNumber } from "../../../../src/conversation/time.js";
 import { eventSelection, namedEvents, previousWeek } from "../event-history.js";
 import { observationWindow, type SharedSelection } from "./selection-state.js";
 
@@ -28,6 +29,24 @@ export function dateRange(start:string,end:string,calendar:Calendar) {
     days.push(d);
   }
   return {days,issue:validateDays(days,calendar)};
+}
+
+// Only a pair of calendar dates shares a year. Leave relative dates and
+// standalone month/day requests to the normal current-year confirmation flow.
+function pairedDates(tokens: RegExpMatchArray[], displayed: string) {
+  const original = tokens.map(t => t[0]);
+  if (tokens.length !== 2 || tokens.some(t => t.groups?.rel)) return original;
+  const parts = tokens.map(({groups:g = {}}) => ({
+    year: g.iy ?? g.jy ?? g.sy,
+    month: g.im ?? g.jm ?? g.sm ?? g.km ?? g.mm,
+    day: g.kd ?? g.md,
+  }));
+  const [a,b] = parts;
+  if ((!a.year || !b.year) && a.month && b.month &&
+      Math.abs(smallNumber(a.month) - smallNumber(b.month)) === 11) return undefined;
+  const year = a.year ?? b.year ?? displayed.slice(0,4);
+  return parts.map((p,i) => p.month && p.day
+    ? year + "年" + p.month + "月" + p.day + "日" : original[i]);
 }
 
 // Keep the dialogue resolver's week comparison semantics out of the live filter.
@@ -66,7 +85,18 @@ export function assistPeriod(text: string, base: Period & Pick<SharedSelection,"
   // A source switch ("実測" / "予測") is also explicit to resolveDate.
   const hasDate = tokens.length > 0 || !!relative ||
     (single.explicit && /曜|先週|前週|昨週|来週|翌週|最新|直近/.test(text));
-  const fail = (issue: string) => ({ ...base, explicit:true, hasDate, issue, days:undefined });
+  const fail = (issue: string) => ({ ...base, explicit:true, hasDate, issue, multipleDates:true, days:undefined });
+  // Limit local comparisons to simple count requests. Reasons, rankings and
+  // analysis follow-ups must still pass through the answerability check.
+  const q = text.replace(/\s/g,"");
+  const simpleWeek = /(?:先週|前週|昨週)(?:と(?:の)?(?:比較|比べ|差|違い|増減)|比)(?:は|を教えて|して|て)?[?？。]*$/.test(q)
+    && !/理由|原因|なぜ|どうして|要因|影響|ランキング|順位|上位|どこ|何時|いつ|ピーク|一番|1番|最[大小多]|増加率|減少率|何割|何倍|何%|普段|平均|売上/.test(q);
+  if (tokens.length < 2 && single.week && simpleWeek && !base.assistEvent) {
+    const days = [shiftDate(single.date,-7),single.date];
+    const issue = single.issue || (single.forecast || single.pairedForecast
+      ? "前週との比較は実測のみです。" : validateDays(days,calendar));
+    return {...single, explicit:true, hasDate:true, comparePrior:true, issue, days:issue ? undefined : days};
+  }
   if (tokens.length < 2) {
     const issue = single.issue || (single.pairedForecast || single.week ? "比較する実測日を指定してください。" : undefined);
     // A valid prior-week comparison needs another operation. Keep real date errors local.
@@ -74,11 +104,13 @@ export function assistPeriod(text: string, base: Period & Pick<SharedSelection,"
     return { ...single, hasDate, issue, weeklyComparison, days:undefined };
   }
   if (/予測|予想|予報/.test(text)) return fail("複数日の比較は実測のみです。");
+  const dates = pairedDates(tokens,base.date);
+  if (!dates) return fail("年をまたぐ場合は、両方の日付に年を指定してください。");
   const days: string[] = [];
   let prior = base.date;
   let end = 0;
-  for (const token of tokens) {
-    const next = resolveDate(token[0], {date:prior,forecast:false}, calendar);
+  for (const [i,token] of tokens.entries()) {
+    const next = resolveDate(dates[i], {date:prior,forecast:false}, calendar);
     if (next.issue) return fail(next.previousActual
       ? "今年の実測がありません。複数日は年を含めて実測のある日を選んでください。"
       : next.issue);

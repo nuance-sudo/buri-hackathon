@@ -759,7 +759,7 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle, onResu
       const dates = selectedDays(p);
       const rows = dailyValues(data,p,dates);
       rows.values.forEach((row,i) => lines.push(dates[i]+" "+row.map(n=>fmt(n)+(n==null?"":unit)).join(" / ")));
-      if (rows.selection?.comparison || (rows.adjacent && !rows.selection)) {
+      if (rows.changes.length) {
         const signed = (n:number) => n.toLocaleString("ja-JP",{signDisplay:"exceptZero",maximumFractionDigits:1});
         lines.push("増減 "+rows.changes.map(({difference,percent}) => difference == null ? "比較不可" :
           signed(difference)+unit+(percent == null ? "" : " ("+signed(percent)+"%)")).join(" / "));

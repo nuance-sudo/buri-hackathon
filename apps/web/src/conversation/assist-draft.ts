@@ -96,7 +96,7 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
   const days = period.explicit ? period.days : selectedDays(base);
   const comparePrior = "comparePrior" in period;
   if (comparePrior) card = groups.length >= 2 ? "compare" : "single";
-  if (period.days && groups.length < 2 && card === "compare") card = "single";
+  if ((period.days || "multipleDates" in period) && groups.length < 2 && card === "compare") card = "single";
   const first = firstObservationHour(period.date);
   const { parsed:parsedTime, preset } = assistTime(q,period.date,base.hour);
   const time = period.hasDate && (!comparePrior || !active) && parsedTime.kind === "inherit" && card !== "peak"
