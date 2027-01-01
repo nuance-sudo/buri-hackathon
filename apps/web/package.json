@@ -9,7 +9,8 @@
     "build": "vite build"
   },
   "dependencies": {
-    "chibi-runtime": "0.6.0",
+    "chibi-runtime": "0.7.0",
+    "chibi-runtime-v1": "npm:chibi-runtime@0.6.0",
     "maplibre-gl": "6.21.0",
     "minisearch": "7.3.0",
     "oidc-client-ts": "3.5.0",

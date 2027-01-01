@@ -33,7 +33,7 @@ const CONTENT_TYPES: Record<string, string> = {
 };
 
 async function serveAsset(path: string, root: string, response: ServerResponse): Promise<boolean> {
-  const voice = /^\/assets\/chibi-asr\/(?:model\.gguf|js\/(?:asr|load|catalog|fetch)\.mjs|dist\/asr\/web\/(?:simd|relaxed)\/chibi_asr(?:\.js|_bg\.wasm))$/.test(path);
+  const voice = /^\/assets\/chibi-asr(?:-v2)?\/(?:LICENSE|NOTICE\.txt|model\.gguf|js\/(?:asr(?:-v2)?|load|catalog|fetch)\.mjs|dist\/asr(?:-v2)?\/web\/(?:simd|relaxed)\/chibi_asr(?:_v2)?(?:\.js|_bg\.wasm))$/.test(path);
   if (!voice && path !== "/" && !/^\/assets\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|css|svg|png|woff2|json)$/.test(path)) return false;
   const file = path === "/" ? "index.html" : path.slice(1);
   try {
@@ -44,7 +44,7 @@ async function serveAsset(path: string, root: string, response: ServerResponse):
     response.writeHead(200, {
       "cross-origin-opener-policy": "same-origin",
       "cross-origin-embedder-policy": "require-corp",
-      "content-type": CONTENT_TYPES[file.split(".").at(-1)!],
+      "content-type": CONTENT_TYPES[file.split(".").at(-1)!] ?? "text/plain; charset=utf-8",
       "x-content-type-options": "nosniff",
       "cache-control": "no-store",
     }).end(body);

@@ -268,6 +268,33 @@ node tools/loop/voice-smoke.mjs
 
 モデルなしで操作だけ検証する場合は、上の準備と Web ビルドを `VOICE_FIXTURE=1 npm --prefix apps/web run build` に置き換える。最後のコマンドは Playwright の Chromium で実際の WASM を初期化し、認識結果を固定して、途中表示、同じマイクでの1回目（親水広場）と2回目（時間指定）の無音ごとの反映、マイク維持、手動終了、取り消し、権限拒否を検証する。認識精度は検証しない。実際のマイクは[ローカルAPI](api-contract.md)と同じサーバーで配信し、localhost または 127.0.0.1 の `/?assist=1` で試す。HTTPS またはループバック、AudioWorklet、WebAssembly SIMDが必要。対応しない環境では手入力を使える。
 
+### 音声モデルの比較と切り戻し
+
+既定は初代の `v1`。v2 のみは `v2`、27地点の登録語ありは `v2-words`、さらにフィラーを除く場合は `v2-clean`。途中表示は最新の全文に置き換わる。初回の取得目安は v2 で約30 MB。[比較結果と採用条件](adr/0014-chibi-asr-v2.md)
+
+```sh
+npm run build
+VOICE_MODE=v1 npm --prefix apps/web run voice:prepare
+VOICE_MODE=v2 npm --prefix apps/web run voice:prepare
+VOICE_MODE=v2-clean npm --prefix apps/web run build
+VOICE_MODE=v2-clean node tools/loop/voice-smoke.mjs
+node tools/loop/voice-compare.mjs /absolute/path/cases.json
+```
+
+手元の公式 INT8 は初代に `CHIBI_ASR_MODEL`、v2 に `CHIBI_ASR_V2_MODEL` で絶対パスを渡す。両方準備しても標準の dist には選択した方式だけが残る。切り戻しは初代を準備して `VOICE_MODE=v1 npm --prefix apps/web run build` を実行する。公開ビルドでは既存の公開設定を維持する。モデルがないときは両方の準備コマンドに `VOICE_FIXTURE=1` を付け、`node tools/loop/voice-compare.mjs --runtime-only` で JS と WASM だけを測れる。
+
+cases.json は次の形式で、音声はファイルからの相対パスで指定する。1件につき1発話のモノラル WAV を用意する。正解文には実際の発話を記入し、無音や発話のない雑音には空文字を指定する。
+
+```json
+[
+  {"file":"pair.wav","reference":"昨日13時の親水広場とマルート前の20代を比較"},
+  {"file":"area.wav","reference":"総曲輪"},
+  {"file":"quiet.wav","reference":""}
+]
+```
+
+同じ音声を Chromium 内で 16 kHz に変換し、100 ms ごとに Worker へ渡す。音声は保存・外部送信しない。標準出力の JSON は方式ごとに1行。初回と再訪の起動、最初の途中結果、末尾送信から確定までの時間は ms。補正前後の文字誤り率は句読点やフィラーも数え、無音を除く。地点一致率は正解文から地点を抽出できたケースを対象に、候補群と順序まで比較する。条件一致率は発話のある全件を対象に、2026年6月13日を基準として前日と当日を観測日とする。地図操作の成功率やマイクの無音判定は含まない。録音ごとに条件は初期状態に戻る。
+
 ## 入力サポートを試す
 
 公開版では「まちの動き」を押すと入力サポートが開く。URL に `?copilot=chat&assist=1` を指定しても開ける。「会話に戻る」は開発用の画面だけに表示する。次の入力は画面に表示した条件を基準にする。「クリア」で地点・日付・時間帯・属性を初期状態に戻せる。

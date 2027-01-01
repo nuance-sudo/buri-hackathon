@@ -1,39 +1,46 @@
-import { load } from "./chibi-asr/js/asr.mjs";
-
-let model, listener;
+let model, stream, options, v2;
 let confirmed = "", last = "";
+
+function openStream() {
+  confirmed = last = "";
+  stream = v2 ? model.stream(options) : model.listen();
+}
 
 function append(json) {
   const { utterances, partial } = JSON.parse(json);
-  // One utterance can contain several finalized segments.
   for (const { text } of utterances) confirmed += text;
   return (confirmed + (partial ?? "")).trim();
+}
+
+function accept(samples) {
+  // Each v2 update replaces the entire hypothesis. Short chunks may yield no update.
+  if (v2) return stream.accept(samples).at(-1)?.trim() ?? last;
+  const pcm = Int16Array.from(samples, x => Math.max(-32768, Math.min(32767, Math.round(x * 32768))));
+  return append(stream.push(pcm));
 }
 
 self.onmessage = async ({ data }) => {
   try {
     if (data.start) {
-      model ??= await load("chibi-asr", { url: new URL("./chibi-asr/model.gguf", self.location.href) });
-      listener = model.listen();
-      confirmed = last = "";
+      v2 = data.mode?.startsWith("v2") ?? false;
+      const name = v2 ? "chibi-asr-v2" : "chibi-asr";
+      const { load } = v2 ? await import("./chibi-asr-v2/js/asr-v2.mjs") : await import("./chibi-asr/js/asr.mjs");
+      model ??= await load(name, { url: new URL(`./${name}/model.gguf`, self.location.href) });
+      // Display separators are not spoken and may be outside the model vocabulary.
+      const words = v2 && data.mode !== "v2" ? data.words.map(word => word.replace(/[・. ]/g, "")) : [];
+      options = { words, fillers: data.mode !== "v2-clean" };
+      openStream();
       postMessage({ready: true});
-    } else if (data.turn) {
-      // Close the utterance and keep listening with fresh recognizer state.
-      append(listener.finish());
-      listener.free();
-      const text = confirmed.trim();
-      listener = model.listen();
-      confirmed = last = "";
-      postMessage({turn: text});
-    } else if (data.finish) {
-      append(listener.finish());
-      listener.free();
-      listener = undefined;
-      postMessage({final: confirmed.trim()});
-      confirmed = last = "";
+    } else if (data.turn || data.finish) {
+      const result = stream.finish();
+      if (!v2) append(result);
+      const text = (v2 ? result : confirmed).trim();
+      stream.free();
+      stream = undefined;
+      if (data.turn) openStream();
+      postMessage(data.turn ? {turn: text} : {final: text});
     } else {
-      const pcm = Int16Array.from(data, x => Math.max(-32768, Math.min(32767, Math.round(x * 32768))));
-      const partial = append(listener.push(pcm));
+      const partial = accept(data);
       if (partial !== last) postMessage({partial: last = partial});
     }
   } catch {
