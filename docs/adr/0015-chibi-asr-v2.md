@@ -1,4 +1,4 @@
-# ADR 0014　「まちの動き」の chibi-asr-v2 比較と切り替え
+# ADR 0015　「まちの動き」の chibi-asr-v2 比較と切り替え
 
 [#222](https://github.com/nuance-sudo/buri-hackathon/issues/222) の検証用に v2 を追加。基準は [PR #219](https://github.com/nuance-sudo/buri-hackathon/pull/219) の 72a54a5 と [ADR 0011](0011-chibi-asr.md)。音声対応ビルドの既定を `v2-clean` に変更した。27地点を登録し、発話の条件を読み取りやすくするためにフィラー除去を有効にする（`fillers: false`）。実録音と端末負荷の評価は未完了で、公開配備は行っていない。
 
