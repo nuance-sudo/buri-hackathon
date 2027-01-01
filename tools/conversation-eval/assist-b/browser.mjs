@@ -1,11 +1,11 @@
 import { build } from "esbuild";
 import { chromium } from "../../loop/node_modules/playwright/index.mjs";
 
-export async function panel(run, {answerability=false}={}) {
+export async function panel(run, {answerability=false,responses=answerability}={}) {
   const bundle = await build({
     entryPoints:["tools/conversation-eval/assist-b/panel.jsx"],bundle:true,write:false,
     jsx:"automatic",nodePaths:["apps/web/node_modules"],minify:true,
-    define:{"import.meta.env":JSON.stringify({VITE_ASSIST_ANSWERABILITY:String(answerability),VITE_ASSIST_RESPONSES_ENABLED:String(answerability)})},loader:{".css":"text"},
+    define:{"import.meta.env":JSON.stringify({VITE_ASSIST_ANSWERABILITY:String(answerability),VITE_ASSIST_RESPONSES_ENABLED:String(responses)})},loader:{".css":"text"},
   });
   const browser = await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
   try {
@@ -72,6 +72,8 @@ export async function panel(run, {answerability=false}={}) {
           if (i<parts.length-1) await tick(Number(part.match(/(\d+)ms/)?.[1]??(late?350:100))-5);
         }
         await tick(320); await tick(100); await tick(130); await tick(80);
+        // Observe any unintended layout request after the 800 ms debounce.
+        if (c.base?.comparison) await tick(300);
       }
       if (late || c.id==="B077") await tick(1200);
       if (errors.length) throw Error(errors[0]);

@@ -152,11 +152,16 @@ export function forecastModelShortName(primary: ForecastDay["primary"]): string 
 /** Keep the published ledger intact. Only published Chronos-3 CPU (Small / Mini) latest series reach the map and scores. */
 export function publishedCpuDays(days: ForecastDay[]): ForecastDay[] {
   return days.flatMap((day): ForecastDay[] => {
-    if (!cpuModels.has(day.primary) || day.recalculated) return [];
+    if (!day || typeof day.day !== "string" || !cpuModels.has(day.primary) || day.recalculated ||
+        !Array.isArray(day.models) || !Array.isArray(day.sites)) return [];
     const publishedAs: string = day.publishedAs ?? "";
     if (publishedAs !== day.primary && !adjustedKinds.has(publishedAs)) return [];
-    const model = day.models.find(m => m.id === "latest");
-    if (!model || day.sites.some(site => site.predictions.latest?.length !== 24)) return [];
+    const model = day.models.find(m => m?.id === "latest");
+    if (!model || day.sites.some(site => {
+      const series = site?.predictions?.latest;
+      return !Array.isArray(series) || series.length !== 24 ||
+        series.some(value => value !== null && !Number.isFinite(value));
+    })) return [];
     return [{
       ...day, models: [model],
       sites: day.sites.map(site => ({ ...site, predictions: { latest: site.predictions.latest } })),

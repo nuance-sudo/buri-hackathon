@@ -49,7 +49,8 @@ export function useApiRequest() {
     const payload = await response.json().catch(() => undefined) as T | ErrorResponse | undefined;
     if (!response.ok) {
       const error = (payload as ErrorResponse | undefined)?.error;
-      throw new Error(error ? `${error.code} · ${error.message}` : `HTTP ${response.status}`);
+      throw Object.assign(new Error(error ? `${error.code} · ${error.message}` : `HTTP ${response.status}`),
+        { status: response.status });
     }
     if (!payload) throw new Error("分析 API の応答を読み込めませんでした。");
     return { result: payload as T, version: response.headers.get("x-snapshot-version") ?? undefined };

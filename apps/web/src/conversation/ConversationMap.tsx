@@ -27,13 +27,14 @@ export function ConversationMap() {
   return <>
     <style>{styles}</style>
     {data ? <Demo data={data} actions={controls} initial={initial} cityPreload={cityPreload} /> :
-      <main role="status">{error ?? "実測と予測のデータを読み込んでいます…"}{controls}</main>}
+      <main role="status">{error ?? "実測と予測のデータを読み込んでいます…"}{error && <button onClick={() => location.reload()}>再読み込み</button>}{controls}</main>}
   </>;
 }
 
 function Demo({ data, actions, initial, cityPreload }: {
   data: DemoData; actions?: React.ReactNode; initial: Basemap; cityPreload: ReturnType<typeof useCityPreload>;
 }) {
+  const [showWarning, setShowWarning] = useState(data.forecastFailed);
   const [dateHost,setDateHost] = useState<HTMLDivElement | null>(null);
   const focusSearch = useRef(false);
   const slot = useRef<HTMLDivElement>(null);
@@ -45,7 +46,7 @@ function Demo({ data, actions, initial, cityPreload }: {
   const controls = useRef<MapControls>(undefined);
   const bridge = useRef<PanelActions>(null);
   const [basemap, setBasemap] = useState(initial);
-  const [plan, setPlan] = useState(() => initialSelection(data.sites, data.calendar.latest, data.version));
+  const [plan, setPlan] = useState(() => initialSelection(data.sites, data.initialPeriod, data.version));
   const [aggregate, setAggregate] = useState<Aggregate | null>(null);
   const { date, places, age } = plan;
   const [schedule, setSchedule] = useEventSchedule();
@@ -154,7 +155,7 @@ function Demo({ data, actions, initial, cityPreload }: {
             </select>}
           </div>
           {!eventDay && <span className="simple-kind">
-            {ageLabel ? "推定" + ageLabel : "全体"} · {aggregate ? aggregate.label + " (" + aggregate.unit + ")" : "件/時"}
+            {date === data.calendar.today && "今日 · "}{ageLabel ? "推定" + ageLabel : "全体"} · {aggregate ? aggregate.label + " (" + aggregate.unit + ")" : "件/時"}
           </span>}
           <div className="conversation-actions">
             <button disabled={!!eventDay} type="button" className="layout-toggle profile-toggle" aria-expanded={profile}
@@ -166,6 +167,11 @@ function Demo({ data, actions, initial, cityPreload }: {
         </div>
       </header>
       <main className="workspace simple-map conversation" data-events-only={!!eventDay} data-asking={panel !== null} data-panel={panel}>
+        {showWarning && <div className="forecast-warning" role="status">
+          予測を読み込めませんでした。
+          <button onClick={() => location.reload()}>再読み込み</button>
+          <button onClick={() => setShowWarning(false)}>閉じる</button>
+        </div>}
         <div className="observation-map">
           <PulseMap
             lightTheme
@@ -270,7 +276,7 @@ function Demo({ data, actions, initial, cityPreload }: {
           <input
             type="range"
             min={first}
-            title={`観測時間 ${first}時〜24時（JST）`}
+            title={`表示時間 ${first}時〜24時（JST）`}
             max={23}
             value={hour}
             aria-label="地図の時刻"

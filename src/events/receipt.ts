@@ -1,3 +1,4 @@
+import { hourRules, withinPeriod } from "./hour-rules.js";
 import { MAX_EVENT_CANDIDATES } from "./limits.js";
 import { z } from "zod";
 
@@ -30,6 +31,7 @@ const event = place.extend({
   start_at: instant,
   end_at: instant,
   category: label.optional(),
+  hourRules,
   keywords: z.array(keyword).max(8).optional(),
   conditions: z.object({ admission: z.enum(["free", "paid", "mixed"]).optional() }).optional(),
   event_status: z.enum(["scheduled", "changed", "cancelled", "postponed"]),
@@ -37,7 +39,8 @@ const event = place.extend({
   programme:z.array(z.object({kind:label,venue:label.optional(),
     start_at:z.iso.datetime({offset:true}),end_at:instant})).max(40).optional(),
   venues: z.array(place.extend({source_url:source.optional()})).max(20).optional(),
-}).refine(item => !item.end_date || item.end_date >= item.date)
+}).refine(withinPeriod, "時刻ルールの適用日と会期を確認してください")
+  .refine(item => !item.end_date || item.end_date >= item.date)
   .refine(item => !item.start_at || jstDay(item.start_at) === item.date)
   .refine(item => !item.end_at || (item.end_date ? jstDay(item.end_at) === item.end_date : jstDay(item.end_at) >= item.date))
   .refine(item => !item.start_at || !item.end_at || Date.parse(item.end_at) > Date.parse(item.start_at));

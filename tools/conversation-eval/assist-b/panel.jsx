@@ -27,7 +27,18 @@ december.days = december.measured = new Map(measured.map((date,i)=>[date, {
   },
 }]));
 december.predictions = new Map();
+// A historical selection viewed after New Year. Control the prior day's
+// coverage separately from an observed day with a missing hourly value.
+function comparisonData(baseline) {
+  const dates = ["2026-12-23","2026-12-29","2026-12-30"];
+  if (baseline === "absent") dates.shift();
+  const calendar = {today:"2027-01-01",latest:dates.at(-1),observed:new Set(dates),predicted:new Set()};
+  const days = new Map(dates.map(d=>[d,{hasAttributes:true,observe:(_,hour)=>
+    d.endsWith("-23") && (baseline === 0 || (baseline === null && hour === 12)) ? baseline : Number(d.slice(-2))}]));
+  return {...data,calendar,days,measured:days,predictions:new Map()};
+}
 function initial(base,home) {
+  if (base?.comparison) return {...home(0),view:"chart",metric:"sum",hour:5,places:[data.sites[3]]};
   if (base === "N" || base === "home") return home(0);
   if (base === "pair") return {...home(0),view:"compare",metric:"sum",hour:5,
     places:[data.sites[8],data.sites[7]]};
@@ -47,7 +58,7 @@ function project(p) {
 const root = createRoot(document.body.appendChild(document.createElement("div")));
 let serial = 0;
 window.start = (base,answers,delay,fault,mode) => {
-  const scenario = base === "home" || base === "pair" ? december : data;
+  const scenario = base?.comparison ? comparisonData(base.baseline) : base === "home" || base === "pair" ? december : data;
   const home = revision => initialSelection(scenario.sites,scenario.calendar.latest,scenario.version,revision);
   const actions = {current:null};
   const at = performance.now();
@@ -87,6 +98,11 @@ window.start = (base,answers,delay,fault,mode) => {
   flushSync(()=>root.render(<App key={++serial}/>));
   window.capture = () => {
     const el = s => document.querySelector(s);
+    if (base?.comparison) {
+      trace.daily = el(".as-daily")?.innerText;
+      trace.warning = el(".as-warn")?.textContent;
+      trace.hasB = !!el('[aria-label="地点B"]');
+    }
     const ui = new Set();
     const panel = el(".as-panel");
     const insight = el(".as-insight");

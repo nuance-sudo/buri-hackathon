@@ -1,3 +1,4 @@
+import type { HourRule } from "./hour-rules.js";
 import { straightLineRing } from "./ring.js";
 
 type Position = [number, number];
@@ -10,6 +11,7 @@ export const sanno: Position[] = [
 type Point = { longitude: number; latitude: number };
 type Place = { name: string; source_url?: string; venue_reference?: Point | null; reported_point?: Point | null };
 export type Item = Place & {
+  hourRules?: HourRule[];
   programme?: {kind:string;venue?:string;start_at:string;end_at?:string}[];
   keywords?: string[];
   category?:string; conditions?:{admission?:"free"|"paid"|"mixed"};

@@ -1,11 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { initialSelection } from "../../../apps/web/src/conversation/selection-state.js";
 import { openSnapshot, reading } from "../../../apps/web/src/conversation/snapshot.js";
 import { VERSION_CHANGED } from "../../../apps/web/src/api/client.js";
 import { readTools } from "../../../apps/web/src/conversation/read-tools.js";
 
 const today = "2026-06-20", prior = "2026-06-13";
 const rows = (...items) => ({ items, dataClassification: "synthetic_fixture" });
-function source(dates = [prior, today]) {
+function source(dates = [prior, today], forecastDay = {}) {
   const calls = [];
   const latest = dates.at(-1);
   const data = (path, date = latest) => {
@@ -16,7 +17,7 @@ function source(dates = [prior, today]) {
         { observedDateJst: "2026-06-25", validLocationCount: 0 });
       case "transit-network": return rows({ id: "network" });
       case "forecast": return { days: [{ day: "2026-06-21", primary: "chronos_small", publishedAs: "chronos_small",
-        models: [{ id: "latest" }], sites: [] }, { day: "2026-06-22", recalculated: true }] };
+        models: [{ id: "latest" }], sites: [], ...forecastDay }, { day: "2026-06-22", recalculated: true }] };
       case "pedestrian-counts": return rows({ locationId: "17", hourJst: 11, passingCount: date === prior ? 0 : 120 },
         { locationId: "17", hourJst: 12, passingCount: 0, qualityFlag: "device_outage_notice" });
       case "weather-hourly": return rows({ hourJst: 11, value: date === prior ? 16 : 21 });
@@ -96,5 +97,68 @@ describe("conversation map startup", () => {
     expect(map.measured.has(prior)).toBe(false);
     await map.ensurePrior(today, false, signal);
     expect(map.measured.has(prior)).toBe(true);
+  });
+});
+
+describe("preview initial period", () => {
+  const signal = new AbortController().signal;
+  const day = "2026-06-21";
+  const series = (value, locationId = "17", length = 24) =>
+    [{ locationId, predictions: { latest: Array(length).fill(value) } }];
+  afterEach(() => vi.useRealTimers());
+
+  it("switches at JST midnight, keeps the latest observation and defers weather", async () => {
+    vi.useFakeTimers().setSystemTime(new Date("2026-06-20T14:59:59Z"));
+    const api = source([today], { sites: series(0) });
+    expect((await openSnapshot(api.request, signal, true)).initialPeriod).toEqual({ date: today, forecast: false });
+    api.calls.length = 0;
+    vi.setSystemTime(new Date("2026-06-20T15:00:00Z"));
+    const map = await openSnapshot(api.request, signal, true);
+    const plan = initialSelection(map.sites, map.initialPeriod, map.version);
+    expect(plan).toMatchObject({ date: day, forecast: true, hour: 11, age: null });
+    expect(map.calendar.latest).toBe(today);
+    expect(map.days.get(day).weather).toEqual([]);
+    expect(map.days.get(day).feed.byHour.size).toBe(0);
+    expect(reading(map, plan, map.sites[1], 11)).toBe(0);
+    expect(api.calls).toEqual(["map-bootstrap"]);
+    await map.ensure(today, signal);
+    await map.ensure(day, signal);
+    await map.ensure(day, signal);
+    expect(api.calls).toEqual(["map-bootstrap", "weather-hourly"]);
+    expect(map.days.get(day).weather).toHaveLength(1);
+  });
+
+  it("prefers a published forecast even when today is observed", async () => {
+    vi.useFakeTimers().setSystemTime(new Date(day));
+    const api = source([today, day], { sites: series(33) });
+    const map = await openSnapshot(api.request, signal, true);
+    expect(map.initialPeriod).toEqual({ date: day, forecast: true });
+    expect(reading(map, { date: day, forecast: false, age: null }, map.sites[1], 11)).toBe(120);
+    expect(api.calls).toEqual(["map-bootstrap"]);
+  });
+
+  it.each([
+    { sites: [] }, { sites: [{ locationId: "17" }] }, { sites: series(null) }, { sites: series(NaN) }, { sites: series(3, "unknown") },
+    { sites: series(2, "17", 23) }, { sites: series(1), recalculated: true },
+    { sites: series(7), day: today }, { sites: series(1), publishedAs: "backtest" },
+  ])("retains the latest valid observation for unusable forecast %#", async forecast => {
+    vi.useFakeTimers().setSystemTime(new Date(day));
+    const api = source(["2026-06-17"], forecast);
+    const map = await openSnapshot(api.request, signal, true);
+    expect(map.initialPeriod).toEqual({ date: "2026-06-17", forecast: false });
+    expect(map.forecastFailed).toBe(false);
+  });
+
+  it("recovers only independent forecast failures", async () => {
+    const api = source();
+    const fail = error => (path, query) => path === "forecast" ? Promise.reject(error) : api.request(path, query);
+    const map = await openSnapshot(fail(new Error("HTTP 503")), signal, false);
+    expect(map.forecastFailed).toBe(true);
+    expect(map.initialPeriod).toEqual({ date: today, forecast: false });
+    for (const error of [new Error(VERSION_CHANGED), Object.assign(new Error("Unauthorized"), { status: 401 }),
+      new DOMException("Cancelled", "AbortError")]) {
+      await expect(openSnapshot(fail(error), signal, false)).rejects.toBe(error);
+    }
+    await expect(openSnapshot(async () => { throw new Error("HTTP 503"); }, signal, true)).rejects.toThrow("HTTP 503");
   });
 });

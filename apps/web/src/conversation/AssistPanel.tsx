@@ -510,7 +510,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
     if (slot < 0) show(used,patch,true);
   }
   // In-period navigation edits the same confirmed comparison as a typed date.
-  function changeDay(date:string, forecast = false) {
+  function changeDay(date:string, forecast = !calendar.observed.has(date) && calendar.predicted.has(date)) {
     if (!editing && !forecast && flow.current?.days.length === 1 && flow.interpret(date)) {
       type(date);
     } else day(date,forecast);
@@ -773,7 +773,7 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle, onResu
       const dates = selectedDays(p);
       const rows = dailyValues(data,p,dates);
       rows.values.forEach((row,i) => lines.push(dates[i]+" "+row.map(n=>fmt(n)+(n==null?"":unit)).join(" / ")));
-      if (rows.selection?.comparison || (rows.adjacent && !rows.selection)) {
+      if (rows.changes.length) {
         const signed = (n:number) => n.toLocaleString("ja-JP",{signDisplay:"exceptZero",maximumFractionDigits:1});
         lines.push("増減 "+rows.changes.map(({difference,percent}) => difference == null ? "比較不可" :
           signed(difference)+unit+(percent == null ? "" : " ("+signed(percent)+"%)")).join(" / "));

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { applyJudgments, type Judgment } from "./matching.js";
-import { expand, projectRows } from "./projects.js";
+import { digest, expand, projectRows } from "./projects.js";
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { collect, type Feed, type Receipt } from "./intake.js";
 import { receipt } from "./receipt.js";
@@ -64,7 +64,22 @@ export function mapData(files: Receipt[], judgments:Judgment[] = []) {
   // Allow-list the map fields. Never copy raw receipts, observations or past editions.
   const original = projectRows(rows);
   const areas = judgments.length ? applyJudgments(original,judgments) : original;
-  return { totals, removed, data: {version: 1, rows: areas} satisfies Feed };
+  // Keep source timestamps and rule URLs out of the public v1 feed.
+  const hours = areas.flatMap(({occurrenceId,item,hourRules}) => {
+    if (!hourRules?.length) return [];
+    const unique = new Map(hourRules.map(rule => [digest(rule),rule]));
+    const period = {startDate:item.date, endDate:item.end_date ?? item.date};
+    // IDs are local to a receipt. Namespace collisions without picking a winner.
+    const ids = new Set<string>();
+    const rules = [...unique].sort(([a],[b]) => a.localeCompare(b)).map(([hash,rule]) => {
+      const id = ids.has(rule.id) ? hash + ":" + rule.id : rule.id;
+      ids.add(id);
+      return {...rule,id};
+    });
+    return [{occurrenceId,period,hourRules:rules}];
+  });
+  const publicRows = areas.map(({hourRules, ...row}) => row);
+  return { totals, removed, hours, data: {version: 1, rows: publicRows} satisfies Feed };
 }
 
 type Notification = { Records?: {s3: {bucket: {name: string}; object: {key: string}}}[] };

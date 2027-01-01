@@ -40,3 +40,13 @@ run_id は実行枠 YYYYMMDD-0800、YYYYMMDD-1900、週次は YYYYMMDD-weekly。
 - 数値は observations に1観測1行。expected_attendance は主催者等の見込み、actual_attendance は開催実績。capacity、registrations、waitlist、booths、exhibitors を区別。likes、reposts、views は個別投稿の表示値だけ。検索結果から総投稿数を推定しない。
 - 各行に非負整数 value、対象 scope（edition/day/session/venue/post/unknown）、人数の basis（unique/cumulative/unspecified）、source_kind、source_url、published_at、observed_at を付ける。day/session/venue の場合は同名の対象項目も指定。公表時刻不明は null。取得時刻は実際の確認時刻。非公開や不明の数値は記録せず、0で埋めない。無理に全項目を集めない。
 - X独立探索ではXの根拠だけを使う。Webでの照合結果は別送する。合成データの試験と実際の発見数を混ぜない。
+
+## 日別の開催時刻（新形式への切替後のみ）
+
+運用担当が切替を明示し、save_event_candidates の入力に hourRules がある場合に使用する。切替前は従来の形式を維持する。X と Web の両方で、別経路の情報を混ぜずに以下を確認する。
+
+1. date と end_date に会期を入れる。告知の時刻表・脚注・短縮営業・休業日を読み、候補の hourRules に条件ごとに1件ずつ記録する。会期の端の時刻を全日に当てはめない。曜日と例外を両方残し、矛盾する出典も片方を捨てない。
+2. id は候補内で一意の英数字・ハイフン・下線（1〜64文字）。各ルールに source.url（実際に読んだ告知のURL）、source.fetchedAt（その告知の取得日時、オフセット付きISO 8601）を付ける。公表日時・実行枠・受付日時で代用しない。取得日時が不明なら再確認し、補えなければ未確認として報告する。
+3. condition は個別日 `{"kind":"date","date":"2026-12-31"}`、期間 `{"kind":"range","startDate":"2026-12-25","endDate":"2027-01-07"}`（両端含む）、曜日 `{"kind":"weekday","days":["sat","sun"],"holiday":"also"}`。曜日は mon〜sun。祝日を除く場合は exclude、祝日も含める場合は also、祝日だけなら only と空の days を使う。祝日の扱いを推測しない。
+4. result は `{"status":"open","slots":[{"start":"10:00","end":"17:00","endDayOffset":0}]}` のように日本時間の枠を列挙する。中休みは分け、翌日終了と明示されたときだけ endDayOffset を1にする。明示休業は closed、時刻未定との明記は unknown として slots を付けない。時刻の記載がなければ空配列。片方しかない時刻を補完しない。
+5. 会場が複数ならルールの venue に該当会場名を、同じ会場の複数公演なら performanceStart に該当本編の開始日時（オフセット付き）を指定する。対応が不明なら推測で各会場に複写せず、曖昧な点を報告する。受付エラーは当該条件・出典を原文と再照合して訂正する。
