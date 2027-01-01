@@ -33,6 +33,8 @@ run_id は実行枠 YYYYMMDD-0800、YYYYMMDD-1900、週次は YYYYMMDD-weekly。
 
 - 継続催事は年を除いた series_name と今回の edition_name を記録。previous_date は延期前の日付専用。過去5回までの実績は previous_editions に回ごとの開催日、会場、出典、observations を入れる。過去回と今回で会場や集計範囲が異なる場合は報告する。
 - 会場ごとに venues へ名称、住所、屋内外、入口、最寄り駅と根拠URLを記録。reported_point は告知に明示された座標だけ。programme に開場、受付、本編、休憩、懇親会、物販を分ける。conditions に料金区分、予約の要否、入退場方式、オンライン併催、販売状態、天候条件、交通規制、シャトル、対象者を記録。
+- 同一企画の会場は venues にすべて列挙し、会場ごとの出典を付ける。公演ごとに日時や会場が違う場合は各回を別の候補として送る。複数の本編を programme に記録する際は各回の venue と開始時刻を明記する。
+- keywords は最大8語（NFKC正規化・前後空白除去後1〜24文字）で、告知原文に明記された活動・特徴語だけを記録する（例: 告知原文に「スケート」「スケートリンク」と明記されていれば `["スケート", "スケートリンク"]`）。カテゴリからの推測で補わず、文章、個人情報、URL、@を含む文字列は入れない。原文に明記された語がない場合は `[]` にする。
 - 数値は observations に1観測1行。expected_attendance は主催者等の見込み、actual_attendance は開催実績。capacity、registrations、waitlist、booths、exhibitors を区別。likes、reposts、views は個別投稿の表示値だけ。検索結果から総投稿数を推定しない。
 - 各行に非負整数 value、対象 scope（edition/day/session/venue/post/unknown）、人数の basis（unique/cumulative/unspecified）、source_kind、source_url、published_at、observed_at を付ける。day/session/venue の場合は同名の対象項目も指定。公表時刻不明は null。取得時刻は実際の確認時刻。非公開や不明の数値は記録せず、0で埋めない。無理に全項目を集めない。
 - X独立探索ではXの根拠だけを使う。Webでの照合結果は別送する。合成データの試験と実際の発見数を混ぜない。

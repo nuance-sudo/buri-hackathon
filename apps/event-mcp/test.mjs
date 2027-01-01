@@ -168,3 +168,28 @@ test("reported coordinates remain separate and social observations retain their 
   assert.equal(e.venues[1].venue_reference,null);
   assert.deepEqual(e.venues[1].reported_point,point);
 });
+test("keywords normalize with NFKC/trim, stay optional, and reject invalid entries",async t=>{
+  const {client,call,objects}=await open(t);
+  const schema=JSON.stringify((await client.listTools()).tools.find(x=>x.name==="save_event_candidates").inputSchema);
+  assert.match(schema,/"keywords"/);
+  assert.equal(read(await call(batch)).result,"saved");
+  assert.equal("keywords" in [...objects.values()][0].items[0],false);
+  const words=["  ｽｹｰﾄ  ","　屋外リンク　","B.LEAGUE","Vol.2","  "+"あ".repeat(24)+"  ","ｶﾞ".repeat(24),"貸靴","夜間営業"];
+  const normalized=["スケート","屋外リンク","B.LEAGUE","Vol.2","あ".repeat(24),"ガ".repeat(24),"貸靴","夜間営業"];
+  assert.equal(read(await call({...batch,items:[{...item,keywords:words}]})).result,"saved");
+  assert.equal(read(await call({...batch,items:[{...item,keywords:normalized}]})).result,"duplicate");
+  assert.equal(read(await call({...batch,items:[{...item,keywords:[]}]})).result,"saved");
+  const saved=[...objects.values()].map(v=>v.items[0].keywords);
+  assert.deepEqual(saved,[undefined,normalized,[]]);
+  const countBefore=objects.size;
+  for(const keywords of [
+    Array(9).fill("スケート"),
+    [""],["   "],["　　"],
+    ["あ".repeat(25)],["㍻".repeat(13)],
+    ["https://x.com"],["http://a.jp"],["ｈｔｔｐｓ：／／a.jp"],["www.example.com"],["example.org"],["t.co/abc"],
+    ["スケート\n"],["スケ\nート"],["スケ\tート"],["スケート\u0000"],["スケート\u007f"],["スケート\u0085"],
+    ["@toyama"],["＠toyama"],["a@b.jp"],
+    "スケート",[123],null,
+  ]) assert.ok((await call({...batch,items:[{...item,keywords}]})).isError);
+  assert.equal(objects.size,countBefore);
+});

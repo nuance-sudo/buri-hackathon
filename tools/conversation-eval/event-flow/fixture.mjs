@@ -68,3 +68,15 @@ export function setupDialogue(data, testMap) {
   window.reopen=()=>{testMap.nearbyRequest.current=true; window.start();};
   window.delay=ms=>{data.ensureMeasurements=()=>new Promise(r=>setTimeout(r,ms));};
 }
+
+export function setupVenues(data,map) {
+  const day="2026-12-29";
+  const locations=[["富山駅北口広場",137.2138,36.70261],["富山駅南口広場",137.2129,36.70085]];
+  map.rows=locations.map(([venue,x,y],i)=>{
+    Object.assign(data.sites[i===0?3:9],{latitude:y,longitude:x});
+    return {eventId:"light",occurrenceId:"light-"+i,keywords:["光の祭典"],
+      item:{name:"富山駅イルミネーション",venue,date:day},
+      labels:[venue],sources:new Set(),rings:[straightLineRing([x,y],90)]};
+  });
+  map.show=(date,focus)=>{window.focused=[focus,...focus.additional??[]].map(f=>f.venue);};
+}

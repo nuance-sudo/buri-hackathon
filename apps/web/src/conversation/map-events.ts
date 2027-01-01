@@ -11,9 +11,13 @@ const REFRESH_INTERVAL_MS = 15 * 60_000;
 export type Schedule = Array<Omit<Feed["rows"][number], "sources"> & {sources: Set<string>}>;
 
 const optionalTime = z.iso.datetime({offset:true}).nullish().transform(t => t ?? undefined);
-const mapFeed = z.object({
+export const mapFeed = z.object({
   version: z.literal(1),
   rows: z.array(z.object({
+    eventId: z.string().min(1).optional(),
+    occurrenceId: z.string().min(1).optional(),
+    aliases: z.array(z.string().min(1)).optional(),
+    keywords: z.array(z.string().min(1)).optional(),
     item: z.object({
       name: z.string().min(1), venue: z.string().min(1),
       date: z.iso.date(), end_date: z.iso.date().optional(),
@@ -108,24 +112,27 @@ export function localSchedule(): Schedule {
 export function onDate(rows: Schedule, day:string) {
   return rows.filter(({item})=>item.date<=day && day<=(item.end_date ?? item.date));
 }
-export function dayAreas(rows:Schedule, day:string) {
+export function dayAreas(rows:Schedule, day:string, includeHistory=true) {
   const groups = new Map<string,{ring:Position[]; summaries:AreaSummary[]}>();
   function add(ring:Position[], detail:AreaSummary) {
     const key = JSON.stringify(ring);
     const group = groups.get(key) ?? {ring,summaries:[] as AreaSummary[]};
-    const prior = group.summaries.find(e=>e.name===detail.name && e.start===detail.start && e.startAt===detail.startAt);
+    const prior = group.summaries.find(e=>e.occurrenceId || detail.occurrenceId
+      ? e.occurrenceId===detail.occurrenceId
+      : e.name===detail.name && e.start===detail.start && e.startAt===detail.startAt);
     if(prior) prior.sources=[...new Set([...prior.sources,...detail.sources])];
     else group.summaries.push(detail);
     groups.set(key,group);
   }
-  for(const {item,rings,labels,sources} of onDate(rows,day)){
+  for(const {item,rings,labels,sources,eventId,occurrenceId} of onDate(rows,day)){
     rings.forEach((ring,i)=>add(ring,{
+      ...(eventId && {eventId}), ...(occurrenceId && {occurrenceId}),
       name:item.name, venue:labels[i] ?? item.venue,
       start:item.date,end:item.end_date,startAt:item.start_at,endAt:item.end_at,
       category:item.category,admission:item.conditions?.admission,sources:[...sources]
     }));
   }
-  for(const {event,ring} of eventAreas(day)) {
+  for(const {event,ring} of includeHistory ? eventAreas(day) : []) {
     add(ring,{name:event.name,venue:ring===sanno?"日枝神社・総曲輪周辺":
       ["城彩","グルーヴ"].includes(event.label)?"富山城址公園":
       ["環水花火","BS富山"].includes(event.label)?"富岩運河環水公園":"グランドプラザ",

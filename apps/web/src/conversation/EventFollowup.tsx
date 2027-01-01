@@ -32,7 +32,7 @@ export function EventFollowup(props:Props) {
   if (!t.site && (t.action==="opening" || (!district && !t.scope.venue))) {
     return <div className="as-events">どの催し・会場ですか？
       {t.hits.map((h,i)=><button key={i} onClick={()=>select(selectHit(t,h))}>
-        {h.detail.name} · {h.detail.venue} · {h.day}</button>)}</div>;
+        {h.detail.name} · {h.detail.venue} · {h.day}{opening(h.detail,h.day) && " · "+opening(h.detail,h.day)+"開始"}</button>)}</div>;
   }
   return <Passages {...props}/>;
 }

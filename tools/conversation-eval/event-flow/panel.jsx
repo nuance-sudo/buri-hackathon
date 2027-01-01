@@ -1,4 +1,4 @@
-import { setupDialogue, setup, short } from "./fixture.mjs";
+import { setupVenues, setupDialogue, setup, short } from "./fixture.mjs";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
@@ -18,6 +18,7 @@ const testMap={show(){},rows:[
 data.sites.forEach((site,i) => site.displayName = cameraNames[i]);
 if (window.dialogue) setupDialogue(data, testMap);
 else setup(data, testMap);
+window.setupVenues=()=>setupVenues(data,testMap);
 function project(p) {
   if (p.view === "home") return {view:"home"};
   const dates = [p.date,...(p.assistDates??[]).filter(d=>d!==p.date)];

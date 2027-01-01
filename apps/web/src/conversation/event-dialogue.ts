@@ -6,12 +6,12 @@ import { haversineDistanceMeters as distance } from "../tram/analysis.js";
 import { placeGroups } from "./assist-draft.js";
 import { activeTerms } from "./edits.js";
 import { assistTime } from "./assist-time.js";
-import { searchEvents, venueFor, matchesSchedule, type Hit } from "./event-query.js";
+import { searchEvents, venueFor, matchesRow, requestedVenues, type Hit } from "./event-query.js";
 import type { Schedule } from "./map-events.js";
 import type { Flow } from "./event-flow.js";
 
 type Operation="list"|"opening"|"passages"|"peak";
-type Scope={region?:"1"|"2"; venue?:string; event?:string};
+type Scope={region?:"1"|"2"; venue?:string; event?:string; eventId?:string; occurrenceId?:string};
 export type Topic={
   scope:Scope; hits:Hit[]; day?:string; action:Operation;
   comparison?:"usual"|"week"; site?:string; from?:number; to?:number;
@@ -23,11 +23,13 @@ export function regionOf(q:string) {
 export function searchTopic(q:string,hits:Hit[],day:string|undefined,rows:Schedule):Topic {
   const venue=venueFor(q,rows)?.name;
   const text=activeTerms(q.normalize("NFKC")).replace(/\s/g,"").toLowerCase();
-  const event=unique(rows.filter(r=>matchesSchedule(text,r.item)).map(r=>r.item.name));
-  return {action:"list",day,hits,scope:{region:regionOf(q),venue,event}};
+  const event=unique(rows.filter(r=>matchesRow(text,r)).map(r=>r.item.name));
+  const eventId=event && unique(hits.map(h=>h.detail.eventId ?? ""));
+  return {action:"list",day,hits,scope:{region:regionOf(q),venue,event,...(eventId && {eventId})}};
 }
 export function selectHit(topic:Topic,hit:Hit):Topic {
-  return {...topic,day:hit.day,scope:{venue:hit.detail.venue,event:hit.detail.name},hits:[hit],issue:undefined};
+  const {eventId,occurrenceId,venue,name}=hit.detail;
+  return {...topic,day:hit.day,scope:{venue,event:name,eventId,occurrenceId},hits:[hit],issue:undefined};
 }
 
 const unique=(items:string[])=>new Set(items).size===1 ? items[0] : undefined;
@@ -43,19 +45,29 @@ export function followEvent(input:string,previous:Topic|undefined,flow:Flow|unde
   const week=/前週|先週/.test(q);
   const clear=/比較(?:は|を)?(?:やめ|解除|なし)/.test(input);
   const dateOnly=/^(?:じゃあ|やっぱり)?(?:(?:\d+月)?\d+日|昨日|今日|明日)(?:は|にして|に変更)?[?。]?$/.test(q);
-  const named=rows.some(r=>matchesSchedule(q,r.item));
+  const named=rows.some(r=>matchesRow(q,r));
   const venue=venueFor(q,rows)?.name;
   const fresh=named || !!venue;
 
   // Explicit camera queries stay on the existing place/flow route.
-  if (!fresh && placeGroups(q,sites).length) return;
+  const both=previous?.scope.eventId && /両方|両会場|2会場|北口.*南口|南口.*北口/.test(q) &&
+    /比較|比べ|人通り/.test(q) && !opening && !fresh;
+  if (both && previous.day) {
+    const {eventId,event}=previous.scope;
+    const hits=searchEvents(previous.day+" のイベント",rows,calendar,previous.day,false).hits
+      .filter(h=>h.detail.eventId===eventId);
+    return {action:"list",day:previous.day,scope:{eventId,event},hits};
+  }
+  const selectedVenue=previous?.scope.eventId && /北口|南口/.test(q) && previous.hits.some(h=>
+    h.detail.venue.includes("北口") || h.detail.venue.includes("南口"));
+  if (!fresh && !selectedVenue && placeGroups(q,sites).length) return;
   const prior=fresh ? undefined : previous;
   const usualFlow=flow && !prior && !fresh && flow.days.length===1 && flow.places.length===1 && usual;
   if (!prior && !fresh && !usualFlow) return;
   const related=near || /その会場|そこ|それ|同じ/.test(q);
   const limit=/来場|参加者|実人数|原因|要因|影響|おかげ|なぜ/.test(q);
   if (limit && (prior || named) && !flow) return {action:"list",scope:{},hits:[],issue:"延べ通過数から来場者数・実人数や増減の原因は特定できません。"};
-  if (!opening && !(near && (traffic || usual || week || prior)) &&
+  if (!opening && !selectedVenue && !(near && (traffic || usual || week || prior)) &&
       !(prior && (dateOnly || clear || usual || week || related || /時間指定をやめ/.test(input) || /^(?:終日|一日|\d+時|夕方|昼)/.test(q))) &&
       !usualFlow) return;
   if (fresh && !near && !opening) return;
@@ -66,6 +78,8 @@ export function followEvent(input:string,previous:Topic|undefined,flow:Flow|unde
   if (scope.region && /そのへん|その辺/.test(q)) {
     scope.venue=undefined;
     scope.event=undefined;
+    scope.eventId=undefined;
+    scope.occurrenceId=undefined;
   }
   const action:Operation=opening && !traffic ? "opening" : peak ? "peak" :
     traffic || usual || week || near || clear ? "passages" : prior?.action ?? "list";
@@ -77,13 +91,24 @@ export function followEvent(input:string,previous:Topic|undefined,flow:Flow|unde
   if (fresh) {
     const found=searchEvents(q,rows,calendar,anchor,false,undefined,venueFor(q,rows));
     topic.hits=found.hits;
-    if (named) scope.event=unique(found.hits.map(h=>h.detail.name));
-    if (!day && found.hits.length===1 && (!found.hits[0].detail.end || found.hits[0].detail.end===found.hits[0].detail.start))
+    if (named) {
+      scope.event=unique(found.hits.map(h=>h.detail.name));
+      scope.eventId=unique(found.hits.map(h=>h.detail.eventId ?? "")) || undefined;
+    }
+    if (!day && found.hits.length && (found.hits.length===1 || scope.eventId) &&
+        found.hits.every(h=>h.day===found.hits[0].day && (!h.detail.end || h.detail.end===h.detail.start)))
       topic.day=found.hits[0].day;
   } else if (day && prior && day!==prior.day) {
     const place=scope.venue ?? (scope.region==="2"?"総曲輪":scope.region==="1"?"富山駅":"");
     topic.hits=searchEvents(day+" "+place,rows,calendar,day,false,undefined,
-      scope.venue ? {kind:"venue",name:scope.venue}:undefined).hits.filter(h=>!scope.event || h.detail.name===scope.event);
+      scope.venue ? {kind:"venue",name:scope.venue}:undefined).hits.filter(h=>
+        (!scope.event || h.detail.name===scope.event) && (!scope.eventId || h.detail.eventId===scope.eventId) &&
+        (!scope.occurrenceId || h.detail.occurrenceId===scope.occurrenceId));
+  }
+  if (selectedVenue && prior && topic.hits.length) {
+    const names=requestedVenues(q,topic.hits.map(h=>h.detail.venue));
+    topic.hits=topic.hits.filter(h=>names.includes(h.detail.venue));
+    scope.venue=unique(names);
   }
   if (!topic.day) return {...topic,issue:"対象日を1日指定してください。"};
   if (action==="list") return topic;
@@ -109,6 +134,31 @@ export function followEvent(input:string,previous:Topic|undefined,flow:Flow|unde
   if (topic.comparison && action==="peak")
     return {...topic,issue:"ピークを調べるか、同じ時間帯で比較するか選んでください。"};
   return topic;
+}
+
+export function groupHits(hits:Hit[]) {
+  const groups=new Map<string,Hit[]>();
+  for (const hit of hits) {
+    const id=hit.detail.eventId;
+    if (!id) continue;
+    const key=JSON.stringify([id,hit.day]);
+    const group=groups.get(key) ?? [];
+    group.push(hit);
+    groups.set(key,group);
+  }
+  return [...groups.values()];
+}
+
+export function venuePair(hits:Hit[],sites:Location[]) {
+  const venues = new Map<string,Hit>();
+  for (const hit of hits) {
+    if (hit.day!==hits[0].day || !hit.detail.eventId || hit.detail.eventId!==hits[0].detail.eventId) return;
+    venues.set(hit.detail.venue,hit);
+  }
+  if (venues.size!==2) return;
+  const pair=[...venues.values()].map(hit=>nearby(hit,sites)[0]?.site);
+  if (!pair[0] || !pair[1] || pair[0].locationId===pair[1].locationId) return;
+  return pair as [Location,Location];
 }
 
 export function nearby(hit:Hit,sites:Location[]) {

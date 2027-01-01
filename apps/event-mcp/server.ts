@@ -16,10 +16,19 @@ const source = z.strictObject({
   name: label, url, area: z.enum(["station", "sogawa", "regional"]),
   kind: z.enum(["organizer", "venue", "calendar", "official_x", "other"]),
 });
+const control = /[\p{Cc}\u2028\u2029]/u;
+const urlLike = /(?:[a-z][a-z0-9+.-]*:\/\/|\b(?:https?|mailto|javascript|data|file|tel):|\bwww\.|(?:^|\s)\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+|(?:^|[^a-z0-9])(?:[a-z0-9-]+\.)+(?:(?:com|net|org|jp|co|io|me|tv|gg|ly|be|gl|info|biz|edu|gov|app|dev|site|shop|store|xyz)(?=$|[^a-z0-9])|[a-z]{2,}\/))/i;
+const keyword = z.string()
+  .refine(value => !control.test(value), "制御文字は使用できません")
+  .overwrite(value => value.normalize("NFKC").trim())
+  .min(1)
+  .max(24)
+  .refine(value => !control.test(value) && !value.includes("@") && !urlLike.test(value), "URL・制御文字・@は使用できません");
 export const event = z.strictObject({
   name: label, venue: label, date: z.iso.date(),
   start_at: instant.nullish(), end_at: instant.nullish(),
   category: label.optional(), format: label.optional(),
+  keywords: z.array(keyword).max(8).optional(),
   event_status: z.enum(["scheduled", "changed", "cancelled", "postponed"]),
   previous_date: z.iso.date().optional(), previous_venue: label.optional(),
   source_type: z.enum(["organizer_x", "venue_x", "public_x", "official_web", "other_web"]),

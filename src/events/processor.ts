@@ -1,3 +1,4 @@
+import { expand, projectRows } from "./projects.js";
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { collect, type Feed, type Receipt } from "./intake.js";
 import { receipt } from "./receipt.js";
@@ -8,7 +9,7 @@ const keyPattern = /^events\/raw\/(grok-x|grok-web)\/((?!test-)[a-zA-Z0-9_-]{1,8
 
 // Receipts arrive newest first. An explicit correction supersedes only earlier
 // reports of the same performance. Never infer a cancellation from an omission.
-function reconcile(files: Receipt[]) {
+function reconcile(files: ReturnType<typeof expand>) {
   const withdrawn = new Map<string, Set<number | undefined>>();
   const key = (name: string, date: string, venue: string) =>
     JSON.stringify([name.normalize("NFKC"), date, venue.normalize("NFKC")]);
@@ -16,8 +17,12 @@ function reconcile(files: Receipt[]) {
   const active = files.map(file => {
     if (file.status === "failed") return file;
     const items = file.items.filter(item => {
-      const slots = withdrawn.get(key(item.name, item.date, item.venue));
-      if (!slots || !(slots.has(undefined) || (item.start_at && slots.has(Date.parse(item.start_at))))) return true;
+      const cancelled=[item.venue,item.parentVenue].some(venue=>{
+        if (!venue) return false;
+        const slots=withdrawn.get(key(item.name,item.date,venue));
+        return slots?.has(undefined) || (item.start_at && slots?.has(Date.parse(item.start_at)));
+      });
+      if (!cancelled) return true;
       removed++;
       return false;
     });
@@ -35,17 +40,10 @@ function reconcile(files: Receipt[]) {
 }
 
 export function mapData(files: Receipt[]) {
-  const { active, removed } = reconcile(files);
+  const { active, removed } = reconcile(expand(files));
   const { rows, totals } = collect(active);
   // Allow-list the map fields. Never copy raw receipts, observations or past editions.
-  const areas = rows.filter(r => r.rings.length).map(({item, rings, labels, sources}) => {
-    const {name, venue, date, end_date, start_at, end_at, category} = item;
-    return {
-      item: {name, venue, date, end_date, start_at, end_at, category,
-        conditions: {admission: item.conditions?.admission}},
-      rings, labels, sources: [...sources].sort(),
-    };
-  });
+  const areas = projectRows(rows);
   return { totals, removed, data: {version: 1, rows: areas} satisfies Feed };
 }
 
