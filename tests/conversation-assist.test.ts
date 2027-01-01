@@ -94,12 +94,18 @@ it("rejects reversed, unavailable, forecast and oversized day sets",()=>{
   expect(interpretDraft("6/10〜6/12",plan,data.sites,sparse).issue).toContain("06-11");
 });
 
-it("defaults a typed date to its observation day while preserving explicit times and unrelated edits",()=>{
+it("keeps displayed hours for single dates and defaults initial or multi-day queries to full days",()=>{
   const hourly = {...pair,metric:"hour" as const,hour:13};
   const fromHour = (q:string) => interpretDraft(q,hourly,data.sites,calendar);
   const day = {metric:"sum",hour:5,from:5,to:23};
   expect(draft("6/6").plan).toMatchObject(day);
-  for (const q of ["6/12","前日","6/10と6/12","6/10〜6/12"]) {
+  for (const q of ["6/12","前日"]) {
+    expect(fromHour(q).plan).toMatchObject({date:"2026-06-12",metric:"hour",hour:13,age:2});
+    expect(fromHour(q).groups).toEqual(pair.places.map(s=>[s]));
+  }
+  expect(fromHour("6/12の北口中央").plan).toMatchObject(day);
+  expect(fromHour("6/12の30代").plan).toMatchObject(day);
+  for (const q of ["6/10と6/12","6/10〜6/12"]) {
     expect(fromHour(q).plan).toMatchObject({...day,age:2});
     expect(fromHour(q).groups).toEqual(pair.places.map(s=>[s]));
   }
@@ -108,6 +114,26 @@ it("defaults a typed date to its observation day while preserving explicit times
   expect(fromHour("6/12の午後").askTime).toBe(true);
   expect(fromHour("30代").plan).toMatchObject({metric:"hour",hour:13,age:3});
   expect(fromHour("実測").plan).toMatchObject({metric:"hour",hour:13});
+});
+
+it("moves 北口中央 to the preceding day without losing the displayed time",()=>{
+  const latest = "2026-12-31", previous = "2026-12-30";
+  const dates = {...calendar,today:latest,latest,observed:new Set([previous,latest])};
+  const start = interpretDraft("北口中央",initialSelection(data.sites,latest),data.sites,dates);
+  expect(start.groups).toEqual([[data.sites[3]]]);
+  expect(start.plan).toMatchObject({date:latest,metric:"hour",hour:11});
+  const base = {...start.plan,places:start.groups[0]};
+  const edit = (q:string) => interpretDraft(q,base,data.sites,dates);
+  expect(edit("前日")).toMatchObject({issue:"",groups:start.groups,timeGiven:false,
+    plan:{date:previous,metric:"hour",hour:11}});
+  expect(edit("前日の15時").plan).toMatchObject({date:previous,metric:"hour",hour:15});
+  expect(edit("前日の夕方").plan).toMatchObject({date:previous,metric:"sum",from:16,to:18});
+  expect(edit("前日の終日").plan).toMatchObject({date:previous,metric:"sum",from:5,to:23});
+  for (const metric of ["sum","mean"] as const) {
+    const range = {...base,date:previous,metric,hour:12,from:12,to:14};
+    expect(interpretDraft("翌日",range,data.sites,dates)).toMatchObject({issue:"",groups:start.groups,
+      plan:{date:latest,metric,from:12,to:14}});
+  }
 });
 
 it("anchors previous-day comparisons at the displayed observation with the same filters",()=>{
@@ -119,7 +145,7 @@ it("anchors previous-day comparisons at the displayed observation with the same 
     expect(d.groups).toEqual([[one.places[0]]]);
     expect(d.plan).toMatchObject({date:"2026-06-13",assistDates:["2026-06-12","2026-06-13"],metric:"hour",hour:13,age:2});
   }
-  expect(fromOne("前日").plan).toMatchObject({date:"2026-06-12",metric:"sum"});
+  expect(fromOne("前日").plan).toMatchObject({date:"2026-06-12",metric:"hour",hour:13});
   expect(fromOne("6/11を前日と比較").plan.assistDates).toEqual(["2026-06-10","2026-06-11"]);
   expect(fromOne("前日と比較、終日").plan.metric).toBe("sum");
   expect(live("前日と比較").groups).toEqual(pair.places.map(site=>[site]));

@@ -91,7 +91,7 @@ try {
       assert.equal(await page.locator(".as-daily button").count(),2);
       await step("6/12");
       assert.equal((await map()).date,"2026-06-12");
-      assert.match(await time.innerText(),/5〜23時台 合計/);
+      assert.match(await time.innerText(),/11〜13時台/);
       await step("6/12の13時");
       assert.equal((await map()).hour,"13");
       assert.match(await time.innerText(),/^13時台/);
@@ -101,7 +101,7 @@ try {
       await step("前日は？");
       assert.equal((await map()).date,"2026-06-11");
       assert.equal(await page.getByLabel("結果の属性").inputValue(),"3");
-      assert.match(await page.getByLabel("結果の時間帯").innerText(),/5〜23時台 合計/);
+      assert.match(await page.getByLabel("結果の時間帯").innerText(),/^13時台/);
       await step("6/10〜6/13");
       const rows = page.locator(".as-daily button");
       assert.equal(await rows.count(),4);
