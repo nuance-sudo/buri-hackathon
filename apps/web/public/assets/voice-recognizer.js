@@ -12,9 +12,18 @@ function append(json) {
   return (confirmed + (partial ?? "")).trim();
 }
 
+function transcript(text) {
+  // A clipped えー can survive the model filter as a separate leading え、.
+  const trimmed = text.trim();
+  return options.fillers ? trimmed : trimmed.replace(/^えー*、\s*/, "");
+}
+
 function accept(samples) {
   // Each v2 update replaces the entire hypothesis. Short chunks may yield no update.
-  if (v2) return stream.accept(samples).at(-1)?.trim() ?? last;
+  if (v2) {
+    const update = stream.accept(samples).at(-1);
+    return update === undefined ? last : transcript(update);
+  }
   const pcm = Int16Array.from(samples, x => Math.max(-32768, Math.min(32767, Math.round(x * 32768))));
   return append(stream.push(pcm));
 }
@@ -34,7 +43,7 @@ self.onmessage = async ({ data }) => {
     } else if (data.turn || data.finish) {
       const result = stream.finish();
       if (!v2) append(result);
-      const text = (v2 ? result : confirmed).trim();
+      const text = v2 ? transcript(result) : confirmed.trim();
       stream.free();
       stream = undefined;
       if (data.turn) openStream();

@@ -56,9 +56,9 @@ try {
               if (!(samples instanceof Float32Array) || samples.length > 1600) throw Error();
               if (heard || !samples.some(x => Math.abs(x) > 0.003)) return [];
               heard = true;
-              return ["総曲輪", "ひろば"];
+              return ["総曲輪", fillers ? "ひろば" : "え、ひろば"];
             },
-            finish() { return heard ? text : ""; },
+            finish() { return heard && text ? (fillers ? text : "え、" + text) : ""; },
             free() { listening = false; },
           };
         }, listen() {

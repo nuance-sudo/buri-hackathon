@@ -270,14 +270,14 @@ node tools/loop/voice-smoke.mjs
 
 ### 音声モデルの比較と切り戻し
 
-既定は `v2-words`。27地点の登録語を使い、「えー」「あの」などのフィラーを認識文に残す。フィラーを除く場合は `v2-clean`、登録語なしは `v2`、初代は `v1`。途中表示は最新の全文に置き換わる。初回の取得目安は v2 で約30 MB。[比較結果と採用条件](adr/0014-chibi-asr-v2.md)
+既定は `v2-clean`。27地点の登録語を使い、モデルが「えー」「あの」などのフィラーと判定した部分を認識文から除く。フィラーを残す場合は `v2-words`、登録語なしは `v2`、初代は `v1`。途中表示は最新の全文に置き換わる。初回の取得目安は v2 で約30 MB。[比較結果と採用条件](adr/0014-chibi-asr-v2.md)
 
 ```sh
 npm run build
 VOICE_MODE=v1 npm --prefix apps/web run voice:prepare
 VOICE_MODE=v2 npm --prefix apps/web run voice:prepare
-VOICE_MODE=v2-words npm --prefix apps/web run build
-VOICE_MODE=v2-words node tools/loop/voice-smoke.mjs
+VOICE_MODE=v2-clean npm --prefix apps/web run build
+VOICE_MODE=v2-clean node tools/loop/voice-smoke.mjs
 node tools/loop/voice-compare.mjs /absolute/path/cases.json
 ```
 
