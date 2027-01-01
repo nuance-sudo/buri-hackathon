@@ -188,7 +188,8 @@ export async function handler(event: Event, disconnect?: AbortSignal) {
     const signal = AbortSignal.timeout(5000);
     const result = await saveTestLog(store, table, sub, body,
       disconnect instanceof AbortSignal ? AbortSignal.any([signal, disconnect]) : signal);
-    return reply(result.statusCode, result.statusCode === 200 ? { id: result.id, startedAt: result.startedAt } : {});
+    return reply(result.statusCode, result.statusCode === 200 ? { id: result.id, startedAt: result.startedAt }
+      : result.statusCode === 409 && result.reason ? { reason: result.reason } : {});
   }
   const assist = assistRequest.safeParse(body);
   const layout = layoutRequest.safeParse(body);

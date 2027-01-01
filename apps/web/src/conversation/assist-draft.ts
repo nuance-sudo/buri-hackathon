@@ -65,7 +65,8 @@ function reviewInput(text: string, card: Card, pair: boolean, multiple: boolean,
 }
 
 export function incompletePhrase(q: string) {
-  return !/(?:にする|に変える|で見る)と$/.test(q) && /(?:[と、,~〜/-]|から|\d+月|\d+月\d+|[a-zA-Z])$/.test(q);
+  return !/(?:にする|に変える|で見る)と$/.test(q) &&
+    /(?:[と、,~〜/-]|から|に|(?<!ま)で|を|へ|(?<!ある|いる|多い|少ない|混む)の|\d+月|\d+月\d+|[a-zA-Z])$/.test(q);
 }
 
 // A place superlative sets the scope before a date-only edit can reuse a pair.

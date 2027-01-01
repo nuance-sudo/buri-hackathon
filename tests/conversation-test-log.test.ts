@@ -53,6 +53,17 @@ it("checks membership, origin and the public window before writing, without invo
   expect(guard.ConditionExpression).toContain("#owner = :user AND startedAt = :start AND #closed = :no AND #n = :prev");
   vi.mocked(DynamoDBClient.prototype.send).mockRejectedValueOnce(new Error("sensitive"));
   const failed = await request(append);
+  for (const [index, expected] of [{reason:"global_daily_limit"}, {reason:"user_daily_limit"}, {}].entries()) {
+    vi.mocked(DynamoDBClient.prototype.send).mockRejectedValueOnce(Object.assign(new Error("sensitive"), {
+      name: "TransactionCanceledException",
+      CancellationReasons: [0, 1, 2].map(i => ({
+        Code: i === index ? "ConditionalCheckFailed" : "None", Message: "private-member",
+      })),
+    }));
+    const limited = await handler(event);
+    expect(limited.statusCode).toBe(409);
+    expect(JSON.parse(limited.body)).toEqual(expected);
+  }
   expect(failed.statusCode).toBe(503);
   expect(failed.body).toBe("{}");
 });

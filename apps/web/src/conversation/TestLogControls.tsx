@@ -1,3 +1,4 @@
+import type { TestLogLimitReason } from "../../../../src/conversation/test-log.js";
 import "./test-log.css";
 
 interface Props {
@@ -8,30 +9,46 @@ interface Props {
     saved: number;
     pending: number;
     marked: boolean;
+    reason?: TestLogLimitReason;
   };
   stop: () => void;
   mark: () => void;
   dismiss: () => void;
 }
 
+const limitCopy: Record<TestLogLimitReason, { title: string; detail: string }> = {
+  global_daily_limit: {
+    title: "テスト記録を省略（本日の全体上限）",
+    detail: "今日の記録開始回数が全体で100回に達しました。地図と会話は引き続き使えます。",
+  },
+  user_daily_limit: {
+    title: "テスト記録を省略（本日の個人上限）",
+    detail: "今日の記録開始回数が10回に達しました。地図と会話は引き続き使えます。",
+  },
+};
+
 export function TestLogControls({ state, stop, mark, dismiss, assist }: Props) {
-  const { status, id, saved, pending, marked } = state;
+  const { status, id, saved, pending, marked, reason } = state;
   if (status === "idle") return null;
 
   const active = status === "active";
   const finished = status === "stopped" || status === "failed";
+  const limit = status === "failed" && reason ? limitCopy[reason] : undefined;
   return <section className="test-log-controls" aria-label="テスト記録">
     <div className="test-log-status" role="status">
       <strong>{active ? (assist ? "質問文・集計条件・表示結果を記録中" : "質問・回答を改善用に記録中")
         : status === "starting" ? "テスト記録を準備中…"
-        : status === "stopping" ? "保存中…" : status === "stopped" ? "記録終了" : "記録を中断"}</strong>
+        : status === "stopping" ? "保存中…"
+        : status === "stopped" ? "記録終了"
+        : limit ? limit.title : "記録を中断"}</strong>
       {id && <span>番号 <code>{id}</code></span>}
-      {status !== "starting" && <span>保存済み {saved}件{pending > 0 && !finished && `・待ち ${pending}件`}</span>}
+      {status !== "starting" && !limit && <span>保存済み {saved}件{pending > 0 && !finished && `・待ち ${pending}件`}</span>}
     </div>
     {finished ? <div className="test-log-actions">
-      <span>{status === "failed"
-        ? "一部の操作を保存できなかった可能性があります。地図は引き続き使えます。"
-         : id ? "番号を控えて開発者にお知らせください。" : "このタブでは記録しません。"}</span>
+      <span>{limit ? limit.detail
+        : status === "failed"
+          ? "一部の操作を保存できなかった可能性があります。地図は引き続き使えます。"
+          : id ? "番号を控えて開発者にお知らせください。" : "このタブでは記録しません。"}</span>
       <button type="button" aria-label="テスト記録の案内を閉じる" onClick={dismiss}>閉じる</button>
     </div> : status !== "stopping" && <div className="test-log-actions">
       <details>

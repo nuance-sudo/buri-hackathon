@@ -1,9 +1,16 @@
 import { createHash, randomBytes } from "node:crypto";
 import { TransactWriteItemsCommand, type DynamoDBClient, type Update } from "@aws-sdk/client-dynamodb";
-import { testDurationMs, testLogRequest } from "./test-log.js";
+import { testDurationMs, testLogRequest, type TestLogLimitReason } from "./test-log.js";
 
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 const num = (n: number) => ({ N: String(n) });
+
+// Start writes the daily table, member counter and session in that order.
+function limitReason(err: Error): TestLogLimitReason | undefined {
+  if (!("CancellationReasons" in err) || !Array.isArray(err.CancellationReasons)) return;
+  if (err.CancellationReasons[0]?.Code === "ConditionalCheckFailed") return "global_daily_limit";
+  if (err.CancellationReasons[1]?.Code === "ConditionalCheckFailed") return "user_daily_limit";
+}
 
 // Use only UpdateItem permissions on the existing daily table. A committed
 // sequence number always has a corresponding event, even on disconnect.
@@ -70,6 +77,8 @@ export async function saveTestLog(store: DynamoDBClient, table: string, sub: str
     await store.send(new TransactWriteItemsCommand({ TransactItems: updates.map(Update => ({ Update })) }), { abortSignal: signal });
     return { statusCode: 200, id, startedAt };
   } catch (err) {
-    return { statusCode: err instanceof Error && err.name === "TransactionCanceledException" ? 409 : 503 };
+    if (!(err instanceof Error) || err.name !== "TransactionCanceledException") return { statusCode: 503 };
+    const reason = data.action === "start" ? limitReason(err) : undefined;
+    return reason ? { statusCode: 409, reason } : { statusCode: 409 };
   }
 }

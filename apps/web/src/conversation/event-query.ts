@@ -25,6 +25,10 @@ export function matchesSchedule(q:string, item:Schedule[number]["item"]) {
   return item.category==="exhibition" && title.length>=2 && !placeNames.has(title) &&
     mentionsEvent(q,title+"展");
 }
+export function namesEvent(text:string,rows:Schedule,today:string) {
+  const q=normalize(activeTerms(text.normalize("NFKC")));
+  return rows.some(({item})=>matchesSchedule(q,item)) || namedEvents(q,today).matches.length>0;
+}
 export function eventIntent(text:string, rows:Schedule, today:string) {
   const q = normalize(activeTerms(text.normalize("NFKC")));
   if (limitations(q) || /参加者数|来場者数|動員数|売上/.test(q)) return;

@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { redact, testDurationMs, testLimit, testLogRequest, type TestLogRequest, type TestStep } from "../../../../src/conversation/test-log.js";
+import { redact, testDurationMs, testLimit, testLogRequest, type TestLogRequest, type TestStep, type TestLogLimitReason } from "../../../../src/conversation/test-log.js";
 import type { PreviewAuthValue } from "../api/client.js";
 import { project, allowedTeamOrigin } from "./decision.js";
 import type { SharedSelection } from "./selection-state.js";
 
+class TestLogLimitError extends Error {
+  constructor(readonly reason: TestLogLimitReason) { super("Test log unavailable"); }
+}
+
 type Session = { id: string; startedAt: number };
 type State = { status: "idle" | "starting" | "active" | "stopping" | "stopped" | "failed";
-  id?: string; saved: number; pending: number; marked: boolean };
+  id?: string; saved: number; pending: number; marked: boolean; reason?: TestLogLimitReason };
 const initial: State = { status: "idle", saved: 0, pending: 0, marked: false };
 
 export async function sendTestLog(request: TestLogRequest, token: string) {
@@ -17,7 +21,14 @@ export async function sendTestLog(request: TestLogRequest, token: string) {
     headers: { authorization: "Bearer " + token, "content-type": "application/json" },
     body: JSON.stringify(testLogRequest.parse(request)), signal: AbortSignal.timeout(7000),
   });
-  if (!response.ok) throw Error("Test log unavailable");
+  if (!response.ok) {
+    if (request.action === "start" && response.status === 409) {
+      const body = await response.json().catch(() => null);
+      if (body?.reason === "global_daily_limit" || body?.reason === "user_daily_limit")
+        throw new TestLogLimitError(body.reason);
+    }
+    throw Error("Test log unavailable");
+  }
   const result = await response.json();
   if (!/^[a-f0-9]{12}$/.test(result.id) || !Number.isSafeInteger(result.startedAt) ||
       (request.action !== "start" && (result.id !== request.id || result.startedAt !== request.startedAt)))
@@ -35,9 +46,10 @@ export function createRecorder(send: (request: TestLogRequest) => Promise<Sessio
     state = { ...state, ...patch };
     update(state);
   }
-  function fail() {
+  function fail(err?: unknown) {
     clearTimeout(timer);
-    publish({ status: "failed" });
+    const reason = err instanceof TestLogLimitError ? err.reason : undefined;
+    publish(reason ? { status: "failed", reason } : { status: "failed" });
   }
   function schedule(work: () => Promise<void>) {
     queue = queue.then(() => state.status === "failed" || state.status === "idle" ? undefined : work()).catch(fail);

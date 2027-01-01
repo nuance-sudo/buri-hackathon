@@ -4,7 +4,10 @@ import { chromium } from "../../loop/node_modules/playwright/index.mjs";
 const bundle = await build({
   entryPoints: ["tools/conversation-eval/event-flow/panel.jsx"],
   bundle: true, write: false, jsx: "automatic",
-  nodePaths: ["apps/web/node_modules"], define: { "import.meta.env": "{}" },
+  nodePaths: ["apps/web/node_modules"], define: { "import.meta.env": JSON.stringify({
+    VITE_CONVERSATION_ORIGIN: "https://offline.execute-api.ap-northeast-1.amazonaws.com",
+    VITE_PUBLIC_SITE: "true", VITE_CONVERSATION_TRACE: "true",
+  }) },
   // AssistPanel renders its styles as text. Load side-effect styles on the page below.
   loader: { ".css": "text" }, logOverride: { "ignored-bare-import": "silent" },
 });
