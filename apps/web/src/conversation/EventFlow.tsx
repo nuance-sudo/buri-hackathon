@@ -113,7 +113,7 @@ export function EventAnswer({s,data,select}:{s:Flow;data:DemoData;select?:(date:
   const [a,b]=s.places;
   function answer() {
     if (s.kind==="ask") return <><p>開催日を選んでください。</p><div className="as-options">
-      {s.eventDays.map(d=><button key={d} disabled={!data.calendar.observed.has(d)} onClick={()=>select?.(d)}>{d}</button>)}</div></>;
+      {s.eventDays.map(d=><button className="as-choice" key={d} disabled={!data.calendar.observed.has(d)} onClick={()=>select?.(d)}>{d}</button>)}</div></>;
     if (s.kind==="purpose") return "通過記録から来場目的は特定できません。";
     if (s.kind==="unique") return "重複を除いた実人数は算出できません。";
     if (s.kind==="cause") return "同日開催ですが、通過数の差だけで因果関係は断定できません。";

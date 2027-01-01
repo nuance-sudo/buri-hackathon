@@ -48,7 +48,7 @@
 .as-panel header h2+small {margin-left:4px}
 .as-panel header button:first-of-type {margin-left:auto}
 .as-panel header .lp-close {display:grid;place-items:center;padding:6px}
-.as-panel .lp-body {flex:auto;border:0;padding:3px 14px 10px;overflow-anchor:none}
+.as-panel .lp-body {flex:auto;border:0;padding:3px 14px 20px;scroll-padding-bottom:20px;overflow-anchor:none}
 .as-input button[aria-label="入力を取り消す"] {font-size:18px;width:28px;color:#607594}
 .as-input button.lp-apply {flex:none;padding:9px 13px;border-radius:9px;font-size:13px}
 .as-input:focus-within {outline:0;box-shadow:0 0 0 3px #195ef01a;background:white;border-color:#4282ec}
@@ -83,7 +83,7 @@
 }
 @media(max-width:790px) {
   .as-panel.live-panel {max-height:56dvh}
-  .as-panel .lp-body {padding:0 9px 6px}
+  .as-panel .lp-body {padding:0 9px 18px;scroll-padding-bottom:18px}
   .as-panel .as-input {margin:0 9px 9px;padding:3px 5px 3px 8px;gap:3px}
   .as-panel header {padding:4px 7px}
   .as-panel header small {display:none}
@@ -94,6 +94,7 @@
 }
 @media(prefers-reduced-motion:no-preference) {
   .as-reading>i i {transition:width .18s ease-out}
+  .as-builder {transition:opacity .16s ease-out}
   .as-fields .as-pair label,.as-preview,.as-options,.as-summary {animation:as-enter .16s ease-out}
   @keyframes as-enter {from {opacity:.35;transform:translateY(4px)}}
 }
@@ -212,3 +213,83 @@
 .as-panel .as-site-actions button:first-child:hover:not(:disabled) {background:#1049ad;color:white}
 .as-action-label {margin-top:6px}
 .as-panel :is(.as-site-actions button,.as-site-buttons button):focus-visible {outline:3px solid #175ada;outline-offset:2px}
+
+.as-panel header.as-pending {background:#eef5ff;border-bottom:1px solid #cfe0fa;flex-wrap:wrap}
+.as-panel .as-required {
+  display:inline-flex;align-items:center;flex:none;
+  padding:2px 7px;border-radius:999px;
+  background:var(--ac);color:#fff;
+  font-size:11px;font-weight:700;line-height:1.35;white-space:nowrap;
+}
+
+.as-builder.as-muted {opacity:.72}
+.as-builder.as-muted:focus-within {opacity:1}
+.as-panel .as-pair label.as-needed,
+.as-panel .as-controls .as-needed,
+.as-panel .as-options.as-needed {
+  border:1.5px dashed var(--ac);
+  background:#f5f9ff;
+  color:#124ea8;
+}
+.as-panel .as-options.as-needed {border-radius:10px;padding:8px}
+.as-panel .as-needed .as-letter {background:var(--ac)}
+
+.as-panel button.as-choice {
+  display:grid;
+  gap:2px;
+  align-content:center;
+  width:100%;
+  min-height:44px;
+  padding:10px 12px;
+  text-align:left;
+  background:#fff;
+  color:#132542;
+  border:1.5px solid var(--ac);
+  border-radius:10px;
+  box-shadow:0 1px 2px #15336514;
+  overflow-wrap:anywhere;
+  cursor:pointer;
+}
+.as-panel button.as-choice:hover:not(:disabled) {
+  background:#f4f8ff;
+  border-color:var(--ac);
+}
+.as-panel button.as-choice:active:not(:disabled) {
+  background:#e9f2ff;
+}
+.as-panel button.as-choice:focus-visible {
+  outline:3px solid var(--ac);
+  outline-offset:2px;
+  border-color:var(--ac);
+}
+.as-panel button.as-choice:disabled {
+  opacity:.55;
+  cursor:default;
+}
+.as-choice strong {font-size:14px;line-height:1.35;color:#132542}
+.as-choice small {color:var(--dim);font-size:12px}
+
+.as-panel button.as-choice.as-suggestion {
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  column-gap:10px;
+}
+.as-suggestions {margin-bottom:8px}
+.as-suggestions .as-label {margin:2px 0 0}
+.as-choice-body {display:grid;gap:2px;min-width:0}
+.as-choice-head {display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.as-choice-sub {font-size:13px;line-height:1.35;color:#2f4361}
+.as-choice-meta {font-size:12px;line-height:1.35;color:var(--dim)}
+.as-kind {
+  display:inline-flex;align-items:center;flex:none;
+  padding:1px 6px;border-radius:5px;
+  font-size:11px;font-weight:700;line-height:1.4;
+  background:#eef4ff;color:#154cb0;border:1px solid #b4cdf8;
+}
+.as-kind[data-kind="site"] {
+  background:#eaf6f3;color:#0f5c4d;border-color:#aad8ce;
+}
+.as-choice-go {
+  flex:none;white-space:nowrap;
+  font-size:12px;font-weight:700;color:var(--ac);
+}
