@@ -1,3 +1,4 @@
+import { receipt } from "../src/events/receipt.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { S3Client } from "@aws-sdk/client-s3";
 import { handler as rebuild, mapData } from "../src/events/processor.js";
@@ -142,4 +143,12 @@ it("uses packaged decisions on every rebuild without exposing them or merging re
       expect(body).not.toContain(match.key);
     }
   } finally {await rm(root,{recursive:true});}
+});
+
+it("accepts up to 100 events per Web receipt before aggregation", () => {
+  const web = {...file, discovered_by:"grok-web"};
+  const items = Array.from({length:100}, (_, i) => ({...item, name:"催し"+i}));
+  const parsed = receipt.parse({...web, items});
+  expect(mapData([parsed]).data.rows).toHaveLength(100);
+  expect(receipt.safeParse({...web, items:[...items, item]}).success).toBe(false);
 });

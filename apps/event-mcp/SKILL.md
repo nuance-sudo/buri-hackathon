@@ -25,9 +25,11 @@ description: 富山駅・総曲輪で催事と継続的な収集元を独立に�
 ## 共通の送信と報告
 
 run_id は実行枠 YYYYMMDD-0800、YYYYMMDD-1900、週次は YYYYMMDD-weekly。単発は test- を前置する。
-最大50件ずつ。検索成功で未発見なら status=success と items=[]。一部失敗は partial、全面失敗は failed と空配列。失敗時のみ failure に timeout/access/limit/other を指定。
-保存エラーは同じ引数で1回だけ再試行。保存できない場合は失敗と報告する。承認待ちを成功扱いしない。
-最後に実行枠、探索範囲、各経路の件数、受付ID、未確認事項、失敗理由、所要時間をこの会話に残す。
+- save_event_candidates はX・Web各1回100件まで。save_source_candidates と report_source_issue は各1回50件まで。件数超過やHTTP 413（リクエスト全体で256 KiB超）の場合は同じ run_id で重ならないように分割し、全件を送る。枝番を付けたり、教室や物販を除いたりしない。
+- 保存直前に時計で現在時刻を確認する。observed_at は実際に確認した時刻を使い、published_at とともに未来になっていないかタイムゾーンも含めて照合する。実行枠や推定時刻で補わない。
+- 検索成功で未発見なら status=success と items=[]。一部失敗は partial、全面失敗は failed と空配列。partial と failed には failure に timeout/access/limit/other を指定する。上限で一部しか送れないと判明した場合は partial と limit を使う。
+- 一時的な保存エラーは同じ引数で1回だけ再試行する。各送信の saved または duplicate と count を照合し、再送を二重に数えない。未保存分や承認待ちが残れば先の受付が success でも経路全体を成功扱いしない。一部保存は partial、全件保存失敗は failed と報告する。
+- 最後に実行枠、探索範囲、各経路の発見・保存・未保存件数、全受付ID、未確認事項、失敗理由、所要時間をこの会話に残す。
 
 ## 予測用の補足調査（v2）
 

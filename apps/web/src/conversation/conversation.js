@@ -4,7 +4,7 @@ import { resolveContext } from "./dialogue-context.js";
 import { asksUsual, compareUsual, usualMetric, weekday } from "../../../../src/conversation/usual.js";
 import { attributeReset, clearsAttribute, firstObservationHour, readTime } from "../../../../src/conversation/time.js";
 import { limitations, readTools, rangeMode } from "./read-tools.js";
-import { recentWeekdays, resolveDate, shiftDate } from "../../../../src/conversation/calendar.js";
+import { recentWeekdays, resolveDate, shiftDate, TOKEN } from "../../../../src/conversation/calendar.js";
 import { comparisonLabels } from "./period-answer.js";
 import { labels } from "./snapshot.js";
 import { computeProportion, isChangeRate, parseProportion } from "../../../../src/conversation/proportion.js";
@@ -718,6 +718,11 @@ export function createConversation(data, pair, log) {
       q = normalize(text);
     }
     const period = resolveDate(text, { date: base.date, forecast: !!base.forecast }, calendar);
+    if (period.previousActual) {
+      const dated = text.normalize("NFKC").replace(TOKEN, period.previousActual);
+      return { task: base, mode: "agent", issue: "notice", q, notice: period.issue, grounded: true,
+        actualQuery: /実測|実績|実際の通過/.test(dated) ? dated : dated + " 実測" };
+    }
     const reference = /(?:この|その|さっきの|両日|2日間の)(?:差|違い|増減|変化)|差の理由|差が出た/.test(q);
     const follow = bareCompare.test(q) || reference || isChangeRate(q) || /^(?:なぜ|なんで|どうして|理由|その理由|原因|要因)/.test(q) ||
       (last?.comparison?.kind === "dates" && /理由|要因|原因|どうして|なぜ|何%|増減率|天気|気温|雨/.test(q));

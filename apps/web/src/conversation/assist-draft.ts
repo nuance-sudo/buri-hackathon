@@ -166,8 +166,9 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
     : layout && (layout.showCalendar !== "hide" || layout.multiDay === "yes") ? "date" as const
     : ageGiven ? "age" as const : period.explicit || /\d+月|\d+\/|日付|期間|カレンダー/.test(q) ? "date" as const : undefined;
   const incomplete = incompletePhrase(q);
+  const previousActual = !issue && "previousActual" in period ? period.previousActual : undefined;
   return { eventPeriod:"eventPeriod" in period, plan, card, groups, named, comparePrior, preset, ageGiven, timeGiven, hasDate:period.hasDate, askTime, askAge, issue:issue || period.issue || "", nonDateIssue:issue,
-    recognized, filtersOnly, replace, picker, incomplete, review, weeklyComparison, inheritedTime:parsedTime.kind === "inherit" };
+    previousActual, recognized, filtersOnly, replace, picker, incomplete, review, weeklyComparison, inheritedTime:parsedTime.kind === "inherit" };
 }
 
 // Keep unambiguous inputs and previous-day comparisons on the device.

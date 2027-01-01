@@ -53,10 +53,12 @@ export function assistPeriod(text: string, base: Period & Pick<SharedSelection,"
   if (/前日(?:比|と(?:の)?(?:比較|比べ|くらべ|差|違い|どう)|より|からの増減)|前日[をも]?(?:比較|比べ|くらべ)|(?:比較|比べ).*前日/.test(text)) {
     const anchor = resolveDate(text.replace(/前日/g,""), base, calendar);
     const days = [shiftDate(anchor.date,-1),anchor.date];
-    const issue = anchor.issue || (anchor.forecast ? "前日との比較は実測のみです。"
+    const issue = (anchor.previousActual
+      ? "今年の実測がありません。年を含めて実測日を指定してください。"
+      : anchor.issue) || (anchor.forecast ? "前日との比較は実測のみです。"
       : tokens.length > 1 || /翌日/.test(text) ? "前日と比べる日を1日選んでください。"
       : validateDays(days,calendar));
-    return {...anchor, explicit:true, hasDate:true, comparePrior:true, issue, days:issue ? undefined : days};
+    return {...anchor, previousActual:undefined, explicit:true, hasDate:true, comparePrior:true, issue, days:issue ? undefined : days};
   }
   const relative = text.match(/前日|翌日/);
   const query = !tokens.length && relative ? text.replace(relative[0],shiftDate(base.date,relative[0] === "前日" ? -1 : 1)) : text;
@@ -77,7 +79,9 @@ export function assistPeriod(text: string, base: Period & Pick<SharedSelection,"
   let end = 0;
   for (const token of tokens) {
     const next = resolveDate(token[0], {date:prior,forecast:false}, calendar);
-    if (next.issue) return fail(next.issue);
+    if (next.issue) return fail(next.previousActual
+      ? "今年の実測がありません。複数日は年を含めて実測のある日を選んでください。"
+      : next.issue);
     if (days.length && /から|[~〜−–—-]/.test(text.slice(end,token.index))) {
       if (next.date < prior) return fail("期間の終了日は開始日以降を選んでください。");
       for (let d = shiftDate(prior,1); d < next.date; d = shiftDate(d,1)) {
