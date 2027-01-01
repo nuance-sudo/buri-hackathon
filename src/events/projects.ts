@@ -22,7 +22,7 @@ function reviewedItem(item:Item):Expanded[] {
   return [{...item,venue:"富山駅 みどりの窓口前付近",parentVenue:"富山駅"}];
 }
 
-function expandItem(item:Item):Expanded[] {
+function splitItem(item:Item):Expanded[] {
   const venues=[...item.venues ?? []];
   const shows=(item.programme ?? []).filter(p=>p.kind==="main" && day(p.start_at)>=item.date &&
     day(p.start_at)<=(item.end_date??item.date));
@@ -51,6 +51,29 @@ function expandItem(item:Item):Expanded[] {
   });
 }
 
+// Keep unassigned evidence in the receipt only. Never broadcast one rule
+// across a list of venues or performances, even if they share a date.
+function expandItem(item:Item):Expanded[] {
+  const {hourRules, ...base} = item;
+  const parts = splitItem(base);
+  if (!hourRules || parts.some(p => (p.venues?.length ?? 0) > 1)) return parts;
+  const multipleVenues = new Set(parts.map(p => norm(p.venue))).size > 1;
+  for (const rule of hourRules) {
+    if (multipleVenues && !rule.venue) continue;
+    const targets = parts.filter(p =>
+      (!rule.venue || norm(rule.venue) === norm(p.venue)) &&
+      (!rule.performanceStart || (p.start_at && Date.parse(rule.performanceStart) === Date.parse(p.start_at))));
+    if (targets.length !== 1) continue;
+    const target = targets[0];
+    const c = rule.condition;
+    const end = target.end_date ?? target.date;
+    if (c.kind === "date" && (c.date < target.date || c.date > end)) continue;
+    if (c.kind === "range" && (c.endDate < target.date || c.startDate > end)) continue;
+    (target.hourRules ??= []).push(rule);
+  }
+  return parts;
+}
+
 export function expand(files: Receipt[]) {
   return files.map(file => ({...file,items:file.items.flatMap(reviewedItem).flatMap(expandItem)}));
 }
@@ -66,7 +89,7 @@ function terms(values: string[], name: string, limit: number) {
 }
 
 type Collected = ReturnType<typeof collect>["rows"][number];
-export type Occurrence = MapRow & {eventId:string; occurrenceId:string};
+export type Occurrence = MapRow & {eventId:string; occurrenceId:string; hourRules?:Item["hourRules"]};
 
 export function projectRows(rows: Collected[]): Occurrence[] {
   // Only explicit venue lists can link distinct venues. A revised list
@@ -96,6 +119,7 @@ export function projectRows(rows: Collected[]): Occurrence[] {
       ? terms(evidence.flatMap(e=>e.keywords ?? []),name,24) : undefined;
     return [{
       eventId,occurrenceId,aliases,keywords,
+      hourRules: evidence.flatMap(e => e.hourRules ?? []),
       item:{name,venue,date,end_date,start_at,end_at,category,conditions:{admission:item.conditions?.admission}},
       rings,labels,sources:[...sources].sort(),
     }];

@@ -126,6 +126,7 @@ export function applyJudgments(rows:Occurrence[], judgments:Judgment[]) {
       const item={...r.item,name,start_at,end_at,category:prior?.item.category ?? r.item.category,
         conditions:{admission:prior?.item.conditions?.admission ?? r.item.conditions?.admission}};
       slots.set(slot,{...r,item,eventId:canonical.eventId,aliases,keywords,
+        hourRules:[...prior?.hourRules ?? [], ...r.hourRules ?? []],
         sources:[...new Set([...prior?.sources??[],...r.sources])].sort()});
     }
     output.push(...slots.values());
