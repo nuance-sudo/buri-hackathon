@@ -58,9 +58,19 @@ export function parseRelation(raw:unknown): Relation {
   return answer.choice as Relation;
 }
 
-// Offline evaluation only. Never infer A=C through B. Require agreement for
+// Prefer likely duplicates over unrelated listings on the same calendar page.
+export function rankedCandidates(rows:Occurrence[]) {
+  function rank({a,b}:Pair) {
+    const x=norm(a.item.name),y=norm(b.item.name);
+    return (x.includes(y) || y.includes(x) ? 4 : 0) +
+      (a.item.date===b.item.date ? 2 : 0) + (norm(a.item.venue)===norm(b.item.venue) ? 1 : 0);
+  }
+  return [...candidates(rows)].sort((a,b)=>rank(b)-rank(a) || a.key.localeCompare(b.key));
+}
+
+// Never infer A=C through B. Require agreement for
 // every cross-project pair, including every individual performance.
-export function preview(rows:Occurrence[], judgments:Judgment[]) {
+export function applyJudgments(rows:Occurrence[], judgments:Judgment[]) {
   const decisions=new Map(judgments.map(j=>[j.key,j.result]));
   const links=new Map<string,Set<string>>();
   function link(a:string,b:string) {
@@ -102,7 +112,9 @@ export function preview(rows:Occurrence[], judgments:Judgment[]) {
       const prior=slots.get(slot);
       const keywords=prior?.keywords || r.keywords ?
         [...new Set([...prior?.keywords??[],...r.keywords??[]])].slice(0,8) : undefined;
-      slots.set(slot,{...r,item:{...r.item,name},eventId:canonical.eventId,aliases,keywords,
+      const item={...r.item,name,category:prior?.item.category ?? r.item.category,
+        conditions:{admission:prior?.item.conditions?.admission ?? r.item.conditions?.admission}};
+      slots.set(slot,{...r,item,eventId:canonical.eventId,aliases,keywords,
         sources:[...new Set([...prior?.sources??[],...r.sources])].sort()});
     }
     output.push(...slots.values());

@@ -1,8 +1,8 @@
 import { expect, it, vi } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { candidates, preview } from "../src/events/matching.js";
+import { candidates, applyJudgments } from "../src/events/matching.js";
 import { shadow } from "../src/events/shadow.js";
 import { mapData } from "../src/events/processor.js";
 import { receipt } from "../src/events/receipt.js";
@@ -37,27 +37,27 @@ it("keeps performances distinct and does not copy sports terms between events",(
   for (const keywords of [Array(9).fill("a"),["a".repeat(25)],["https://example.org"]])
     expect(()=>file({...item,keywords})).toThrow();
 });
-it("only previews confirmed aliases and venue groups, without mutating the shadow feed",()=>{
+it("only applies confirmed aliases and venue groups, without mutating the shadow feed",()=>{
   const short={...item,venue:"マリエとやま",name:"蟹フェア"};
   const long={...short,name:"マリエとやまFOO＆HŌŌ 蟹フェア"};
-  const rows=feed(short,long);
+  const rows=feed({...short,category:"food",conditions:{admission:"free"}},long);
   const [pair]=candidates(rows);
   expect([...candidates(rows.slice().reverse())][0].key).toBe(pair.key);
-  expect(preview(rows,[{key:pair.key,result:"same"}])).toMatchObject([{item:{name:long.name},aliases:["蟹フェア"]}]);
+  expect(applyJudgments(rows,[{key:pair.key,result:"same"}])).toMatchObject([{item:{name:long.name,category:"food",conditions:{admission:"free"}},aliases:["蟹フェア"]}]);
   expect(rows[0].item.name).toBe(short.name);
   expect([...candidates(feed(short,{...long,date:"2027-02-01"}))]).toHaveLength(0);
   const multi=feed(item,{...item,venue:south,source_url:"https://example.net/south"});
   const [p]=candidates(multi);
-  const merged=preview(multi,[{key:p.key,result:"same_multi_venue"}]);
+  const merged=applyJudgments(multi,[{key:p.key,result:"same_multi_venue"}]);
   expect(merged[0].eventId).toBe(merged[1].eventId);
   expect(merged.map(r=>r.sources)).toEqual(multi.map(r=>r.sources));
   for (const result of ["different","related","uncertain","failed","same"] as const)
-    expect(preview(multi,[{key:p.key,result}])).toEqual(multi);
+    expect(applyJudgments(multi,[{key:p.key,result}])).toEqual(multi);
 });
 it("blocks transitive merges across conflicting shops and ignores generic overlap",()=>{
   const shops=["A","B","C"].map(s=>({...item,venue:"マルート",name:s+"店 期間限定ショップ"}));
   const rows=feed(...shops);
-  expect(preview(rows,[...candidates(rows)].map(({key},i)=>({key,result:i===1?"different":"same"})))).toEqual(rows);
+  expect(applyJudgments(rows,[...candidates(rows)].map(({key},i)=>({key,result:i===1?"different":"same"})))).toEqual(rows);
   expect([...candidates(feed(shops[0],{...shops[1],source_url:"https://example.net/b"}))]).toHaveLength(0);
 });
 it("reserves once, reuses decisions across order changes and stops on provider failure",async()=>{
@@ -105,5 +105,18 @@ it("reserves a pair once across simultaneous jobs and invalidates the key on a s
     expect(await run()).toMatchObject({cached:1,attempts:0});
     rows[0].sources=["https://example.org/revised"];
     expect(await run()).toMatchObject({cached:0,attempts:1});
+  } finally {await rm(dir,{recursive:true});}
+});
+it("reuses the deployed package alone in a fresh cache without new requests",async()=>{
+  const dir=await mkdtemp(join(tmpdir(),"event-restored-"));
+  try {
+    const rows=feed(item,{...item,venue:south});
+    const [pair]=candidates(rows);
+    const decisions=[{key:pair.key,result:"same_multi_venue"}];
+    await writeFile(join(dir,"event-decisions.json"),JSON.stringify(decisions));
+    const decide=vi.fn();
+    const report=await shadow(candidates(rows),dir,1,decide,AbortSignal.timeout(5000));
+    expect(report).toMatchObject({cached:1,attempts:0,judgments:decisions});
+    expect(decide).not.toHaveBeenCalled();
   } finally {await rm(dir,{recursive:true});}
 });

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { applyJudgments, type Judgment } from "./matching.js";
 import { expand, projectRows } from "./projects.js";
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { collect, type Feed, type Receipt } from "./intake.js";
@@ -39,11 +42,28 @@ function reconcile(files: ReturnType<typeof expand>) {
   return { active, removed };
 }
 
-export function mapData(files: Receipt[]) {
+// The deployment package carries only input fingerprints and classifications.
+// A changed source, date, model or question invalidates its fingerprint.
+function bundledJudgments():Judgment[] {
+  const root=process.env.LAMBDA_TASK_ROOT;
+  if (!root) return [];
+  try {
+    const entries:unknown=JSON.parse(readFileSync(join(root,"event-decisions.json"),"utf8"));
+    if (!Array.isArray(entries) || entries.some(e=>!e || typeof e.key!=="string" ||
+        !/^[a-f0-9]{64}$/.test(e.key) || typeof e.result!=="string")) return [];
+    return entries;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code!=="ENOENT") console.warn("Invalid event decisions");
+    return [];
+  }
+}
+
+export function mapData(files: Receipt[], judgments:Judgment[] = []) {
   const { active, removed } = reconcile(expand(files));
   const { rows, totals } = collect(active);
   // Allow-list the map fields. Never copy raw receipts, observations or past editions.
-  const areas = projectRows(rows);
+  const original = projectRows(rows);
+  const areas = judgments.length ? applyJudgments(original,judgments) : original;
   return { totals, removed, data: {version: 1, rows: areas} satisfies Feed };
 }
 
@@ -92,7 +112,7 @@ async function rebuild(Bucket: string, OutputBucket: string) {
     } while (token);
   }
   files.sort((a,b) => (b.fetched_at ?? "").localeCompare(a.fetched_at ?? ""));
-  const {totals, removed, data} = mapData(files);
+  const {totals, removed, data} = mapData(files,bundledJudgments());
   if (!data.rows.length && !removed) return;
   const body = JSON.stringify(data);
   if (Buffer.byteLength(body) > 4_000_000) throw Error("Event map exceeds preview budget");

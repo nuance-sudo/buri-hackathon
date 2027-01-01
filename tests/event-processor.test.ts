@@ -115,3 +115,31 @@ it("throws before any S3 call when the output bucket is missing or equals the in
   await expect(rebuild(notice(key))).rejects.toThrow("must differ");
   expect(send).not.toHaveBeenCalled();
 });
+
+it("uses packaged decisions on every rebuild without exposing them or merging revised inputs", async()=>{
+  const {mkdtemp,writeFile,rm}=await import("node:fs/promises");
+  const {tmpdir}=await import("node:os");
+  const {join}=await import("node:path");
+  const {candidates}=await import("../src/events/matching.js");
+  const root=await mkdtemp(join(tmpdir(),"map-event-package-"));
+  try {
+    vi.stubEnv("LAMBDA_TASK_ROOT",root).stubEnv("EVENT_BUCKET","private").stubEnv("EVENT_OUTPUT_BUCKET","map-snapshots");
+    const pair={...file,items:[{...item,name:"蟹フェア"},{...item,name:"マリエとやま 蟹フェア"}]};
+    const [match]=candidates(mapData([pair]).data.rows);
+    await writeFile(join(root,"event-decisions.json"),JSON.stringify([{key:match.key,result:"same"}]));
+    const send=vi.fn();
+    vi.spyOn(S3Client.prototype,"send").mockImplementation(send);
+    for (const changed of [false,true]) {
+      if (changed) pair.items[0].source_url="https://example.org/changed";
+      send.mockResolvedValueOnce({}).mockResolvedValueOnce({Contents:[{Key:key}]})
+        .mockResolvedValueOnce({Body:{transformToString:async()=>JSON.stringify(pair)}})
+        .mockResolvedValueOnce({}).mockResolvedValueOnce({});
+      await rebuild(notice(key));
+      const body=send.mock.calls.at(-1)![0].input.Body;
+      const result=JSON.parse(body);
+      expect(result.rows).toHaveLength(changed?2:1);
+      if (!changed) expect(result.rows[0].aliases).toEqual(["蟹フェア"]);
+      expect(body).not.toContain(match.key);
+    }
+  } finally {await rm(root,{recursive:true});}
+});
