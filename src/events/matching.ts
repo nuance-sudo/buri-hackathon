@@ -105,14 +105,25 @@ export function applyJudgments(rows:Occurrence[], judgments:Judgment[]) {
     const name=canonical.item.name;
     const aliases=[...new Set(group.flatMap(r=>[r.item.name,...r.aliases??[]]))]
       .filter(s=>norm(s)!==norm(name) && s.length<=80 && !/[\p{Cc}@]|https?:|www\./iu.test(s)).slice(0,8);
+    const locationKey=(r:Occurrence)=>JSON.stringify([norm(r.item.venue),r.item.date,
+      r.item.end_date ?? r.item.date,r.rings]);
     const slots=new Map<string,Occurrence>();
     for (const r of group) {
-      const {venue,date,end_date,start_at,end_at}=r.item;
-      const slot=JSON.stringify([norm(venue),date,end_date,start_at,end_at,r.rings]);
+      const location=locationKey(r);
+      const times=group.filter(other=>locationKey(other)===location && other.item.start_at);
+      const starts=new Set(times.map(other=>Date.parse(other.item.start_at!)));
+      const known=starts.size===1 ? times[0].item : undefined;
+      const inferred=known?.start_at;
+      const compatible=inferred && (!r.item.end_at || Date.parse(inferred)<Date.parse(r.item.end_at));
+      const start_at=r.item.start_at ?? (compatible ? inferred : undefined);
+      const ends=start_at ? times.filter(t=>t.item.end_at && Date.parse(t.item.start_at!)===Date.parse(start_at)) : [];
+      const end_at=r.item.end_at ?? (new Set(ends.map(t=>Date.parse(t.item.end_at!))).size===1
+        ? ends[0].item.end_at : undefined);
+      const slot=JSON.stringify([location,start_at && Date.parse(start_at),end_at && Date.parse(end_at)]);
       const prior=slots.get(slot);
       const keywords=prior?.keywords || r.keywords ?
         [...new Set([...prior?.keywords??[],...r.keywords??[]])].slice(0,8) : undefined;
-      const item={...r.item,name,category:prior?.item.category ?? r.item.category,
+      const item={...r.item,name,start_at,end_at,category:prior?.item.category ?? r.item.category,
         conditions:{admission:prior?.item.conditions?.admission ?? r.item.conditions?.admission}};
       slots.set(slot,{...r,item,eventId:canonical.eventId,aliases,keywords,
         sources:[...new Set([...prior?.sources??[],...r.sources])].sort()});

@@ -120,3 +120,54 @@ it("reuses the deployed package alone in a fresh cache without new requests",asy
     expect(decide).not.toHaveBeenCalled();
   } finally {await rm(dir,{recursive:true});}
 });
+
+it("limits the verified station correction to its two published dates and original source",()=>{
+  const station={...item,name:"ZOZOTTO TOWN",venue:"富山駅",date:"2027-01-04",
+    source_url:"https://toyamadays.com/archives/49098618.html"};
+  const later={...station,date:"2027-01-10"};
+  const range={...station,end_date:later.date};
+  const detail={...station,venue:"富山駅 みどりの窓口前付近"};
+  const original=file(station,detail,later,range);
+  const rows=mapData([original]).data.rows;
+  expect(rows.map(r=>[r.item.date,r.item.venue])).toEqual([[station.date,detail.venue],[later.date,detail.venue]]);
+  expect(mapData([file({...station,event_status:"cancelled"}),original]).data.rows).toEqual([rows[1]]);
+  const cancelled=file({...station,event_status:"cancelled",source_url:"https://example.org/new-notice"});
+  expect(mapData([cancelled,original]).data.rows).toEqual([rows[1]]);
+  expect(feed({...range,source_url:"https://example.org/another"})[0].item.end_date).toBe(later.date);
+  expect(original.items).toHaveLength(4);
+});
+it("does not infer a start after the announced end",()=>{
+  const rows=feed({...item,end_at:"2027-01-01T11:00:00+09:00"},
+    {...item,name:item.name+"特別編",start_at:"2027-01-01T14:00:00+09:00"});
+  const [pair]=candidates(rows);
+  const result=applyJudgments(rows,[{key:pair.key,result:"same"}]);
+  expect(result.map(r=>r.item.start_at)).toEqual([undefined,"2027-01-01T14:00:00+09:00"]);
+});
+
+it("combines an untimed alias with a unique performance in either order and keeps both sources",()=>{
+  const short={...item,name:"星灯市"};
+  const full={...item,name:"とやま星灯市冬特別回",source_url:"https://example.net/full",
+    start_at:"2027-01-01T10:00:00+09:00",end_at:"2027-01-01T12:00:00+09:00"};
+  for (const rows of [feed(short,full),feed(full,short)]) {
+    const [pair]=candidates(rows);
+    const result=applyJudgments(rows,[{key:pair.key,result:"same"}]);
+    expect(result).toMatchObject([{item:{name:full.name,start_at:full.start_at,end_at:full.end_at},
+      aliases:[short.name],sources:[short.source_url,full.source_url].sort()}]);
+  }
+  for (const other of [{...short,end_date:"2027-01-02"},
+    {...short,reported_point:{longitude:137.213,latitude:36.701}}]) {
+    const rows=feed(other,full);
+    const [pair]=candidates(rows);
+    expect(applyJudgments(rows,[{key:pair.key,result:"same"}])).toHaveLength(2);
+  }
+});
+
+it("does not assign an untimed alias to either of two performances",()=>{
+  const morning={...item,start_at:"2027-01-01T10:00:00+09:00"};
+  const afternoon={...item,start_at:"2027-01-01T14:00:00+09:00"};
+  const summary={...item,name:item.name+"特別編",source_url:"https://example.net/summary"};
+  const rows=feed(morning,afternoon,summary);
+  const merged=applyJudgments(rows,[...candidates(rows)].map(({key})=>({key,result:"same"})));
+  expect(merged.map(r=>r.item.start_at)).toEqual([morning.start_at,afternoon.start_at,undefined]);
+  expect(merged[2].sources).toEqual([summary.source_url]);
+});

@@ -9,6 +9,19 @@ export function digest(value: unknown) {
 // Retain the original venue list as explicit evidence of one project.
 type Expanded = Item & {parentVenue?:string; family?:string};
 const day = (time:string)=>new Date(Date.parse(time)+9*3600_000).toISOString().slice(0,10);
+// The published January notice lists two separate market dates at the ticket
+// office. Correct only that notice, before matching cancellations by venue.
+function reviewedItem(item:Item):Expanded[] {
+  if (norm(item.name)!=="zozottotown" || !["富山駅","富山駅みどりの窓口前付近"].includes(norm(item.venue)) ||
+      item.venues?.length || !["2027-01-04","2027-01-10"].includes(item.date) ||
+      !(item.source_url==="https://toyamadays.com/archives/49098618.html" ||
+        item.source_url==="https://x.com/toyamasokuhou/status/2137473791261306889")) return [item];
+  if (item.date==="2027-01-04" && item.end_date==="2027-01-10" && !item.start_at &&
+      !item.end_at && item.event_status==="scheduled") return [];
+  if (item.end_date && item.end_date!==item.date) return [item];
+  return [{...item,venue:"富山駅 みどりの窓口前付近",parentVenue:"富山駅"}];
+}
+
 function expandItem(item:Item):Expanded[] {
   const venues=[...item.venues ?? []];
   const shows=(item.programme ?? []).filter(p=>p.kind==="main" && day(p.start_at)>=item.date &&
@@ -39,7 +52,7 @@ function expandItem(item:Item):Expanded[] {
 }
 
 export function expand(files: Receipt[]) {
-  return files.map(file => ({...file,items:file.items.flatMap(expandItem)}));
+  return files.map(file => ({...file,items:file.items.flatMap(reviewedItem).flatMap(expandItem)}));
 }
 
 function terms(values: string[], name: string, limit: number) {
