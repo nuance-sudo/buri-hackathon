@@ -196,12 +196,14 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
   const blocked = waiting || unsupported || analysis || partialInput || uncertain ||
     conflict || (!!decision && draft.incomplete && !overrides.places && !rangeFragment);
   const problem = (unsupported ? "このデータで調べられるのは観測地点の延べ通過数です。" : "") ||
-    (analysis && (!issue || local.weeklyComparison)
+    (analysis && (!issue || local.weeklyComparison || (!overrides.date && !!draft.previousActual))
       ? ai.responses ? "この質問には追加の集計や分析が必要です。地図の条件は変更していません。"
         : "追加分析は休止中です。地点や時間帯を指定すると、通過数を確認できます。"
       : "") ||
     (multiple && (rank || card === "peak") ? "複数日は「地点」か「比較」で確認できます。" : "") ||
     issue || (p.forecast && (askAge || age !== null) ? "予測は全体のみです。属性を全体に変更してください。" : "");
+  const previousActual = !overrides.date && draft.previousActual && problem === draft.issue
+    ? draft.previousActual : undefined;
   // Inline clarifications keep the controls mounted instead of rendering AssistInsight.
   const promptText = !prompt ? "" : "plan" in prompt ? prompt.plan.text :
     prompt.error === "limit" ? "追加分析の上限に達しました。条件を選んでください。" :
@@ -261,7 +263,9 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
     else route(value,next,previous);
     const continuing = value.trim() && (!text || value.startsWith(text) || text.startsWith(value));
     set(old => ({
-      ...(continuing && next.plan.date === draft.plan.date && {date:old.date}),
+      ...(continuing && next.plan.date === draft.plan.date && next.previousActual === draft.previousActual &&
+        next.hasDate === draft.hasDate && next.comparePrior === draft.comparePrior &&
+        next.eventPeriod === draft.eventPeriod && next.issue === draft.issue && {date:old.date}),
       ...(continuing && next.card === draft.card && {card:old.card}),
       ...(continuing && next.askAge === draft.askAge && next.plan.age === draft.plan.age && {age:old.age}),
       ...(continuing && (!assess || next.review === local.review) && next.askTime === draft.askTime && timeLabel(next.plan) === timeLabel(draft.plan) && {time:old.time}),
@@ -304,7 +308,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
       setAuto(false);
       if (hold) {
         // A date or age may come first. Never borrow the two home pins.
-        ai.reset(); setPendingFilters(p); setLastInput({text,revision}); setText(""); set({});
+        ai.reset(); setPendingFilters(p); setLastInput(overrides.date ? undefined : {text,revision}); setText(""); set({});
       } else show(used,{},true);
     }, decision && ai.at !== undefined ? Math.max(0,500-(performance.now()-ai.at)) : 500);
     return () => clearTimeout(timer);
@@ -376,6 +380,13 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
     if (!editing) apply(withTime(plan,time));
     else if (pendingFilters && !text && !used.length) setPendingFilters(withTime(p,time));
     else resolveField({time});
+  }
+  function approvePreviousActual() {
+    if (!previousActual) return;
+    const patch: Edits = { date: { date: previousActual, forecast: false } };
+    setPicker(current => current === "date" || current === "date-preview" ? undefined : current);
+    edit(patch);
+    if (slot < 0) show(used, patch);
   }
   function pickFilter(next:Plan) {
     setLastInput(undefined);
@@ -508,6 +519,10 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
               <button onClick={()=>edit({card:"single"})}>この地点だけ</button>
             </div>}
             {problem && <p className="as-warn">{problem}</p>}
+            {previousActual && <div className="as-options">
+              <button type="button" disabled={busy || composition !== undefined} onClick={approvePreviousActual}>表示する</button>
+              <button type="button" onClick={() => type("")}>キャンセル</button>
+            </div>}
             {!rank && <div className="as-pair">{places.map((site,i) =>
               <label key={i}>{badge(i)}<select aria-label={"地点" + (i ? "B" : "A")} value={site?.locationId ?? ""}
                 onChange={e => choose(sites.find(s => s.locationId === e.target.value)!, i)}>

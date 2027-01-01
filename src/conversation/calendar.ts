@@ -16,6 +16,7 @@ export type Resolution = Period & {
   issue?: string;
   pairedForecast?: true;
   dates?: [string, string];
+  previousActual?: string;
 };
 
 export function shiftDate(date: string, days: number): string {
@@ -72,12 +73,6 @@ function make(y: number, m: number, d: number): string | undefined {
 
 type Spec = boolean | undefined;
 
-function pool(spec: Spec, cal: Calendar): string[] {
-  if (spec === true) return [...cal.predicted];
-  if (spec === false) return [...cal.observed];
-  return [...cal.observed, ...cal.predicted];
-}
-
 function availability(date: string, spec: Spec, cal: Calendar): { period?: Period; issue?: string } {
   if (spec === true) {
     return cal.predicted.has(date)
@@ -95,10 +90,11 @@ function availability(date: string, spec: Spec, cal: Calendar): { period?: Perio
 }
 
 /** Raw ISO for an entry (relative to today / base year-month). */
-function raw(e: Entry, base: Period, cal: Calendar): string | undefined {
+function raw(e: Entry, base: Period, cal: Calendar, preferTodayYear = false): string | undefined {
   if (e.rel !== undefined) return shiftDate(cal.today, e.rel);
   const [by, bm] = base.date.split("-").map(Number) as [number, number];
-  return make(e.y ?? by, e.m ?? bm, e.d);
+  const y = e.y ?? (preferTodayYear && e.m !== undefined ? Number(cal.today.slice(0, 4)) : by);
+  return make(y, e.m ?? bm, e.d);
 }
 
 function diffDays(a: string, b: string): number {
@@ -156,7 +152,7 @@ export function resolveDate(text: string, base: Period, calendar: Calendar): Res
     /比較|比べ|対比|週比|差|増減|増え|減っ|違い/.test(cleaned)
   ) {
     if (entries.length > 1) return fail("複数の日付が指定されています。基準にする日付を1つ確認してください。");
-    const anchor = entries.length === 1 ? raw(entries[0]!, base, calendar) : base.date;
+    const anchor = entries.length === 1 ? raw(entries[0]!, base, calendar, true) : base.date;
     if (!anchor) return fail("存在しない日付が指定されています。日付を確認してください。");
     const r = availability(shiftDate(anchor, 7), false, calendar);
     return r.period ? ok(r.period, true, true) : fail(r.issue!);
@@ -202,10 +198,10 @@ export function resolveDate(text: string, base: Period, calendar: Calendar): Res
   // Resolve "12月18日と19日" against December even when the map is in another month.
   const raws = entries.map((e, i) => {
     if (i === 1 && e.m === undefined && e.rel === undefined) {
-      const first = raw(entries[0]!, base, calendar);
-      if (first) return raw(e, { ...base, date: first }, calendar);
+      const first = raw(entries[0]!, base, calendar, true);
+      if (first) return raw(e, { ...base, date: first }, calendar, true);
     }
-    return raw(e, base, calendar);
+    return raw(e, base, calendar, true);
   });
   const single = entries.length === 1 ? entries[0]! : undefined;
   const leapFallback = single !== undefined && single.y === undefined && single.rel === undefined &&
@@ -218,21 +214,33 @@ export function resolveDate(text: string, base: Period, calendar: Calendar): Res
     let [a, b] = raws as [string, string];
     let gap = Math.abs(diffDays(a, b));
     if (gap !== 7) {
-      // Year-crossing without explicit years: nudge the later-written year-less entry.
+      // Year-crossing without explicit years: try nudging a year-less entry by ±1 year.
       const [ea, eb] = entries as [Entry, Entry];
+      const candidates: [string, string][] = [];
       if (eb.y === undefined && eb.rel === undefined) {
         for (const delta of [1, -1]) {
           const bYear = Number(b.slice(0, 4)) + delta;
           const alt = make(bYear, Number(b.slice(5, 7)), Number(b.slice(8, 10)));
-          if (alt && Math.abs(diffDays(a, alt)) === 7) { b = alt; gap = 7; break; }
+          if (alt && Math.abs(diffDays(a, alt)) === 7) { candidates.push([a, alt]); break; }
         }
       }
-      if (gap !== 7 && ea.y === undefined && ea.rel === undefined) {
+      if (ea.y === undefined && ea.rel === undefined) {
         for (const delta of [1, -1]) {
           const aYear = Number(a.slice(0, 4)) + delta;
           const alt = make(aYear, Number(a.slice(5, 7)), Number(a.slice(8, 10)));
-          if (alt && Math.abs(diffDays(alt, b)) === 7) { a = alt; gap = 7; break; }
+          if (alt && Math.abs(diffDays(alt, b)) === 7) { candidates.push([alt, b]); break; }
         }
+      }
+      if (candidates.length > 0) {
+        const pick =
+          candidates.find(([x, y]) => {
+            const [early, late] = x < y ? [x, y] : [y, x];
+            return calendar.observed.has(early) && availability(late, spec, calendar).period !== undefined;
+          }) ??
+          candidates.find(([x, y]) => calendar.observed.has(x < y ? x : y)) ??
+          candidates[0]!;
+        [a, b] = pick;
+        gap = 7;
       }
     }
     if (gap !== 7) {
@@ -252,22 +260,20 @@ export function resolveDate(text: string, base: Period, calendar: Calendar): Res
 
   // Single date.
   const e = entries[0]!;
-  let date = raws[0];
-  let r: { period?: Period; issue?: string } = date
+  const date = raws[0];
+  const r: { period?: Period; issue?: string } = date
     ? availability(date, spec, calendar)
     : { issue: "存在しない日付が指定されています。日付を確認してください。" };
-  if (!r.period && e.y === undefined && e.rel === undefined && spec === undefined && e.m !== undefined &&
-      (!date || (!calendar.observed.has(date) && !calendar.predicted.has(date)))) {
-    // Year omitted and base-year candidate unavailable: use the latest matching month/day on record.
-    const [, bm] = base.date.split("-").map(Number) as [number, number];
-    const suffix = `-${pad(e.m ?? bm, 2)}-${pad(e.d, 2)}`;
-    const hit = pool(spec, calendar).filter((d) => d.slice(4) === suffix).sort().pop();
-    if (hit) {
-      date = hit;
-      r = availability(date, spec, calendar);
+  if (!r.period) {
+    if (e.y === undefined && e.rel === undefined && e.m !== undefined && !forecastW && !compare && !comparison) {
+      const prevYear = Number(calendar.today.slice(0, 4)) - 1;
+      const prevDate = make(prevYear, e.m, e.d);
+      if (prevDate && calendar.observed.has(prevDate)) {
+        return { ...fail(`${prevYear}年${e.m}月${e.d}日の実測を表示しますか？`), previousActual: prevDate };
+      }
     }
+    return fail(r.issue!);
   }
-  if (!r.period) return fail(r.issue!);
   return ok(r.period, true);
 }
 
