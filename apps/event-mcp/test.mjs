@@ -1,3 +1,4 @@
+import hoursSample from "./sample-hours.json" with {type:"json"};
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -208,4 +209,40 @@ test("keywords normalize with NFKC/trim, stay optional, and reject invalid entri
     "スケート",[123],null,
   ]) assert.ok((await call({...batch,items:[{...item,keywords}]})).isError);
   assert.equal(objects.size,countBefore);
+});
+
+test("hour rules survive HTTP intake, retries and split batches with independent evidence",async t=>{
+  const {objects,call,url}=await open(t);
+  const event=hoursSample.items[0];
+  const first=await call(hoursSample);
+  assert.equal(read(first).result,"saved");
+  assert.equal(read(await call(hoursSample)).result,"duplicate");
+  assert.deepEqual([...objects.values()][0].items[0].hourRules,event.hourRules);
+  const items=Array.from({length:100},(_,i)=>({...event,name:"合成"+i,hourRules:event.hourRules.slice(0,1)}));
+  assert.equal(read(await call({...hoursSample,items})).count,100);
+  assert.ok((await call({...hoursSample,items:[...items,event]})).isError);
+  const body=JSON.stringify({...hoursSample,items:Array(100).fill(event)});
+  const send=body=>fetch(url,{method:"POST",headers,body});
+  const padded=body+" ".repeat(262144-Buffer.byteLength(body));
+  assert.notEqual((await send(padded)).status,413);
+  assert.equal((await send(padded+" ")).status,413);
+  assert.equal(objects.size,2);
+});
+
+test("invalid time rules require correction before saving",async t=>{
+  const {objects,call}=await open(t);
+  const event=hoursSample.items[0], r=event.hourRules[0], s=r.result.slots[0];
+  for (const patch of [
+    {source:undefined},{source:{url:r.source.url}},{source:{...r.source,fetchedAt:"2999-01-01T00:00:00Z"}},
+    {source:{...r.source,url:"javascript:void(0)"}},
+    {condition:{kind:"date",date:"2027-01-12"}},
+    {condition:{kind:"range",startDate:"2027-01-02",endDate:"2027-01-01"}},
+    {result:{status:"closed",slots:[s]}},{result:{status:"open",slots:[]}},
+    ...[[s,s],[{...s,start:"25:00"}],[{...s,end:"01:00"}]].map(slots=>({result:{status:"open",slots}}))
+  ]) {
+    const response=await call({...hoursSample,items:[{...event,hourRules:[{...r,...patch}]}]});
+    assert.ok(response.isError, JSON.stringify(patch));
+  }
+  assert.ok((await call({...hoursSample,items:[{...event,hourRules:[r,r]}]})).isError);
+  assert.equal(objects.size,0);
 });

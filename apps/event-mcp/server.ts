@@ -1,3 +1,4 @@
+import { hourRules, withinPeriod } from "../../src/events/hour-rules.ts";
 import { MAX_EVENT_CANDIDATES } from "../../src/events/limits.ts";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
@@ -29,6 +30,7 @@ export const event = z.strictObject({
   name: label, venue: label, date: z.iso.date(),
   start_at: instant.nullish(), end_at: instant.nullish(),
   category: label.optional(), format: label.optional(),
+  hourRules,
   keywords: z.array(keyword).max(8).optional(),
   event_status: z.enum(["scheduled", "changed", "cancelled", "postponed"]),
   previous_date: z.iso.date().optional(), previous_venue: label.optional(),
@@ -49,7 +51,8 @@ export const event = z.strictObject({
   }).optional(),
   expected_attendance: z.int().nonnegative().nullish().describe("旧形式専用。新規はobservationsへ"),
   first_event_evidence: url.nullish(), is_first_event: z.boolean().nullish(),
-}).refine(e => !e.end_date || (e.end_date >= e.date && (!e.end_at || jstDate(Date.parse(e.end_at)) === e.end_date)), "会期を確認してください")
+}).refine(withinPeriod, "時刻ルールの適用日と会期を確認してください")
+  .refine(e => !e.end_date || (e.end_date >= e.date && (!e.end_at || jstDate(Date.parse(e.end_at)) === e.end_date)), "会期を確認してください")
   .refine(e => !(e.expected_attendance != null && e.observations?.some(o => o.metric === "expected_attendance")), "動員見込みの二重入力")
   .refine(e => observationsFit(e.date, e.end_date, e.observations ?? []), "会期と観測値を確認してください")
   .refine(e => !e.previous_editions?.length || (!e.is_first_event && e.previous_editions.every(p =>
@@ -93,7 +96,7 @@ export function tools(put: Put, sandbox = false) {
     }
   }
   mcp.registerTool("save_event_candidates", {
-    description: `XとWebは別送。候補なしも実行ごとに保存。1回${MAX_EVENT_CANDIDATES}件まで。超える場合は同一run_idで分割して送信可`,
+    description: `XとWebは別送。候補なしも実行ごとに保存。1回${MAX_EVENT_CANDIDATES}件まで。超える場合は同一run_idで分割して送信可。hourRules は会期とは別に告知に明記された日別条件と出典を記録`,
     inputSchema: z.strictObject({...run, discovered_by: channel, items: z.array(event).max(MAX_EVENT_CANDIDATES)}),
   }, async input => {
     const x = input.discovered_by === "grok-x";

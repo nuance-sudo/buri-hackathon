@@ -1,0 +1,46 @@
+{
+  "run_id": "test-20270101-0800",
+  "discovered_by": "grok-web",
+  "status": "success",
+  "items": [{
+    "name": "エコリンク",
+    "venue": "グランドプラザ",
+    "date": "2026-12-12",
+    "end_date": "2027-01-11",
+    "event_status": "scheduled",
+    "source_type": "official_web",
+    "source_url": "https://www.siminplaza.co.jp/?tid=106067",
+    "hourRules": [
+      {
+        "id": "R1",
+        "condition": {"kind":"date","date":"2026-12-31"},
+        "result": {"status":"open","slots":[{"start":"10:00","end":"17:00","endDayOffset":0}]},
+        "source": {"url":"https://www.siminplaza.co.jp/?tid=106067","fetchedAt":"2026-12-12T08:01:00+09:00"}
+      },
+      {
+        "id": "R2",
+        "condition": {"kind":"date","date":"2027-01-01"},
+        "result": {"status":"open","slots":[{"start":"10:00","end":"17:00","endDayOffset":0}]},
+        "source": {"url":"https://www.siminplaza.co.jp/?tid=106067","fetchedAt":"2026-12-12T08:01:00+09:00"}
+      },
+      {
+        "id": "R3",
+        "condition": {"kind":"range","startDate":"2026-12-25","endDate":"2027-01-07"},
+        "result": {"status":"open","slots":[{"start":"10:00","end":"19:00","endDayOffset":0}]},
+        "source": {"url":"https://www.siminplaza.co.jp/?tid=106067","fetchedAt":"2026-12-12T08:01:00+09:00"}
+      },
+      {
+        "id": "R4",
+        "condition": {"kind":"weekday","days":["mon","tue","wed","thu","fri"],"holiday":"exclude"},
+        "result": {"status":"open","slots":[{"start":"13:00","end":"19:00","endDayOffset":0}]},
+        "source": {"url":"https://www.siminplaza.co.jp/?tid=106067","fetchedAt":"2026-12-12T08:01:00+09:00"}
+      },
+      {
+        "id": "R5",
+        "condition": {"kind":"weekday","days":["sat","sun"],"holiday":"also"},
+        "result": {"status":"open","slots":[{"start":"10:00","end":"19:00","endDayOffset":0}]},
+        "source": {"url":"https://www.siminplaza.co.jp/?tid=106067","fetchedAt":"2026-12-12T08:01:00+09:00"}
+      }
+    ]
+  }]
+}

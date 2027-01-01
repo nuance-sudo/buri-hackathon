@@ -7,6 +7,7 @@
 Node.js 24、npm、zip を使う。リポジトリのルートで実行する。
 
 ```sh
+npm ci  # 受付と原本読取で共有する時刻ルールの Zod 依存
 npm --prefix apps/event-mcp ci
 npm --prefix apps/event-mcp test
 npm --prefix apps/event-mcp run build
@@ -74,3 +75,25 @@ Node.js 24 を使用する。npm run sandbox:build で dist/kanburi-sandbox.cjs 
 4. 実環境での試験時は run_id の先頭を test- にする。events/test/ 以下に保存し、通常の集計から除く。リモートMCPで storage=test を確認後、運用開始時にだけ通常IDに切り替える。
 
 候補は従来の必須項目を維持し、保存版を2へ更新。観測の項目定義は [observations.ts](observations.ts) にある。旧 expected_attendance は対象範囲不明の参考値。observations との見込みの二重登録は拒否する。
+
+## 日別時刻の収集を切り替える手順（#218）
+
+[送信例](sample-hours.json) は [ADR 0014](../../docs/adr/0014-event-hours.md) のエコリンクを使う固定入力。取得日時と実行枠は合成値で、実際の収集記録には使わない。ルートで以下を実行する。
+
+```sh
+npm --prefix apps/event-mcp run sandbox:build
+node apps/event-mcp/dist/kanburi-sandbox.cjs --validate apps/event-mcp/sample-hours.json
+npm test -- tests/event-hours.test.ts
+npm run build
+node apps/event-mcp/hours-check.mjs
+```
+
+1. 切替前に登録済みの探索手順と朝夕の設定文を控える。新しい受付、原本読取、集計、配信、画面の対応がすべてそろうまで本番設定は維持する。今回の集計は mapData の hours にだけルールを返し、配信 v1 には含めない。
+2. 対応後に tools/list で hourRules を確認する。テスト枠で X と Web 各経路の告知、送信引数、受付原本、集計結果を照合する。test- 枠は通常集計から除外されるため、検証用コピーだけで run_id を合成値に差し替えてローカルで再生する。出典URL・取得日時・会場・公演・例外日・未保存件数を比較する。
+3. Grok の toyama-discovery を [探索手順](SKILL.md) に更新する。登録済みの朝夕のイベント探索に「日別の開催時刻の新形式を使用し、X・Web の各告知から hourRules を収集する」を追記し、実行時刻・停止日が変わっていないことを確認する。収集元探索は変更しない。
+4. 初回の発見数・保存数、例外日の根拠と再集計を確認する。誤転記や受付失敗があれば朝夕の指示と探索手順を控えた版に戻し、新形式の読取は残す。未保存分と訂正内容を記録する。
+
+### 照合記録
+
+- 固定入力では冬休みの12/29は10〜19時、個別日の12/31・1/1は10〜17時を示す5ルールの保存・読取・集計を検査する。日付を渡して優先順位を解決する処理は後続。
+- 実収集は未検証。#208 当時の同一配信版の原本と Grok の実出力が手元になく、欠落箇所は未特定。実測時は経路、実行枠、受付ID、照合した規則、欠落や誤抽出を合成試験と分けて記録する。
