@@ -6,7 +6,7 @@ import { firstObservationHour } from "../../../../src/conversation/time.js";
 import { haversineDistanceMeters as distance } from "../tram/analysis.js";
 import type { Position } from "../pulse/geometry.js";
 import { MapDates } from "./map-events.js";
-import { searchTopic, selectHit, type Topic } from "./event-dialogue.js";
+import { groupHits, searchTopic, selectHit, venuePair, type Topic } from "./event-dialogue.js";
 import { opening, hourlyDifference, overlap, searchEvents, summarizeDifference } from "./event-query.js";
 import { nameOf } from "./assist-draft.js";
 import { reading, type DemoData } from "./snapshot.js";
@@ -45,17 +45,26 @@ function EventResults({selected,remember,onPassages,focus,text,data,base,draft,w
   const map = useContext(MapDates);
   const {calendar,sites} = data;
   const [choice,choose] = useState("");
+  const [picked,pick]=useState<{eventId:string;day:string}>();
   const [loaded,load] = useState("");
   const explicit = draft.named ? [...new Set(draft.groups.slice(-draft.named).flat())] : undefined;
   const current = base.view!=="home" && base.places.length===1 ? base.places[0] : undefined;
   const site = sites.find(s=>s.locationId===choice) ?? (explicit ? explicit.length===1 ? explicit[0] : undefined :
     /総曲輪|西町|駅前|富山駅/.test(text) ? undefined : current);
-  const {dates,hits,area,missing} = selected ? {dates:[selected.day],hits:selected.hits,area:undefined,missing:[]}
+  const found = selected ? {dates:[selected.day],hits:selected.hits,area:undefined,missing:[]}
     : searchEvents(text,map.rows,calendar,map.date ?? base.date,why,site && point(site),focus);
+  const groups=groupHits(found.hits);
+  const chosen=selected ? undefined : groups.find(g=>g[0].day===picked?.day && g[0].detail.eventId===picked.eventId);
+  const {area}=found;
+  const dates=chosen ? [chosen[0].day] : found.dates;
+  const hits=chosen ?? found.hits;
+  const missing=chosen ? [] : found.missing;
   const day = dates.length===1 ? dates[0] : undefined;
   const topic=selected ?? searchTopic(text,hits,day,map.rows);
+  if (chosen) topic.scope={event:chosen[0].detail.name,eventId:chosen[0].detail.eventId,
+    venue:chosen.length===1 ? chosen[0].detail.venue : undefined};
   const record=useEffectEvent(()=>{if (!why) remember?.(topic);});
-  useEffect(()=>{record();},[why,text,day,map.rows]);
+  useEffect(()=>{record();},[why,text,day,map.rows,picked]);
   const measured = day && calendar.observed.has(day);
   useEffect(()=>{
     if (!day || !measured || !why || !site) return;
@@ -82,6 +91,22 @@ function EventResults({selected,remember,onPassages,focus,text,data,base,draft,w
       all:false,area:null,areaIds:undefined,slots:undefined,baseline:undefined,assistEvent:undefined,
       assistDates:compare?[shiftDate(date,-7),date]:undefined});
   }
+  const showGroups=!why && !selected && !chosen && groups.length>0;
+  const venues=[...new Set(hits.map(h=>h.detail.venue))];
+  const multi=!why && !!day && venues.length>1 && groupHits(hits).length===1 &&
+    hits.every(h=>h.detail.eventId && h.detail.eventId===hits[0].detail.eventId);
+  const pair=multi && day && calendar.observed.has(day) ? venuePair(hits,sites) : undefined;
+  function showVenues() {
+    if (!day) return;
+    const [first,...additional]=hits.map(({detail,ring})=>({ring,venue:detail.venue,occurrenceId:detail.occurrenceId}));
+    remember?.(topic);
+    map.show(day,{...first,additional});
+  }
+  function compareVenues() {
+    if (!day || !pair) return;
+    apply({...p,...windowFor(day),date:day,places:pair,forecast:false,view:"compare",metric:"sum",
+      all:false,area:null,areaIds:undefined,slots:undefined,baseline:undefined,assistEvent:undefined,assistDates:undefined});
+  }
   const window = day && windowFor(day);
   const differences = why && site && day && window && loaded===day
     ? hourlyDifference(day,Array.from({length:window.to-window.from+1},(_,i)=>window.from+i),
@@ -92,8 +117,9 @@ function EventResults({selected,remember,onPassages,focus,text,data,base,draft,w
   const scale = Math.max(1,...complete.map(r=>Math.abs(r.delta)));
   return <div className="as-events">
     {focus && <strong>対象 · {focus.name}</strong>}
-    <b>{why?"人通りの変化と周辺イベント":"開催情報"} · {hits.length+missing.length}件</b>
-    <small>{dates.join("、")}{area && " · 中心から約800m以内"}</small>
+    <b>{why?"人通りの変化と周辺イベント":showGroups?"検索候補":"開催情報"} · {hits.length+missing.length+
+      (showGroups ? groups.length-hits.filter(h=>h.detail.eventId).length : 0)}件</b>
+    <small>{dates.join("、")}{area && !topic.scope.eventId && " · 中心から約800m以内"}</small>
     {why && <>
       <label>観測地点 <select value={site?.locationId ?? ""} onChange={e=>choose(e.target.value)}>
         <option value="" disabled>地点を選択</option>
@@ -129,7 +155,24 @@ function EventResults({selected,remember,onPassages,focus,text,data,base,draft,w
     </>}
     {!hits.length && !missing.length && <p>該当するイベントを登録情報から見つけられませんでした。</p>}
     {missing.map(e=><a key={e.source+e.dates[0]} href={e.source} target="_blank" rel="noreferrer">{e.name} · {e.dates.join("、")}（会場は出典で確認）</a>)}
+    {showGroups && groups.map(group=>{
+      const {detail,day}=group[0];
+      const labels=[...new Set(group.map(h=>h.detail.venue))];
+      return <button type="button" key={JSON.stringify([detail.eventId,day])} disabled={busy}
+        onClick={()=>pick({eventId:detail.eventId!,day})}>
+        {detail.name} · {day} · {labels.join("・")}
+      </button>;
+    })}
+    {chosen && <button type="button" onClick={()=>pick(undefined)}>検索候補に戻る</button>}
+    {multi && !showGroups && <div>
+      <div className="as-options">
+        <button disabled={busy} onClick={showVenues}>{venues.length}会場を地図で見る</button>
+        {pair && <button disabled={busy} onClick={compareVenues}>2会場の人通りを比較</button>}
+      </div>
+      {pair && <small>{venues[0]} · {nameOf(pair[0])} ／ {venues[1]} · {nameOf(pair[1])}</small>}
+    </div>}
     {hits.map(({detail:d,day:date,center,ring},i)=>{
+      if (showGroups && d.eventId) return null;
       const same = top && overlap(d,date,top.hour);
       const prior = shiftDate(date,-7);
       const choices = site && why ? [site] : near(center).slice(0,3);
@@ -140,7 +183,7 @@ function EventResults({selected,remember,onPassages,focus,text,data,base,draft,w
         <small>{opening(d,date) ? opening(d,date)+(d.endAt?"〜"+clock(d.endAt):"開始") : "開催時間未確認"}</small>
         {top && <p>{same===undefined?"同日開催 · 時間の重なりは不明":top.hour+"時台と開催時間が"+(same?"重なります":"重なりません")}</p>}
         <div className="as-options">
-          <button disabled={busy} onClick={()=>{remember?.(selectHit(topic,hits[i]));map.show(date,{ring,venue:d.venue});}}>地図で見る</button>
+          <button disabled={busy} onClick={()=>{remember?.(selectHit(topic,hits[i]));map.show(date,{ring,venue:d.venue,occurrenceId:d.occurrenceId});}}>地図で見る</button>
           {d.sources.filter(url=>/^https?:\/\//i.test(url)).map((url,j)=><a key={url} href={url} target="_blank" rel="noreferrer">出典{j+1}</a>)}
         </div>
         {calendar.observed.has(date) ? choices.length ? <>

@@ -25,9 +25,28 @@ export function matchesSchedule(q:string, item:Schedule[number]["item"]) {
   return item.category==="exhibition" && title.length>=2 && !placeNames.has(title) &&
     mentionsEvent(q,title+"展");
 }
+export function matchesRow(q:string,row:Schedule[number]) {
+  if (matchesSchedule(q,row.item) || row.aliases?.some(name=>mentionsEvent(q,name))) return true;
+  // A station-side qualifier may replace the station prefix in the title.
+  if (!row.eventId || !/北口|南口/.test(q)) return false;
+  const title=short(row.item.name).replace(/^富山駅(?:前|北口|南口)?(?:の)?/,"");
+  return mentionsEvent(q,title);
+}
+
+export function requestedVenues(text:string,venues:string[]) {
+  const q=normalize(activeTerms(text.normalize("NFKC")));
+  const labels=[...new Set(venues)];
+  const matches=labels.filter(name=>{
+    const side=name.match(/北口|南口/)?.[0];
+    return (name.length>=3 && q.includes(normalize(name))) || (side && q.includes(side));
+  });
+  // A cancelled side may disappear from the feed. Never widen an explicit side to its opposite.
+  return matches.length || /北口|南口/.test(q) ? matches : labels;
+}
+
 export function namesEvent(text:string,rows:Schedule,today:string) {
   const q=normalize(activeTerms(text.normalize("NFKC")));
-  return rows.some(({item})=>matchesSchedule(q,item)) || namedEvents(q,today).matches.length>0;
+  return rows.some(row=>matchesRow(q,row)) || namedEvents(q,today).matches.length>0;
 }
 export function eventIntent(text:string, rows:Schedule, today:string) {
   const q = normalize(activeTerms(text.normalize("NFKC")));
@@ -45,7 +64,7 @@ export function eventIntent(text:string, rows:Schedule, today:string) {
   if ((happened && !event) || (event && traffic && /影響|せい|おかげ|関係/.test(q))) return "ambiguous";
   if (event || /(?:何か|なにか|なんか)(?:ある|やって|やる)/.test(q) ||
       (history && /どこ|いつ|会場|場所|開催|詳細/.test(q)) ||
-      rows.some(({item})=>matchesSchedule(q,item))) return "search";
+      rows.some(row=>matchesRow(q,row))) return "search";
 }
 
 // Monday-start weeks based on calendar.today. A bare weekday is left to the existing date confirmation.
@@ -66,16 +85,19 @@ export function searchEvents(text:string, rows:Schedule, calendar:Calendar, date
   const area = (why && point) || region;
   const venue=focus?.name;
   const history = namedEvents(q,calendar.today);
-  const matches = rows.filter(({item})=>matchesSchedule(q,item));
+  const matches = rows.filter(row=>matchesRow(q,row));
+  const matchedIds = new Set(matches.map(r=>r.eventId));
+  const candidates = rows.filter(r=>r.eventId ? matchedIds.has(r.eventId) : matches.includes(r));
+  const requested = requestedVenues(q,candidates.flatMap(r=>r.labels));
   const named = matches.length || history.matches.length;
   let dates = scheduleDates(q,{date,forecast:false},calendar);
   if (!dates.length) dates = relativeDates(q,calendar.today) ?? [];
-  if (!dates.length && venue) {
+  if (!dates.length && venue && !named) {
     dates=[...new Set(rows.filter(r=>r.item.venue===venue || r.labels.includes(venue)).map(r=>r.item.date))].sort();
     if (!dates.length) dates=[date];
   } else if (!dates.length && named) {
     const observed = [...calendar.observed].sort().reverse();
-    const selected = matches.map(({item})=>item.end_date
+    const selected = candidates.map(({item})=>item.end_date
       ? observed.find(d=>d>=item.date && d<=item.end_date!) ?? item.date
       : item.date);
     dates = [...new Set([...selected,...history.candidates.map(e=>e.dates[0])])].sort().reverse();
@@ -90,11 +112,12 @@ export function searchEvents(text:string, rows:Schedule, calendar:Calendar, date
     for (const {ring,summaries} of dayAreas(rows,day)) {
       const points = ring.slice(0,-1);
       const center = points.reduce<Position>((a,p)=>[a[0]+p[0]/points.length,a[1]+p[1]/points.length],[0,0]);
-      if (area && distance(center,area)>800) continue;
       for (const detail of summaries) {
+        if (area && distance(center,area)>800 && (why || !detail.eventId || !matchedIds.has(detail.eventId))) continue;
         if (venue && detail.venue!==venue && !rows.some(r=>r.item.venue===venue && r.item.name===detail.name &&
           r.item.date===detail.start && r.labels.includes(detail.venue))) continue;
-        if (named && !matches.some(r=>r.item.name===detail.name) &&
+        if (detail.eventId && named && !requested.includes(detail.venue)) continue;
+        if (named && !(detail.eventId ? matchedIds.has(detail.eventId) : matches.some(r=>r.item.name===detail.name)) &&
             !history.candidates.some(e=>e.name===detail.name && e.dates.includes(day))) continue;
         hits.push({day,detail,center,ring});
       }
@@ -150,9 +173,11 @@ export function passageEvent(text:string, rows:Schedule, today:string) {
       (e!==latest && e.dates[0].slice(0,4)===latest.dates[0].slice(0,4)))) return;
     return latest;
   }
+  if (rows.some(r=>r.eventId && matchesRow(q,r))) return;
   const matches = rows.filter(({item})=>matchesSchedule(q,item) ||
     item.name.split(/[\s（(]+/).some(word=>word.length>=3 && /展$|祭$|まつり$/.test(word) && mentionsEvent(q,word)));
   if (!matches.length || new Set(matches.map(r=>r.item.name)).size!==1) return;
+  if (matches.some(r=>r.eventId)) return;
   const {name} = matches[0].item;
   const dates = new Set<string>();
   for (const {item} of matches) {

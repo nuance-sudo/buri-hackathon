@@ -614,7 +614,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
         plan={plan} active={auto && !unconfirmed && composition===undefined && !busy && !error && !local.incomplete}
         commit={flow.click}
         select={chosen=>{cancel();remember(chosen);setTurn(old=>({...old,id:old.id+1,chosen}));}}/>
-      : inquiry ? <EventInquiry selected={selectedSearchEvent ? turn.chosen : undefined} key={text} remember={!unconfirmed && composition===undefined ? remember : undefined}
+      : inquiry ? <EventInquiry selected={selectedSearchEvent ? turn.chosen : follow?.scope.eventId ? follow : undefined} key={text} remember={!unconfirmed && composition===undefined ? remember : undefined}
         text={follow?.day ? [follow.day,follow.scope.venue ?? follow.scope.event ?? (follow.scope.region==="2"?"総曲輪":follow.scope.region==="1"?"富山駅":""),"のイベント"].join(" ") : text} data={data} base={context} draft={selectedSearchEvent ? {...local,plan:p,timeGiven:local.timeGiven || !!overrides.time} : local}
         focus={follow?.scope.venue ? {kind:"venue",name:follow.scope.venue} : venue} onPassages={flow.click} intent={inquiry}
         busy={busy} apply={next=>apply(next)}/> : editing && generation ? ("plan" in generation

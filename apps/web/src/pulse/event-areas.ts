@@ -22,9 +22,16 @@ export function eventAreas(date?: string) {
   });
 }
 
-export type AreaFocus = { ring: Position[]; venue: string };
+export type AreaFocus = {
+  ring: Position[];
+  venue: string;
+  occurrenceId?: string;
+  additional?: {ring:Position[]; venue:string; occurrenceId?:string}[];
+};
 
 export type AreaSummary = {
+  eventId?:string;
+  occurrenceId?:string;
   name:string;
   venue:string;
   start:string;

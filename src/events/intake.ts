@@ -8,15 +8,17 @@ export const sanno: Position[] = [
 ];
 
 type Point = { longitude: number; latitude: number };
-type Place = { name: string; venue_reference?: Point | null; reported_point?: Point | null };
-type Item = Place & {
+type Place = { name: string; source_url?: string; venue_reference?: Point | null; reported_point?: Point | null };
+export type Item = Place & {
+  programme?: {kind:string;venue?:string;start_at:string;end_at?:string}[];
+  keywords?: string[];
   category?:string; conditions?:{admission?:"free"|"paid"|"mixed"};
   date: string; end_date?: string; start_at?: string; end_at?: string; event_status: string;
   previous_date?: string; previous_venue?: string;
   venue: string; venues?: Place[]; source_url: string;
 };
 export type Receipt = { version?: number; fetched_at?: string; run_id: string; discovered_by: string; status: string; items: Item[] };
-const norm = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s・　]/gu, "");
+export const norm = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s・　]/gu, "");
 // Broad district anchors from the prototype calendar and district survey. Never snap to a camera.
 const places: [RegExp, Position, number][] = [
   [/グランドプラザ|grandplaza/, [137.214615,36.689072],80],
@@ -62,6 +64,7 @@ const validDate = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day) &&
   Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0,10) === day;
 
 export type MapRow = {
+  eventId?: string; occurrenceId?: string; aliases?: string[]; keywords?: string[];
   item: Pick<Item, "name" | "venue" | "date" | "end_date" | "start_at" | "end_at" | "category" | "conditions">;
   rings: Position[][];
   labels: string[];
@@ -71,7 +74,7 @@ export type Feed = {version: 1; rows: MapRow[]};
 
 export function collect(files: Receipt[]) {
   const totals = { x:0, web:0, skipped:0, merged:0, partial:0 };
-  const events = new Map<string,{item:Item; sources:Set<string>; rings:Position[][]; labels:string[]}>();
+  const events = new Map<string,{item:Item; evidence:Item[]; sources:Set<string>; rings:Position[][]; labels:string[]}>();
   const accepted: Item[] = [];
   const seen = new Set<string>();
   for (const file of files) {
@@ -115,7 +118,8 @@ export function collect(files: Receipt[]) {
       const start = item.start_at ? Date.parse(item.start_at) : slots?.size === 1 ? [...slots][0] : null;
       const key = JSON.stringify([id, start]);
       const match = events.get(key);
-      const row = match ?? {item,sources:new Set<string>(),rings:[] as Position[][],labels:[] as string[]};
+      const row = match ?? {item,evidence:[] as Item[],sources:new Set<string>(),rings:[] as Position[][],labels:[] as string[]};
+      row.evidence.push(item);
       if (match) {
         totals.merged++;
         if (!row.item.start_at && item.start_at) row.item = item;

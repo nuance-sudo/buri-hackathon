@@ -587,19 +587,20 @@ export function PulseMap(props: Props) {
   // view, a manual pan, or the place selected in the conversation.
   const focus = props.eventFocus;
   useEffect(()=>{
-    if (map && ready && focus) fitAreas(focus.ring);
+    if (map && ready && focus) fitAreas([focus,...focus.additional ?? []].flatMap(f=>f.ring));
   },[map,ready,focus,fitAreas]);
 
   useEffect(()=>{
     if (!ready || !map || !props.eventDate || (areas.length<2 && !focus)) return;
-    const key = focus && JSON.stringify(focus.ring);
+    const focused = focus ? [focus,...focus.additional ?? []] : [];
     const pins = areas.map(({ring,event},i)=>{
       const button = document.createElement("button");
       button.className="event-number";
-      if (focus && JSON.stringify(ring)===key) {
+      const match = focused.find(f=>JSON.stringify(f.ring)===JSON.stringify(ring));
+      if (match) {
         button.classList.add("event-focus");
-        button.textContent=focus.venue;
-        button.title=focus.venue+" · "+event.name;
+        button.textContent=match.venue;
+        button.title=match.venue+" · "+event.name;
       } else {
         button.textContent=String(i+1);
         button.title=event.label+" · "+event.name;

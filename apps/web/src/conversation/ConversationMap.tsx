@@ -56,7 +56,12 @@ function Demo({ data, actions, initial, cityPreload }: {
   const nearbyRequest=useRef(false);
   const eventDay = eventView?.day;
   const displayDate = eventDay ?? date;
-  const areas = useMemo(()=>dayAreas(schedule,displayDate),[schedule,displayDate]);
+  const areas = useMemo(()=>{
+    const focus=eventView?.focus;
+    if (!focus?.occurrenceId) return dayAreas(schedule,displayDate);
+    const ids=new Set([focus,...focus.additional ?? []].map(f=>f.occurrenceId));
+    return dayAreas(schedule.filter(row=>ids.has(row.occurrenceId)),displayDate,false);
+  },[schedule,displayDate,eventView]);
   const emptyFeed = useMemo(()=>summarizeTramFeed([]),[]);
   const first = firstObservationHour(date);
   const reducedMotion = new URLSearchParams(location.search).get("motion") === "reduce" ||

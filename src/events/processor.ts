@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { applyJudgments, type Judgment } from "./matching.js";
+import { expand, projectRows } from "./projects.js";
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { collect, type Feed, type Receipt } from "./intake.js";
 import { receipt } from "./receipt.js";
@@ -8,7 +12,7 @@ const keyPattern = /^events\/raw\/(grok-x|grok-web)\/((?!test-)[a-zA-Z0-9_-]{1,8
 
 // Receipts arrive newest first. An explicit correction supersedes only earlier
 // reports of the same performance. Never infer a cancellation from an omission.
-function reconcile(files: Receipt[]) {
+function reconcile(files: ReturnType<typeof expand>) {
   const withdrawn = new Map<string, Set<number | undefined>>();
   const key = (name: string, date: string, venue: string) =>
     JSON.stringify([name.normalize("NFKC"), date, venue.normalize("NFKC")]);
@@ -16,8 +20,12 @@ function reconcile(files: Receipt[]) {
   const active = files.map(file => {
     if (file.status === "failed") return file;
     const items = file.items.filter(item => {
-      const slots = withdrawn.get(key(item.name, item.date, item.venue));
-      if (!slots || !(slots.has(undefined) || (item.start_at && slots.has(Date.parse(item.start_at))))) return true;
+      const cancelled=[item.venue,item.parentVenue].some(venue=>{
+        if (!venue) return false;
+        const slots=withdrawn.get(key(item.name,item.date,venue));
+        return slots?.has(undefined) || (item.start_at && slots?.has(Date.parse(item.start_at)));
+      });
+      if (!cancelled) return true;
       removed++;
       return false;
     });
@@ -34,18 +42,28 @@ function reconcile(files: Receipt[]) {
   return { active, removed };
 }
 
-export function mapData(files: Receipt[]) {
-  const { active, removed } = reconcile(files);
+// The deployment package carries only input fingerprints and classifications.
+// A changed source, date, model or question invalidates its fingerprint.
+function bundledJudgments():Judgment[] {
+  const root=process.env.LAMBDA_TASK_ROOT;
+  if (!root) return [];
+  try {
+    const entries:unknown=JSON.parse(readFileSync(join(root,"event-decisions.json"),"utf8"));
+    if (!Array.isArray(entries) || entries.some(e=>!e || typeof e.key!=="string" ||
+        !/^[a-f0-9]{64}$/.test(e.key) || typeof e.result!=="string")) return [];
+    return entries;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code!=="ENOENT") console.warn("Invalid event decisions");
+    return [];
+  }
+}
+
+export function mapData(files: Receipt[], judgments:Judgment[] = []) {
+  const { active, removed } = reconcile(expand(files));
   const { rows, totals } = collect(active);
   // Allow-list the map fields. Never copy raw receipts, observations or past editions.
-  const areas = rows.filter(r => r.rings.length).map(({item, rings, labels, sources}) => {
-    const {name, venue, date, end_date, start_at, end_at, category} = item;
-    return {
-      item: {name, venue, date, end_date, start_at, end_at, category,
-        conditions: {admission: item.conditions?.admission}},
-      rings, labels, sources: [...sources].sort(),
-    };
-  });
+  const original = projectRows(rows);
+  const areas = judgments.length ? applyJudgments(original,judgments) : original;
   return { totals, removed, data: {version: 1, rows: areas} satisfies Feed };
 }
 
@@ -94,7 +112,7 @@ async function rebuild(Bucket: string, OutputBucket: string) {
     } while (token);
   }
   files.sort((a,b) => (b.fetched_at ?? "").localeCompare(a.fetched_at ?? ""));
-  const {totals, removed, data} = mapData(files);
+  const {totals, removed, data} = mapData(files,bundledJudgments());
   if (!data.rows.length && !removed) return;
   const body = JSON.stringify(data);
   if (Buffer.byteLength(body) > 4_000_000) throw Error("Event map exceeds preview budget");
