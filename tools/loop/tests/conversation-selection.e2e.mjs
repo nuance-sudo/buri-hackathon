@@ -137,3 +137,15 @@ test("removing just the time or age restriction does not reset the other filters
   await expect(page.getByLabel("表示日", { exact: true })).toHaveValue("2026-06-06");
   await expect(pin(page, "17")).toHaveAccessibleName(/1,?900$/);
 });
+
+test("入力サポートで予測のみの日を直接入力し、実測へ戻れる", async ({ page }) => {
+  await page.getByRole("button", { name: "入力サポート", exact: true }).click();
+  const date = page.getByLabel("表示日", { exact: true });
+  const kind = page.getByLabel("データの種類");
+  await date.fill("2026-06-14");
+  await expect(kind).toHaveValue("forecast");
+  await expect(pin(page, "17")).toHaveAccessibleName(/予測 234$/);
+  await date.fill("2026-06-13");
+  await expect(kind).toHaveValue("observed");
+  await expect(pin(page, "17")).toHaveAccessibleName(/ 120$/);
+});

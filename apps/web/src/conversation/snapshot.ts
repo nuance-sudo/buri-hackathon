@@ -47,6 +47,14 @@ export async function openSnapshot(request: ReturnType<typeof useApiRequest>, si
   }
   const rows = async <T,>(path: string, query?: Record<string, string>, abort = signal) =>
     (await fetchVersion<AnalyticsResult<T>>(path, query, abort)).items;
+  let forecastFailed = false;
+  function recoverForecast(error: unknown) {
+    signal.throwIfAborted();
+    if (!(error instanceof Error) || error.message === VERSION_CHANGED || error.name === "AbortError" ||
+        ("status" in error && (error.status === 401 || error.status === 403))) throw error;
+    forecastFailed = true;
+    return { days: [] };
+  }
   const [index, network, forecast] = initial
     ? [initial.result.dates.items, initial.result.network.items, initial.result.forecast] as const
     : await Promise.all([
@@ -54,7 +62,7 @@ export async function openSnapshot(request: ReturnType<typeof useApiRequest>, si
         rows<TramNetwork>("transit-network"),
         fetchVersion<ForecastResponse>("forecast").catch(error => {
           if (!team && /^HTTP 404|^NOT_FOUND/.test(error.message)) return { days: [] };
-          throw error;
+          return recoverForecast(error);
         }),
       ]);
   const available = index.filter(row => row.validLocationCount > 0).map(row => row.observedDateJst).sort();
@@ -62,7 +70,8 @@ export async function openSnapshot(request: ReturnType<typeof useApiRequest>, si
   if (!latest) throw new Error("有効な実測日がありません。");
   if (initial && initial.result.date !== latest) throw new Error(VERSION_CHANGED);
   // Only published predictions. Historical re-runs must not appear as issued forecasts.
-  const predictions = new Map(publishedCpuDays(forecast.days ?? []).map(day => [day.day, day]));
+  if (!Array.isArray(forecast?.days)) forecastFailed = true;
+  const predictions = new Map(publishedCpuDays(Array.isArray(forecast?.days) ? forecast.days : []).map(day => [day.day, day]));
   const calendar: Calendar = {
     today: new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date()),
     latest, observed: new Set(available), predicted: new Set(predictions.keys()),
@@ -146,6 +155,9 @@ export async function openSnapshot(request: ReturnType<typeof useApiRequest>, si
     weatherByDate.set(latest, weather.items);
     days.set(latest, { ...observed, weather: weather.items, feed: summarizeTramFeed(departures.items) });
   }
+  // A forecast-only bootstrap has no observations, tram schedule or weather for today.
+  // Keep this entry distinct so a subsequent explicit visit can load the weather.
+  let previewDay: ReturnType<typeof days.get>;
   let events: readonly Event[] | undefined;
   let festival: ReturnType<typeof findFestival>;
   const ensure = shareRead(async (date, abort) => {
@@ -156,14 +168,28 @@ export async function openSnapshot(request: ReturnType<typeof useApiRequest>, si
       events = items;
       festival = findFestival(events, venues);
     }
-    if (days.has(date)) return;
+    if (days.has(date) && days.get(date) !== previewDay) return;
     const day = await loadDay(date, abort);
     abort.throwIfAborted();
     days.set(date, day);
   });
   await ensure(latest, signal);
   signal.throwIfAborted();
-  return { version, calendar, available, predictions, days, ensure, ensureUsual, ensureMeasurements,
+  const { today } = calendar;
+  let initialPeriod = { date: latest, forecast: false };
+  const prediction = predictions.get(today);
+  if ((team || bundled) && prediction?.sites.some(row =>
+    sites.some(site => site.locationId === row.locationId) && row.predictions.latest.some(Number.isFinite))) {
+    if (initial && !calendar.observed.has(today)) {
+      previewDay = { ...observations(today, []), weather: [], feed: summarizeTramFeed([]) };
+      days.set(today, previewDay);
+    } else {
+      await ensure(today, signal).catch(recoverForecast);
+    }
+    signal.throwIfAborted();
+    if (days.has(today)) initialPeriod = { date: today, forecast: true };
+  }
+  return { version, calendar, initialPeriod, forecastFailed, available, predictions, days, ensure, ensureUsual, ensureMeasurements,
     measured, ensurePrior, loadWeather, weatherByDate, ensureAccess, sites, stops, network: network[0],
     get festival() { return festival; }, get access() { return access ?? []; },
     synthetic: locations.dataClassification === "synthetic_fixture" };
