@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveDate, shiftDate, type Calendar, type Period } from "../src/conversation/calendar.js";
+import { resolveDate, scheduleDates, shiftDate, type Calendar, type Period } from "../src/conversation/calendar.js";
 
 function range(from: string, to: string): string[] {
   const out: string[] = [];
@@ -117,15 +117,40 @@ describe("resolveDate: invalid dates, years and leap days", () => {
     expect(r("2025年2月29日").issue).toBeTruthy();
     expect(r("13/45").issue).toBeTruthy();
   });
-  it("falls back to the latest matching month/day when base year has none", () => {
-    expect(r("12/28")).toMatchObject({ date: "2025-12-28", explicit: true });
-    expect(r("2/29")).toMatchObject({ date: "2024-02-29" });
-    expect(r("3/3").issue).toBeTruthy();
+  it.each(["12/28", "12月28日の実測"])("asks before showing last year's observations for %s", text => {
+    expect(r(text)).toEqual({
+      ...base, explicit: true, week: false,
+      issue: "2025年12月28日の実測を表示しますか？", previousActual: "2025-12-28",
+    });
   });
+
+  it("uses the current year for month/day only, keeping the selected month for day-only input", () => {
+    const prior = { date: "2025-12-30", forecast: false };
+    expect(r("6/10", prior)).toMatchObject({ date: "2026-06-10", forecast: false });
+    expect(r("6/15", prior)).toMatchObject({ date: "2026-06-15", forecast: true });
+    expect(r("28日", prior)).toMatchObject({ date: "2025-12-28" });
+    expect(r("2025年12月28日")).toMatchObject({ date: "2025-12-28" });
+    expect(scheduleDates("12月28日", prior, cal)).toEqual(["2025-12-28"]);
+  });
+
+  it("offers a leap day only when it was last year", () => {
+    expect(resolveDate("2/29", base, { ...cal, today: "2025-01-01" }).previousActual).toBe("2024-02-29");
+  });
+
+  it.each(["2/29", "3/3", "12/28の予測", "12/28と前週を比較", "2026/12/28"])(
+    "does not substitute another year for %s", text => {
+      const result = r(text);
+      expect(result.issue).toBeTruthy();
+      expect(result.previousActual).toBeUndefined();
+      expect(result).toMatchObject(base);
+    },
+  );
+
   it("handles year-crossing pairs", () => {
     expect(r("2025/12/31と2026/1/7の比較")).toMatchObject({ date: "2026-01-07", week: true });
     const b: Period = { date: "2025-12-30", forecast: false };
     expect(r("12/31と1/7の比較", b)).toMatchObject({ date: "2026-01-07", week: true });
+    expect(r("12/31と1/7の比較")).toMatchObject({ date: "2026-01-07", week: true });
   });
 });
 

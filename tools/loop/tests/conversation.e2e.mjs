@@ -5,7 +5,10 @@ const origin = process.env.LOOP_ANALYTICS_URL;
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin ?? "")) throw new Error("Use make verify");
 test.use({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
 
-test.beforeEach(async ({ page }, info) => loadConversation(page, origin, { usual: info.tags.includes("@usual"), fullDay: info.tags.includes("@fullDay") }));
+test.beforeEach(async ({ page }, info) => {
+  await page.clock.setFixedTime(new Date("2026-06-13T12:00:00+09:00"));
+  await loadConversation(page, origin, { usual: info.tags.includes("@usual"), fullDay: info.tags.includes("@fullDay") });
+});
 
 async function openChat(page) {
   await page.getByRole("button", { name: "まちの動き" }).click();

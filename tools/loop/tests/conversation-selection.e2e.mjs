@@ -13,6 +13,7 @@ const clear = page => page.getByRole("button", { name: /クリア/ }).click();
 const answer = page => page.locator(".msg-turn").last().locator(".msg-answer");
 
 test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-13T12:00:00+09:00"));
   await loadConversation(page, origin, { fullDay: true });
   await open(page);
 });

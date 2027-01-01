@@ -1216,6 +1216,10 @@ export function ConversationPanel({
         current && answer.proportion
           ? h(ProportionCard, { result: answer.proportion, onChange: ratio => adjustRatio(item, ratio) })
           : h("p", null, answer.body),
+        item.request?.actualQuery && activeItem(item) && row(
+          btn("表示する", () => submit(item.request.actualQuery)),
+          btn("キャンセル", cancelChoice),
+        ),
         item.request?.b3 && h(B3Choices, item.request.b3),
         item.issue && item.clarify && activeItem(item) && h(ClarificationCard, {
           request: item.request,
