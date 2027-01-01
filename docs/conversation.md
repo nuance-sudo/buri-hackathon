@@ -244,12 +244,12 @@ node tools/loop/conversation-smoke.mjs --live
 
 ## 音声で入力する
 
-「まちの動き」のマイクを押し、許可を求められたらマイクの使用を許可する。初回はモデルと実行環境を約31 MB取得する。「聞き取り中」になってから話すと入力欄と条件のプレビューが更新される。書きかけの文があるときは末尾に続ける。
+「まちの動き」のマイクを押し、許可を求められたらマイクの使用を許可する。初回はモデルと実行環境を約30 MB取得する。「聞き取り中」になってから話すと入力欄と条件のプレビューが更新される。書きかけの文があるときは末尾に続ける。
 
 - マイクは一度開くと開いたままになる。約1秒の無音ごとに発話を確定し、手入力と同じ経路で処理する。条件がそろうと自動で地図に反映されるので、続けて話すと条件を変えられる。時間切れはない。停止ボタンで、確定していない末尾を一度だけ反映して終了する。「取り消す」は未確定の音声を捨てて終了し、既に反映した地図は残る。
 - 前の発話の地図更新中、AI判定中、自動反映待ちに確定した文は保持し、完了後に新しい入力として処理する。書きかけの文があるときは続きとして連結する。未確定の途中結果は送信しない。
 - 音声はブラウザ内で処理する。途中の文字は判定APIに送らない。確定文には通常のAI判定とテスト記録の設定が適用される。誤認識時は文字で修正できる。
-- [chibi-asr](adr/0011-chibi-asr.md) の途中結果と区間ごとの確定文をつなぎ、無音で区切った発話ごとに一度だけ確定する。地名の表記補正は音声部分だけに適用する。認識した文字や地点の候補は途中で変わることがある。
+- [chibi-asr-v2](adr/0014-chibi-asr-v2.md) の途中結果を最新の全文で置き換え、無音で区切った発話ごとに一度だけ確定する。地名の表記補正は音声部分だけに適用する。認識した文字や地点の候補は途中で変わることがある。
 
 ![合成音声で北口中央の人通りを尋ねたときのプレビュー](images/assist-voice.png)
 
@@ -264,20 +264,20 @@ npm run build
 node tools/loop/voice-smoke.mjs
 ```
 
-モデルが手元にある場合は準備コマンドに `CHIBI_ASR_MODEL=/absolute/path/chibi-asr-int8.gguf` を指定できる。同じファイルを再利用する場合もサイズと SHA-256 を照合する。
+モデルが手元にある場合は準備コマンドに `CHIBI_ASR_V2_MODEL=/absolute/path/chibi-asr-v2-int8.gguf` を指定できる。同じファイルを再利用する場合もサイズと SHA-256 を照合する。
 
 モデルなしで操作だけ検証する場合は、上の準備と Web ビルドを `VOICE_FIXTURE=1 npm --prefix apps/web run build` に置き換える。最後のコマンドは Playwright の Chromium で実際の WASM を初期化し、認識結果を固定して、途中表示、同じマイクでの1回目（親水広場）と2回目（時間指定）の無音ごとの反映、マイク維持、手動終了、取り消し、権限拒否を検証する。認識精度は検証しない。実際のマイクは[ローカルAPI](api-contract.md)と同じサーバーで配信し、localhost または 127.0.0.1 の `/?assist=1` で試す。HTTPS またはループバック、AudioWorklet、WebAssembly SIMDが必要。対応しない環境では手入力を使える。
 
 ### 音声モデルの比較と切り戻し
 
-既定は初代の `v1`。v2 のみは `v2`、27地点の登録語ありは `v2-words`、さらにフィラーを除く場合は `v2-clean`。途中表示は最新の全文に置き換わる。初回の取得目安は v2 で約30 MB。[比較結果と採用条件](adr/0014-chibi-asr-v2.md)
+既定は `v2-words`。27地点の登録語を使い、「えー」「あの」などのフィラーを認識文に残す。フィラーを除く場合は `v2-clean`、登録語なしは `v2`、初代は `v1`。途中表示は最新の全文に置き換わる。初回の取得目安は v2 で約30 MB。[比較結果と採用条件](adr/0014-chibi-asr-v2.md)
 
 ```sh
 npm run build
 VOICE_MODE=v1 npm --prefix apps/web run voice:prepare
 VOICE_MODE=v2 npm --prefix apps/web run voice:prepare
-VOICE_MODE=v2-clean npm --prefix apps/web run build
-VOICE_MODE=v2-clean node tools/loop/voice-smoke.mjs
+VOICE_MODE=v2-words npm --prefix apps/web run build
+VOICE_MODE=v2-words node tools/loop/voice-smoke.mjs
 node tools/loop/voice-compare.mjs /absolute/path/cases.json
 ```
 

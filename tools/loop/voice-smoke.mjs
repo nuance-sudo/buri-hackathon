@@ -4,8 +4,8 @@ import { chromium, expect } from "@playwright/test";
 import { startLocalServer } from "../../dist/api/local-server.js";
 import { loadConversation } from "./conversation-fixture.mjs";
 
-const mode = process.env.VOICE_MODE ?? "v1";
-const v2 = mode !== "v1";
+import { mode, v2 } from "../../apps/web/scripts/voice-mode.mjs";
+
 const name = v2 ? "chibi-asr-v2" : "chibi-asr";
 const moduleName = v2 ? "asr-v2.mjs" : "asr.mjs";
 let failLoad = false;

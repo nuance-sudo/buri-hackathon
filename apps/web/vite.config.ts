@@ -3,8 +3,8 @@ import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import { cityAsset } from "./city-model.mjs";
 
-const mode = process.env.VOICE_MODE ?? "v1";
-const v2 = mode !== "v1";
+import { mode, v2 } from "./scripts/voice-mode.mjs";
+
 const asset = cityAsset();
 
 const headers = {
