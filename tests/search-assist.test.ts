@@ -1,5 +1,5 @@
 import {expect,it} from "vitest";
-import {buildSearchIndex, reconcileEventSelection, searchAssist} from "../apps/web/src/conversation/search-assist.js";
+import {buildSearchIndex, hasSearchableTerms, reconcileEventSelection, searchAssist} from "../apps/web/src/conversation/search-assist.js";
 import {dayAreas,mapFeed,type Schedule} from "../apps/web/src/conversation/map-events.js";
 import {groupHits,selectHit,venuePair} from "../apps/web/src/conversation/event-dialogue.js";
 import {eventIntent,searchEvents} from "../apps/web/src/conversation/event-query.js";
@@ -99,4 +99,10 @@ it("keeps separate events and individual performances at the same coordinates",(
   const result=reconcileEventSelection(show,feed,calendar,today,"ライトアップ");
   if (result.status!=="selected") throw Error("Missing topic");
   expect(selectHit(result.topic,result.topic.hits[1]).scope.occurrenceId).toBe("afternoon");
+});
+
+it("keeps next-day edits out of place search unless a name remains",()=>{
+  expect(hasSearchableTerms("翌日")).toBe(false);
+  expect(hasSearchableTerms("翌日の15時")).toBe(false);
+  expect(hasSearchableTerms("翌日のエコリンク")).toBe(true);
 });

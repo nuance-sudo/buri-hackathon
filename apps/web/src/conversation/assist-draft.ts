@@ -99,14 +99,18 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
   if ((period.days || "multipleDates" in period) && groups.length < 2 && card === "compare") card = "single";
   const first = firstObservationHour(period.date);
   const { parsed:parsedTime, preset } = assistTime(q,period.date,base.hour);
-  const time = period.hasDate && (!comparePrior || !active) && parsedTime.kind === "inherit" && card !== "peak"
-    ? { kind: "range" as const, from: first, to: 23 }
-    : parsedTime;
   const ageIds = [...new Set([...q.matchAll(/(?<!\d)([0-7])0代|70歳以上|男性|女性/g)].map(m =>
     m[1] ? Number(m[1]) : m[0] === "男性" ? 8 : m[0] === "女性" ? 9 : 7))];
   const resetAge = clearsAttribute(q.replace(/(年代|年齢|性別)は問わず/g,"$1を問わず"));
   const age = !resetAge && ageIds.length === 1 ? ageIds[0] : null;
   const askAge = !resetAge && (layout?.showAge === "ask" || layout?.showGender === "ask" || ageIds.length > 1 || (age === null && /若い|若者|若年|高齢|シニア|年代|学生|\d代/.test(q)));
+  const ageGiven = askAge || age !== null || resetAge;
+  // A single date edits the displayed sites, like selecting a day in the calendar.
+  const dateEdit = active && (base.view === "chart" || base.view === "compare") && base.places.length > 0 &&
+    !named && !ageGiven && card === "single" && !period.days;
+  const time = period.hasDate && !dateEdit && !(comparePrior && active) && parsedTime.kind === "inherit" && card !== "peak"
+    ? { kind: "range" as const, from: first, to: 23 }
+    : parsedTime;
   const issue = limitations(q) ? "このデータで調べられるのは観測地点の延べ通過数です。"
     : groups.length > 2 ? "比較する場所を2つまでに絞ってください。"
     : "";
@@ -119,7 +123,6 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
     version: base.version, revision: base.revision, view: "chart", area: null, zoom: 0, all: false, places: [],
   };
   const askTime = (!preset && layout?.showTime === "ask") || time.kind === "ask" || time.kind === "pair";
-  const ageGiven = askAge || age !== null || resetAge;
   const timeGiven = time.kind !== "inherit";
   const specified = period.explicit || ageGiven || timeGiven;
   const filtersOnly = !groups.length && specified && card === "single";

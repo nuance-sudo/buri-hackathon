@@ -249,7 +249,7 @@ test("clearing a conversation keeps the panel open and restores the initial map 
   await expect(page.locator(".msg-turn")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "元に戻す", exact: true })).toHaveCount(0);
   await expect(clock).toHaveValue("11");
-  await expect(page.locator(".simple-kind")).toHaveText("全体 · 件/時");
+  await expect(page.locator(".simple-kind")).toHaveText("今日 · 全体 · 件/時");
   await expect(marker).toHaveAccessibleName(/120$/);
   await expect(page.locator('[data-location="17"]')).toHaveAttribute("data-lp", "A");
   await expect(page.locator('[data-location="20"]')).toHaveAttribute("data-lp", "B");
