@@ -1,3 +1,4 @@
+import { receipt } from "../src/events/receipt.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { S3Client } from "@aws-sdk/client-s3";
 import { handler as rebuild, mapData } from "../src/events/processor.js";
@@ -114,4 +115,12 @@ it("throws before any S3 call when the output bucket is missing or equals the in
   vi.stubEnv("EVENT_OUTPUT_BUCKET","private");
   await expect(rebuild(notice(key))).rejects.toThrow("must differ");
   expect(send).not.toHaveBeenCalled();
+});
+
+it("accepts up to 100 events per Web receipt before aggregation", () => {
+  const web = {...file, discovered_by:"grok-web"};
+  const items = Array.from({length:100}, (_, i) => ({...item, name:"催し"+i}));
+  const parsed = receipt.parse({...web, items});
+  expect(mapData([parsed]).data.rows).toHaveLength(100);
+  expect(receipt.safeParse({...web, items:[...items, item]}).success).toBe(false);
 });

@@ -1,3 +1,4 @@
+import { MAX_EVENT_CANDIDATES } from "../../src/events/limits.ts";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -83,8 +84,8 @@ export function tools(put: Put, sandbox = false) {
     }
   }
   mcp.registerTool("save_event_candidates", {
-    description: "XとWebは別送。候補なしも実行ごとに保存",
-    inputSchema: z.strictObject({...run, discovered_by: channel, items: z.array(event).max(50)}),
+    description: `XとWebは別送。候補なしも実行ごとに保存。1回${MAX_EVENT_CANDIDATES}件まで。超える場合は同一run_idで分割して送信可`,
+    inputSchema: z.strictObject({...run, discovered_by: channel, items: z.array(event).max(MAX_EVENT_CANDIDATES)}),
   }, async input => {
     const x = input.discovered_by === "grok-x";
     for (const e of input.items) {
