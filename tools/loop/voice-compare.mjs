@@ -15,12 +15,15 @@ for (const item of cases) {
   if (typeof item.reference !== "string") throw Error("Missing reference");
   item.audio = await readFile(resolve(dirname(manifest), item.file), "base64");
 }
-const vite = await createServer({ configFile: false, logLevel: "error", server: { middlewareMode: true, hmr: false } });
+const modes = ["v1", "v2", "v2-words", "v2-clean"];
+const selected = process.argv[3];
+if (selected && !modes.includes(selected)) throw Error("Unknown voice mode");
+const vite = await createServer({ configFile: false, logLevel: "error", server: { middlewareMode: true, hmr: false, ws: false } });
 const { score } = await vite.ssrLoadModule("/tools/loop/voice-score.ts").finally(() => vite.close());
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
 const { server, origin } = await startLocalServer({}, { webRoot: "apps/web/public" });
 try {
-  for (const mode of runtimeOnly ? ["v1", "v2"] : ["v1", "v2", "v2-words", "v2-clean"]) {
+  for (const mode of selected ? [selected] : runtimeOnly ? ["v1", "v2"] : modes) {
     const page = await browser.newPage();
     const requests = [];
     page.on("request", r => requests.push(r));
