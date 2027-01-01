@@ -1,4 +1,5 @@
 import type { Location } from "../../../../src/contracts/models.js";
+import type { Period } from "../../../../src/conversation/calendar.js";
 import type { Selection } from "../../../../src/conversation/contract.js";
 import { firstObservationHour } from "../../../../src/conversation/time.js";
 
@@ -12,10 +13,11 @@ export type SharedSelection = Omit<Selection, "places"> & {
   assistDates?: string[]; // Selected observed days. The map always shows date.
 };
 
-export function initialSelection(sites: Location[], date: string, version?: string, revision = 0): SharedSelection {
+export function initialSelection(sites: Location[], period: string | Period, version?: string, revision = 0): SharedSelection {
+  const { date, forecast } = typeof period === "string" ? { date: period, forecast: false } : period;
   return {
     version, revision, view: "home", places: ["17", "20"].map(id => sites.find(p => p.locationId === id)!),
-    date, forecast: false, hour: 11, age: null, metric: "hour", from: firstObservationHour(date), to: 23,
+    date, forecast, hour: 11, age: null, metric: "hour", from: firstObservationHour(date), to: 23,
     area: null, all: false, zoom: 0,
   };
 }

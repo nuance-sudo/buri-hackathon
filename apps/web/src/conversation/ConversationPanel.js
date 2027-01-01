@@ -533,7 +533,7 @@ export function ConversationPanel({
     abortPending();
     composing.current = false;
     try {
-      const reset = initialSelection(sites, index.latest, data.version, committed.revision + 1);
+      const reset = initialSelection(sites, data.initialPeriod, data.version, committed.revision + 1);
       const station = areaCamera(sites, "1");
       move(reset, station ? undefined : sites, station && { ...station, bearing: 0 });
       testLog.record(committed, reset, { kind: "clear" });

@@ -509,7 +509,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
     if (slot < 0) show(used,patch,true);
   }
   // In-period navigation edits the same confirmed comparison as a typed date.
-  function changeDay(date:string, forecast = false) {
+  function changeDay(date:string, forecast = !calendar.observed.has(date) && calendar.predicted.has(date)) {
     if (!editing && !forecast && flow.current?.days.length === 1 && flow.interpret(date)) {
       type(date);
     } else day(date,forecast);
