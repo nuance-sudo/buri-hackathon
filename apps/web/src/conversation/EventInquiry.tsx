@@ -1,3 +1,4 @@
+import { useEventHeading } from "./use-event-heading.js";
 import { useContext, useEffect, useEffectEvent, useState } from "react";
 import type { Location } from "../../../../src/contracts/models.js";
 import { shiftDate } from "../../../../src/conversation/calendar.js";
@@ -16,6 +17,7 @@ const point = (s:Location):Position => [s.longitude,s.latitude];
 const clock = (t:string) => new Date(t).toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit"});
 type Mode = "search" | "why";
 type Props = {
+  setHeading: (heading?:string)=>void;
   selected?: Topic;
   remember?:(topic:Topic)=>void;
   onPassages?(info:import("./EventFlow.js").EventClick):boolean;
@@ -31,6 +33,7 @@ export function EventInquiry({intent,...props}:Props & {intent:Mode|"ambiguous"}
 
 function EventChoice(props:Props) {
   const [mode,select] = useState<Mode>();
+  useEventHeading(props.setHeading, mode ? undefined : "内容を選択");
   return <>
     {!mode && <p role="status">何を調べますか？</p>}
     <div className="as-tabs" role="group" aria-label="調べたい内容">
@@ -41,7 +44,7 @@ function EventChoice(props:Props) {
   </>;
 }
 
-function EventResults({selected,remember,onPassages,focus,text,data,base,draft,why,apply,busy}:Props & {why:boolean}) {
+function EventResults({setHeading,selected,remember,onPassages,focus,text,data,base,draft,why,apply,busy}:Props & {why:boolean}) {
   const map = useContext(MapDates);
   const {calendar,sites} = data;
   const [choice,choose] = useState("");
@@ -74,6 +77,9 @@ function EventResults({selected,remember,onPassages,focus,text,data,base,draft,w
     },()=>{ if (!abort.signal.aborted) load("error"); });
     return ()=>abort.abort();
   },[data,day,why,measured,site]);
+  const showGroups=!why && !selected && !chosen && groups.length>0;
+  const needsChoice = showGroups && dates.every(Boolean);
+  useEventHeading(setHeading, needsChoice ? "候補を選択" : undefined);
   if (dates.some(d=>!d)) return <p>日付を確認してください。</p>;
   const near = (center:Position) => sites.filter(s=>distance(point(s),center)<=800)
     .sort((a,b)=>distance(point(a),center)-distance(point(b),center));
@@ -91,7 +97,7 @@ function EventResults({selected,remember,onPassages,focus,text,data,base,draft,w
       all:false,area:null,areaIds:undefined,slots:undefined,baseline:undefined,assistEvent:undefined,
       assistDates:compare?[shiftDate(date,-7),date]:undefined});
   }
-  const showGroups=!why && !selected && !chosen && groups.length>0;
+
   const venues=[...new Set(hits.map(h=>h.detail.venue))];
   const multi=!why && !!day && venues.length>1 && groupHits(hits).length===1 &&
     hits.every(h=>h.detail.eventId && h.detail.eventId===hits[0].detail.eventId);
@@ -158,7 +164,7 @@ function EventResults({selected,remember,onPassages,focus,text,data,base,draft,w
     {showGroups && groups.map(group=>{
       const {detail,day}=group[0];
       const labels=[...new Set(group.map(h=>h.detail.venue))];
-      return <button type="button" key={JSON.stringify([detail.eventId,day])} disabled={busy}
+      return <button className="as-choice" type="button" key={JSON.stringify([detail.eventId,day])} disabled={busy}
         onClick={()=>pick({eventId:detail.eventId!,day})}>
         {detail.name} · {day} · {labels.join("・")}
       </button>;

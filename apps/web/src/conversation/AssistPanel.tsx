@@ -1,3 +1,4 @@
+import { describePendingChoice, type PendingChoice } from "./assist-choice-state.js";
 import { followEvent, type Topic } from "./event-dialogue.js";
 import { EventFollowup } from "./EventFollowup.js";
 import { EventInquiry } from "./EventInquiry.js";
@@ -514,9 +515,16 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
       type(date);
     } else day(date,forecast);
   }
+  const [eventHeading, setEventHeading] = useState<string>();
+  const eventPanel = inquiry || (follow && (follow.issue || follow.action !== "list"));
+  const pending: PendingChoice | null = !editing || unconfirmed || busy ? null
+    : flow.draft ? flow.draft.kind === "ask" && !flow.failure ? {kind:"event", heading:"開催日を選択"} : null
+    : eventPanel ? eventHeading ? {kind:"event", heading:eventHeading} : null
+    : generation || reviewHold || waiting || partialInput ? null
+    : describePendingChoice({hasSearchResults:searchResults.length > 0, needsTarget, slot, askTime, askAge, askDate});
   const stage = editing ? "draft" : active ? "result" : "start";
   const body = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { body.current?.scrollTo(0,0); }, [stage, error, picker]);
+  useLayoutEffect(() => { body.current?.scrollTo(0,0); }, [stage, error, picker, pending?.kind, pending?.heading, slot]);
   return <section className="live-panel as-panel" aria-label="入力サポート" data-stage={stage}>
     <style>{styles}</style>
     <HeaderDate data={data} plan={plan} preview={editing ? p : plan} rangeStart={rangeStart}
@@ -526,9 +534,10 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
       pause={()=>{pauseAuto();setPicker("date");}}
       dismiss={()=>setPicker(undefined)} day={changeDay}
       change={next=>editing ? pickFilter(next) : (chooseCalendar ?? apply)(next)}/>
-    <header>
-      <h2>{generation && "plan" in generation ? "追加分析" : editing ? "プレビュー" : active ? "地図に表示中" : "人通りを調べる"}</h2>
-      {!flow.draft && !inquiry && !unconfirmed && editing && !layout && <small>条件がそろうと自動で反映</small>}
+    <header className={pending ? "as-pending" : undefined}>
+      <h2 aria-live="polite">{pending ? pending.heading : generation && "plan" in generation ? "追加分析" : editing ? "プレビュー" : active ? "地図に表示中" : "人通りを調べる"}</h2>
+      {pending && <span className="as-required">要選択</span>}
+      {!pending && !flow.draft && !inquiry && !unconfirmed && editing && !layout && <small>条件がそろうと自動で反映</small>}
       {chat && <button onClick={chat}>会話に戻る</button>}
       {(active || editing) && <button onClick={() => { cancelVoice(); ai.reset(); ai.forget(); setSearchNotice(undefined); setTurn({revision:plan.revision,id:0}); memory.current=undefined; clear(); }}>クリア</button>}
       <button className="lp-close" aria-label="閉じる" onClick={close}>
@@ -558,6 +567,11 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
         onKeyDown={e => {
           if (speaking) {
             if (e.key === "Escape") cancelVoice();
+            return;
+          }
+          if (pending?.kind === "search" && e.key === "ArrowDown" && !composing.current && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+            e.preventDefault();
+            body.current?.querySelector<HTMLButtonElement>('[aria-label="検索候補"] button:enabled')?.focus();
             return;
           }
           if (e.key === "Backspace" && !text && ghost && !composing.current) {
@@ -610,11 +624,11 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
         ["ask","purpose","unique","cause"].includes(flow.draft.kind) ?
           <EventAnswer s={flow.draft} data={data} select={date=>type(date,true)}/> :
           !error && !busy && auto && <p role="status">実測を確認中…</p> :
-      follow && (follow.issue || follow.action!=="list") ? <EventFollowup key={turn.id} topic={follow} data={data}
+      follow && (follow.issue || follow.action!=="list") ? <EventFollowup setHeading={setEventHeading} key={turn.id} topic={follow} data={data}
         plan={plan} active={auto && !unconfirmed && composition===undefined && !busy && !error && !local.incomplete}
         commit={flow.click}
         select={chosen=>{cancel();remember(chosen);setTurn(old=>({...old,id:old.id+1,chosen}));}}/>
-      : inquiry ? <EventInquiry selected={selectedSearchEvent ? turn.chosen : follow?.scope.eventId ? follow : undefined} key={text} remember={!unconfirmed && composition===undefined ? remember : undefined}
+      : inquiry ? <EventInquiry setHeading={setEventHeading} selected={selectedSearchEvent ? turn.chosen : follow?.scope.eventId ? follow : undefined} key={text} remember={!unconfirmed && composition===undefined ? remember : undefined}
         text={follow?.day ? [follow.day,follow.scope.venue ?? follow.scope.event ?? (follow.scope.region==="2"?"総曲輪":follow.scope.region==="1"?"富山駅":""),"のイベント"].join(" ") : text} data={data} base={context} draft={selectedSearchEvent ? {...local,plan:p,timeGiven:local.timeGiven || !!overrides.time} : local}
         focus={follow?.scope.venue ? {kind:"venue",name:follow.scope.venue} : venue} onPassages={flow.click} intent={inquiry}
         busy={busy} apply={next=>apply(next)}/> : editing && generation ? ("plan" in generation
@@ -633,11 +647,11 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
         {partialInput && <p className="as-label">続きを入力してください</p>}
         {(uncertain || conflict) && !unsupported && <p className="as-label">表示したい内容を選んでください</p>}
         {askDate && <p className="as-label">日付を選んでください</p>}
-        <div className="as-builder">
+        <div className={searchResults.length ? "as-builder as-muted" : "as-builder"}>
           <div className="as-fields">
             <div className="as-tabs">{cards.map(c => <button key={c} aria-pressed={card === c}
               onClick={() => edit({ card: c })}>{({single:"地点",compare:"比較",peak:"ピーク",rank:"順位"})[c]}</button>)}</div>
-            {needsTarget && <div className="as-options">どちらを変更しますか？
+            {needsTarget && <div className="as-options as-needed">どちらを変更しますか？
               {plan.places.map((site,i)=><button key={site.locationId} onClick={()=>{ ai.reset(); setTarget(i); }}>{i ? "B" : "A"} を変更 · {nameOf(site)}</button>)}
               <button onClick={()=>edit({card:"single"})}>この地点だけ</button>
             </div>}
@@ -647,24 +661,24 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
               <button type="button" onClick={() => type("")}>キャンセル</button>
             </div>}
             {!rank && <div className="as-pair">{places.map((site,i) =>
-              <label key={i}>{badge(i)}<select aria-label={"地点" + (i ? "B" : "A")} value={site?.locationId ?? ""}
+              <label key={i} className={!site ? "as-needed" : undefined}>{badge(i)}<select aria-label={"地点" + (i ? "B" : "A")} value={site?.locationId ?? ""}
                 onChange={e => choose(sites.find(s => s.locationId === e.target.value)!, i)}>
                 <option value="" disabled>地点を選択</option>
                 {sites.map(s => <option key={s.locationId} value={s.locationId} disabled={used.includes(s) && site !== s}>{nameOf(s)}</option>)}
               </select></label>)}</div>}
-            {slot >= 0 && <><p className="as-label">{count === 2 && slot ? "比較する地点" : "観測地点"}を下のボタンか地図から選んでください</p>
-              <div className="as-options as-site-buttons">{options.slice(0, picks.length || 4).map(s =>
+            {slot >= 0 && <><p className="as-label">{count === 2 ? (slot ? "比較する地点B" : "地点A") : "観測地点"}を下のボタンか地図から選んでください</p>
+              <div className={pending?.kind === "site" ? "as-options as-site-buttons as-needed" : "as-options as-site-buttons"}>{options.slice(0, picks.length || 4).map(s =>
                 <button type="button" key={s.locationId} onClick={() => choose(s,slot)}>{nameOf(s)}</button>)}</div></>}
           </div>
           <div className="as-details">
             {askAge && <p className="as-label">年代か性別を1つ選択</p>}
             <div className="as-controls">
-              <button className="as-filter" aria-controls="map-date-picker" aria-label="入力の日付" aria-expanded={picker==="date"} onClick={()=>toggle("date")}>{dateTitle(p)}</button>
-              <button className="as-filter as-time" aria-label="入力の時間帯" aria-expanded={picker==="time"} onClick={()=>toggle("time")}>
+              <button className={askDate ? "as-filter as-needed" : "as-filter"} aria-controls="map-date-picker" aria-label="入力の日付" aria-expanded={picker==="date"} onClick={()=>toggle("date")}>{dateTitle(p)}</button>
+              <button className={askTime ? "as-filter as-time as-needed" : "as-filter as-time"} aria-label="入力の時間帯" aria-expanded={picker==="time"} onClick={()=>toggle("time")}>
                 {askTime ? "時間帯を選択" : timeTitle(p)}
               </button>
               <button className="as-filter" aria-expanded={picker==="age"} onClick={()=>toggle("age")}>年代</button>
-              <select aria-label="入力の属性" value={askAge ? "?" : age ?? ""} onChange={e => resolveField({age:toAge(e.target.value)})}>
+              <select className={askAge ? "as-needed" : undefined} aria-label="入力の属性" value={askAge ? "?" : age ?? ""} onChange={e => resolveField({age:toAge(e.target.value)})}>
                 {askAge && <option value="?" disabled>属性</option>}{ageOptions}
               </select>
             </div>
@@ -718,7 +732,7 @@ function DraftReadout({data,p,places,card}: {
     <small>{label} · 延べ通過数{data.synthetic && "（合成）"}</small>
     {rows.map((s,i) => {
       const value = values[i];
-      return <div className="as-reading" key={i}>
+      return <div className={s ? "as-reading" : "as-reading as-needed"} key={i}>
         {ranked ? <b>{i+1}位</b> : badge(i)}
         <span>{s ? nameOf(s) : "選択待ち"}</span>
         <i aria-hidden="true"><i style={{width: (values[i] ?? 0)/max*100+"%", background:!ranked && i ? "var(--as-b)" : "var(--ac)"}}/></i>

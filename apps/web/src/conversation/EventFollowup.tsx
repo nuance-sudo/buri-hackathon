@@ -1,3 +1,4 @@
+import { useEventHeading } from "./use-event-heading.js";
 import { useEffect, useEffectEvent, useState } from "react";
 import { comparisonDates } from "../../../../src/passages/attributes.js";
 import { shiftDate } from "../../../../src/conversation/calendar.js";
@@ -8,18 +9,22 @@ import { reading, type DemoData } from "./snapshot.js";
 import type { SharedSelection } from "./selection-state.js";
 import type { EventClick } from "./EventFlow.js";
 
-type Props={topic:Topic; data:DemoData; plan:SharedSelection; active:boolean;
+type Props={setHeading:(heading?:string)=>void; topic:Topic; data:DemoData; plan:SharedSelection; active:boolean;
   select:(topic:Topic)=>void; commit:(info:EventClick)=>boolean};
 
 export function EventFollowup(props:Props) {
-  const {topic:t,select}=props;
+  const {topic:t,select,setHeading}=props;
+  const single=t.hits.length===1 ? t.hits[0] : undefined;
+  const district=t.scope.region && !t.scope.venue && !t.scope.event && !t.site;
+  const chooseVenue = !t.site && (t.action==="opening" || (!district && !t.scope.venue));
+  const chooseAction = t.action==="peak" && t.comparison && t.from!==undefined;
+  const needsChoice = t.issue ? chooseAction : chooseVenue && t.hits.length > 0 && !(t.action==="opening" && single);
+  useEventHeading(setHeading, needsChoice ? "候補を選択" : undefined);
   if (t.issue) return <div role="status">{t.issue}
-    {t.action==="peak" && t.comparison && t.from!==undefined && <div className="as-options">
+    {chooseAction && <div className="as-options as-needed">
       <button onClick={()=>select({...t,comparison:undefined,issue:undefined})}>ピークを調べる</button>
       <button onClick={()=>select({...t,action:"passages",issue:undefined})}>同じ時間帯で比較</button>
     </div>}</div>;
-  const single=t.hits.length===1 ? t.hits[0] : undefined;
-  const district=t.scope.region && !t.scope.venue && !t.scope.event && !t.site;
   if (t.action==="opening" && single) {
     const d=single.detail;
     const multiDay=!!(d.end && d.end!==d.start);
@@ -29,9 +34,9 @@ export function EventFollowup(props:Props) {
       <p>{at ? at+"開始" : multiDay ? "長期開催のため、この日の開始時刻は未確認です。" : "この日の開始時刻は未確認です。"}</p>
       <small>{d.venue}</small></div>;
   }
-  if (!t.site && (t.action==="opening" || (!district && !t.scope.venue))) {
+  if (chooseVenue) {
     return <div className="as-events">どの催し・会場ですか？
-      {t.hits.map((h,i)=><button key={i} onClick={()=>select(selectHit(t,h))}>
+      {t.hits.map((h,i)=><button className="as-choice" key={i} onClick={()=>select(selectHit(t,h))}>
         {h.detail.name} · {h.detail.venue} · {h.day}{opening(h.detail,h.day) && " · "+opening(h.detail,h.day)+"開始"}</button>)}</div>;
   }
   return <Passages {...props}/>;
