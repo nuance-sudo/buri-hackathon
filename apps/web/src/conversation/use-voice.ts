@@ -1,3 +1,4 @@
+import { cameraNames } from "../../../../src/conversation/assist.js";
 import { useLayoutEffect, useRef, useState } from "react";
 import { normalizeSpeech } from "./voice-normalize.js";
 
@@ -157,7 +158,7 @@ export function useVoice(revision: number, commit: (text: string) => void) {
           if (text) latest.current(text);
         }
       };
-      worker.postMessage({start: true});
+      worker.postMessage({start: true, mode: import.meta.env.VITE_VOICE_MODE, words: cameraNames});
     } catch { fail(); }
   }
   return { phase, partial, error, start, finish: () => current.current?.finish(),

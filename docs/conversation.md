@@ -244,12 +244,12 @@ node tools/loop/conversation-smoke.mjs --live
 
 ## 音声で入力する
 
-「まちの動き」のマイクを押し、許可を求められたらマイクの使用を許可する。初回はモデルと実行環境を約31 MB取得する。「聞き取り中」になってから話すと入力欄と条件のプレビューが更新される。書きかけの文があるときは末尾に続ける。
+「まちの動き」のマイクを押し、許可を求められたらマイクの使用を許可する。初回はモデルと実行環境を約30 MB取得する。「聞き取り中」になってから話すと入力欄と条件のプレビューが更新される。書きかけの文があるときは末尾に続ける。
 
 - マイクは一度開くと開いたままになる。約1秒の無音ごとに発話を確定し、手入力と同じ経路で処理する。条件がそろうと自動で地図に反映されるので、続けて話すと条件を変えられる。時間切れはない。停止ボタンで、確定していない末尾を一度だけ反映して終了する。「取り消す」は未確定の音声を捨てて終了し、既に反映した地図は残る。
 - 前の発話の地図更新中、AI判定中、自動反映待ちに確定した文は保持し、完了後に新しい入力として処理する。書きかけの文があるときは続きとして連結する。未確定の途中結果は送信しない。
 - 音声はブラウザ内で処理する。途中の文字は判定APIに送らない。確定文には通常のAI判定とテスト記録の設定が適用される。誤認識時は文字で修正できる。
-- [chibi-asr](adr/0011-chibi-asr.md) の途中結果と区間ごとの確定文をつなぎ、無音で区切った発話ごとに一度だけ確定する。地名の表記補正は音声部分だけに適用する。認識した文字や地点の候補は途中で変わることがある。
+- [chibi-asr-v2](adr/0015-chibi-asr-v2.md) の途中結果を最新の全文で置き換え、無音で区切った発話ごとに一度だけ確定する。地名の表記補正は音声部分だけに適用する。認識した文字や地点の候補は途中で変わることがある。
 
 ![合成音声で北口中央の人通りを尋ねたときのプレビュー](images/assist-voice.png)
 
@@ -264,9 +264,46 @@ npm run build
 node tools/loop/voice-smoke.mjs
 ```
 
-モデルが手元にある場合は準備コマンドに `CHIBI_ASR_MODEL=/absolute/path/chibi-asr-int8.gguf` を指定できる。同じファイルを再利用する場合もサイズと SHA-256 を照合する。
+モデルが手元にある場合は準備コマンドに `CHIBI_ASR_V2_MODEL=/absolute/path/chibi-asr-v2-int8.gguf` を指定できる。同じファイルを再利用する場合もサイズと SHA-256 を照合する。
 
 モデルなしで操作だけ検証する場合は、上の準備と Web ビルドを `VOICE_FIXTURE=1 npm --prefix apps/web run build` に置き換える。最後のコマンドは Playwright の Chromium で実際の WASM を初期化し、認識結果を固定して、途中表示、同じマイクでの1回目（親水広場）と2回目（時間指定）の無音ごとの反映、マイク維持、手動終了、取り消し、権限拒否を検証する。認識精度は検証しない。実際のマイクは[ローカルAPI](api-contract.md)と同じサーバーで配信し、localhost または 127.0.0.1 の `/?assist=1` で試す。HTTPS またはループバック、AudioWorklet、WebAssembly SIMDが必要。対応しない環境では手入力を使える。
+
+### 音声モデルの比較と切り戻し
+
+既定は `v2-clean`。27地点の登録語を使い、モデルが「えー」「あの」などのフィラーと判定した部分を認識文から除く。フィラーを残す場合は `v2-words`、登録語なしは `v2`、初代は `v1`。途中表示は最新の全文に置き換わる。初回の取得目安は v2 で約30 MB。[比較結果と採用条件](adr/0015-chibi-asr-v2.md)
+
+```sh
+npm run build
+VOICE_MODE=v1 npm --prefix apps/web run voice:prepare
+VOICE_MODE=v2 npm --prefix apps/web run voice:prepare
+VOICE_MODE=v2-clean npm --prefix apps/web run build
+VOICE_MODE=v2-clean node tools/loop/voice-smoke.mjs
+node tools/loop/voice-compare.mjs /absolute/path/cases.json
+```
+
+手元の公式 INT8 は初代に `CHIBI_ASR_MODEL`、v2 に `CHIBI_ASR_V2_MODEL` で絶対パスを渡す。両方準備しても標準の dist には選択した方式だけが残る。切り戻しは初代を準備して `VOICE_MODE=v1 npm --prefix apps/web run build` を実行する。公開ビルドでは既存の公開設定を維持する。モデルがないときは両方の準備コマンドに `VOICE_FIXTURE=1` を付け、`node tools/loop/voice-compare.mjs --runtime-only` で JS と WASM だけを測れる。
+
+cases.json は次の形式で、音声はファイルからの相対パスで指定する。1件につき1発話のモノラル WAV を用意する。正解文には実際の発話を記入し、無音や発話のない雑音には空文字を指定する。
+
+```json
+[
+  {"file":"pair.wav","reference":"昨日13時の親水広場とマルート前の20代を比較"},
+  {"file":"area.wav","reference":"総曲輪"},
+  {"file":"quiet.wav","reference":""}
+]
+```
+
+今回の合成音声を再現するには、FFmpeg と Python 3.12 の環境に `pyopenjtalk-plus==0.4.1.post11`、`numpy==2.6.0` を用意し、ルートで次を実行する。生成先は Git の対象外で、同じ名前の試験音声は上書きする。
+
+```sh
+npm run build
+python3 tools/loop/voice-corpus.py
+node tools/loop/voice-compare.mjs .artifacts/asr/audio/cases.json
+```
+
+末尾に `v2-words` などの方式名を追加すると1方式だけを確認できる。負荷や遅延を測る場合は複数プロセスを同時に実行しない。
+
+同じ音声を Chromium 内で 16 kHz に変換し、100 ms ごとに Worker へ渡す。音声は保存・外部送信しない。標準出力の JSON は方式ごとに1行。初回と再訪の起動、最初の途中結果、末尾送信から確定までの時間は ms。補正前後の文字誤り率は句読点やフィラーも数え、無音を除く。地点一致率は正解文から地点を抽出できたケースを対象に、候補群と順序まで比較する。条件一致率は発話のある全件を対象に、2026年6月13日を基準として前日と当日を観測日とする。地図操作の成功率やマイクの無音判定は含まない。録音ごとに条件は初期状態に戻る。
 
 ## 入力サポートを試す
 

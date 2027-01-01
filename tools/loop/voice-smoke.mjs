@@ -4,6 +4,11 @@ import { chromium, expect } from "@playwright/test";
 import { startLocalServer } from "../../dist/api/local-server.js";
 import { loadConversation } from "./conversation-fixture.mjs";
 
+import { mode, v2 } from "../../apps/web/scripts/voice-mode.mjs";
+
+const name = v2 ? "chibi-asr-v2" : "chibi-asr";
+const moduleName = v2 ? "asr-v2.mjs" : "asr.mjs";
+let failLoad = false;
 const browser = await chromium.launch({
   executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
@@ -28,18 +33,35 @@ try {
   });
   await loadConversation(page, origin, { fullDay:true, passthrough(route) {
     const path = new URL(route.request().url()).pathname;
-    if (route.request().url().endsWith("?real") || !path.endsWith("/chibi-asr/js/asr.mjs")) return route.continue();
+    if (route.request().url().endsWith("?real") || !path.endsWith(`/${name}/js/${moduleName}`)) return route.continue();
+    if (failLoad) return route.abort();
     // Run the real WASM initialization, replacing only the model and decoder.
     return route.fulfill({contentType:"text/javascript",body: `
-      import { runtime } from "./asr.mjs?real";
+      import { runtime } from "./${moduleName}?real";
       let loaded = false, listening = false, sessions = 0;
       // Each utterance gets a fresh listener: parent turn, update, and an empty tail.
-      const texts = ["親水広場", "13時", ""];
+      const texts = ["親水広場", "13時", "", "14時"];
       export async function load(name, { url }) {
-        if (loaded || name !== "chibi-asr" || url.href !== new URL("/assets/chibi-asr/model.gguf", location.href).href) throw Error();
+        if (loaded || name !== "${name}" || url.href !== new URL("/assets/${name}/model.gguf", location.href).href) throw Error();
         await runtime();
         loaded = true;
-        return { listen() {
+        return { stream({words, fillers}) {
+          if (words.length !== ${mode === "v2" ? 0 : 27} || fillers !== ${mode !== "v2-clean"}) throw Error();
+          if (listening) throw Error();
+          listening = true;
+          const text = texts[sessions++] ?? "";
+          let heard = false;
+          return {
+            accept(samples) {
+              if (!(samples instanceof Float32Array) || samples.length > 1600) throw Error();
+              if (heard || !samples.some(x => Math.abs(x) > 0.003)) return [];
+              heard = true;
+              return ["総曲輪", fillers ? "ひろば" : "え、ひろば"];
+            },
+            finish() { return heard && text ? (fillers ? text : "え、" + text) : ""; },
+            free() { listening = false; },
+          };
+        }, listen() {
           if (listening) throw Error();
           listening = true;
           const text = texts[sessions++] ?? "";
@@ -62,10 +84,10 @@ try {
   const input = page.getByLabel("人通りを調べる", {exact:true});
   const panel = page.locator(".as-panel");
   await expect(start).toBeVisible();
-  assert(!requests.some(r => r.url().includes("chibi-asr/")));
+  assert(!requests.some(r => r.url().includes("chibi-asr")));
   await start.click();
   // Utterance 1: speech, then about one second of silence applies it. The mic stays open.
-  await expect(input).not.toHaveValue("");
+  await expect(input).toHaveValue("ひろば");
   await page.evaluate(() => window.setTone(false));
   await expect(panel).toHaveAttribute("data-stage","result",{timeout:15000});
   await expect(panel).toContainText("親水広場");
@@ -86,10 +108,18 @@ try {
   await expect(start).toBeVisible();
   await expect(panel).toContainText("13時台");
   assert.equal(await page.evaluate(() => window.track.readyState),"ended");
+  // Reuse the model and flush speech without waiting for silence.
+  await start.click();
+  await expect(input).toHaveValue("ひろば");
+  await page.getByLabel("音声入力を終了").click();
+  await expect(start).toBeVisible();
+  await expect(input).toHaveValue("14時");
+  await expect(panel).toHaveAttribute("data-stage","result",{timeout:15000});
+  await expect(panel).toContainText("14時台");
   // Cancel drops the unconfirmed phrase and keeps the applied result.
   await start.click();
   await page.evaluate(() => window.setTone(true));
-  await expect(input).not.toHaveValue("");
+  await expect(input).toHaveValue("ひろば");
   await page.getByRole("button",{name:"取り消す",exact:true}).click();
   await expect(input).toHaveValue("");
   await expect(panel).toHaveAttribute("data-stage","result");
@@ -99,7 +129,13 @@ try {
   await start.click();
   await expect(panel).toContainText("マイクの使用を許可");
   await expect(input).toBeEditable();
+  failLoad = true;
+  await start.click();
+  await expect(panel).toContainText("音声認識を開始できませんでした");
+  await expect(panel).toContainText("14時台");
+  await expect(input).toBeEditable();
   assert(!requests.some(r=>r.method()==="POST"));
+  assert(requests.filter(r => r.url().includes("chibi-asr")).every(r => new URL(r.url()).origin === origin));
 } finally {
   await browser.close();
   server.close();
