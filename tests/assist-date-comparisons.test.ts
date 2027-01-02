@@ -64,5 +64,10 @@ it("keeps date navigation, analysis and place comparisons distinct",()=>{
   const pair = {...one,view:"compare" as const,places:[sites[3],sites[7]]};
   const d = interpretDraft("先週との比較",pair,sites,calendar);
   expect(d).toMatchObject({card:"compare",groups:pair.places.map(s=>[s]),plan:{assistDates:week}});
-  expect(interpretDraft("先週との比較",{...one,forecast:true},sites,calendar).issue).toContain("実測");
+  const forecast = {...one,forecast:true,age:null};
+  expect(interpretDraft("先週との比較",forecast,sites,calendar).issue).toContain("予測がありません");
+  const available = {...calendar,predicted:new Set([week[1]]),observed:new Set([week[0]])};
+  expect(interpretDraft("先週との比較",forecast,sites,available)).toMatchObject({
+    issue:"",plan:{assistDates:week,assistForecastDate:week[1],forecast:true,from:16,to:18,metric:"sum"},
+  });
 });
