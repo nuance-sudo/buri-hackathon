@@ -24,17 +24,41 @@ type PlotProps = {
   choose(hour:number):void;
 };
 
-export function HourPlot({p,labels,hours,hourly,choose}:PlotProps) {
+export function HourPlot({p,labels,hours,hourly,choose,lines=false}:PlotProps & {lines?:boolean}) {
   const high = Math.max(1,...hourly.flat().map(v=>v ?? 0));
-  return <div className="as-plot">{hours.map((h,i)=>{
+  const selected = (h:number) => rangeMode(p) ? h >= p.from && h <= p.to : h === p.hour;
+  const x = (i:number) => (i+0.5)*100/hours.length;
+  const y = (value:number) => 100-value/high*100;
+  return <>
+    {lines && <div className="as-line-key">{labels.map((label,j)=><span key={label} style={{color:color(j)}}>{label}</span>)}</div>}
+    <div className={lines ? "as-plot as-lines" : "as-plot"}>
+    {lines && <>
+      <span className="as-axis-top">{count(high)}</span>
+      <span className="as-axis-bottom">0</span>
+      <svg aria-hidden="true" className="as-line-layer">
+        {[0,50,100].map(t=><line key={t} x1="0" x2="100%" y1={t+"%"} y2={t+"%"} stroke="#dce6f7"/>)}
+        {/* Paint the dashed prior week last so coincident lines remain distinguishable. */}
+        {[1,0].map(j=><g key={j} stroke={color(j)} strokeWidth="2">
+          <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" overflow="visible">
+            <path fill="none" vectorEffect="non-scaling-stroke" strokeDasharray={j ? undefined : "5 4"}
+              d={hourly.map((row,i)=>row[j]==null ? "" :
+                (hourly[i-1]?.[j]==null ? "M" : "L")+x(i)+" "+y(row[j])).join(" ")}/>
+          </svg>
+          {hourly.map((row,i)=>row[j]!=null &&
+            <circle key={i} cx={x(i)+"%"} cy={y(row[j])+"%"} r={selected(hours[i]) ? 3.5 : 1.25}
+              fill={selected(hours[i]) ? "white" : color(j)} strokeWidth={selected(hours[i]) ? 2 : 0}/>)}
+        </g>)}
+      </svg>
+    </>}
+    {hours.map((h,i)=>{
     const label = h+"時台 "+hourly[i].map((v,j)=>labels[j]+" "+count(v)).join("、");
     return <button key={h} title={label} aria-label={label}
-      aria-pressed={rangeMode(p) ? h >= p.from && h <= p.to : h === p.hour}
+      aria-pressed={selected(h)}
       onClick={()=>choose(h)}>
-      {hourly[i].map((v,j)=><i key={j} style={{height:v ? Math.max(1,v/high*100)+"%" : 0,background:color(j)}}/>)}
+      {!lines && hourly[i].map((v,j)=><i key={j} style={{height:v ? Math.max(1,v/high*100)+"%" : 0,background:color(j)}}/>)}
       {((h%4===0 && h!==hours[0]+1) || i===0 || h===23) && <span>{h}</span>}
     </button>;
-  })}</div>;
+  })}</div></>;
 }
 
 type WeekProps = {
@@ -73,8 +97,8 @@ export function WeekCharts({p,data,time,change,choose,edit}:WeekProps) {
         <small>日付を選ぶと地図を切り替え</small>
       </div>
       <div className="as-history">
-        <div className="lp-row as-sub"><b>時間別の推移</b><small>棒を選んで時刻を変更</small></div>
-        <HourPlot {...{p,labels,hours,hourly,choose}}/>
+        <div className="lp-row as-sub"><b>時間別の推移</b><small>グラフを選んで時刻を変更</small></div>
+        <HourPlot lines {...{p,labels,hours,hourly,choose}}/>
       </div>
     </section>;
   })}</>;

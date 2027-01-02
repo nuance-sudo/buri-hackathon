@@ -302,3 +302,16 @@
 @media(min-width:791px){
   .as-week-chart {grid-template-columns:repeat(2,minmax(0,1fr));align-items:center}
 }
+.as-summary .as-history {min-width:0}
+.as-line-key {display:flex;justify-content:center;flex-wrap:wrap;gap:4px 16px;font-size:12px}
+.as-line-key span {display:flex;align-items:center;gap:5px;overflow-wrap:anywhere}
+.as-line-key span::before {content:"";flex:0 0 19px;border-top:2px solid currentColor}
+.as-line-key span:first-child::before {border-top-style:dashed}
+.as-plot.as-lines {position:relative;margin:16px 4px 26px 48px;height:114px}
+.as-lines button {min-width:0;padding:0;border-radius:0}
+.as-lines button:hover {background:#edf4ff}
+.as-lines button:focus-visible {outline:2px solid var(--ac);outline-offset:1px}
+.as-line-layer {position:absolute;inset:0;z-index:1;width:100%;height:100%;pointer-events:none;overflow:visible}
+.as-axis-top,.as-axis-bottom {position:absolute;right:calc(100% + 5px);font-size:10px;white-space:nowrap;color:var(--dim)}
+.as-axis-top {top:-7px}
+.as-axis-bottom {bottom:-7px}
