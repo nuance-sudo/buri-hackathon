@@ -584,7 +584,7 @@ export function ConversationPanel({
         setError("予測は全体のみです。属性を全体に戻してから選んでください。");
         return;
       }
-      return applyAssist({ ...next, assistDates:undefined, assistEvent:undefined, view: committed.view });
+      return applyAssist({ ...next, assistDates:undefined, assistForecastDate:undefined, assistEvent:undefined, view: committed.view });
     }
     if (!(forecast ? index.predicted : index.observed).has(date)) {
       abortPending();
@@ -1373,14 +1373,20 @@ export function ConversationPanel({
     return runLatest("submit", async signal => {
       if (!(next.forecast ? index.predicted : index.observed).has(next.date)) return { issue: "この日のデータはありません。" };
       if (next.assistDates) {
-        const issue = validateDays(next.assistDates, index);
+        const forecastDate = next.assistForecastDate;
+        const dates = next.assistDates;
+        if (forecastDate && (dates.length !== 2 || dates[1] !== forecastDate ||
+            dates[0] !== shiftDate(forecastDate,-7) || !index.predicted.has(forecastDate)))
+          return { issue: "前週の実測と比較できる予測日を選んでください。" };
+        const observed = dates.filter(d => d !== forecastDate);
+        const issue = validateDays(observed, index);
         if (issue) return { issue };
-        if (next.forecast || !next.assistDates.includes(next.date)) return { issue: "表示する実測日を選んでください。" };
-        await data.ensureMeasurements(next.assistDates, signal);
+        if (!!next.forecast !== (next.date === forecastDate) || !dates.includes(next.date)) return { issue: "表示する日付を選んでください。" };
+        await data.ensureMeasurements(observed, signal);
       }
       await data.ensure(next.date, signal);
       signal.throwIfAborted();
-      if (next.age !== null && (next.forecast || !days.get(next.date)?.hasAttributes))
+      if (next.age !== null && (next.forecast || next.assistForecastDate || !days.get(next.date)?.hasAttributes))
         return { issue: "この日は属性別のデータがありません。全体を選んでください。" };
       if (next.view === "rank" && !order(next).length) return { issue: "この条件で集計できる地点がありません。" };
       if (next.metric === "peak" && peak(next) == null) return { issue: "ピークを算出できません。" };

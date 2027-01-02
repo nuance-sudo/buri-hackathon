@@ -62,7 +62,7 @@ const timeLabel = (p: Plan) => rangeMode(p) ? p.from + "〜" + p.to + "時台 " 
 const metricUnit = (p: Plan) => p.metric === "mean" ? "件/時" : "件";
 
 const ageLabel = (p: Plan) => p.age === null ? "全体" : "推定" + labels[p.age];
-const cards = Object.keys(cardNames) as Card[];
+
 const samples = ["マルート前を前日と比較", "マルート前と駅の北側を比較", "総曲輪の若い人の人通り", "マルート前の午後", "何時が一番多い？", "明日の富山駅の人通り"];
 
 type Edits = { date?: Pick<Plan,"date"|"forecast"|"assistDates"|"assistEvent">; card?: Card; age?: number | null; time?: string; places?: (Location | undefined)[] };
@@ -253,7 +253,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
       ? ai.responses ? "この質問には追加の集計や分析が必要です。地図の条件は変更していません。"
         : "追加分析は休止中です。地点や時間帯を指定すると、通過数を確認できます。"
       : "") ||
-    (multiple && (rank || card === "peak") ? "複数日は「地点」か「比較」で確認できます。" : "") ||
+    (multiple && (rank || card === "peak") ? "複数日は1〜2地点の通過数を比較できます。" : "") ||
     issue || (p.forecast && (askAge || age !== null) ? "予測は全体のみです。属性を全体に変更してください。" : "");
   const previousActual = !overrides.date && draft.previousActual && problem === draft.issue
     ? draft.previousActual : undefined;
@@ -645,12 +645,10 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
           onSelect={selectSearchSuggestion}
         />
         {partialInput && <p className="as-label">続きを入力してください</p>}
-        {(uncertain || conflict) && !unsupported && <p className="as-label">表示したい内容を選んでください</p>}
+        {(uncertain || conflict) && !unsupported && <p className="as-label">地点名や「ピーク」「順位」など、知りたい内容を入力してください</p>}
         {askDate && <p className="as-label">日付を選んでください</p>}
         <div className={searchResults.length ? "as-builder as-muted" : "as-builder"}>
           <div className="as-fields">
-            <div className="as-tabs">{cards.map(c => <button key={c} aria-pressed={card === c}
-              onClick={() => edit({ card: c })}>{({single:"地点",compare:"比較",peak:"ピーク",rank:"順位"})[c]}</button>)}</div>
             {needsTarget && <div className="as-options as-needed">どちらを変更しますか？
               {plan.places.map((site,i)=><button key={site.locationId} onClick={()=>{ ai.reset(); setTarget(i); }}>{i ? "B" : "A"} を変更 · {nameOf(site)}</button>)}
               <button onClick={()=>edit({card:"single"})}>この地点だけ</button>
@@ -760,10 +758,13 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle, onResu
   const prev = shiftDate(p.date, -1), next = shiftDate(p.date, 1);
   const canDay = (d:string) => (p.forecast ? data.calendar.predicted : data.calendar.observed).has(d);
   const daily = selectedDays(p).length > 1;
+  const prior = p.forecast ? shiftDate(p.date,-7) : prev;
+  const canCompare = data.calendar.observed.has(prior);
+  const priorLabel = p.forecast ? "前週" : "前日";
   const hours = hoursOf(p);
   const hourly = hours.map(h => sites.slice(0,2).map(s => read(p,s,h)));
   const high = Math.max(1,...hourly.flat().map(v => v ?? 0));
-  const ageAvailable = !p.forecast && data.days.get(p.date)?.hasAttributes;
+  const ageAvailable = !p.assistForecastDate && !p.forecast && data.days.get(p.date)?.hasAttributes;
   // Use the same readings as the rendered card. Never scrape user input or the page.
   useLayoutEffect(() => {
     if (!onResult) return;
@@ -772,7 +773,7 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle, onResu
     if (daily) {
       const dates = selectedDays(p);
       const rows = dailyValues(data,p,dates);
-      rows.values.forEach((row,i) => lines.push(dates[i]+" "+row.map(n=>fmt(n)+(n==null?"":unit)).join(" / ")));
+      rows.values.forEach((row,i) => lines.push(dates[i]+(p.assistForecastDate ? dates[i]===p.assistForecastDate ? " 予測" : " 実測" : "")+" "+row.map(n=>fmt(n)+(n==null?"":unit)).join(" / ")));
       if (rows.changes.length) {
         const signed = (n:number) => n.toLocaleString("ja-JP",{signDisplay:"exceptZero",maximumFractionDigits:1});
         lines.push("増減 "+rows.changes.map(({difference,percent}) => difference == null ? "比較不可" :
@@ -799,11 +800,11 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle, onResu
       </div>
     </div>
     <div className="as-result" role="status">
-      {!ranked && !p.forecast && <button className="as-compare-day" disabled={!daily && !canDay(prev)}
+      {!ranked && <button className="as-compare-day" disabled={!daily && !canCompare}
         onClick={()=>{
           if (picker) toggle(picker);
-          apply({...p,metric:p.metric==="peak" ? "hour" : p.metric,assistEvent:undefined,assistDates:daily ? undefined : [prev,p.date]});
-        }}>{daily ? "この日だけ表示" : canDay(prev) ? "前日と比較" : "前日データなし"}</button>}
+          apply({...p,metric:p.metric==="peak" ? "hour" : p.metric,assistEvent:undefined,assistForecastDate:!daily && p.forecast ? p.date : undefined,assistDates:daily ? undefined : [prior,p.date]});
+        }}>{daily ? "この日だけ表示" : priorLabel+(canCompare ? "と比較" : "データなし")}</button>}
       <small>{p.metric === "peak" ? "最多の時間帯 · " : ""}{timeLabel(p)}の延べ通過数</small>
       <strong>{summary}</strong>
       {sites.map((s,i) => <div className="as-meter" key={s.locationId}>
@@ -829,6 +830,5 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle, onResu
           : <button onClick={() => editPlaces([sites[0],undefined])}>＋ 比較地点を追加</button>}
       </div>
     </div>}
-    <p className="as-note">同じ人の往復も含みます。欠測は0件と区別します。{p.forecast && "予測は全体のみです。"}</p>
   </>;
 }
