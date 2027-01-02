@@ -10,7 +10,8 @@ export type SharedSelection = Omit<Selection, "places"> & {
   version?: string;
   revision: number;
   assistEvent?: string; // Name plus selected days identifies the published edition.
-  assistDates?: string[]; // Selected observed days. The map always shows date.
+  assistDates?: string[]; // The map always shows date.
+  assistForecastDate?: string; // Only the second day of a forecast vs previous week pair.
 };
 
 export function initialSelection(sites: Location[], period: string | Period, version?: string, revision = 0): SharedSelection {

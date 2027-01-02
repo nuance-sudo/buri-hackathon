@@ -6,7 +6,7 @@ import { compareValues } from "../../../../src/conversation/operations.js";
 import { labels, type DemoData } from "./snapshot.js";
 import { readTools } from "./read-tools.js";
 import type { SharedSelection as Plan } from "./selection-state.js";
-import { dateRange, maxDays, onDay, selectedDays } from "./assist-calendar.js";
+import { comparisonDay, dateRange, maxDays, onDay, selectedDays } from "./assist-calendar.js";
 import { editions, eventSelection, previousWeek } from "../event-history.js";
 import { noonWeather, useCalendarWeather } from "../calendar-weather.js";
 import { nameOf } from "./assist-draft.js";
@@ -36,7 +36,7 @@ export function AssistFilters(props:Props) {
     <div className="as-ages">
       {["全体",...labels].map((label,i)=>{
         const value = i === 0 ? null : i-1;
-        return <button key={label} aria-pressed={p.age === value} disabled={!!p.forecast && i > 0}
+        return <button key={label} aria-pressed={p.age === value} disabled={!!(p.forecast || p.assistForecastDate) && i > 0}
           onClick={()=>change({...p,age:value})}>{label}</button>;
       })}
     </div>
@@ -48,14 +48,14 @@ export function CalendarPicker({data,p:initial,calendar,rangeStart,change,close}
   const local = useContext(MapDates);
   const [loadError,setError] = useState("");
   const [draft,setDraft] = useState(initial);
-  const p = {...initial,date:draft.date,forecast:draft.forecast,assistEvent:draft.assistEvent,assistDates:draft.assistDates};
+  const p = {...initial,date:draft.date,forecast:draft.forecast,assistEvent:draft.assistEvent,assistDates:draft.assistDates,assistForecastDate:draft.assistForecastDate};
   const [dirty,setDirty] = useState(false);
   const active = onDate(local.rows,p.date);
   const eventOnly = !calendar.observed.has(p.date) && !calendar.predicted.has(p.date) && active.length>0;
   const yearMonth = p.date.slice(0,7);
   const [month,setMonth] = useState(yearMonth);
   const dates = selectedDays(p);
-  const [mode,setMode] = useState<DateMode>(rangeStart ? "期間" : dates.length>1 ? "複数選択" : "単日");
+  const [mode,setMode] = useState<DateMode>(rangeStart ? "期間" : p.assistForecastDate ? "単日" : dates.length>1 ? "複数選択" : "単日");
   const [start,setStart] = useState(rangeStart);
   const [end,setEnd] = useState<string>();
   const multiple = mode==="複数選択";
@@ -171,7 +171,7 @@ export function dailyValues(data:DemoData, p:Plan, dates:string[]) {
   const adjacent = dates.length===2 && shiftDate(dates[0],1)===dates[1];
   const weekly = dates.length===2 && shiftDate(dates[0],7)===dates[1];
   const values = dates.map(d => {
-    const row = onDay(p,d,dates);
+    const row = comparisonDay(p,d);
     return p.places.map(site=>read(row,site));
   });
   const gaps = values.map(([a,b])=>a==null || b==null ? null : Math.abs(a-b));
@@ -180,7 +180,7 @@ export function dailyValues(data:DemoData, p:Plan, dates:string[]) {
   const selection = p.assistEvent ? eventSelection(dates,p.assistEvent) : undefined;
   const totals = (period:string[]) => p.places.map(site=>{
     const samples = period.flatMap(d=>{
-      const row = onDay(p,d,dates);
+      const row = comparisonDay(p,d);
       if (p.metric==="hour") return [read(row,site)];
       return Array.from({length:row.to-row.from+1},(_,i)=>read(row,site,row.from+i));
     });
@@ -223,8 +223,8 @@ export function DailyReadings({data,p,change}:{data:DemoData;p:Plan;change(next:
       </b>)}
     </div>}
     {dates.map((d,j)=>{
-      return <button key={d} aria-pressed={p.date===d} onClick={()=>change(onDay(p,d,dates))}>
-        <span>{short(d)}（{"日月火水木金土"[new Date(d+"T00:00:00Z").getUTCDay()]}）</span>
+      return <button key={d} aria-pressed={p.date===d} onClick={()=>change(comparisonDay(p,d))}>
+        <span>{short(d)}（{"日月火水木金土"[new Date(d+"T00:00:00Z").getUTCDay()]}）{p.assistForecastDate && (d===p.assistForecastDate ? "予測" : "実測")}</span>
         {p.places.map((site,i)=>{
           const n = values[j][i];
           return <b key={site.locationId}>{n == null ? "欠測" : n.toLocaleString("ja-JP")+unit}</b>;

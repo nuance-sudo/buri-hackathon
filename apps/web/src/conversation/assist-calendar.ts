@@ -6,12 +6,16 @@ import { observationWindow, type SharedSelection } from "./selection-state.js";
 export const maxDays = 7;
 
 export function selectedDays(p: SharedSelection) {
-  return !p.forecast && p.assistDates?.includes(p.date) ? p.assistDates : [p.date];
+  return (!p.forecast || p.date === p.assistForecastDate) && p.assistDates?.includes(p.date) ? p.assistDates : [p.date];
 }
 
 export function onDay(p: SharedSelection, date: string, dates: string[], forecast = false, name = p.assistEvent): SharedSelection {
   const assistEvent = !forecast && name && eventSelection(dates,name) ? name : undefined;
-  return { ...p, ...observationWindow(p,date), date, forecast, assistEvent, assistDates: dates.length > 1 || assistEvent ? dates : undefined };
+  return { ...p, ...observationWindow(p,date), date, forecast, assistForecastDate:undefined, assistEvent, assistDates: dates.length > 1 || assistEvent ? dates : undefined };
+}
+
+export function comparisonDay(p: SharedSelection, date: string) {
+  return { ...p, ...observationWindow(p,date), date, forecast:date === p.assistForecastDate };
 }
 
 export function validateDays(dates: string[], calendar: Calendar) {
@@ -81,20 +85,24 @@ export function assistPeriod(text: string, base: Period & Pick<SharedSelection,"
   }
   const relative = text.match(/前日|翌日/);
   const query = !tokens.length && relative ? text.replace(relative[0],shiftDate(base.date,relative[0] === "前日" ? -1 : 1)) : text;
-  const single = resolveDate(query,base,calendar);
+  // 実測 here qualifies the previous week, not the selected day.
+  const anchorQuery = query.replace(/(前週|先週|昨週)の実測(?=と(?:の)?(?:比較|比べ|差|違い|増減))/g,"$1");
+  const single = resolveDate(anchorQuery,base,calendar);
   // A source switch ("実測" / "予測") is also explicit to resolveDate.
   const hasDate = tokens.length > 0 || !!relative ||
     (single.explicit && /曜|先週|前週|昨週|来週|翌週|最新|直近/.test(text));
   const fail = (issue: string) => ({ ...base, explicit:true, hasDate, issue, multipleDates:true, days:undefined });
   // Limit local comparisons to simple count requests. Reasons, rankings and
   // analysis follow-ups must still pass through the answerability check.
-  const q = text.replace(/\s/g,"");
+  const q = anchorQuery.replace(/\s/g,"");
   const simpleWeek = /(?:先週|前週|昨週)(?:と(?:の)?(?:比較|比べ|差|違い|増減)|比)(?:は|を教えて|して|て)?[?？。]*$/.test(q)
     && !/理由|原因|なぜ|どうして|要因|影響|ランキング|順位|上位|どこ|何時|いつ|ピーク|一番|1番|最[大小多]|増加率|減少率|何割|何倍|何%|普段|平均|売上/.test(q);
   if (tokens.length < 2 && single.week && simpleWeek && !base.assistEvent) {
     const days = [shiftDate(single.date,-7),single.date];
-    const issue = single.issue || (single.forecast || single.pairedForecast
-      ? "前週との比較は実測のみです。" : validateDays(days,calendar));
+    const issue = single.issue || (single.pairedForecast ? "比較する基準日を1つ選んでください。"
+      : single.forecast && !calendar.predicted.has(single.date) ? "この日の予測がありません。"
+      : single.forecast && !calendar.observed.has(days[0]) ? days[0]+" の実測がないため前週と比較できません。"
+      : single.forecast ? undefined : validateDays(days,calendar));
     return {...single, explicit:true, hasDate:true, comparePrior:true, issue, days:issue ? undefined : days};
   }
   if (tokens.length < 2) {

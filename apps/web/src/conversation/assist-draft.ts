@@ -137,6 +137,8 @@ export function interpretDraft(raw: string, base: SharedSelection, sites: Locati
   const eventName = "eventPeriod" in period ? period.eventPeriod : !period.explicit ? base.assistEvent : undefined;
   if (days && (days.length > 1 || eventName)) {
     plan.assistDates = days;
+    if (comparePrior && period.forecast) plan.assistForecastDate = period.date;
+    else if (!period.explicit) plan.assistForecastDate = base.assistForecastDate;
     if (eventName) plan.assistEvent = eventName;
   }
   if (active) {

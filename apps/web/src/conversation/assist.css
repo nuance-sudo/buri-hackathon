@@ -1,15 +1,12 @@
 .as-panel {--as-b:#bd500c;--ac:#175ada;--dim:#556780}
 .as-panel .lp-body section.test-log-controls {margin-inline:0}
-.as-input,.as-pair label,.as-controls,.as-tabs,.as-options,.as-dates,.as-meter button {display:flex;align-items:center;gap:6px}
+.as-input,.as-pair label,.as-controls,.as-options,.as-dates,.as-meter button {display:flex;align-items:center;gap:6px}
 .as-panel .as-input {order:1;border:1px solid #bbcce4;border-radius:11px;margin:0 12px 12px;padding:5px 7px 5px 12px;color:var(--ac);background:#f6f9ff}
 .as-panel .as-input input {height:36px;flex:1;outline:none!important;border:none;background:none;font-size:16px;line-height:2;color:#132542}
 .as-input button,.as-meter button {border:0;background:none;padding:2px}
 .as-sub {margin:8px 0}
 .as-panel .as-label,.as-note {color:var(--dim);font-size:12px;margin:7px 0 4px}
 .as-samples span {color:var(--ac)}
-.as-panel .as-tabs {border-radius:10px;padding:3px;background:#edf3fb;margin-bottom:11px}
-.as-tabs button {flex:1;padding:6px 0;background:none;border:0}
-.as-tabs button[aria-pressed=true] {background:white;box-shadow:0 1px 4px #15336524;font-weight:700}
 .as-pair {display:flex;gap:6px}
 .as-pair label {min-width:0;flex:1;border:1px solid var(--line);border-radius:8px;padding-left:6px;gap:0}
 .as-pair select {flex:1;width:100%;text-overflow:ellipsis;border:0;background:none;padding:8px 2px}
@@ -62,7 +59,6 @@
 .as-reading {display:flex;align-items:center;gap:6px;margin-top:4px}
 .as-reading>i {border-radius:9px;background:#dae6fa;flex:1;min-width:14px}
 .as-reading>i i {display:block;height:6px;border-radius:9px}
-.as-summary .as-note {margin:3px 0 0;font-size:11px}
 .as-summary .as-result {margin:0}
 .as-summary .as-sub {margin:0 0 5px}
 .as-summary .as-dates {margin-bottom:6px}
@@ -71,7 +67,7 @@
 .as-panel .test-log-status strong {flex-basis:auto}
 @media(min-width:791px) {
   .as-builder,.as-summary {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 15px}
-  .as-summary-controls,.as-summary .as-note {grid-column:1 / -1}
+  .as-summary-controls {grid-column:1 / -1}
   .as-summary-controls {display:flex;align-items:center;gap:12px}
   .as-summary-controls .as-dates {flex:1;margin:0}
   .as-summary-controls .as-sub {display:block;margin:0}
@@ -87,7 +83,6 @@
   .as-panel .as-input {margin:0 9px 9px;padding:3px 5px 3px 8px;gap:3px}
   .as-panel header {padding:4px 7px}
   .as-panel header small {display:none}
-  .as-panel .as-tabs {margin-bottom:6px}
   .as-samples {flex-wrap:nowrap;overflow-x:auto;padding:2px 0 5px}
   .as-samples button {flex:none}
   .as-input button.lp-apply {padding:8px}

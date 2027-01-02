@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { dateRange } from "../apps/web/src/conversation/assist-calendar.js";
+import { comparisonDay, selectedDays, dateRange } from "../apps/web/src/conversation/assist-calendar.js";
 import { expect, it, vi } from "vitest";
 import { suggest } from "../src/conversation/assist.js";
 import { continuePhrase, interpretDraft, needsLayout } from "../apps/web/src/conversation/assist-draft.js";
@@ -215,4 +215,29 @@ it("routes an explicit busiest-place question to all cameras even after a pair",
   }
   expect(interpretDraft("6月13日にして",pair,data.sites,data.calendar).card).toBe("compare");
   expect(draft("マルート前で一番人が多い時間は何時？").card).toBe("peak");
+});
+
+it("keeps forecast and observed readings separate when changing the map day", async () => {
+  const { dailyValues } = await import("../apps/web/src/conversation/AssistFilters.js");
+  const result = draft("今日のマルート前の11時の予測を前週と比較");
+  expect(result.issue).toBe("");
+  expect(draft("今日の予測を前週の実測と比較").plan.assistForecastDate).toBe(plan.date);
+  const current = {...result.plan, places:[data.sites[8]]};
+  const dates = ["2026-06-06","2026-06-13"];
+  expect(selectedDays(current)).toEqual(dates);
+  const prior = comparisonDay(current,dates[0]);
+  expect(prior.forecast).toBe(false);
+  expect(comparisonDay(prior,dates[1]).forecast).toBe(true);
+  for (const p of [current,prior]) {
+    const rows = dailyValues(data,p,selectedDays(p));
+    expect(rows.values).toEqual([[100],[234]]);
+    expect(rows.changes[0]).toMatchObject({difference:134,percent:134});
+  }
+});
+
+it("compares from a forecast-only day and reports missing prior observations", () => {
+  const base = {...plan,view:"chart" as const,forecast:true,places:[data.sites[8]]};
+  const compare = (observed:Set<string>) => interpretDraft("前週と比べて",base,data.sites,{...data.calendar,observed});
+  expect(compare(new Set(["2026-06-06"])).plan.assistForecastDate).toBe(base.date);
+  expect(compare(new Set()).issue).toContain("2026-06-06");
 });
