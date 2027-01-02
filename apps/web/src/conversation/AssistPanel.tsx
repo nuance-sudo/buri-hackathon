@@ -1,3 +1,4 @@
+import { HourPlot, WeekCharts, weeklyPair } from "./ComparisonCharts.js";
 import { describePendingChoice, type PendingChoice } from "./assist-choice-state.js";
 import { followEvent, type Topic } from "./event-dialogue.js";
 import { EventFollowup } from "./EventFollowup.js";
@@ -618,7 +619,7 @@ export function AssistPanel({ calendarSeed,consumeSeed,chooseCalendar,data, plan
               : <AssistFilters data={data} key={picker} picker={picker} p={editing ? p : plan} calendar={calendar}
                   rangeStart={rangeStart} change={pickFilter} close={closePicker}/>}
           </div>}
-        {!editing && active && <DailyReadings p={plan} data={data} change={next=>{setPicker(undefined); apply(next);}}/>}
+        {!editing && active && !weeklyPair(plan) && <DailyReadings p={plan} data={data} change={next=>{setPicker(undefined); apply(next);}}/>}
       </div>
       {flow.draft ? flow.failure ? <p role="alert">{flow.failure}</p> :
         ["ask","purpose","unique","cause"].includes(flow.draft.kind) ?
@@ -762,8 +763,13 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle, onResu
   const canCompare = data.calendar.observed.has(prior);
   const priorLabel = p.forecast ? "前週" : "前日";
   const hours = hoursOf(p);
-  const hourly = hours.map(h => sites.slice(0,2).map(s => read(p,s,h)));
-  const high = Math.max(1,...hourly.flat().map(v => v ?? 0));
+  const weekly = !ranked && weeklyPair(p);
+  const sourceLabel = weekly && p.assistForecastDate ? "実測と予測" : p.forecast ? "予測" : "実測";
+  const chooseHour = (h:number) => apply(withTime(p,String(h)));
+  const editSite = (i:number) => editPlaces(sites.map((v,j) => i === j ? undefined : v));
+  const siteActions = sites.length === 2
+    ? <button onClick={() => apply({...p,places:[sites[0]],view:"chart"})}>{weekly ? "2地点目を外す" : "比較を解除"}</button>
+    : <button onClick={() => editPlaces([sites[0],undefined])}>＋ 比較地点を追加</button>;
   const ageAvailable = !p.assistForecastDate && !p.forecast && data.days.get(p.date)?.hasAttributes;
   // Use the same readings as the rendered card. Never scrape user input or the page.
   useLayoutEffect(() => {
@@ -785,8 +791,8 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle, onResu
   },[p.revision]);
   return <>
     <div className="as-summary-controls">
-      <div className="lp-row as-sub"><b>{ranked ? "通過数ランキング" : sites.length === 2 ? "2地点の比較" : "時間別の人通り"}</b>
-        <small>{data.synthetic ? "合成データ · " : ""}{p.forecast ? "予測" : "実測"} · {ageLabel(p)}</small></div>
+      <div className="lp-row as-sub"><b>{ranked ? "通過数ランキング" : weekly ? "前週との比較" : sites.length === 2 ? "2地点の比較" : "時間別の人通り"}</b>
+        <small>{data.synthetic ? "合成データ · " : ""}{sourceLabel} · {ageLabel(p)}</small></div>
       <div className="as-dates"><button disabled={!canDay(prev)} onClick={() => day(prev, !!p.forecast)}>‹ 前日</button>
         <button aria-controls="map-date-picker" aria-label="結果の日付" className="as-filter" aria-expanded={picker==="date"} onClick={()=>toggle("date")}>{dateTitle(p)}</button>
         <button disabled={!canDay(next)} onClick={() => day(next, !!p.forecast)}>翌日 ›</button></div>
@@ -799,6 +805,14 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle, onResu
           onChange={e => apply({...p,age:toAge(e.target.value)})}>{ageOptions}</select>
       </div>
     </div>
+    {weekly ? <>
+      <WeekCharts p={p} data={data} time={timeLabel(p)} choose={chooseHour} edit={editSite}
+        change={next=>{if (picker) toggle(picker); apply(next);}}/>
+      <div className="as-options as-week-actions">
+        <button onClick={()=>{if (picker) toggle(picker); apply({...p,assistDates:undefined,assistForecastDate:undefined});}}>この日だけ表示</button>
+        {siteActions}
+      </div>
+    </> : <>
     <div className="as-result" role="status">
       {!ranked && <button className="as-compare-day" disabled={!daily && !canCompare}
         onClick={()=>{
@@ -809,26 +823,17 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle, onResu
       <strong>{summary}</strong>
       {sites.map((s,i) => <div className="as-meter" key={s.locationId}>
         <div className="lp-row">{ranked ? <button onClick={() => apply({...p,view:"chart",places:[s],area:null})}>{i+1}　{nameOf(s)}</button>
-          : <button title={s.displayName} onClick={() => editPlaces(sites.map((v,j) => i === j ? undefined : v))}>{badge(i)}{nameOf(s)} ▾</button>}
+          : <button title={s.displayName} onClick={() => editSite(i)}>{badge(i)}{nameOf(s)} ▾</button>}
           <b>{fmt(values[i])}{values[i] != null && unit}</b></div>
         <div><i style={{width:((values[i] ?? 0)/max*100)+"%",background:i===1?"var(--as-b)":"var(--ac)"}}/></div>
       </div>)}
     </div>
     {!ranked && <div className="as-history">
       <div className="lp-row as-sub"><b>時間別の推移</b><small>棒を選んで時刻を変更</small></div>
-      <div className="as-plot">{hours.map((h,i) => {
-        const label = h+"時台 "+hourly[i].map((v,j) => nameOf(sites[j])+" "+fmt(v)+(v == null ? "" : "件")).join("、");
-        return <button key={h} title={label} aria-label={label}
-          aria-pressed={rangeMode(p) ? h >= p.from && h <= p.to : h === p.hour}
-          onClick={() => apply(withTime(p,String(h)))}>
-          {hourly[i].map((v,j) => <i key={j} style={{height:v == null ? 0 : Math.max(1, v/high*100)+"%", background:j?"var(--as-b)":"var(--ac)"}}/>)}
-          {((h%4===0 && h!==hours[0]+1) || i===0 || h===23) && <span>{h}</span>}
-        </button>;
-      })}</div>
-      <div className="as-options">
-        {sites.length === 2 ? <button onClick={() => apply({...p,places:[sites[0]],view:"chart"})}>比較を解除</button>
-          : <button onClick={() => editPlaces([sites[0],undefined])}>＋ 比較地点を追加</button>}
-      </div>
+      <HourPlot p={p} hours={hours} labels={sites.map(nameOf)} choose={chooseHour}
+        hourly={hours.map(h=>sites.slice(0,2).map(site=>read(p,site,h)))}/>
+      <div className="as-options">{siteActions}</div>
     </div>}
+    </>}
   </>;
 }
