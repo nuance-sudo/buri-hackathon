@@ -830,7 +830,7 @@ function Results({ plan: p, data, apply, day, editPlaces, picker, toggle, onResu
     </div>
     {!ranked && <div className="as-history">
       <div className="lp-row as-sub"><b>時間別の推移</b><small>グラフを選んで時刻を変更</small></div>
-      <HourPlot lines={sites.length === 2} p={p} hours={hours} labels={sites.map(nameOf)} choose={chooseHour}
+      <HourPlot p={p} hours={hours} labels={sites.map(nameOf)} choose={chooseHour}
         hourly={hours.map(h=>sites.slice(0,2).map(site=>read(p,site,h)))}/>
       <div className="as-options">{siteActions}</div>
     </div>}
