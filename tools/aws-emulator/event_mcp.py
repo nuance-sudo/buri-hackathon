@@ -57,6 +57,7 @@ def check(work, port, directory):
         require(event["observations"][0]["value"] == 250 and
                 event["previous_editions"][0]["observations"][0]["value"] == 180, "Metrics mixed")
         require(event["venue_reference"]["name"] == event["venue"], "Missing venue")
+        require(event["programme"] == args["items"][0]["programme"], "Programme evidence lost")
         print("PASS Web Function ZIP -> Secrets Manager -> S3 conditional write")
     finally:
         node.terminate()

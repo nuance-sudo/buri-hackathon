@@ -128,6 +128,8 @@ test("v2 preserves editions, admission, opening and resolved venue, isolates tes
   assert.equal(e.previous_editions[0].observations[0].value,180);
   assert.equal(e.venues[0].venue_reference.name,e.venue);
   assert.equal(e.programme[0].kind,"registration");
+  assert.equal("evidence" in e.programme[0],false);
+  assert.deepEqual(e.programme[1],example.programme[1]);
   assert.equal(e.conditions.admission,"free");
 });
 test("registration snapshots within one run survive retries",async t=>{
@@ -245,4 +247,60 @@ test("invalid time rules require correction before saving",async t=>{
   }
   assert.ok((await call({...hoursSample,items:[{...event,hourRules:[r,r]}]})).isError);
   assert.equal(objects.size,0);
+});
+
+test("programme supports last_entry/exit and optional evidence while rejecting invalid provenance",async t=>{
+  const {client,objects,call}=await open(t);
+  const schema=JSON.stringify((await client.listTools()).tools.find(x=>x.name==="save_event_candidates").inputSchema);
+  assert.match(schema,/"last_entry"/);
+  assert.match(schema,/"exit"/);
+  assert.match(schema,/"evidence"/);
+
+  const legacy=[{name:"受付",kind:"registration",start_at:"2001-02-10T09:30:00+09:00"}];
+  assert.equal(read(await call(withItem({programme:legacy}))).result,"saved");
+  const savedLegacy=[...objects.values()][0].items[0].programme;
+  assert.deepEqual(savedLegacy,legacy);
+  assert.equal("evidence" in savedLegacy[0],false);
+
+  const ev={
+    source_kind:"organizer",source_url:"https://example.org/demo",
+    published_at:"2001-01-01T10:00:00+09:00",observed_at:"2001-02-09T19:00:00+09:00",
+  };
+  const rich=[
+    ...legacy,
+    {name:"最終入場",kind:"last_entry",venue:example.venue,start_at:"2001-02-10T15:30:00+09:00",evidence:{...ev,published_at:null}},
+    {name:"退場開始",kind:"exit",venue:example.venue,start_at:"2001-02-10T16:00:00+09:00",evidence:ev},
+  ];
+  assert.equal(read(await call(withItem({programme:rich}))).result,"saved");
+  assert.equal(read(await call(withItem({programme:rich}))).result,"duplicate");
+  assert.deepEqual([...objects.values()][1].items[0].programme,rich);
+
+  const countBefore=objects.size;
+  const base={name:"最終入場",kind:"last_entry",venue:example.venue,start_at:"2001-02-10T15:30:00+09:00"};
+  for (const kind of ["last_entry","exit"]) {
+    assert.ok((await call(withItem({programme:[{...base,kind}]}))).isError);
+    assert.ok((await call(withItem({programme:[{...base,kind,venue:undefined,evidence:ev}]}))).isError);
+  }
+  const invalidEvidences=[
+    {...ev,observed_at:"2099-01-01T00:00:00Z"},
+    {...ev,published_at:null,observed_at:"2099-01-01T00:00:00Z"},
+    {...ev,published_at:"2001-02-09T19:01:00+09:00"},
+    {...ev,published_at:"2099-01-01T00:00:00Z"},
+    {source_kind:ev.source_kind,published_at:ev.published_at,observed_at:ev.observed_at},
+    {source_url:ev.source_url,published_at:ev.published_at,observed_at:ev.observed_at},
+    {source_url:ev.source_url,source_kind:ev.source_kind,observed_at:ev.observed_at},
+    {source_url:ev.source_url,source_kind:ev.source_kind,published_at:ev.published_at},
+    {},
+    null,
+    {...ev,source_url:""},
+    {...ev,source_url:"file:///secret"},
+    {...ev,source_kind:"blog"},
+    {...ev,published_at:"2001-01-01T10:00:00"},
+    {...ev,observed_at:"2001-02-09T19:00:00"},
+    {...ev,extra:"unexpected"},
+  ];
+  for (const bad of invalidEvidences)
+    assert.ok((await call(withItem({programme:[{...base,evidence:bad}]}))).isError,JSON.stringify(bad));
+  assert.ok((await call(withItem({programme:[{...base,kind:"unknown"}]}))).isError);
+  assert.equal(objects.size,countBefore);
 });

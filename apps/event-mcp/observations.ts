@@ -16,6 +16,12 @@ const provenance = {
   published_at: instant.nullable().describe("公表時刻不明ならnull"),
   observed_at: instant.describe("情報を実際に確認した時刻"),
 };
+const provenanceOrderMessage = "公表、観測、受付の順序を確認してください";
+const validProvenance = (p: { published_at: string | null; observed_at: string }) =>
+  Date.parse(p.observed_at) <= Date.now() &&
+  (!p.published_at || Date.parse(p.published_at) <= Date.parse(p.observed_at));
+const evidence = z.strictObject(provenance).refine(validProvenance, provenanceOrderMessage);
+
 const quantity = z.enum(["expected_attendance","actual_attendance","capacity","registrations",
   "waitlist","booths","exhibitors","likes","reposts","views"]);
 export const observation = z.strictObject({
@@ -26,9 +32,8 @@ export const observation = z.strictObject({
   day: z.iso.date().optional(), session: label.optional(), venue: label.optional(),
 }).superRefine((o, ctx) => {
   const invalid = (message: string) => ctx.addIssue({code:"custom", message});
-  if (Date.parse(o.observed_at) > Date.now() ||
-      (o.published_at && Date.parse(o.published_at) > Date.parse(o.observed_at)))
-    invalid("公表、観測、受付の順序を確認してください");
+  if (!validProvenance(o))
+    invalid(provenanceOrderMessage);
   if (["likes","reposts","views"].includes(o.metric) !== (o.scope === "post"))
     invalid("投稿指標はpostに限定してください");
   if (o.scope === "day" && !o.day || o.scope === "session" && !o.session || o.scope === "venue" && !o.venue)
@@ -38,9 +43,14 @@ export const observation = z.strictObject({
 });
 
 export const programme = z.strictObject({
-  name: label, kind: z.enum(["doors","registration","main","break","social","sales","other"]),
+  name: label,
+  kind: z.enum(["doors","registration","last_entry","exit","main","break","social","sales","other"])
+    .describe("last_entry=告知に明記された最終入場, exit=告知に明記された退場開始"),
   venue: label.optional(), start_at: instant, end_at: instant.nullish(),
-}).refine(p => !p.end_at || Date.parse(p.start_at) < Date.parse(p.end_at), "プログラム終了時刻が不正です");
+  evidence: evidence.optional().describe("最終入場と退場開始には会場名と出典が必須"),
+}).refine(p => !["last_entry","exit"].includes(p.kind) || !!(p.venue && p.evidence),
+  "最終入場と退場開始には会場名と出典が必要です")
+  .refine(p => !p.end_at || Date.parse(p.start_at) < Date.parse(p.end_at), "プログラム終了時刻が不正です");
 
 export const location = z.strictObject({
   name: label, address: label.optional(), setting: z.enum(["indoor","outdoor","mixed","unknown"]).optional(),

@@ -76,6 +76,14 @@ Node.js 24 を使用する。npm run sandbox:build で dist/kanburi-sandbox.cjs 
 
 候補は従来の必須項目を維持し、保存版を2へ更新。観測の項目定義は [observations.ts](observations.ts) にある。旧 expected_attendance は対象範囲不明の参考値。observations との見込みの二重登録は拒否する。
 
+## 翌日予測用の収集
+
+受付更新後に [合成例](sample.json) をサンドボックスで検査し、接続先の tools/list で programme.kind の last_entry・exit と programme.evidence を確認する。[探索手順](SKILL.md) で Grok の toyama-discovery を更新し、朝夕のルーチンに以下を追記する。時間、終了日、収集元探索の設定は維持する。
+
+> 送信前に「予測用の補足調査」を実施し、翌日分の開場・受付・本編・最終入場・退場開始と出典、会場入口、入場方法、規模と集計範囲を確認する。X と Web ごとに保存件数と項目別の取得件数を報告する。
+
+last_entry と exit では venue と evidence が必須。対象時刻は programme.start_at、告知の時刻は evidence.published_at、確認時刻は evidence.observed_at、受付時刻は原本の fetched_at で区別する。予測の事前比較では、公表・確認・受付がすべて発行締切以前の情報に限る。公表時刻不明や出典のない旧形式は探索用に分ける。追加情報は非公開の受付原本に残し、地図には配信しない。日次予測への自動適用は行わない。
+
 ## 日別時刻の収集を切り替える手順（#218）
 
 [送信例](sample-hours.json) は [ADR 0014](../../docs/adr/0014-event-hours.md) のエコリンクを使う固定入力。取得日時と実行枠は合成値で、実際の収集記録には使わない。ルートで以下を実行する。
