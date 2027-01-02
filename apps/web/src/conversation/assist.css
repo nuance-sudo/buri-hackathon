@@ -306,7 +306,7 @@
 .as-line-key {display:flex;justify-content:center;flex-wrap:wrap;gap:4px 16px;font-size:12px}
 .as-line-key span {display:flex;align-items:center;gap:5px;overflow-wrap:anywhere}
 .as-line-key span::before {content:"";flex:0 0 19px;border-top:2px solid currentColor}
-.as-line-key span:first-child::before {border-top-style:dashed}
+.as-line-key[data-weekly=true] span:first-child::before {border-top-style:dashed}
 .as-plot.as-lines {position:relative;margin:16px 4px 26px 48px;height:114px}
 .as-lines button {min-width:0;padding:0;border-radius:0}
 .as-lines button:hover {background:#edf4ff}

@@ -25,12 +25,13 @@ type PlotProps = {
 };
 
 export function HourPlot({p,labels,hours,hourly,choose,lines=false}:PlotProps & {lines?:boolean}) {
+  const weekly = lines && weeklyPair(p);
   const high = Math.max(1,...hourly.flat().map(v=>v ?? 0));
   const selected = (h:number) => rangeMode(p) ? h >= p.from && h <= p.to : h === p.hour;
   const x = (i:number) => (i+0.5)*100/hours.length;
   const y = (value:number) => 100-value/high*100;
   return <>
-    {lines && <div className="as-line-key">{labels.map((label,j)=><span key={label} style={{color:color(j)}}>{label}</span>)}</div>}
+    {lines && <div className="as-line-key" data-weekly={weekly}>{labels.map((label,j)=><span key={label} style={{color:color(j)}}>{label}</span>)}</div>}
     <div className={lines ? "as-plot as-lines" : "as-plot"}>
     {lines && <>
       <span className="as-axis-top">{count(high)}</span>
@@ -40,7 +41,7 @@ export function HourPlot({p,labels,hours,hourly,choose,lines=false}:PlotProps & 
         {/* Paint the dashed prior week last so coincident lines remain distinguishable. */}
         {[1,0].map(j=><g key={j} stroke={color(j)} strokeWidth="2">
           <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" overflow="visible">
-            <path fill="none" vectorEffect="non-scaling-stroke" strokeDasharray={j ? undefined : "5 4"}
+            <path fill="none" vectorEffect="non-scaling-stroke" strokeDasharray={weekly && j === 0 ? "5 4" : undefined}
               d={hourly.map((row,i)=>row[j]==null ? "" :
                 (hourly[i-1]?.[j]==null ? "M" : "L")+x(i)+" "+y(row[j])).join(" ")}/>
           </svg>
