@@ -56,7 +56,10 @@ it("checks preview claims, origin and method before reading the derived object",
 
 it("publishes a legacy receipt and a new one without leaking receipt fields", async () => {
   vi.stubEnv("EVENT_BUCKET","private").stubEnv("EVENT_OUTPUT_BUCKET","map-snapshots");
-  const web = {...file,discovered_by:"grok-web",items:[{...item,source_url:"https://example.org/web"}]};
+  const web = {...file,discovered_by:"grok-web",items:[{...item,source_url:"https://example.org/web",
+    programme:[{kind:"exit",venue:item.venue,name:"退場開始",start_at:"2027-01-08T18:00:00+09:00",
+      evidence:{source_url:"https://example.org/private-exit",source_kind:"venue",
+        observed_at:"2027-01-01T09:00:00+09:00",published_at:null}}]}]};
   const body = (value:unknown) => ({Body:{transformToString:async()=>JSON.stringify(value)}});
   const send = vi.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({Contents:[{Key:key}]})
     .mockResolvedValueOnce(body({...file,verification:"pending"}))
@@ -71,7 +74,7 @@ it("publishes a legacy receipt and a new one without leaking receipt fields", as
   expect(output.IfNoneMatch).toBe("*");
   expect(output.Key).toBe("events/derived/map-events.json");
   expect(JSON.parse(output.Body).rows[0].sources).toHaveLength(2);
-  expect(output.Body).not.toMatch(/verification|pending|run_id|observations/);
+  expect(output.Body).not.toMatch(/verification|pending|run_id|observations|programme|evidence|private-exit|18:00:00/);
 });
 
 it("applies explicit corrections newest first and preserves other performances", () => {

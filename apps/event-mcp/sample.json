@@ -17,7 +17,16 @@
     "published_at": "2001-01-01T10:00:00+09:00",
     "venues": [{"name":"グランドプラザ","source_url":"https://example.org/demo","setting":"outdoor"}],
     "conditions": {"admission":"free","entry":"free_flow","weather_policy":"雨天決行"},
-    "programme": [{"name":"受付","kind":"registration","start_at":"2001-02-10T09:30:00+09:00"}],
+    "programme": [
+      {"name":"受付","kind":"registration","start_at":"2001-02-10T09:30:00+09:00"},
+      {
+        "name":"退場開始","kind":"exit","venue":"グランドプラザ","start_at":"2001-02-10T16:00:00+09:00",
+        "evidence":{
+          "source_kind":"organizer","source_url":"https://example.org/demo",
+          "published_at":"2001-01-01T10:00:00+09:00","observed_at":"2001-02-09T19:00:00+09:00"
+        }
+      }
+    ],
     "observations": [{
       "metric":"expected_attendance","value":250,"scope":"edition","basis":"unique",
       "source_kind":"organizer","source_url":"https://example.org/demo",

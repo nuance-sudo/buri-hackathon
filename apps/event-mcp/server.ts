@@ -96,7 +96,7 @@ export function tools(put: Put, sandbox = false) {
     }
   }
   mcp.registerTool("save_event_candidates", {
-    description: `XとWebは別送。候補なしも実行ごとに保存。1回${MAX_EVENT_CANDIDATES}件まで。超える場合は同一run_idで分割して送信可。hourRules は会期とは別に告知に明記された日別条件と出典を記録`,
+    description: `XとWebは別送。候補なしも実行ごとに保存。1回${MAX_EVENT_CANDIDATES}件まで。超える場合は同一run_idで分割して送信可。hourRules は会期とは別に告知に明記された日別条件と出典を記録。予測用に開始・終了、入場方法、会場入口、programme の開場・受付・最終入場・退場開始と evidence、observations の動員見込み・定員・登録数と対象範囲を告知から確認。未掲載の数値や時刻は推定しない`,
     inputSchema: z.strictObject({...run, discovered_by: channel, items: z.array(event).max(MAX_EVENT_CANDIDATES)}),
   }, async input => {
     const x = input.discovered_by === "grok-x";
